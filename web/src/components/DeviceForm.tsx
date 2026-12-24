@@ -18,6 +18,7 @@ import { Combo, DateField, Field, Segmented, TagInput, Toggle, type Option } fro
 import { useKept } from "./kept";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { RackLoad } from "./RackLoad";
+import { TeamField } from "./Teams";
 import { useUnsaved } from "./Unsaved";
 import { MakerField, ModelField } from "./ModelField";
 import { KindIcon } from "./KindIcon";
@@ -35,6 +36,7 @@ export const blankDevice = (): In => ({
   kind: "server",
   status: "active",
   role_id: null,
+  team_id: null,
   tags: [],
   description: "",
   rack_id: null,
@@ -464,6 +466,7 @@ export function DeviceForm({
         <Field label={t("device.role")} error={fe("role_id")}>
           {(id) => <Combo id={id} value={f.role_id ?? null} onChange={(v) => set("role_id", v)} options={roleOptions} invalid={!!fe("role_id")} />}
         </Field>
+        <TeamField value={f.team_id} onChange={(v) => set("team_id", v)} rack={rack?.team} error={fe("team_id")} />
         <Field label={t("device.tags")} hint={t("device.tags.hint")} error={fe("tags")}>
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
         </Field>

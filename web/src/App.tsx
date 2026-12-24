@@ -17,6 +17,7 @@ import { Shortcuts } from "./components/Shortcuts";
 import { I18nProvider, browserLocale, useT, useWords, type Locale } from "./i18n";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
+import { everywhere } from "./lib/where";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
 import { useInfo, useMe } from "./api/queries";
 import { Login, Setup, useSetup } from "./pages/Start";
@@ -58,6 +59,7 @@ const Access = later<Mine>(() => import("./pages/Access"));
 const Audit = later<Mine>(() => import("./pages/Audit"));
 const Alerts = later<Mine>(() => import("./pages/Alerts"));
 const Users = later<Mine>(() => import("./pages/Users"));
+const Teams = later<Mine>(() => import("./pages/Teams"));
 const Settings = later<Mine>(() => import("./pages/Settings"));
 const Account = later<Mine>(() => import("./pages/Account"));
 const Transfer = later<Mine>(() => import("./pages/Transfer"));
@@ -87,6 +89,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   audit: Audit,
   alerts: Alerts,
   users: Users,
+  teams: Teams,
   settings: Settings,
   account: Account,
   import: Transfer,
@@ -278,7 +281,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/devices" element={<Devices me={me} />} />
               {/* Before a device's page, which would take "find" and "compare" for a device. */}
               <Route path="/devices/compare" element={<Compare me={me} />} />
-              <Route path="/devices/find" element={can(me, "operator") ? <Find me={me} /> : <Navigate to="/devices" replace />} />
+              <Route path="/devices/find" element={everywhere(me, "operator") ? <Find me={me} /> : <Navigate to="/devices" replace />} />
               <Route path="/devices/:id" element={<DevicePage me={me} />} />
               <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
               <Route path="/photos" element={<Photos me={me} />} />
@@ -301,10 +304,11 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/jobs" element={<Jobs me={me} />} />
               <Route path="/jobs/:id" element={<Jobs me={me} />} />
               {me.can_console && <Route path="/consoles" element={<Consoles me={me} />} />}
-              {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
+              {everywhere(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
               {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
-              {can(me, "operator") && <Route path="/alerts/*" element={<Alerts me={me} />} />}
-              {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
+              {everywhere(me, "operator") && <Route path="/alerts/*" element={<Alerts me={me} />} />}
+              {everywhere(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
+              <Route path="/teams/*" element={<Teams me={me} />} />
               {can(me, "admin") && <Route path="/users/*" element={<Users me={me} />} />}
               {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
               <Route path="/account/*" element={<Account me={me} />} />

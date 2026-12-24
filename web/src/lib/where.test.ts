@@ -1,0 +1,39 @@
+import { expect, test } from "vitest";
+import type { S } from "../api/client";
+import { everywhere, mayAt, narrow, placesFor } from "./where";
+
+const me = (where: Partial<S["Where"]>, role: S["Me"]["role"] = "operator") => ({ role, where: { everywhere: "", sites: [], rooms: [], teams: [], ...where } }) as unknown as S["Me"];
+
+test("a role everywhere holds for whatever there is", () => {
+  const all = me({ everywhere: "operator" });
+  expect(narrow(all)).toBe(false);
+  expect(everywhere(all, "operator")).toBe(true);
+  expect(everywhere(all, "admin")).toBe(false);
+  expect(mayAt(all, "operator", {})).toBe(true);
+  expect(everywhere(null, "viewer")).toBe(false);
+});
+
+test("a role in a room or for a team holds there alone", () => {
+  const some = me({ rooms: [{ id: 1, role: "operator" }, { id: 2, role: "viewer" }], sites: [{ id: 9, role: "operator" }], teams: [{ id: 5, role: "operator" }] });
+  expect(narrow(some)).toBe(true);
+  expect(everywhere(some, "viewer")).toBe(false);
+  expect(mayAt(some, "operator", { room_id: 1 })).toBe(true);
+  expect(mayAt(some, "operator", { room_id: 2 })).toBe(false);
+  expect(mayAt(some, "viewer", { room_id: 2 })).toBe(true);
+  // A device of their team in a room that they are not given.
+  expect(mayAt(some, "operator", { room_id: 7, team: { id: 5 } })).toBe(true);
+  expect(mayAt(some, "operator", { room_id: 7, team: { id: 6 } })).toBe(false);
+  // One in no rack, of nobody.
+  expect(mayAt(some, "operator", { room_id: null, team: null })).toBe(false);
+  expect(mayAt(some, "operator", { site_id: 9 })).toBe(true);
+  expect(mayAt(some, "admin", { room_id: 1 })).toBe(false);
+  expect(placesFor(some, "operator", [{ id: 1 }, { id: 2 }, { id: 3 }])).toEqual([{ id: 1 }]);
+});
+
+test("a viewer of everything who is an operator in one room", () => {
+  const both = me({ everywhere: "viewer", rooms: [{ id: 1, role: "operator" }] });
+  expect(narrow(both)).toBe(false);
+  expect(mayAt(both, "viewer", { room_id: 3 })).toBe(true);
+  expect(mayAt(both, "operator", { room_id: 3 })).toBe(false);
+  expect(mayAt(both, "operator", { room_id: 1 })).toBe(true);
+});

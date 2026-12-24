@@ -183,6 +183,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/clusters?cluster=${id}`;
     case "room":
       return `/plan/${id}`;
+    case "team":
+      return `/teams/${id}`;
     case "rack_check":
       return `/checks/${id}`;
     case "rack_reservation":

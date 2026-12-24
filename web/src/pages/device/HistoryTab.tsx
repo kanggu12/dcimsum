@@ -438,6 +438,7 @@ const fieldWords: Record<string, string> = {
   kind: "device.kind",
   status: "device.status",
   role_id: "device.role",
+  team_id: "teams.one",
   rack_id: "device.rack",
   position_u: "device.position",
   height_u: "device.height",
@@ -484,6 +485,12 @@ export function diff(before: unknown, after: unknown): { field: string; was: unk
   const out: { field: string; was: unknown; now: unknown }[] = [];
   for (const f of Object.keys(fieldWords)) {
     if (JSON.stringify(b[f] ?? null) === JSON.stringify(a[f] ?? null)) continue;
+    if (f === "team_id") {
+      // The name comes in the team itself, which is that of the rack for a device without one of its own.
+      const own = (o: Obj) => (o[f] ? ((o.team as { name?: string } | null)?.name ?? o[f]) : null);
+      out.push({ field: f, was: own(b), now: own(a) });
+      continue;
+    }
     const n = nameOf[f];
     out.push({ field: f, was: n ? b[n] || b[f] : b[f], now: n ? a[n] || a[f] : a[f] });
   }

@@ -31,7 +31,7 @@ import { more } from "../lib/more";
 import { kwText, numberText } from "../lib/facts";
 import { inkOf, toneOf, useHeat } from "../lib/heat";
 import { keyOf } from "../lib/keys";
-import { fitRack, inWay } from "../lib/rackfit";
+import { fitRack, inWay, othersIn } from "../lib/rackfit";
 import { finds, said, sumUp, views, type View } from "../lib/rackview";
 import { keptBlocks, ofRack, spanOf, type Kept } from "../lib/reserve";
 import { inOrder } from "../lib/text";
@@ -180,7 +180,7 @@ function RackView({ me }: { me: S["Me"] }) {
   // Remembered for the search to offer; one that was deleted is no longer offered.
   useSeen(rack ? { kind: "rack", id: rack.id, name: rack.name, where: rack.room_name } : null);
   useGone("rack", id, lost(rackQ));
-  const fit = useMemo(() => fitRack(height, devices), [height, devices]);
+  const fit = useMemo(() => fitRack(height, [...devices, ...othersIn(rack?.taken)]), [height, devices, rack?.taken]);
   const byId = useMemo(() => new Map(shownAll.map((d) => [d.id, d])), [shownAll]);
   // Its power is what its PDUs measure, when all of them do: that has the switches in it.
   const metered = rack?.pdu_power_w;

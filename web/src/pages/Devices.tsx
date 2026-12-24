@@ -12,7 +12,7 @@ import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DevicesFile } from "../components/DevicesFile";
 import { CompareButton } from "../components/CompareButton";
-import { Combo, Field, useDebounced, withGone } from "../components/Fields";
+import { Combo, Field, useDebounced, withGone, type Option } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
@@ -22,6 +22,7 @@ import { Sheet, useToast } from "../components/Layer";
 import { DeviceNodes, NodeWord } from "../components/NodeState";
 import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
+import { NONE, TeamMark, teamQuery, useTeams } from "../components/Teams";
 import { pressed, ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
@@ -73,6 +74,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const status = one("status", statuses);
   const kind = one("kind", kinds);
   const room = Number(get("room")) || 0;
+  const team = Number(get("team")) || 0;
   const power = one("power", ["on", "off", "unknown"]);
   const health = one("health", healths);
   const issue = one("issue", codes);
@@ -126,6 +128,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     status: status ? [status] : undefined,
     kind: kind ? [kind] : undefined,
     room: room || undefined,
+    ...teamQuery(team),
     power: power || undefined,
     health: health || undefined,
     issue: issue || undefined,
@@ -177,7 +180,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     const shown = new Set(list.data.items.map((d) => d.id));
     setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
   }, [list.data, list.isPlaceholderData]);
-  const filtered = !!(q || status || kind || room || power || health || issue || show || cluster);
+  const filtered = !!(q || status || kind || room || team || power || health || issue || show || cluster);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
@@ -244,10 +247,24 @@ export function Devices({ me }: { me: S["Me"] }) {
     );
   };
 
-  const roomOptions = useMemo(
-    () => withGone([{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))], room, !!rooms.data, t("views.gone")),
-    [rooms.data, room, t],
-  );
+  // A room, or a team: one choice of both, as the row has no room for a filter more. Both at once come with a link alone.
+  const teams = useTeams().data?.items;
+  const where = room && team ? `room:${room} team:${team}` : room ? `room:${room}` : team ? `team:${team}` : "";
+  const whereOptions = useMemo(() => {
+    const all = rooms.data?.items ?? [];
+    const teamName = (id: number) => (id === NONE ? t("teams.none") : (teams?.find((x) => x.id === id)?.name ?? t("views.gone")));
+    const list: Option<string>[] = [
+      { value: "", label: t(teams?.length ? "teams.any_place" : "devices.any_room") },
+      ...(all.length > 1 ? all.map((r) => ({ value: `room:${r.id}`, label: r.name, text: r.name, hint: r.site_name })) : []),
+      ...(teams ?? []).map((x, i) => ({ value: `team:${x.id}`, label: t("where.team", { name: x.name }), text: x.name, rule: i === 0 })),
+      ...(teams?.length ? [{ value: `team:${NONE}`, label: t("teams.none") }] : []),
+    ];
+    if (room && team) list.push({ value: where, label: `${all.find((r) => r.id === room)?.name ?? t("views.gone")}, ${teamName(team)}` });
+    return withGone(list, where, !!rooms.data && !!teams, t("views.gone"));
+  }, [rooms.data, teams, room, team, where, t]);
+  const teamed = !!teams?.length;
+  // The team is a column while the list is about teams, and else where there is room for it.
+  const teamAt = team || /^-?team$/.test(sort) ? "hidden md:table-cell" : "hidden min-[1640px]:table-cell";
   // The filters of one choice share one width; what to show takes more, for its longer choices.
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
   // phone. The room's only when there is more than one room to choose. A combo is made for the
@@ -290,8 +307,25 @@ export function Devices({ me }: { me: S["Me"] }) {
       width: "xl:flex-[1_1_114px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))]} />,
     },
-    ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "xl:flex-[1_1_114px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+    ...(whereOptions.length > 2 || where
+      ? [
+          {
+            key: "room",
+            label: t(teamed ? "teams.filter.place" : "devices.filter.room"),
+            width: "xl:flex-[1_1_114px]",
+            combo: (id?: string) => (
+              <Combo
+                id={id}
+                value={where}
+                onChange={(v) => {
+                  const [kind, n] = v.split(" ")[0]!.split(":");
+                  update({ room: kind === "room" ? n! : null, team: kind === "team" ? n! : null });
+                }}
+                options={whereOptions}
+              />
+            ),
+          },
+        ]
       : []),
     {
       key: "power",
@@ -371,7 +405,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     },
   ];
   // How many of them are set, on the phone's button.
-  const chosen = [status, kind, room, power, health || issue, cluster, show].filter(Boolean).length;
+  const chosen = [status, kind, room || team, power, health || issue, cluster, show].filter(Boolean).length;
   const clearFilters = () => {
     setText("");
     setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
@@ -528,6 +562,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                     {t("devices.col.kind")}
                   </Th>
                   <Th col="rack">{t("devices.col.place")}</Th>
+                  {teamed && (
+                    <Th col="team" className={teamAt}>
+                      {t("teams.one")}
+                    </Th>
+                  )}
                   <Th col="host_ip" className="hidden lg:table-cell">
                     {t("devices.col.ip")}
                   </Th>
@@ -572,7 +611,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -635,6 +674,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">{t("device.no_rack")}</span>
                         )}
                       </td>
+                      {teamed && (
+                        <td className={teamAt}>
+                          <TeamMark team={d.team} />
+                        </td>
+                      )}
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className={`${modelAt} max-w-[160px] truncate text-ink-2 min-[2000px]:max-w-[180px]`}>{d.observed.model || d.recorded_model}</td>
                       {life && (
@@ -750,6 +794,17 @@ export function Devices({ me }: { me: S["Me"] }) {
                       options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
                     />
                   </div>
+                  {teamed && (
+                    <div className="sm:w-[130px]">
+                      <Combo<number>
+                        value={-1}
+                        placeholder={t("teams.assign")}
+                        label={t("teams.assign")}
+                        onChange={(v) => bulk.mutate({ team_id: v })}
+                        options={[{ value: 0, label: t("teams.by_rack") }, ...(teams ?? []).map((x) => ({ value: x.id, label: x.name, text: x.name }))]}
+                      />
+                    </div>
+                  )}
                 </>
               )}
               {/* A place for those that are in no rack, all together. */}

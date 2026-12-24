@@ -273,7 +273,11 @@ func (s *Server) registerSAML(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		return &struct{ Body SAMLTry }{Body: tried(p, row.Answer)}, nil
+		out, err := s.triedSAML(ctx, p, row.Answer)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		return &struct{ Body SAMLTry }{Body: out}, nil
 	})
 
 	s.registerSAMLWay(api)
@@ -808,28 +812,32 @@ func (s *Server) takeTry(ctx context.Context, row *store.SAMLAnswer, relay strin
 	return &Away{Status: http.StatusSeeOther, Location: s.base + "/users/providers?" + url.Values{"provider": {itoa(int(row.ProviderID))}, "try": {relay}}.Encode()}
 }
 
-// tried is what came of a try, read with the settings of now.
-func tried(p *model.IdentityProvider, answer string) SAMLTry {
+// triedSAML is what came of a try, read with the settings of now.
+func (s *Server) triedSAML(ctx context.Context, p *model.IdentityProvider, answer string) (SAMLTry, error) {
 	out := SAMLTry{Attributes: []model.SAMLAttribute{}}
 	var w waiting
 	if answer == "" || json.Unmarshal([]byte(answer), &w) != nil {
-		return out
+		return out, nil
 	}
 	out.Done, out.Detail = true, w.Why
 	if w.Why != "" {
-		return out
+		return out, nil
 	}
 	out.NameID, out.Format, out.Encrypted = w.Subject, w.Format, w.Encrypted
 	out.Attributes = append(out.Attributes, w.Attributes...)
 	who, email, err := w.Person(&p.IdentityProviderFields)
 	out.Email = email
-	out.Found = &FoundPerson{Username: who.Username, DisplayName: who.Name, Groups: append([]string{}, who.Groups...), Role: sso.Role(&p.IdentityProviderFields, who.Groups)}
+	found, ferr := s.foundPerson(ctx, p, who)
+	if ferr != nil {
+		return out, ferr
+	}
+	out.Found = found
 	if err != nil {
 		out.Detail = err.Error()
-		return out
+		return out, nil
 	}
 	out.OK = out.Found.Role != ""
-	return out
+	return out, nil
 }
 
 // finishSAML signs in the browser that comes for an answer, if it is the one that asked for it.

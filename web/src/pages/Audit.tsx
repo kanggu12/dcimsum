@@ -47,6 +47,7 @@ const entities = [
   "work_order",
   "work_step",
   "rack_check",
+  "team",
   "calendar",
   "cluster",
   "cluster_node",

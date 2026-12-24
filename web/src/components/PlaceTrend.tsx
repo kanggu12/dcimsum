@@ -1,4 +1,4 @@
-// The power and the air of a place over time: a room, a rack, or everything. Power is what the PDUs of
+// The power and the air of a place over time: a room, a rack, the devices of a team, or everything. Power is what the PDUs of
 // a rack measure when all of them do, or else its devices added up; the air is the warmest inlet among
 // them, and of a rack a strip for each device, as which one it is is what is asked.
 import { useQuery } from "@tanstack/react-query";
@@ -17,13 +17,13 @@ import { besideOf, ScaleKey, Strip } from "./Strip";
 import { TimeBar, useRange, type Ranged } from "./TimeBar";
 
 type RangeQuery = { hours?: number; from?: number; to?: number; fit?: boolean };
-type PlaceOf = { room?: number; rack?: number };
+type PlaceOf = { room?: number; rack?: number; team?: number };
 
 export function usePlaceGraph(place: PlaceOf, query: RangeQuery | number, enabled = true) {
   const q = typeof query === "number" ? { hours: query } : query;
   return useQuery({
     queryKey: ["graph", place, q],
-    queryFn: () => call(api.GET("/graph", { params: { query: { room: place.room, rack: place.rack, ...q } } })),
+    queryFn: () => call(api.GET("/graph", { params: { query: { room: place.room, rack: place.rack, team: place.team, ...q } } })),
     // Once an hour is the step of it: asked again now and then, not at every event.
     staleTime: 5 * 60_000,
     placeholderData: (last) => last,

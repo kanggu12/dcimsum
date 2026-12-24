@@ -129,6 +129,7 @@ export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
   status: r.status,
   power_budget_w: r.power_budget_w ?? null,
   max_weight_kg: r.max_weight_kg ?? null,
+  team_id: r.team_id ?? null,
   description: r.description ?? "",
   tags: r.tags ?? [],
   locked: r.locked,

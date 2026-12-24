@@ -10,7 +10,7 @@ import { ChevronsUpDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { S } from "../api/client";
 import { useT } from "../i18n";
-import { plateOf, plateRect, standing, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
+import { isOthers, plateOf, plateRect, standing, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
 import { condition, type Said } from "../lib/rackview";
 import { keptBlocks, spanOf, type Kept } from "../lib/reserve";
 import { standOf } from "../lib/front";
@@ -610,9 +610,16 @@ export function Elevation({
           })}
           {drawn.map(({ p, from, onMove, away }) => {
             const d = devices.get(p.id);
-            if (!d) return null;
             const r = plateRect(p, height, uh, 100);
             const top = yOf(p.top);
+            // Something of another team, which who is signed in does not see: its units, and no more. It is not pressed.
+            if (isOthers(p.id))
+              return (
+                <div key={p.id} title={t("teams.other")} className="absolute flex items-center overflow-hidden rounded-[1px] border border-[var(--line-2)] bg-[color-mix(in_oklab,var(--panel)_55%,transparent)] text-ink-3" style={{ left: `${r.x}%`, width: `${r.w}%`, top: top + 1, height: r.h - 1 }}>
+                  {!compact || r.h >= 11 ? <span className={`min-w-0 truncate ${compact || r.h < 18 ? "px-1.5 text-[11px] leading-[13px]" : "px-2.5 leading-4"}`}>{t("teams.other")}</span> : null}
+                </div>
+              );
+            if (!d) return null;
             const bad = moving?.bad.has(p.id);
             const tall = r.h >= uh * 2;
             // Two units of a low rack hold both lines only when they stand close.

@@ -1,0 +1,216 @@
+// A team's page: what it has and how that is, its power over time, its racks, who is in it and which places they see.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Pencil } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { api, call, type S } from "../../api/client";
+import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
+import { can } from "../../components/Header";
+import { RackDot } from "../../components/Health";
+import { ListBox } from "../../components/ListBox";
+import { PlaceTrend, peakOf, usePlaceGraph } from "../../components/PlaceTrend";
+import { SkText } from "../../components/Skeleton";
+import { TimeBar, useRange } from "../../components/TimeBar";
+import { placeName } from "../../components/Where";
+import { useT } from "../../i18n";
+import { lastOf } from "../../lib/chart";
+import { kwText } from "../../lib/facts";
+import { queryOf } from "../../lib/range";
+import { inOrder } from "../../lib/text";
+import { rackTrouble } from "../plan/paint";
+import { TeamForm } from "./TeamForm";
+import { Usage } from "./Usage";
+
+export function TeamPage({ me }: { me: S["Me"] }) {
+  const { t, locale } = useT();
+  const id = Number(useParams().id);
+  const go = useNavigate();
+  const qc = useQueryClient();
+  const admin = can(me, "admin");
+  const [editing, setEditing] = useState(false);
+  const q = useQuery({ queryKey: ["team", id], queryFn: () => call(api.GET("/teams/{id}", { params: { path: { id } } })), enabled: id > 0, retry: false });
+  const racks = useQuery({ queryKey: ["racks", "of-team", id], queryFn: () => call(api.GET("/racks", { params: { query: { team: id, stats: true } } })), enabled: id > 0 });
+  const x = q.data;
+  if (q.error && !x) return <ErrorNote error={q.error} retry={() => q.refetch()} />;
+  // Whose own it is: of another team they see the name, and no more is told.
+  const theirs = me.where.everywhere !== "" || me.where.teams.some((w) => w.id === id);
+  const list = [...(racks.data?.items ?? [])].sort((a, b) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name));
+  return (
+    <>
+      <PageHead
+        title={
+          <span className="flex min-w-0 items-center gap-3">
+            <Link to="/teams" className="btn btn-quiet btn-icon -ml-1.5 flex-none" aria-label={t("teams.title")} title={t("teams.title")}>
+              <ChevronLeft size={16} />
+            </Link>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{x?.name ?? <SkText w={160} />}</span>
+            {x?.mark && <span className="tag">{x.mark}</span>}
+          </span>
+        }
+        facts={
+          x && theirs ? (
+            <>
+              {x.description && <span className="min-w-0 [overflow-wrap:anywhere]">{x.description}</span>}
+              <Link to={`/racks?team=${id}`} className="hover:text-ink hover:underline">
+                {t("racks.count", { n: x.racks })}
+              </Link>
+              <Link to={`/devices?team=${id}`} className="hover:text-ink hover:underline">
+                {t("plan.racks.devices", { n: x.devices })}
+              </Link>
+              <span>{t("teams.units", { n: x.units_used })}</span>
+              {x.power_w != null && <span>{t("rack.power", { now: kwText(locale, x.power_w) })}</span>}
+              {x.critical > 0 && (
+                <Link to={`/issues?team=${id}&level=critical`} className="text-bad hover:underline">
+                  {t("rack.critical", { n: x.critical })}
+                </Link>
+              )}
+              {x.warning > 0 && (
+                <Link to={`/issues?team=${id}`} className="text-warn hover:underline">
+                  {t("rack.warning", { n: x.warning })}
+                </Link>
+              )}
+            </>
+          ) : (
+            !x && <SkText w={280} />
+          )
+        }
+        actions={
+          admin &&
+          x && (
+            <button className="btn" onClick={() => setEditing(true)}>
+              <Pencil size={14} /> {t("action.edit")}
+            </button>
+          )
+        }
+      />
+      {x && !theirs && <Empty title={t("teams.not_yours")} />}
+      {x && theirs && (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          <Trend id={id} />
+          <section className="panel overflow-hidden lg:col-span-2" aria-label={t("teams.racks")}>
+            <div className="pane-head">
+              <h2>{t("teams.racks")}</h2>
+              {x.racks_in > x.racks && <span className="text-ink-3">{t("teams.racks_in", { n: x.racks_in - x.racks })}</span>}
+            </div>
+            <ListBox>
+              {list.length > 0 ? (
+                <table className="table">
+                  <tbody>
+                    {list.map((r) => (
+                      <tr key={r.id} className="cursor-pointer" onClick={() => go(`/racks/${r.id}`)}>
+                        <td>
+                          <span className="flex items-center gap-2.5">
+                            <RackDot trouble={rackTrouble(r)} rack={r} />
+                            <Link to={`/racks/${r.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                              {r.name}
+                            </Link>
+                          </span>
+                        </td>
+                        <td className="text-ink-2">{r.room_name}</td>
+                        <td className="w-[40%]">
+                          <span className="flex items-center gap-3">
+                            <span data-drawing className="track hidden h-2.5 min-w-0 flex-1 sm:block" aria-hidden="true">
+                              <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
+                            </span>
+                            <span className="mono w-[66px] flex-none text-right">
+                              {r.used_u} / {r.height_u}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="num mono hidden sm:table-cell">{r.stats?.power_w != null ? `${kwText(locale, r.stats.power_w)} kW` : <span className="text-ink-3">-</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                racks.data && (
+                  <Empty
+                    title={t("teams.racks.none")}
+                    action={
+                      admin && (
+                        <Link to="/racks" className="btn">
+                          {t("teams.racks.give")}
+                        </Link>
+                      )
+                    }
+                  />
+                )
+              )}
+            </ListBox>
+          </section>
+          <section className="panel" aria-label={t("teams.people")}>
+            <div className="pane-head">
+              <h2>{t("teams.people")}</h2>
+              <span className="text-ink-3">{x.members.length > 0 ? t("teams.people.n", { n: x.members.length }) : ""}</span>
+            </div>
+            <div className="px-4 pb-4 sm:px-5">
+              {x.members.length === 0 && <p className="text-ink-3">{t("teams.people.none")}</p>}
+              <ul className="flex flex-col">
+                {x.members.map((m) => (
+                  <li key={m.user_id} className="flex min-h-8 items-center gap-3 border-b border-line-soft last:border-b-0">
+                    <span className="min-w-0 flex-1 truncate">
+                      {m.display_name || m.username}
+                      {m.display_name && <span className="mono ml-2 text-ink-3">{m.username}</span>}
+                    </span>
+                    {m.by_group && <span className="flex-none text-ink-3">{t("teams.by_group")}</span>}
+                    <span className="flex-none text-ink-2">{t(`role.${m.role}`)}</span>
+                  </li>
+                ))}
+              </ul>
+              {x.places.length > 0 && (
+                <>
+                  <h3 className="mt-4 mb-1.5 font-[550]">{t("teams.places")}</h3>
+                  <ul className="flex flex-col">
+                    {x.places.map((p) => (
+                      <li key={`${p.site_id ?? ""}/${p.room_id ?? ""}`} className="flex min-h-8 items-center gap-3 border-b border-line-soft last:border-b-0">
+                        <span className="min-w-0 flex-1 truncate">{placeName(p)}</span>
+                        <span className="flex-none text-ink-2">{t(`role.${p.role}`)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          </section>
+          <div className="lg:col-span-3">
+            <Usage teams={[x]} only={id} />
+          </div>
+        </div>
+      )}
+      {editing && x && (
+        <TeamForm
+          team={x}
+          onClose={() => setEditing(false)}
+          onSaved={() => void qc.invalidateQueries({ queryKey: ["team", id] })}
+          onDeleted={() => go("/teams", { replace: true })}
+        />
+      )}
+    </>
+  );
+}
+
+// Trend is the power of the team's devices over time and the warmest air among them, once anything was read.
+function Trend({ id }: { id: number }) {
+  const { t, locale } = useT();
+  const ranged = useRange("168");
+  const g = usePlaceGraph({ team: id }, queryOf(ranged.range)).data;
+  const ever = usePlaceGraph({ team: id }, { hours: 4320, fit: true }).data;
+  if (!g || !ever || (lastOf(ever.watts) === null && lastOf(ever.inlet_c) === null)) return null;
+  const top = peakOf(g);
+  return (
+    <section className="panel lg:col-span-3">
+      <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 sm:py-3">
+        <span className="flex flex-wrap items-baseline gap-x-5">
+          <h2>{t("place.title")}</h2>
+          {top > 0 && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, top) })}</span>}
+        </span>
+        <div className="sm:ml-auto">
+          <TimeBar ranged={ranged} compare />
+        </div>
+      </div>
+      <div className="px-4 pt-1 pb-5 sm:px-5">
+        <PlaceTrend place={{ team: id }} ranged={ranged} />
+      </div>
+    </section>
+  );
+}

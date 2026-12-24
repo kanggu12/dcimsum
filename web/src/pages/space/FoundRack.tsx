@@ -1,14 +1,15 @@
 // A rack that takes the devices: drawn small with their units in the accent, and beside it what is left of
 // its limits after them. The racks stand on one line, so that their heights are compared.
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
-import type { S } from "../../api/client";
+import { api, call, type S } from "../../api/client";
 import { useManyRooms, useRoomNames } from "../../api/queries";
 import { Elevation } from "../../components/Elevation";
 import { useKept } from "../../components/kept";
 import { useT } from "../../i18n";
 import { numberText } from "../../lib/facts";
-import { fitRack, type Face, type Mount } from "../../lib/rackfit";
+import { fitRack, othersIn, type Face, type Mount } from "../../lib/rackfit";
 import { plannedKept, spanOf, type Found, type Wish } from "../../lib/reserve";
 import { tightText } from "../../lib/space";
 import { useRackDevices } from "../rack/Place";
@@ -30,7 +31,8 @@ export function FoundRack({ found: r, wish, uh, tall, first, spread, children }:
   // Units that a work order will fill are taken as well: left out, a gap under the ones found had no reason.
   const kept = useMemo(() => [...reserved, ...plannedKept(r.planned)], [reserved, r.planned]);
   const devices = there ?? none;
-  const fit = useMemo(() => fitRack(r.height_u, devices), [r.height_u, devices]);
+  const taken = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) }).data?.items.find((x) => x.id === r.rack_id)?.taken;
+  const fit = useMemo(() => fitRack(r.height_u, [...devices, ...othersIn(taken)]), [r.height_u, devices, taken]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
   const face: Face = wish.face;
   const ghosts = useMemo((): (Mount & { name: string })[] => r.places.map((p, i) => ({ id: -1 - i, name: p.name ?? "", position_u: p.position_u, height_u: p.height_u, face, full_depth: wish.full_depth, bays: p.bays, bay: p.bay })), [r.places, face, wish.full_depth]);

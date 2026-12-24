@@ -16,6 +16,7 @@ import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { can } from "../components/Header";
+import { AssignTeam, NONE, TeamFilter, TeamMark, useTeams } from "../components/Teams";
 import { ViewActions, ViewRow } from "../components/Views";
 import { rackTrouble } from "./plan/paint";
 import { AddRacks, useRooms } from "./rack/AddRacks";
@@ -45,6 +46,8 @@ const weighs = (r: RackRow) => r.weight_kg ?? (r.devices === 0 ? 0 : undefined);
 const by = {
   name: (r: RackRow) => r.name,
   room: (r: RackRow) => r.room_name,
+  // One of no team goes last in either direction.
+  team: (r: RackRow) => r.team?.name,
   units: (r: RackRow) => r.used_u / r.height_u,
   devices: (r: RackRow) => r.devices,
   power: (r: RackRow) => drawn(r),
@@ -114,9 +117,12 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const roomList = useRooms(operator);
   const [adding, setAdding] = useState(false);
   useAdding(() => setAdding(true), operator);
+  // The column and the choice are there once there are teams.
+  const teamed = !!useTeams().data?.items.length;
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const room = Number(params.get("room")) || 0;
+  const team = Number(params.get("team")) || 0;
   const sort = params.get("sort") || "name";
   const show = shows.find((s) => s === params.get("show")) ?? "";
   const [text, setText] = useState(q);
@@ -144,11 +150,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // When each rack was last checked at the rack, asked once for all of them.
   const checked = useRacksChecked().by;
   const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
-  const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r))), q), sort, checked), [all, room, show, q, sort, checked]);
+  const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!team || (team === NONE ? !r.team : r.team?.id === team)) && (!show || shown[show](r))), q), sort, checked), [all, room, team, show, q, sort, checked]);
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
-  const filtered = !!(q || room || show);
+  const filtered = !!(q || room || team || show);
   const clear = () => {
     setText("");
     setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
@@ -181,7 +187,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
     return (
       <th className={className} aria-sort={on ? (sort === col ? "ascending" : "descending") : undefined}>
         {/* Words start from A, and checks from the oldest; a number is asked for to see the most of it. */}
-        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" || col === "checked" ? col : `-${col}` })}>
+        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" || col === "team" || col === "checked" ? col : `-${col}` })}>
           {children}
           {on && (sort === col ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
         </button>
@@ -247,6 +253,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <Combo value={room} onChange={(v) => update({ room: v })} label={t("racks.col.room")} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.map(([id, name]) => ({ value: id, label: name }))], room, !!all, t("views.gone"))} />
           </div>
         )}
+        <TeamFilter value={team} onChange={(v) => update({ team: v })} className="w-full sm:w-[180px]" />
         <div className="w-full sm:w-[180px]">
           <Combo value={show} onChange={(v) => update({ show: v })} label={t("devices.filter.show")} options={[{ value: "" as typeof show, label: t("racks.show_all") }, ...shows.map((s) => ({ value: s as typeof show, label: t(`racks.only_${s}`) }))]} />
         </div>
@@ -281,6 +288,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="room" className="hidden sm:table-cell">
                     {t("racks.col.room")}
                   </Th>
+                  {teamed && (
+                    <Th col="team" className="hidden lg:table-cell">
+                      {t("teams.one")}
+                    </Th>
+                  )}
                   <Th col="issues">{t("racks.col.issues")}</Th>
                   {/* On a phone the figures stand alone, at the right; elsewhere the bar before them leads. */}
                   <Th col="units" className="max-sm:text-right">
@@ -334,6 +346,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         </span>
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
+                      {teamed && (
+                        <td className="hidden lg:table-cell">
+                          <TeamMark team={r.team} />
+                        </td>
+                      )}
                       <td>
                         {/* Each level by its own sign, as the devices have them. */}
                         {(s && s.critical + s.warning > 0) || r.own_health ? (
@@ -444,6 +461,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
               <Columns3 size={14} /> {t("rack.beside.these")}
             </button>
+            {operator && teamed && <AssignTeam racks={chosen.map((r) => r.id)} onDone={() => setPicked(new Set())} />}
             {chosen.length > MOST && <span className="truncate text-ink-3">{t("rack.beside.most", { n: MOST })}</span>}
             <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />

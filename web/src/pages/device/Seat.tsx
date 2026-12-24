@@ -8,7 +8,7 @@ import { useWidth } from "../../components/Chart";
 import { Front } from "../../components/Front";
 import { HealthDot } from "../../components/Health";
 import { useT } from "../../i18n";
-import { fitRack, plateOf } from "../../lib/rackfit";
+import { fitRack, othersIn, plateOf } from "../../lib/rackfit";
 import { inOrder } from "../../lib/text";
 import { useDevice } from "./parts";
 
@@ -64,7 +64,7 @@ export function Seat({ grows }: { grows?: boolean }) {
         </Link>
       </div>
       <div className="flex grow items-stretch gap-5 border-t border-line px-4 pt-4 pb-5 sm:px-5">
-        <Small height={height} devices={mates.data?.items ?? []} d={d} />
+        <Small height={height} devices={mates.data?.items ?? []} taken={rack?.taken} d={d} />
         {/* From the top of the rack's drawing to its foot. */}
         <div className={`flex min-w-0 flex-1 flex-col gap-3 ${d.position_u == null ? "" : "justify-between"}`}>
           {d.position_u != null && beside(above, t("detail.seat.above"))}
@@ -97,7 +97,7 @@ function Face({ d }: { d: S["Device"] }) {
 // Small is the rack: a line a unit, what stands in it in grey, and the device in ice. One in no
 // unit, as a PDU down the side of the frame, is a bar beside the whole of it. It is as high as its
 // pane has room for, and never less than three pixels a unit.
-function Small({ height, devices, d }: { height: number; devices: S["Device"][]; d: S["Device"] }) {
+function Small({ height, devices, taken, d }: { height: number; devices: S["Device"][]; taken?: S["Rack"]["taken"]; d: S["Device"] }) {
   const W = 60;
   const least = height * (height > 24 ? 3 : 6);
   const box = useRef<HTMLDivElement>(null);
@@ -112,7 +112,7 @@ function Small({ height, devices, d }: { height: number; devices: S["Device"][];
     return () => ro.disconnect();
   }, [least]);
   const side = d.position_u == null ? 8 : 0;
-  const fit = fitRack(height, devices);
+  const fit = fitRack(height, [...devices, ...othersIn(taken)]);
   const plates = [...fit[d.face === "rear" ? "rear" : "front"]];
   const own = d.position_u != null && d.height_u > 0 ? plateOf(d, d.face, height) : null;
   // Every edge on a whole pixel, whatever a unit comes to: the lines between the units are then all

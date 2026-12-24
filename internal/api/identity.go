@@ -49,6 +49,18 @@ type FoundPerson struct {
 	DisplayName string   `json:"display_name"`
 	Groups      []string `json:"groups" nullable:"false"`
 	Role        string   `json:"role" doc:"viewer, operator or admin; empty for someone who is not let in."`
+	Everywhere  bool     `json:"everywhere" doc:"Whether the role holds in every place. Without it, it holds for the places and the teams that their groups are given."`
+}
+
+// foundPerson is what somebody whom a provider knows could do here.
+func (s *Server) foundPerson(ctx context.Context, p *model.IdentityProvider, who *sso.Identity) (*FoundPerson, error) {
+	f := &FoundPerson{Username: who.Username, DisplayName: who.Name, Groups: append([]string{}, who.Groups...), Role: sso.Role(&p.IdentityProviderFields, who.Groups)}
+	if f.Everywhere = f.Role != ""; f.Everywhere {
+		return f, nil
+	}
+	var err error
+	f.Role, err = s.store.PlacesRole(ctx, s.store.Read(), p, who.Groups, sso.SameGroup)
+	return f, err
 }
 
 func (s *Server) registerIdentity(api huma.API) {
@@ -209,7 +221,11 @@ func (s *Server) registerIdentity(api huma.API) {
 				who, err = d.Look(ctx, strings.TrimSpace(in.Body.Username))
 			}
 			if who != nil {
-				out.Found = &FoundPerson{Username: who.Username, DisplayName: who.Name, Groups: append([]string{}, who.Groups...), Role: sso.Role(&p.IdentityProviderFields, who.Groups)}
+				found, ferr := s.foundPerson(ctx, p, who)
+				if ferr != nil {
+					return nil, s.fail(ctx, ferr)
+				}
+				out.Found = found
 			}
 			if errors.Is(err, sso.ErrWrong) {
 				err = errors.New("nobody is found by this name")

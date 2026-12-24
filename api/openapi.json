@@ -7115,6 +7115,10 @@
           "display_name": {
             "type": "string"
           },
+          "everywhere": {
+            "description": "Whether the role holds in every place. Without it, it holds for the places and the teams that their groups are given.",
+            "type": "boolean"
+          },
           "groups": {
             "items": {
               "type": "string"
@@ -7133,7 +7137,8 @@
           "username",
           "display_name",
           "groups",
-          "role"
+          "role",
+          "everywhere"
         ],
         "type": "object"
       },

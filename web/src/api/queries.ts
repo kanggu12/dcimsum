@@ -98,14 +98,14 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space"],
+  device: ["teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space"],
   // A label says the names and places of what it is stuck on.
-  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks", "rack-reservations", "space"],
+  rack: ["teams", "team", "racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks", "rack-reservations", "space"],
   // Units that are reserved: they count toward what is left of their rack, and one past its day is an issue.
   rack_reservation: ["rack-reservations", "racks", "rack", "space", "issues", "overview", "work-order"],
   // The spare parts are listed under the rooms that keep them, and the panels and the racks' budgets
   // on the power page are named with their room.
-  room: ["rooms", "room", "monitoring", "limits", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels"],
+  room: ["me", "rooms", "room", "monitoring", "limits", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels"],
   // An issue of no device: of a rack, of a room or of the installation.
   issue: ["issues", "overview", "racks", "rack"],
   // A ticket that was opened, or whose state changed: it stands beside its issues and on its work order.
@@ -132,7 +132,9 @@ export const affects: Record<string, string[]> = {
   host_key: ["host-keys"],
   tls_pin: ["tls-pins"],
   // The views somebody shared go with their account.
-  user: ["users", "me", "tokens", "views"],
+  user: ["users", "me", "tokens", "views", "teams", "team"],
+  // What a person sees comes of the teams they are in, and a team's name stands on its racks and devices.
+  team: ["teams", "team", "team-usage", "me", "users", "racks", "rack", "devices", "device"],
   view: ["views"],
   token: ["tokens"],
   // Who may turn devices on and off is a setting, and what the page offers follows it.

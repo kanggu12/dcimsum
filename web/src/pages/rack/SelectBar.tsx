@@ -12,6 +12,7 @@ import { Combo, Field, TagInput } from "../../components/Fields";
 import { FootBar } from "../../components/FootBar";
 import { Dialog, useToast } from "../../components/Layer";
 import { PowerMenu } from "../../components/Power";
+import { useTeams } from "../../components/Teams";
 import { useT } from "../../i18n";
 import { rackKeys } from "./move";
 
@@ -25,6 +26,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
   const problem = useProblemText();
   const [tagging, setTagging] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const teams = useTeams().data?.items;
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
   const bulk = useMutation({
     mutationFn: (set: S["BulkSet"]) => call(api.POST("/devices/bulk", { body: { items: devices.map((d) => ({ id: d.id, version: d.version })), set } })),
@@ -78,6 +80,18 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
                     options={[{ value: 0, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
                   />
                 </div>
+                {!!teams?.length && (
+                  <div className="w-[calc(50%-5px)] sm:w-[130px]">
+                    {/* Of no team of their own they are of the one that their rack is of. */}
+                    <Combo<number>
+                      value={-1}
+                      placeholder={t("teams.assign")}
+                      label={t("teams.assign")}
+                      onChange={(v) => bulk.mutate({ team_id: v })}
+                      options={[{ value: 0, label: t("teams.by_rack") }, ...teams.map((x) => ({ value: x.id, label: x.name, text: x.name }))]}
+                    />
+                  </div>
+                )}
               </>
             )}
             <CompareButton ids={devices.map((d) => d.id)} className="flex-auto sm:flex-none" iconClass={sign} />

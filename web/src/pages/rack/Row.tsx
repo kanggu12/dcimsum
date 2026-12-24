@@ -12,7 +12,7 @@ import { RackDot } from "../../components/Health";
 import { useT } from "../../i18n";
 import { kwText, numberText } from "../../lib/facts";
 import { useHeat } from "../../lib/heat";
-import { fitRack, type Face } from "../../lib/rackfit";
+import { fitRack, othersIn, type Face } from "../../lib/rackfit";
 import { said, sumUp, type Said, type View } from "../../lib/rackview";
 import { ofRack, type Kept } from "../../lib/reserve";
 import { rowOf } from "../../lib/row";
@@ -329,7 +329,7 @@ const RackInRow = memo(function RackInRow({
     return () => eye.disconnect();
   }, [devices, see, rack.id]);
   const here = devices ?? none;
-  const fit = useMemo(() => fitRack(rack.height_u, here), [rack.height_u, here]);
+  const fit = useMemo(() => fitRack(rack.height_u, [...here, ...othersIn(rack.taken)]), [rack.height_u, rack.taken, here]);
   const byId = useMemo(() => new Map(here.map((d) => [d.id, d])), [here]);
   const kept = useMemo(() => ofRack(all, rack.id), [all, rack.id]);
   // What it would hold with the devices on their way to it, and without those on their way out.

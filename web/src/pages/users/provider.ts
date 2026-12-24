@@ -46,6 +46,7 @@ export type Form = {
   operator_groups: string[];
   viewer_groups: string[];
   default_role: "none" | "viewer" | "operator";
+  place_groups: S["PlaceGroup"][];
 };
 
 export const shape = (p?: S["IdentityProvider"]): Form => ({
@@ -78,6 +79,7 @@ export const shape = (p?: S["IdentityProvider"]): Form => ({
   operator_groups: p?.operator_groups ?? [],
   viewer_groups: p?.viewer_groups ?? [],
   default_role: (p?.default_role as Form["default_role"]) ?? "none",
+  place_groups: p?.place_groups ?? [],
 });
 
 // bodyOf is the form as the server takes it. What is not typed of the secret is not sent, and
@@ -91,6 +93,7 @@ export function bodyOf(f: Form): S["IdentityProviderInput"] {
     operator_groups: f.operator_groups,
     viewer_groups: f.viewer_groups,
     default_role: f.default_role,
+    place_groups: f.place_groups.filter((g) => g.name.trim()).map((g) => ({ ...g, name: g.name.trim() })),
     ...(f.secret ? { secret: f.secret } : {}),
   };
   if (f.variant === "oidc")

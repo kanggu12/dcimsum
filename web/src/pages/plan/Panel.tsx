@@ -33,7 +33,7 @@ import { useT } from "../../i18n";
 import { changeOf, isLocked, isNew, keyFor, type Draft, type Item, type Look, type TextSize } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
 import { footprint, type Pos } from "../../lib/floor";
-import { fitRack, type Face } from "../../lib/rackfit";
+import { fitRack, othersIn, type Face } from "../../lib/rackfit";
 import { condition, said, sumUp } from "../../lib/rackview";
 import { inOrder } from "../../lib/text";
 import { besidePath, MOST } from "../rack/Beside";
@@ -735,7 +735,7 @@ function RackBody({ rack, stats, devices, sought, links, editing, onPick }: { ra
   }, [foundId, face]);
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
   const kept = useKept(rack.id).all;
-  const fit = useMemo(() => fitRack(rack.height_u, mine), [rack.height_u, mine]);
+  const fit = useMemo(() => fitRack(rack.height_u, [...mine, ...othersIn(rack.taken)]), [rack.height_u, mine, rack.taken]);
   const byId = useMemo(() => new Map(mine.map((d) => [d.id, d])), [mine]);
   const drift = stats?.drift ?? 0;
   return (
