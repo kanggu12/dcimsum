@@ -152,3 +152,27 @@ func TestAStoreThatDoesNotAnswer(t *testing.T) {
 		t.Error("a read goes on through a host that is trusted no longer")
 	}
 }
+
+// TestAChainOfAHostNoLongerTrusted: a chain that is in use all the time is asked about as well, as where only BMCs are read
+// through it.
+func TestAChainOfAHostNoLongerTrusted(t *testing.T) {
+	j := newServer(t, "jump", "j")
+	c := New()
+	defer c.Close()
+	tr := &asking{trust: newTrust()}
+	tg := newServer(t, "probe", "secret").kept()
+	tg.Hops, tg.Keep = []collect.Hop{j.hop()}, 0
+	read(t, c, tg, tr)
+	read(t, c, tg, tr)
+	if n := j.conns.Load(); n != 1 {
+		t.Fatalf("%d connections to the jump host for two reads", n)
+	}
+	_, port := j.addr()
+	tr.not.Store(port)
+	if _, err := c.Collect(ctx(t), tg, tr); err != nil && collect.ClassOf(err) != collect.HostKeyChanged {
+		t.Errorf("%s: %v", collect.ClassOf(err), err)
+	}
+	if n := j.conns.Load(); n != 2 {
+		t.Errorf("%d connections to the jump host once it is not trusted, want another", n)
+	}
+}

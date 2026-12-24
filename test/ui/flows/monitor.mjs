@@ -135,6 +135,9 @@ export default async function (t) {
     const listed = await log.locator("ul li").filter({ hasText: /\d\d:\d\d/ }).count();
     const kept = (await api.get(`/device-events?device=${kernel.device_id}&source=os&q=${encodeURIComponent(kernel.subject)}&limit=100`)).items.length;
     await t.check("device: the kernel's log is in sight with the entries of that part", seen && listed === Math.min(kept, 12), `${listed} of ${kept}`);
+    // Another time asked for leaves what the issue led to.
+    await log.getByRole("radio", { name: "30 d" }).click();
+    await t.check("device: the entries of the part stay picked in another time", await waitFor(async () => page.url().includes("time=720")) && page.url().endsWith(`#kernel.hardware/${kernel.subject}`) && (await log.getByRole("button", { name: /^Show all entries/ }).count()) === 1, page.url());
     await log.getByRole("button", { name: /^Show all entries/ }).click();
     await t.check("device: and with all of them when that is taken away", await waitFor(async () => (await log.getByRole("button", { name: /^Show all entries/ }).count()) === 0));
     // Whoever may only look is told that something happened, and not in the kernel's own words.

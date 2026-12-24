@@ -1,6 +1,8 @@
 // A definition of an SNMP device as its form holds it, and as a file has it: numbers and the words of states are
 // typed as text, and what makes no sense for a value is left out of what is sent.
 import type { S } from "../api/client";
+import type { Locale } from "../i18n";
+import { numberText } from "./facts";
 
 export type Entry = S["SNMPEntry"];
 export type Input = S["SNMPDefinitionInput"];
@@ -71,3 +73,7 @@ export function readFile(text: string): Pick<Input, "name" | "description" | "ob
     return null;
   }
 }
+
+// readText is a value that came back when a definition was tried. What is measured is written as the numbers of all pages
+// are; the server sends it as it is, with its unit. A version or a serial number is no number.
+export const readText = (locale: Locale, fact: SnmpFact | undefined, v: string): string => (fact?.unit ? v.replace(/^-?\d+(\.\d+)?/, (n) => numberText(locale, Number(n))) : v);

@@ -14,9 +14,9 @@ import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { Picked } from "../../components/Several";
 import { SkeletonRows, SkText, useArrive } from "../../components/Skeleton";
 import { useT, type Locale } from "../../i18n";
-import { duration, factLabel, numberText, valueText, type Translate } from "../../lib/facts";
+import { duration, factLabel, valueText, type Translate } from "../../lib/facts";
 import { save } from "../../lib/file";
-import { entryForm, entryOf, fileOf, isOID, isRoom, MOST, MOST_SHORT, placeOf, readFile, takesOne, unitsFor, type EntryForm, type Form, type Input, type SnmpFact } from "../../lib/snmpdefs";
+import { entryForm, entryOf, fileOf, isOID, isRoom, MOST, MOST_SHORT, placeOf, readFile, readText, takesOne, unitsFor, type EntryForm, type Form, type Input, type SnmpFact } from "../../lib/snmpdefs";
 import { useErrorText } from "../device/parts";
 import type { ListQ } from "./Credentials";
 
@@ -396,9 +396,6 @@ function DefinitionForm({ of: d, given, device, onClose }: { of?: Definition; gi
   );
 }
 
-// numbered writes a value as the numbers of all pages are: the server sends it as it is, with its unit.
-const numbered = (locale: Locale, v: string) => v.replace(/^-?\d+(\.\d+)?/, (n) => numberText(locale, Number(n)));
-
 // EntryRow is one value of a definition: what it is, where it is, and what came back when it was tried. Its
 // fields are under it while it is open.
 function EntryRow({ e, fact, facts, open, onOpen, onChange, onRemove, tried, fe }: { e: EntryForm; fact?: SnmpFact; facts: SnmpFact[]; open: boolean; onOpen: () => void; onChange: (v: Partial<EntryForm>) => void; onRemove: () => void; tried?: Tried; fe: (field: string) => string | undefined }) {
@@ -408,7 +405,7 @@ function EntryRow({ e, fact, facts, open, onOpen, onChange, onRemove, tried, fe 
   const units = fact?.unit ? (unitsFor[fact.unit] ?? []) : [];
   const wrong = tried && tried.problem && tried.problem !== "too_many";
   // The words of a state come as the server has them.
-  const read = tried?.read.map((r) => (states.length ? wordOf(t, locale, e.fact, r) : numbered(locale, r))) ?? [];
+  const read = tried?.read.map((r) => (states.length ? wordOf(t, locale, e.fact, r) : readText(locale, fact, r))) ?? [];
   // Why the definition cannot be saved yet.
   const lacks = !e.fact ? "defs.entry.needs.fact" : !isOID(e.oid) ? "defs.entry.needs.oid" : null;
   return (

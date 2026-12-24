@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryForm, entryOf, fileOf, placeOf, readFile, type SnmpFact } from "./snmpdefs";
+import { entryForm, entryOf, fileOf, placeOf, readFile, readText, type SnmpFact } from "./snmpdefs";
 
 const state: SnmpFact = { fact: "outlet.state", states: ["on", "off"], column: true };
 const watts: SnmpFact = { fact: "pdu.power_watts", unit: "W", column: false };
@@ -29,6 +29,11 @@ describe("a definition's file", () => {
     const text = JSON.stringify(fileOf(d));
     expect(text).not.toContain("device");
     expect(readFile(text)).toEqual({ name: d.name, description: "", object_id: d.object_id, entries: d.entries });
+  });
+  it("writes what is measured as a number, and a version or a serial number as it came", () => {
+    const firmware: SnmpFact = { fact: "snmp.firmware", column: false };
+    expect([readText("en", watts, "28250 W"), readText("en", watts, "-3.5 W")]).toEqual(["28,250 W", "-3.5 W"]);
+    expect(["6.10.4", "202011150042", "0451"].map((v) => readText("en", firmware, v))).toEqual(["6.10.4", "202011150042", "0451"]);
   });
   it("is told from another file", () => {
     for (const text of ["", "{}", "[]", '{"name":"x"}', '{"name":"x","entries":[1]}', '{"format":"dcimsum","version":1}']) expect(readFile(text)).toBeNull();

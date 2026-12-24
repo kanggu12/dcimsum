@@ -101,7 +101,7 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
             }
           />
         </ul>
-        <Silent items={silent} tab="/history" title={t("monitor.silent.bmc", { n: numberText(locale, silent.length) })} room={room} />
+        <Silent items={silent} tab="/history" title={t("monitor.silent.bmc", { n: numberText(locale, silent.length) })} />
       </section>
       <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section className={`panel flex min-w-0 flex-col ${older ? "xl:sticky xl:top-16 xl:self-start" : ""}`}>

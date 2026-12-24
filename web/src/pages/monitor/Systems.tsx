@@ -139,7 +139,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
             </span>
           </div>
           <Racks halls={halls} value={valueOf[m]} shade={(v) => shade(v)} text={pct} over={over?.id} onOver={setOver} onOpen={(r) => go(`/devices/${r.id}/trends`)} />
-          <Silent items={silent} tab="/history" title={t("monitor.silent.os", { n: numberText(locale, silent.length) })} room={room} />
+          <Silent items={silent} tab="/history" title={t("monitor.silent.os", { n: numberText(locale, silent.length) })} />
         </section>
         <section className={`panel flex min-w-0 flex-col ${racks > HIGH ? "lg:sticky lg:top-16 lg:self-start" : ""}`}>
           <div className="pane-head flex-wrap gap-y-1 py-2.5">

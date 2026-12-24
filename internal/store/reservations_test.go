@@ -445,6 +445,19 @@ func TestATallerDeviceTakesTheRoomOfTwo(t *testing.T) {
 	}
 }
 
+// TestATallDeviceInTheMiddle: what is left are the units that are free, and not all from the first of them to the last.
+func TestATallDeviceInTheMiddle(t *testing.T) {
+	s := open(t)
+	_, _, rack := fixture(t, s)
+	_, mina := person(t, s, "Mina")
+	id := reserve(t, mina, s, hold(rack, "batch", 1, 4, 4, 1))
+	in := at(rack, "tall", 2, 2)
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(mina, tx, &in, false); return err })
+	if r := kept(t, s, id); r.HeightU != 4 || r.Devices != 2 {
+		t.Errorf("%d units for %d devices are left, want 4 for 2", r.HeightU, r.Devices)
+	}
+}
+
 // TestAnUncountedReservationKeepsTheRest: one that does not say for how many devices it is ends with its last unit.
 func TestAnUncountedReservationKeepsTheRest(t *testing.T) {
 	s := open(t)

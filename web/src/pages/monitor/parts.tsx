@@ -1,6 +1,6 @@
 // What both pages of monitoring are made of: a tile with a figure and how all machines are spread over it, and the
 // line of those that do not answer.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useWidth } from "../../components/Chart";
 import { Figure } from "../../components/Mini";
@@ -95,22 +95,23 @@ export function Tile({ label, figure, more, picture, picked, onPick, span }: { l
 }
 
 // Silent are the machines whose one side does not answer: they are in no drawing over them, and are named here.
-export function Silent({ items, tab, title, room }: { items: { id: number; name: string; seen_at?: string | null }[]; tab: string; title: string; room: number }) {
+export function Silent({ items, tab, title }: { items: { id: number; name: string; seen_at?: string | null }[]; tab: string; title: string }) {
   const ctx = useT();
+  const [whole, setWhole] = useState(false);
   if (!items.length) return null;
   return (
     <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-line-soft px-4 py-3 sm:px-5">
       <span className="text-ink-3">{title}</span>
-      {items.slice(0, 12).map((i) => (
+      {(whole ? items : items.slice(0, 12)).map((i) => (
         <Link key={i.id} to={`/devices/${i.id}${tab}`} className="hover:underline">
           {i.name}
           {i.seen_at && <span className="ml-1.5 text-ink-3">{ago(ctx, i.seen_at)}</span>}
         </Link>
       ))}
-      {items.length > 12 && (
-        <Link to={`/devices?failing=1${room ? `&room=${room}` : ""}`} className="text-ink-3 hover:underline">
+      {!whole && items.length > 12 && (
+        <button type="button" onClick={() => setWhole(true)} className="text-ink-3 hover:underline">
           {ctx.t("monitor.more", { n: numberText(ctx.locale, items.length - 12) })}
-        </Link>
+        </button>
       )}
     </p>
   );

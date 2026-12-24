@@ -161,9 +161,14 @@ func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKe
 	if len(ch.clients) > 0 {
 		last := ch.clients[len(ch.clients)-1]
 		ch.mu.Unlock()
-		return ch, last, nil
+		// A host whose key an admin took the trust from is left, however long the chain has been in use.
+		if yes, err := ch.trusted(ctx, keys); err != nil || yes {
+			return ch, last, nil
+		}
+		ch.end()
+	} else {
+		ch.mu.Unlock()
 	}
-	ch.mu.Unlock()
 	// Another run may have failed to connect the chain while this one waited for it.
 	p.mu.Lock()
 	f, failed := p.fails[key]
@@ -285,6 +290,9 @@ func (ch *chain) trusted(ctx context.Context, keys collect.HostKeys) (bool, erro
 	}
 	ch.mu.Unlock()
 	for i, k := range seen {
+		if k.HostKeys == nil {
+			continue
+		}
 		if yes, err := trusted(ctx, collect.KeysVia(keys, ch.hops[:i]), ch.hops[i].Address, ch.hops[i].Port, k.keyType, k.key); err != nil || !yes {
 			return false, err
 		}

@@ -4,7 +4,7 @@
 import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { logAt } from "../lib/health";
@@ -46,18 +46,20 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   const ctx = useT();
   const { t } = ctx;
   // What is chosen is the address's: whoever opens a machine from here comes back to the same entries.
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const go = useNavigate();
+  const { hash } = useLocation();
   const one = <V extends string>(k: string, all: readonly V[], otherwise: V): V => all.find((x) => x === params.get(k)) ?? otherwise;
   const keep = (k: string, v: string, otherwise: string) => {
     const n = new URLSearchParams(params);
     if (v === otherwise) n.delete(k);
     else n.set(k, v);
-    setParams(n, { replace: true });
+    // What an issue led to stands behind the #, and stays.
+    go({ search: n.toString(), hash }, { replace: true });
   };
   const span = one("time", spans, first);
   const setSpan = (v: Span) => keep("time", v, first);
   // An issue of this log leads here, to the entries it was found from.
-  const { hash } = useLocation();
   const led = device ? logAt(hash, source) : null;
   const kinds = ["", ...kindsOf[source]] as const;
   const usual = kinds.find((k) => k === led) ?? "";

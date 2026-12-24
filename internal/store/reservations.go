@@ -596,7 +596,7 @@ func (s *Store) arrive(ctx context.Context, tx *sql.Tx, in *model.DeviceInput, f
 		}
 		if r.Devices > 0 && r.DeviceU > 0 {
 			// One that is higher than was planned takes the place of others too.
-			left.Devices = min(left.Devices, left.HeightU/r.DeviceU*max(r.DeviceBays, 1))
+			left.Devices = min(left.Devices, int64(len(open))/r.DeviceU*max(r.DeviceBays, 1))
 		}
 		switch {
 		case r.Devices > 0 && fresh:
