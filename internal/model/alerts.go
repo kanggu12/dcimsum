@@ -175,7 +175,7 @@ type AlertChannelInput struct {
 	Secret  *string `db:"-" json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"The secret a webhook's messages are signed with, the password for the mail server, the token of a Telegram bot, a Jira or an ntfy, the integration key of a PagerDuty, or the password or API key of a ServiceNow. Left out of a change, the stored one stays; empty takes it away."`
 	// Existing is asked of those that have something of their own for each issue: three hundred old issues are one
 	// message to a chat, and three hundred tickets.
-	Existing bool `db:"-" json:"existing,omitempty" writeOnly:"true" doc:"For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, or that a change of its conditions takes in. Without it, it begins with what comes after. The other kinds always tell of them, in one message."`
+	Existing bool `db:"-" json:"existing,omitempty" writeOnly:"true" doc:"For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, that a change of its conditions takes in, or that are left when a jira or a servicenow goes to another server from now on. Without it, it begins with what comes after. The other kinds always tell of them, in one message."`
 }
 
 // AlertTryInput is a channel that is tried or looked at before it is saved.

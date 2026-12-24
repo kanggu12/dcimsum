@@ -480,6 +480,34 @@ func (s *Store) SetWorkTicket(ctx context.Context, tx *sql.Tx, order, ticket int
 	return nil
 }
 
+// leaveTickets lets go of the tickets of a channel that goes to another server from now on: they are still where they
+// are, and what has the same number in the other one is somebody else's. What was waiting to be sent to them is not, and
+// the channel knows of no issue any more.
+func (s *Store) leaveTickets(ctx context.Context, tx *sql.Tx, channel int64) error {
+	now := model.Now()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{"UPDATE alert_sends SET state = 'failed', error = 'off', detail = 'the channel goes to another server now', next_at = NULL, done_at = ? WHERE channel_id = ? AND state = 'waiting' AND ticket_id IS NOT NULL", []any{now, channel}},
+		{"DELETE FROM alert_told WHERE channel_id = ?", []any{channel}},
+		{"DELETE FROM tickets WHERE channel_id = ? AND ticket_key = ''", []any{channel}},
+		// Their marks are given up as well: a ticket of the other server may be linked by the same key.
+		{"UPDATE tickets SET channel_id = NULL, check_at = NULL, ref = '" + leftKey + "' || id WHERE channel_id = ?", []any{channel}},
+	} {
+		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+			return mapError(err)
+		}
+	}
+	return nil
+}
+
+// LeaveTicket lets go of one that was opened while its channel was pointed at another server.
+func (s *Store) LeaveTicket(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE tickets SET channel_id = NULL, check_at = NULL WHERE id = ?", id)
+	return err
+}
+
 // DropChannelTickets takes away the tickets of a channel that opened none in truth, as those of the example.
 func (s *Store) DropChannelTickets(ctx context.Context, tx *sql.Tx, channel int64) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM tickets WHERE channel_id = ?", channel)

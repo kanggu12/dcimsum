@@ -546,6 +546,10 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 		if d.Ticket, err = e.store.GetTicket(ctx, e.store.Read(), *m.TicketID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			d, out = nil, outcome{Error: "protocol", Detail: err.Error(), Again: true}
 		}
+		if d != nil && d.Ticket != nil && (d.Ticket.ChannelID == nil || *d.Ticket.ChannelID != m.ChannelID) {
+			// The channel was pointed at another server a moment ago, which put an end to the message.
+			return true
+		}
 	}
 	if d != nil {
 		d.Step = m.Step

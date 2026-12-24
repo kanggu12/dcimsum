@@ -225,7 +225,8 @@ func (s *Store) CreateAlertChannel(ctx context.Context, tx *sql.Tx, in *model.Al
 
 // UpdateAlertChannel replaces a channel's fields, not its address and secret, if it is still at
 // version. One that is turned off no longer sends what was waiting: turned on again, it tells of
-// what is wrong then. existing is as when it is made, of the issues that it was not for before.
+// what is wrong then. existing is as when it is made, of the issues that it was not for before; one that opens tickets
+// and goes to another server from now on was for none.
 func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version int64, in *model.AlertChannelFields, existing bool) error {
 	if err := tidyChannel(ctx, tx, id, in); err != nil {
 		return err
@@ -238,9 +239,11 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	if cur.Kind != in.Kind {
 		return &FieldError{Code: "invalid", Field: "kind", Detail: "a channel stays of the kind it was made as"}
 	}
+	// Its tickets are those of the server that it went to.
+	moved := model.OpensTickets(in.Kind) && !cur.SamePlace(in)
 	apart := model.OfEach(in.Kind) && !existing
 	var before map[int64]string
-	if apart {
+	if apart && !moved {
 		if before, err = inScope(ctx, tx, cur); err != nil {
 			return err
 		}
@@ -253,6 +256,11 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	}
 	if err := writeChannelRooms(ctx, tx, id, in.RoomIDs); err != nil {
 		return err
+	}
+	if moved {
+		if err := s.leaveTickets(ctx, tx, id); err != nil {
+			return err
+		}
 	}
 	if apart {
 		if err := passOver(ctx, tx, &model.AlertChannel{Meta: model.Meta{ID: id}, AlertChannelFields: *in}, before); err != nil {
@@ -879,7 +887,8 @@ func (s *Store) EndAlert(ctx context.Context, tx *sql.Tx, id int64, r AlertResul
 			return err
 		}
 		if ticket.Valid {
-			if err := s.SaveTicket(ctx, tx, ticket.Int64, r.Ticket, now); err != nil {
+			// It is gone when the channel was pointed at another server while the answer was on its way.
+			if err := s.SaveTicket(ctx, tx, ticket.Int64, r.Ticket, now); err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
 		}
@@ -1004,6 +1013,8 @@ func (s *Store) ResendAlert(ctx context.Context, tx *sql.Tx, id int64, newKey, b
 		return 0, &FieldError{Code: "waiting", Detail: "it is still waiting to be sent"}
 	case !c.Enabled:
 		return 0, &FieldError{Code: "channel_off", Detail: "the channel is turned off"}
+	case v.Ticket != nil && (v.Ticket.ChannelID == nil || *v.Ticket.ChannelID != v.ChannelID):
+		return 0, &FieldError{Code: "other_server", Detail: "its ticket is on a server that the channel no longer goes to"}
 	}
 	now := model.Now()
 	again := AlertMessage{Content: v.Content, AlertSend: model.AlertSend{

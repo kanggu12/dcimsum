@@ -94,12 +94,17 @@ func (e *Engine) readDue(ctx context.Context) error {
 // readChannel reads the states of a channel's tickets that are due.
 func (e *Engine) readChannel(ctx context.Context, c *model.AlertChannel, r *reading, due model.Millis) error {
 	for range readRounds {
+		if any, err := e.store.TicketsToRead(ctx, e.store.Read(), c.ID, due, 1); err != nil || len(any) == 0 {
+			return err
+		}
+		now := e.now()
+		// The way before the tickets: a channel that is pointed at another server lets go of those it has, and none of
+		// them is asked for over there.
+		d, out := e.way(ctx, c.ID, "")
 		list, err := e.store.TicketsToRead(ctx, e.store.Read(), c.ID, due, readAtOnce)
 		if err != nil || len(list) == 0 {
 			return err
 		}
-		now := e.now()
-		d, out := e.way(ctx, c.ID, "")
 		var states map[string]*store.TicketNow
 		if d != nil {
 			ctx, cancel := context.WithTimeout(ctx, sendWait)
@@ -235,6 +240,14 @@ func (e *Engine) WorkTicket(ctx context.Context, channel int64, w *model.WorkOrd
 		}
 		if err := e.store.SaveTicket(ctx, tx, t.ID, now, model.Millis(e.now().UnixMilli())); err != nil {
 			return err
+		}
+		if cur, err := e.store.GetAlertChannel(ctx, tx, channel); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		} else if err == nil && !cur.SamePlace(&d.Channel.AlertChannelFields) {
+			// Pointed at another server meanwhile: this ticket is on the one before.
+			if err := e.store.LeaveTicket(ctx, tx, t.ID); err != nil {
+				return err
+			}
 		}
 		t, err = e.store.GetTicket(ctx, tx, t.ID)
 		return err
