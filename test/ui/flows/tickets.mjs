@@ -261,9 +261,9 @@ export default async function (t) {
     await t.check("refused: the channel has the ticket with a link and what was said", (await s.getByRole("link", { name: `Open ${key}` }).getAttribute("href")) === `${base}/browse/${key}` && (await said(s, "These tickets take nothing from dcimsum.")));
     await page.keyboard.press("Escape");
     await page.goto(`${t.base}/alerts/log?state=failed`);
+    // The rows are gray blocks first.
     const line = page.locator("main tbody tr").first();
-    await line.waitFor();
-    await t.check("refused: the log says at which ticket", (await line.innerText()).includes(key), await line.innerText());
+    await t.check("refused: the log says at which ticket", await said(line, key), await line.innerText());
     // Out of the way of what follows.
     write("DELETE FROM issues WHERE subject IN ('PSU 8', 'PSU 9')");
   });
