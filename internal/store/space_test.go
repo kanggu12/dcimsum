@@ -565,3 +565,78 @@ func TestSpaceOnItsOwnCircuits(t *testing.T) {
 		t.Errorf("%d of its parts are there, want %d", seen, len(want))
 	}
 }
+
+// TestSpaceRacksAsTheyAre: a rack that is over a limit already takes nothing, whatever was said of the devices, and one
+// that is only planned comes after those that stand there.
+func TestSpaceRacksAsTheyAre(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	over := rackOf(t, s, room, "over", 42, func(in *model.RackInput) { in.PowerBudgetW, in.MaxWeightKG = ptr(int64(500)), ptr(50.0) })
+	rackOf(t, s, room, "planned", 47, func(in *model.RackInput) { in.Status = "planned" })
+	in := at(over, "big", 1, 2)
+	in.WeightKG = ptr(60.0)
+	in.BMCProtocol, in.BMCAddress, in.CollectEnabled = "redfish", ptr("198.51.100.9"), true
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(AsSystem(ctx, "test"), tx, &in, false); return })
+	write(t, s, func(tx *sql.Tx) error {
+		run, err := s.StartRun(ctx, tx, id, "redfish", "status", nil)
+		if err != nil {
+			return err
+		}
+		return s.FinishRun(ctx, tx, run, id, "redfish", &Observation{Facts: map[string]any{"bmc.power_state": "on", "bmc.power_watts": 800.0}, Partial: true}, "ok", "", "", 10)
+	})
+	v := find(t, s, SpaceQuery{Count: 1, HeightU: 1, Limit: 50})
+	var names []string
+	for _, r := range v.Racks {
+		names = append(names, r.RackName)
+	}
+	if len(names) == 0 || names[len(names)-1] != "planned" || slices.Contains(names, "over") {
+		t.Errorf("found, in this order: %v", names)
+	}
+	for _, r := range v.Refused {
+		if r.RackName != "over" {
+			continue
+		}
+		got := map[string]float64{}
+		for _, w := range r.Reasons {
+			if w.Need == nil && w.Left != nil {
+				got[w.Code] = *w.Left
+			}
+		}
+		if got["weight"] != -10 || got["power"] != -300 || r.Takes != 0 {
+			t.Errorf("why not: %v, takes %d", got, r.Takes)
+		}
+		return
+	}
+	t.Error("the rack that is over its limits is not among those that take nothing")
+}
+
+// TestSpaceWeightOfTheModel: a device without a weight on record weighs what its model does, and one that nobody knows
+// it of is counted as unknown.
+func TestSpaceWeightOfTheModel(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	rack := rackOf(t, s, room, "R9", 42, func(in *model.RackInput) { in.MaxWeightKG = ptr(100.0) })
+	write(t, s, func(tx *sql.Tx) error {
+		m := model.DeviceModelInput{Manufacturer: "Example", Model: "EX-1"}
+		m.WeightKG, m.PowerInlets = ptr(28.6), ptr(int64(2))
+		_, err := s.CreateStoredModel(ctx, tx, &m)
+		return err
+	})
+	add := func(name, of string) (id int64) {
+		in := device(name)
+		in.RecordedManufacturer, in.RecordedModel, in.HeightU = "Example", of, 1
+		write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(ctx, tx, &in, false); return })
+		return id
+	}
+	known, unknown := add("a", "EX-1"), add("b", "EX-9")
+	v := find(t, s, SpaceQuery{Devices: []int64{known, unknown}, RackID: rack})
+	if len(v.Racks) != 1 || v.Racks[0].Weight.Adds != 28.6 || v.Racks[0].Weight.Unknown != 1 {
+		t.Errorf("%+v", v.Racks)
+	}
+	if v = find(t, s, SpaceQuery{Count: 1, Manufacturer: "Example", Model: "EX-1", RackID: rack}); v.Wish.PowerInlets == nil || *v.Wish.PowerInlets != 2 {
+		t.Errorf("its inlets: %+v", v.Wish)
+	}
+}

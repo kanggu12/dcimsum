@@ -136,7 +136,8 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
       state={state}
       canSave={!!f.name.trim() && !!rack && !!unit && !above && !short && (way.length === 0 || stays)}
       saveLabel={reservation ? undefined : t("take.reserve.go")}
-      width={720}
+      // As wide as its fields until there is a rack to be drawn beside them.
+      width={rack ? 720 : 440}
       head={head}
       footerStart={
         reservation && (
@@ -220,7 +221,7 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
                 />
               )}
             </Field>
-            <Field label={t("reserved.field.devices")} error={fe("devices")}>
+            <Field label={t("reserved.field.devices")} optional error={fe("devices")}>
               {number("devices", {
                 max: 500,
                 onChange: (v) => {
@@ -230,16 +231,16 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
                 },
               })}
             </Field>
-            <Field label={t("reserved.field.device_u")} error={fe("device_u")}>
+            <Field label={t("reserved.field.device_u")} optional error={fe("device_u")}>
               {number("device_u", { max: 100, unit: "U", onChange: (v) => set({ device_u: v ?? 0 }) })}
             </Field>
             <Field label={t("reserved.field.device_name")} optional hint={names.length > 1 ? t("take.first.hint", { first: names[0]!, last: names[names.length - 1]! }) : undefined} error={fe("device_name")} className="col-span-2">
               {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" maxLength={100} value={f.device_name ?? ""} onChange={(e) => set({ device_name: e.target.value })} />}
             </Field>
-            <Field label={t("reserved.field.power")} error={fe("power_w")}>
+            <Field label={t("reserved.field.power")} optional error={fe("power_w")}>
               {number("power_w", { unit: "W", max: 1_000_000, step: "any" })}
             </Field>
-            <Field label={t("reserved.field.weight")} error={fe("weight_kg")}>
+            <Field label={t("reserved.field.weight")} optional error={fe("weight_kg")}>
               {number("weight_kg", { unit: "kg", max: 100_000, step: "any" })}
             </Field>
             <Field label={t("take.note")} optional error={fe("note")} className="col-span-2">
@@ -339,13 +340,21 @@ export function ReservationFacts({ reservation: r, onClose }: { reservation: Kep
 // FillReservation is the form for the devices of a reservation when they come: that of one device, or
 // of a numbered row of them, with their names, units and model filled in. Stored, they end it.
 export function FillReservation({ reservation: r, onClose }: { reservation: Kept; onClose: () => void }) {
-  const fill = useMemo(() => fillOf(r), [r]);
+  // What is known of the model and a reservation does not have: the form says it, as when the model is picked there.
+  const facts = useQuery({
+    queryKey: ["device-models", "facts", r.manufacturer, r.model],
+    queryFn: () => call(api.GET("/device-models/facts", { params: { query: { manufacturer: r.manufacturer || undefined, model: r.model! } } })),
+    enabled: !!r.model,
+    retry: false,
+  });
+  const fill = useMemo(() => ({ ...fillOf(r), inlets: facts.data?.power_inlets, weight: fillOf(r).weight ?? facts.data?.weight_kg ?? null }), [r, facts.data]);
   const rack = useQuery({ queryKey: ["rack", r.rack_id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id: r.rack_id } } })) });
   const there = useRackDevices(r.rack_id);
+  if (facts.isLoading) return null;
   if (fill.count === 1)
     return (
       <DeviceForm
-        initial={{ name: fill.name, kind: fill.kind, rack_id: r.rack_id, position_u: fill.start, height_u: fill.height, face: fill.face, full_depth: fill.deep, weight_kg: fill.weight, recorded_manufacturer: fill.maker, recorded_model: fill.model }}
+        initial={{ name: fill.name, kind: fill.kind, rack_id: r.rack_id, position_u: fill.start, height_u: fill.height, face: fill.face, full_depth: fill.deep, weight_kg: fill.weight, power_inlets: fill.inlets, recorded_manufacturer: fill.maker, recorded_model: fill.model }}
         reservation={r.id}
         one
         onClose={onClose}

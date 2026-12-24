@@ -4872,7 +4872,7 @@
             "type": "string"
           },
           "fault": {
-            "description": "The hardware reports an error of its own.",
+            "description": "It opens an issue: the hardware reports an error of its own, or the system stopped.",
             "type": "boolean"
           },
           "id": {
@@ -21255,7 +21255,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "status: it is failed or being taken out; no_units: no units free that they fit in; weight, power: over a limit of the rack, or of a part of the chain of power that it hangs on; one_feed: all its power comes through one part; warm: its air is warmer than its limit.",
+            "description": "status: it is failed or being taken out; no_units: no units free that they fit in; weight, power: over a limit of the rack, with the devices or as it is, or of a part of the chain of power that it hangs on; one_feed: all its power comes through one part; warm: its air is warmer than its limit.",
             "enum": [
               "status",
               "no_units",
@@ -21267,7 +21267,7 @@
             "type": "string"
           },
           "left": {
-            "description": "What the rack has left of it before them, or where air is too warm.",
+            "description": "What the rack has left of it before them, below 0 for one that is over it, or where air is too warm.",
             "format": "double",
             "type": "number"
           },
@@ -21276,7 +21276,7 @@
             "type": "string"
           },
           "need": {
-            "description": "What the devices need, or how warm the air is.",
+            "description": "What the devices need, or how warm the air is; left out for a rack that is over the limit as it is.",
             "format": "double",
             "type": "number"
           },
@@ -21429,6 +21429,14 @@
             "$ref": "#/components/schemas/ModelDraw",
             "description": "What is known of the model, when power_w is from there; null when it was said, or when nothing is known."
           },
+          "power_inlets": {
+            "description": "How many power inlets each has, as is known of the model; null when it is not.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "power_w": {
             "description": "What each draws, in watts; null when it was not said, and then no rack is left out for its power.",
             "format": "double",
@@ -21457,6 +21465,7 @@
           "manufacturer",
           "model",
           "kind",
+          "power_inlets",
           "power_from"
         ],
         "type": "object"
@@ -28657,12 +28666,12 @@
             }
           },
           {
-            "description": "Only what happened since this time, in milliseconds since 1970.",
+            "description": "Only what happened since this time, in milliseconds since 1970. Without it, everything of a device that is named, and the last 30 days of all others.",
             "explode": false,
             "in": "query",
             "name": "from",
             "schema": {
-              "description": "Only what happened since this time, in milliseconds since 1970.",
+              "description": "Only what happened since this time, in milliseconds since 1970. Without it, everything of a device that is named, and the last 30 days of all others.",
               "format": "int64",
               "minimum": 0,
               "type": "integer"

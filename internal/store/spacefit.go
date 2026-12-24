@@ -92,7 +92,8 @@ func better(a, b *fits) int {
 		}
 		return 0
 	}
-	return cmp.Or(cmp.Compare(one(a), one(b)), cmp.Compare(flag(a.warm), flag(b.warm)), cmp.Compare(a.unknown, b.unknown),
+	// A rack that is planned has to be put up first.
+	return cmp.Or(cmp.Compare(one(a), one(b)), cmp.Compare(flag(a.Status != "active"), flag(b.Status != "active")), cmp.Compare(flag(a.warm), flag(b.warm)), cmp.Compare(a.unknown, b.unknown),
 		cmp.Compare(flag(len(a.Runs) > 1), flag(len(b.Runs) > 1)), cmp.Compare(b.Tightest.LeftPct, a.Tightest.LeftPct))
 }
 
@@ -406,7 +407,17 @@ func (f *placer) try(r *spaceRack, used []int) *fits {
 	}
 	v.Weight = levelOf(r.limitKG, model.Kilos(r.kg), model.Kilos(r.comingKG), model.Kilos(kg))
 	v.Weight.Unknown = r.unweighed
-	if kg > 0 {
+	for _, i := range used {
+		if f.items[i].id != 0 && f.items[i].kg == 0 {
+			// One on record of which nobody knows it, like those in the rack.
+			v.Weight.Unknown++
+		}
+	}
+	if v.Weight.Left != nil && *v.Weight.Left+v.Weight.Adds < 0 {
+		// Over its limit as it is: no place for more, whatever that weighs.
+		left := *v.Weight.Left + v.Weight.Adds
+		no("weight", "", "", nil, &left)
+	} else if kg > 0 {
 		if r.limitKG == nil {
 			v.unknown++
 		} else if v.Weight.After > *r.limitKG {
@@ -420,9 +431,12 @@ func (f *placer) try(r *spaceRack, used []int) *fits {
 	v.Power = levelOf(r.limitW, math.Round(r.watts), math.Round(r.comingW), math.Round(w))
 	v.Power.Unknown = r.unread
 	v.OneFeed = len(r.ways) > 0 && f.oneFeed(r)
-	if w > 0 {
+	if over := v.Power.Left != nil && *v.Power.Left+v.Power.Adds < 0; over || w > 0 {
 		if r.limitW == nil {
 			v.unknown++
+		} else if over {
+			left := *v.Power.Left + v.Power.Adds
+			no("power", "rack", "", nil, &left)
 		} else if v.Power.After > *r.limitW {
 			left := *v.Power.Left + v.Power.Adds
 			no("power", "rack", "", &v.Power.Adds, &left)

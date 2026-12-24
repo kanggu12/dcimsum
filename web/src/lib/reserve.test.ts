@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
 import { blockers, freePlace, type Mount } from "./rackfit";
-import { daysOn, fillOf, isKept, keptBlocks, keptMount, ofRack, reserveFound, spanOf, type Found, type Kept, type Wish } from "./reserve";
+import { daysOn, fillOf, isKept, keptBlocks, keptMount, ofRack, reserveFound, restOf, spanOf, type Found, type Kept, type Wish } from "./reserve";
 
 const kept = (more: Partial<Kept> = {}): Kept =>
   ({ id: 7, rack_id: 1, name: "Render farm", position_u: 5, height_u: 8, face: "front", full_depth: true, devices: 4, device_u: 2, device_bays: 1, device_name: "render01", kind: "server", manufacturer: "Example", model: "EX-2200", power_w: 3200, weight_kg: 100, until: null, note: "", kept_by: "Media", ...more }) as Kept;
@@ -86,6 +86,15 @@ describe("reserving what was found", () => {
     ];
     expect(reserveFound([mixed], wish, { ...held, first: "", name: "Batch", until: "" })[0]).toMatchObject({ device_u: 0, devices: 2, name: "Batch", device_name: "", until: null });
   });
+});
+
+it("leaves out the units at the ends of a reservation that something fills", () => {
+  const kept = [{ id: 1, position_u: 5, height_u: 8 }, { id: 2, position_u: 20, height_u: 2 }] as Kept[];
+  const rest = (comes: [number | null, number][]) => restOf(kept, comes.map(([position_u, height_u]) => ({ position_u, height_u }))).map((k) => [k.id, k.position_u, k.height_u]);
+  expect(rest([[5, 2], [7, 2]])).toEqual([[1, 9, 4], [2, 20, 2]]);
+  expect(rest([[5, 8], [21, 1], [null, 40]])).toEqual([[2, 20, 1]]);
+  // One in the middle leaves it as long as it is.
+  expect(rest([[8, 1]])).toEqual([[1, 5, 8], [2, 20, 2]]);
 });
 
 it("counts days over the end of a month and of a year", () => {

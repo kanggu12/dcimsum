@@ -115,6 +115,7 @@ export function reasonsShown(reasons: S["SpaceReason"][]): S["SpaceReason"][] {
 // whyText is why a rack does not take the devices, in a few words with its numbers.
 export function whyText(t: Translate, locale: Locale, r: S["SpaceReason"]): string {
   const { need = 0, left = 0 } = { need: r.need ?? 0, left: r.left ?? 0 };
+  if (r.need == null && left < 0) return r.code === "weight" ? t("space.over.weight", { over: kgText(locale, -left) }) : t("space.over.power", { over: kwText(locale, -left) });
   switch (r.code) {
     case "status":
       return t(`status.${r.what}`);

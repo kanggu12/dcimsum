@@ -196,6 +196,13 @@ func (r *spaceReason) words() string {
 		}
 		return strconv.FormatFloat(math.Round(*v*10)/10, 'f', -1, 64)
 	}
+	if r.Need == nil && r.Left != nil && *r.Left < 0 {
+		over := -*r.Left
+		if r.Code == "weight" {
+			return "it is " + num(&over) + " kg over what it holds"
+		}
+		return "it is " + num(&over) + " W over its budget"
+	}
 	switch r.Code {
 	case "status":
 		return "it is " + visible(r.What)

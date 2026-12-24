@@ -40,13 +40,8 @@ function Bar({ level: l, hue }: { level: Pick<Level, "now" | "held" | "adds" | "
   );
 }
 
-// more is how many devices the numbers leave out, said with a plus after them.
-const Plus = ({ n, title }: { n: number; title: string }) =>
-  n > 0 ? (
-    <span title={title} aria-label={title}>
-      +
-    </span>
-  ) : null;
+// plus is after a number that leaves some devices out.
+const plus = (n: number) => (n > 0 ? "+" : "");
 
 export function Levels({ found: r }: { found: Found }) {
   const { t, locale } = useT();
@@ -73,8 +68,10 @@ export function Levels({ found: r }: { found: Found }) {
           title={r.power.unknown > 0 ? t("space.unknown.power", { n: r.power.unknown }) : undefined}
           value={
             <>
-              {r.power.limit != null ? t("racks.power_of", { now: kwText(locale, r.power.after), budget: kwText(locale, r.power.limit) }) : t("racks.kw", { now: kwText(locale, r.power.after) })}
-              <Plus n={r.power.unknown} title={t("space.unknown.power", { n: r.power.unknown })} />
+              {/* The plus stands with the number that is not all of it, and not with the limit. */}
+              {r.power.limit != null
+                ? t("racks.power_of", { now: `${kwText(locale, r.power.after)}${plus(r.power.unknown)}`, budget: kwText(locale, r.power.limit) })
+                : t("racks.kw", { now: `${kwText(locale, r.power.after)}${plus(r.power.unknown)}` })}
             </>
           }
         >
@@ -87,8 +84,7 @@ export function Levels({ found: r }: { found: Found }) {
           title={r.weight.unknown > 0 ? t("space.unknown.weight", { n: r.weight.unknown }) : undefined}
           value={
             <>
-              {[kgText(locale, r.weight.after, 0), r.weight.limit != null && kgText(locale, r.weight.limit, 0)].filter(Boolean).join(" / ")} kg
-              <Plus n={r.weight.unknown} title={t("space.unknown.weight", { n: r.weight.unknown })} />
+              {[`${kgText(locale, r.weight.after, 0)}${plus(r.weight.unknown)}`, r.weight.limit != null && kgText(locale, r.weight.limit, 0)].filter(Boolean).join(" / ")} kg
             </>
           }
         >

@@ -56,4 +56,7 @@ it("says why a rack does not take them, with what is left of which limit", () =>
   expect(say({ code: "power", what: "rack", need: 6400, left: 1200 })).toBe('space.why.power.rack {"need":"6.4","left":"1.2"}');
   expect(say({ code: "power", what: "circuit", name: "A1", need: 3200, left: -100 })).toContain('"left":"0","name":"A1"');
   expect(say({ code: "no_units", need: 16, left: 9 })).toContain('"need":16,"left":9');
+  // Over it as it is, whatever comes.
+  expect(say({ code: "power", what: "rack", left: -9641 })).toBe('space.over.power {"over":"9.6"}');
+  expect(say({ code: "weight", left: -14 })).toBe('space.over.weight {"over":"14"}');
 });

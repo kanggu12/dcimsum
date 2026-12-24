@@ -222,6 +222,7 @@ func (s *Store) wishOf(ctx context.Context, q querier, in *SpaceQuery) (*model.S
 		if in.WeightKG == 0 && f.WeightKG != nil {
 			in.WeightKG = *f.WeightKG
 		}
+		wish.PowerInlets = f.PowerInlets
 		if in.PowerW == 0 {
 			d, err := s.measuredDraw(ctx, q, wish.Manufacturer, wish.Model)
 			if err != nil {
@@ -259,7 +260,7 @@ func (s *Store) itemsOf(ctx context.Context, q querier, in *SpaceQuery, wish *mo
 	if len(devs) == 0 {
 		return nil, &FieldError{Code: "not_found", Field: "device", Detail: "none of these devices is there"}
 	}
-	draws := map[string]*model.ModelDraw{}
+	draws, facts := map[string]*model.ModelDraw{}, map[string]*model.ModelFacts{}
 	var items []spaceItem
 	for i := range devs {
 		d := &devs[i]
@@ -274,9 +275,21 @@ func (s *Store) itemsOf(ctx context.Context, q querier, in *SpaceQuery, wish *mo
 		if w := d.Observed.PowerWatts; w != nil {
 			it.watts = *w
 		}
+		key := strings.ToLower(d.RecordedManufacturer + "\x00" + d.RecordedModel)
+		if d.RecordedModel != "" && it.kg == 0 {
+			f, ok := facts[key]
+			if !ok {
+				if f, err = s.ModelFacts(ctx, q, d.RecordedManufacturer, d.RecordedModel); err != nil {
+					return nil, err
+				}
+				facts[key] = f
+			}
+			if f.WeightKG != nil {
+				it.kg = *f.WeightKG
+			}
+		}
 		if d.RecordedModel != "" {
 			// What it draws now may be little: its model drew more.
-			key := strings.ToLower(d.RecordedManufacturer + "\x00" + d.RecordedModel)
 			m, ok := draws[key]
 			if !ok {
 				if m, err = s.ModelDraw(ctx, q, d.RecordedManufacturer, d.RecordedModel); err != nil {

@@ -66,6 +66,8 @@ export type Fill = {
   height: number;
   // weight is of each of them, in kilograms.
   weight: number | null;
+  // inlets are the power inlets of each, as is known of their model.
+  inlets?: number | null;
   bays: number;
   face: Face;
   deep: boolean;
@@ -89,6 +91,18 @@ export function fillOf(r: Kept): Fill {
     deep: r.full_depth ?? true,
     start: r.position_u,
   };
+}
+
+// restOf are reservations without the units at their ends that something fills: under what comes for one the drawing has
+// no need of it, and its hatching and its name showed through the gaps between the devices.
+export function restOf(kept: readonly Kept[], comes: readonly { position_u?: number | null; height_u: number }[]): Kept[] {
+  const filled = (u: number) => comes.some((c) => c.position_u != null && u >= c.position_u && u < c.position_u + c.height_u);
+  return kept.flatMap((k) => {
+    let [lo, hi] = [k.position_u, k.position_u + (k.height_u ?? 1) - 1];
+    while (lo <= hi && filled(lo)) lo++;
+    while (hi >= lo && filled(hi)) hi--;
+    return lo > hi ? [] : [{ ...k, position_u: lo, height_u: hi - lo + 1 }];
+  });
 }
 
 // Found is a rack that the search found, and Wish what was asked of it.

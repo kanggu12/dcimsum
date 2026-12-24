@@ -14,6 +14,7 @@ type SpaceWish struct {
 	Manufacturer string     `json:"manufacturer"`
 	Model        string     `json:"model"`
 	Kind         string     `json:"kind"`
+	PowerInlets  *int64     `json:"power_inlets" doc:"How many power inlets each has, as is known of the model; null when it is not."`
 	PowerFrom    *ModelDraw `json:"power_from" doc:"What is known of the model, when power_w is from there; null when it was said, or when nothing is known."`
 }
 
@@ -132,12 +133,12 @@ type SpaceRack struct {
 
 // SpaceReason is why a rack does not take the devices.
 type SpaceReason struct {
-	Code string `json:"code" enum:"status,no_units,weight,power,one_feed,warm" doc:"status: it is failed or being taken out; no_units: no units free that they fit in; weight, power: over a limit of the rack, or of a part of the chain of power that it hangs on; one_feed: all its power comes through one part; warm: its air is warmer than its limit."`
+	Code string `json:"code" enum:"status,no_units,weight,power,one_feed,warm" doc:"status: it is failed or being taken out; no_units: no units free that they fit in; weight, power: over a limit of the rack, with the devices or as it is, or of a part of the chain of power that it hangs on; one_feed: all its power comes through one part; warm: its air is warmer than its limit."`
 	What string `json:"what,omitempty" doc:"Of power: rack for its budget, or the level of the part (pdu, circuit, panel, source). Of status: which."`
 	Name string `json:"name,omitempty" doc:"The part's name."`
 	// Need and Left are in the unit of the limit: units, kilograms, watts, degrees.
-	Need *float64 `json:"need,omitempty" doc:"What the devices need, or how warm the air is."`
-	Left *float64 `json:"left,omitempty" doc:"What the rack has left of it before them, or where air is too warm."`
+	Need *float64 `json:"need,omitempty" doc:"What the devices need, or how warm the air is; left out for a rack that is over the limit as it is."`
+	Left *float64 `json:"left,omitempty" doc:"What the rack has left of it before them, below 0 for one that is over it, or where air is too warm."`
 }
 
 // SpaceNo is a rack that does not take the devices.

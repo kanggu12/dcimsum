@@ -12,6 +12,7 @@ import { useKept } from "../../components/kept";
 import { SkeletonElevation } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { blockers, fitRack, type Face } from "../../lib/rackfit";
+import { restOf } from "../../lib/reserve";
 import { plannedAt, racksOf, type Step } from "../../lib/work";
 
 // The legend's three marks, drawn as the drawing draws them: in the cabinet's tones, which give the
@@ -75,7 +76,8 @@ function RackPlan({ id, name, steps, face, compact }: { id: number; name: string
   const bad = useMemo(() => new Set(blockers(devices.filter((d) => !planned.goes.has(d.id)), planned.comes).map((d) => d.id)), [devices, planned]);
   // A rack or its devices that could not be read say so, with the way to try again: the drawing's
   // skeleton stood there for good.
-  const kept = useKept(id).all;
+  const reserved = useKept(id).all;
+  const kept = useMemo(() => restOf(reserved, planned.comes), [reserved, planned]);
   const failed = rack.error ?? there.error;
   if (failed && (!rack.data || !there.data)) return <ErrorNote error={failed} retry={() => void Promise.all([rack.refetch(), there.refetch()])} />;
   if (!rack.data || !there.data) return <SkeletonElevation height={rack.data?.height_u ?? 42} />;

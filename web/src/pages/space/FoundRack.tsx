@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
-import { useManyRooms } from "../../api/queries";
+import { useManyRooms, useRoomNames } from "../../api/queries";
 import { Elevation } from "../../components/Elevation";
 import { useKept } from "../../components/kept";
 import { useT } from "../../i18n";
@@ -24,6 +24,7 @@ export const unitOf = (racks: readonly Pick<Found, "height_u">[]): number => Mat
 export function FoundRack({ found: r, wish, uh, tall, first, spread, children }: { found: Found; wish: Wish; uh: number; tall: number; first: boolean; spread: boolean; children?: ReactNode }) {
   const { t, locale } = useT();
   const rooms = useManyRooms();
+  const names = useRoomNames();
   const there = useRackDevices(r.rack_id).data?.items;
   const reserved = useKept(r.rack_id).all;
   // Units that a work order will fill are taken as well: left out, a gap under the ones found had no reason.
@@ -42,7 +43,8 @@ export function FoundRack({ found: r, wish, uh, tall, first, spread, children }:
             {r.rack_name}
           </Link>
         </h2>
-        {rooms && <span className="min-w-0 truncate text-ink-3">{r.room_name}</span>}
+        {rooms && <span className="min-w-0 truncate text-ink-3">{names.of(r.room_id, r.room_name)}</span>}
+        {r.status !== "active" && <span className="tag flex-none">{t(`status.${r.status}`)}</span>}
         <span className="mono ml-auto flex-none text-accent">{r.runs.map((g) => spanOf(g)).join(", ")}</span>
       </div>
       {/* What decides its place in the order, in words: the racks come by it. */}
@@ -50,7 +52,7 @@ export function FoundRack({ found: r, wish, uh, tall, first, spread, children }:
         {spread ? `${t("plan.racks.devices", { n: r.devices })}, ${tightText(t, r)}` : first ? `${t("space.first")}, ${tightText(t, r)}` : tightText(t, r)}
       </p>
       <div className="mt-3 grid flex-1 grid-cols-[112px_minmax(0,1fr)] gap-x-5">
-        <div className="flex flex-col justify-end" style={{ minHeight: tall }}>
+        <div className="flex flex-col" style={{ minHeight: tall }}>
           {there ? <Elevation height={r.height_u} fit={fit} devices={byId} face={face} uh={uh} compact scale="none" ghosts={ghosts} kept={kept} /> : <span aria-hidden="true" className="skeleton block" style={{ height: r.height_u * uh + 2 }} />}
         </div>
         <div className="flex min-w-0 flex-col gap-3">

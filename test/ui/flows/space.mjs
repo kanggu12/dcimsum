@@ -103,7 +103,7 @@ export default async function (t) {
     const row = page.locator("tbody tr", { hasText: "Order 1182" });
     await row.waitFor();
     await t.check("list: where, what and until when", /A01 U1-U16/.test(await row.innerText()) && /1[345] days left/.test(await row.innerText()), await row.innerText());
-    await row.getByRole("button", { name: /Mount the devices/ }).click();
+    await row.getByRole("button", { name: /Add the devices/ }).click();
     const sheet = page.getByRole("dialog");
     await t.check("fill: the names and the units are filled in", await waitFor(async () => (await sheet.getByLabel("Start name").inputValue()) === "web01"), await sheet.innerText());
     await sheet.getByRole("button", { name: /Add 8/ }).click();
@@ -129,8 +129,10 @@ export default async function (t) {
     await dialog.waitFor({ state: "detached" });
     // The file of what is in the list.
     await page.getByRole("button", { name: "Export" }).click();
-    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save as CSV" }).click()]);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog").getByRole("link", { name: /CSV/ }).click()]);
     await t.check("export: a file of the reservations", /^reservations-.*\.csv$/.test(file.suggestedFilename()), file.suggestedFilename());
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
     await page.getByRole("textbox", { name: /Search name/ }).fill("other");
     await t.check("list: narrowed by its words", await waitFor(async () => (await page.locator("tbody tr").count()) === 1));
     await page.locator("tbody tr", { hasText: "Other one" }).click();

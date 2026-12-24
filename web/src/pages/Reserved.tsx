@@ -2,19 +2,18 @@
 // and until when. Those whose day comes first are at the top. One is changed in its sheet; several are
 // extended or released together. The filters are in the address, as those of the racks are.
 import { useQuery } from "@tanstack/react-query";
-import { CalendarPlus, Download, FileJson, FileSpreadsheet, FileText, MapPinned, Plus, Search, Server, X } from "lucide-react";
+import { CalendarPlus, Download, MapPinned, Plus, Search, Server, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
-import { fileHref } from "../components/DevicesFile";
+import { FileList, fileHref } from "../components/DevicesFile";
 import { Combo, DateField, Field, useDebounced, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
 import { useReservations } from "../components/kept";
 import { Dialog } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
-import { MoreMenu } from "../components/MoreMenu";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { kwText } from "../lib/facts";
@@ -71,6 +70,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
   const sheets = useKeptSheets(operator);
   const [filling, setFilling] = useState<Kept | null>(null);
   const [making, setMaking] = useState(false);
+  const [taking, setTaking] = useState(false);
   const [ending, setEnding] = useState(false);
   const [extending, setExtending] = useState(false);
   // One reservation, as the search, the audit log and a refusal name it: its sheet opens over the list. One
@@ -95,13 +95,6 @@ export default function Reserved({ me }: { me: S["Me"] }) {
   const over = (all ?? []).filter((r) => r.over).length;
   const units = rows.reduce((n, r) => n + (r.height_u ?? 1), 0);
   const file = { room: room || undefined, mine: show === "mine" || undefined, over: show === "over" || undefined, q: q || undefined };
-  // By a link that is pressed: going to the file as to a page cuts off what the page is waiting for.
-  const save = (format: string) => () => {
-    const a = document.createElement("a");
-    a.href = fileHref("/rack-reservations/export", { format, ...file });
-    a.download = "";
-    a.click();
-  };
   const none = <span className="text-ink-3">-</span>;
   const cols = [...(operator ? ["!pr-2.5 max-sm:hidden"] : []), "", "hidden md:table-cell", "", "hidden lg:table-cell", "num hidden xl:table-cell", "num hidden xl:table-cell", "", ...(operator ? [""] : [])];
 
@@ -128,15 +121,9 @@ export default function Reserved({ me }: { me: S["Me"] }) {
         actions={
           <>
             {rows.length > 0 && (
-              <MoreMenu
-                icon={Download}
-                label={t("reserved.save_as")}
-                actions={[
-                  { label: t("reserved.save_as.xlsx"), icon: FileSpreadsheet, run: save("xlsx") },
-                  { label: t("reserved.save_as.csv"), icon: FileText, run: save("csv") },
-                  { label: t("reserved.save_as.json"), icon: FileJson, run: save("json") },
-                ]}
-              />
+              <button className="btn btn-icon" onClick={() => setTaking(true)} aria-label={t("reserved.save_as")} title={t("reserved.save_as")}>
+                <Download size={14} />
+              </button>
             )}
             {operator && (
               <button className="btn" onClick={() => setMaking(true)}>
@@ -284,6 +271,14 @@ export default function Reserved({ me }: { me: S["Me"] }) {
       {extending && <Extend list={chosen} today={today} onClose={() => setExtending(false)} onDone={() => (setExtending(false), setPicked(new Set()))} />}
       {ending && <EndReservations list={chosen} onClose={() => setEnding(false)} onEnded={() => setPicked(new Set())} />}
       {filling && <FillReservation reservation={filling} onClose={() => setFilling(null)} />}
+      {taking && (
+        <FileList
+          title={t("reserved.file.title")}
+          subtitle={t("reserved.count", { n: rows.length })}
+          onClose={() => setTaking(false)}
+          files={(["xlsx", "csv", "json"] as const).map((format) => ({ name: t(`reserved.file.${format}`), body: t(`reserved.file.${format}.body`), href: fileHref("/rack-reservations/export", { format, ...file }) }))}
+        />
+      )}
       {making && <ReservationSheet onClose={() => setMaking(false)} />}
       {sheets.sheets}
     </>

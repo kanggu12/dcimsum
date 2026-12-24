@@ -105,6 +105,11 @@ export const RackTop = memo(function RackTop({ shape, look, slats, units, kept }
     return (
       <>
         <rect className="pl-body" x={x + 0.5} y={y + 0.5} width={w - 1} height={h - 1} style={{ fill: "color-mix(in oklab, var(--page-ink) 8%, transparent)", stroke: "color-mix(in oklab, var(--page-ink) 70%, transparent)", strokeDasharray: "4 3" }} />
+        {/* What is reserved in it is counted under the plan, and is seen in it. */}
+        {kept?.map((k) => {
+          const high = h - 6 - (shape.named ? plate : 0);
+          return high > 4 && <rect key={k.lo} data-kept="" x={x + 3} y={y + 3 + high * (1 - k.hi)} width={Math.max(1, w - 6)} height={Math.max(1, high * (k.hi - k.lo))} style={{ ...quiet, fill: "url(#pl-reserved)", opacity: k.behind ? 0.45 : 1 }} />;
+        })}
         {shape.named && <path d={`M${x + 1} ${foot - plate}h${w - 2}`} style={{ ...quiet, stroke: "color-mix(in oklab, var(--page-ink) 70%, transparent)", strokeDasharray: "4 3" }} />}
       </>
     );

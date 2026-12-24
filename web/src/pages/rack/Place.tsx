@@ -19,6 +19,7 @@ import { RackLoad } from "../../components/RackLoad";
 import { useT } from "../../i18n";
 import { useKept } from "../../components/kept";
 import { addressesFrom } from "../../lib/ip";
+import { kinds } from "../../lib/kinds";
 import { blockers, fitRack, inWay, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
 import { isKept, type Fill, type Kept } from "../../lib/reserve";
 import { useSheetUnit } from "../../lib/unit";
@@ -83,9 +84,9 @@ const faces = (t: (k: string) => string) => (["front", "rear"] as const).map((v)
 // Two columns, the fields and the rack; on a phone the rack under the fields.
 export function Sides({ fields, drawing }: { fields: ReactNode; drawing: ReactNode }) {
   return (
-    <div className="grid gap-x-6 gap-y-5 sm:grid-cols-[minmax(0,1fr)_300px]">
+    <div className={`grid gap-x-6 gap-y-5 ${drawing ? "sm:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
       <div className="flex min-w-0 flex-col gap-4">{fields}</div>
-      <div className="min-w-0">{drawing}</div>
+      {drawing && <div className="min-w-0">{drawing}</div>}
     </div>
   );
 }
@@ -383,7 +384,6 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
   );
 }
 
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 
 // The most added in one go, as the server takes them.
@@ -436,7 +436,7 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
   const [bay, setBay] = useState(spot?.bay ?? 1);
   const [deep, setDeep] = useState(fill?.deep ?? true);
   // The power supplies of each; the outlets, of a PDU; the paired ports, of a patch panel.
-  const [inlets, setInlets] = useState<number | null>(null);
+  const [inlets, setInlets] = useState<number | null>(fill?.inlets ?? null);
   const [outlets, setOutlets] = useState<number | null>(null);
   const [pairs, setPairs] = useState<number | null>(null);
   // A model that is picked brings what is known of it. One that was typed whole is asked for as its field is

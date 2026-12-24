@@ -14,11 +14,10 @@ import { namesFrom } from "../../lib/rackfit";
 import { namesText, reserveFound, spanOf, type Found, type Wish } from "../../lib/reserve";
 import { besidePath, MOST } from "../rack/Beside";
 import { DayPicks, useReservedChanged, useToday, WhoField } from "../rack/Reservation";
+import { kinds, type Kind } from "../../lib/kinds";
 
 export type Taking = { racks: Found[]; as: "reserve" | "add" | "put" | "work" };
 
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
-type Kind = (typeof kinds)[number];
 type Form = { first: string; name: string; by: string; until: string; note: string; kind: Kind; title: string; who: number | null; start: string; hold: boolean };
 
 export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish: Wish; devices?: S["Device"][]; onClose: () => void }) {
@@ -56,6 +55,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
       face: wish.face,
       full_depth: wish.full_depth,
       weight_kg: wish.weight_kg,
+      power_inlets: wish.power_inlets,
       recorded_manufacturer: wish.manufacturer,
       recorded_model: wish.model,
     })) as S["DeviceInput"][];
@@ -153,6 +153,8 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
           </button>
         </div>
       )}
+      {/* Devices that go into the rack as they are have nothing to be filled in. */}
+      {as !== "put" && (
       <FormSection>
         {as === "reserve" && (
           <>
@@ -199,11 +201,12 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
               {(id) => <input id={id} className="field mono" autoComplete="off" placeholder={example} value={f.start} onChange={(e) => set({ start: e.target.value })} />}
             </Field>
             <div className="col-span-2">
-              <Toggle checked={f.hold} onChange={(v) => set({ hold: v })} label={t("take.work.hold")} />
+              <Toggle checked={f.hold} onChange={(v) => set({ hold: v })} label={t(at ? "take.work.hold" : "take.work.hold.open")} />
             </div>
           </>
         )}
       </FormSection>
+      )}
       <FormSection title={t("take.places")}>
         <Places racks={racks} names={names} />
       </FormSection>

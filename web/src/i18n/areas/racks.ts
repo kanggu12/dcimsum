@@ -368,7 +368,7 @@ export default {
     "rack.mount.none_match": "조건에 맞는 미배치 장비가 없습니다.",
     "rack.mount.go": "랙에 배치",
     "rack.mount.more": "{total}대 중 {n}대만 표시됩니다. 나머지는 검색으로 찾으세요.",
-    "rack.many.first": "시작 별명",
+    "rack.many.first": "첫 장비 별명",
     "rack.many.count": "대수",
     "rack.many.step": "배치 간격",
     "rack.many.tight": "간격이 장비 높이({h}U)보다 좁아 장비가 겹칩니다.",

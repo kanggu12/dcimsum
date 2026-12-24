@@ -86,12 +86,14 @@ export function WishForm({ asked: f, set, wish, devices, rooms }: { asked: Asked
             <Field label={t("space.height")}>{number("height", { max: 100, unit: "U", hint: wish?.height_u })}</Field>
           </>
         )}
-        <Field label={t("space.power")} hint={power} className={power ? "col-span-2" : ""}>
+        <Field label={t("space.power")}>
           {number("power", { max: 1_000_000, unit: "W", step: "any", hint: wish?.power_w != null ? Math.round(wish.power_w) : undefined })}
         </Field>
-        <Field label={t("space.weight")} className={power ? "col-span-2 sm:col-span-1" : ""}>
+        <Field label={t("space.weight")}>
           {number("weight", { max: 100_000, unit: "kg", step: "any", hint: wish?.weight_kg })}
         </Field>
+        {/* Where the power is from, over the width of both, so that no field changes its place while one is typed in. */}
+        {power && <p className="hint col-span-2 -mt-2.5">{power}</p>}
         {!picked && (
           <>
             <Field label={t("space.bays")} hint={(f.bays ?? 1) > 1 ? t("space.bays.hint") : undefined}>
