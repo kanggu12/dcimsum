@@ -8,7 +8,8 @@
 # BEFORE=1 reads the graphs of everything first, before the server has added up the hours of its racks.
 # DEVICES is how many servers. CPUS and MEMORY size the container (default 4 and 4g). DATA is a
 # docker volume that keeps the installation between runs; without it, it goes with the container.
-# AS=room, team or site reads as somebody who sees one room, what is of one team or every site by itself, and not as the admin.
+# AS=room, team, both or site reads as somebody who sees one room, what is of one team, the two or every site by itself, and
+# not as the admin.
 # Every device and rack has twenty custom fields, but for FIELDS=0.
 # The container gets a copy of the repository and no folder of this machine, and has no network.
 set -eu
