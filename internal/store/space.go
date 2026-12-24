@@ -719,6 +719,10 @@ func (st *spaceState) feed(pl *powerPlan, at map[int64]*spaceDevice, leaving []i
 				u.watts = measuredAtOutlets(u.cords)
 			}
 			if u.watts != nil && slices.Contains(leaving, u.id) {
+				if r := st.byID[d.rack]; r != nil && d.watts == nil {
+					// Known by its outlets alone, it is in what the PDUs of the rack measure.
+					r.watts = max(0, r.watts-*u.watts)
+				}
 				u.leave()
 			}
 			// A rack without a PDU of its own is fed by those its devices are plugged into.

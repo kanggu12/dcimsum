@@ -72,6 +72,10 @@ func TestRead(t *testing.T) {
 		{"", "NETDEV WATCHDOG: eth0 (ixgbe): transmit queue 3 timed out", "", Sign{Network, "eth0", Warning, false}},
 		{"Slot / Connector #0x46", "Slot / Connector Device installed/attached", "", Sign{Other, "", Info, false}},
 		{"", "Fan redundancy is lost.", "Critical", Sign{Fan, "", Critical, false}},
+		{"", "The fans are redundant.", "OK", Sign{Fan, "", Info, false}},
+		{"Fan Redundancy #0x75", "Fully Redundant", "", Sign{Fan, "", Info, false}},
+		{"CPU1 Status", "MCE", "Critical", Sign{Processor, "CPU 1", Critical, true}},
+		{"", "The storage controller reports an error, no action was taken on drive 3 failed.", "Critical", Sign{Storage, "disk 3", Critical, false}},
 		{"", "watchdog: BUG: soft lockup - CPU#7 stuck for 22s! [python3:4211]", "", Sign{System, "", Critical, false}},
 		{"", "Out of memory: Killed process 4211 (python3) total-vm:81788928kB", "", Sign{System, "", Warning, false}},
 

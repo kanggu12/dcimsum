@@ -277,7 +277,7 @@ func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.Hos
 
 // trusted tells whether the keys that the hosts of a chain showed are still the trusted ones. One that is not
 // connected has none to ask about.
-func (ch *chain) trusted(ctx context.Context, keys collect.HostKeys) bool {
+func (ch *chain) trusted(ctx context.Context, keys collect.HostKeys) (bool, error) {
 	ch.mu.Lock()
 	seen := ch.seen
 	if len(ch.clients) == 0 {
@@ -285,11 +285,11 @@ func (ch *chain) trusted(ctx context.Context, keys collect.HostKeys) bool {
 	}
 	ch.mu.Unlock()
 	for i, k := range seen {
-		if !trusted(ctx, collect.KeysVia(keys, ch.hops[:i]), ch.hops[i].Address, ch.hops[i].Port, k.keyType, k.key) {
-			return false
+		if yes, err := trusted(ctx, collect.KeysVia(keys, ch.hops[:i]), ch.hops[i].Address, ch.hops[i].Port, k.keyType, k.key); err != nil || !yes {
+			return false, err
 		}
 	}
-	return true
+	return true, nil
 }
 
 // end closes the connections of a chain, whoever uses them, so that the next one signs in to its hosts again.

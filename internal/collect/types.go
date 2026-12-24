@@ -140,6 +140,8 @@ type Result struct {
 	// Hostname is what a BMC says its machine's operating system is called, read with scope Who
 	// only. It is no fact: firmware keeps the name of whatever was installed there last.
 	Hostname string
+	// BootID is the id a Linux gives each of its starts.
+	BootID string
 }
 
 // SELRef names an entry of an IPMI event log, however it was read: by its number and its time by the BMC's own clock,

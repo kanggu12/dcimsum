@@ -63,8 +63,9 @@ func TestLimiterOrder(t *testing.T) {
 		wait("person", asked, time.Second)
 		began := time.Now()
 		wg.Wait()
-		if order[8] != "person" {
-			t.Errorf("a person came after %q", order[8])
+		// Eight end in one moment, and which of those that go on then writes its name first is chance.
+		if i := slices.Index(order, "person"); i < 8 || i >= 16 {
+			t.Errorf("a person came %dth", i)
 		}
 		if most != 2 {
 			t.Errorf("%d silent ones at once on 8 places, want 2", most)
@@ -75,8 +76,11 @@ func TestLimiterOrder(t *testing.T) {
 				well = append(well, name)
 			}
 		}
-		if !slices.IsSortedFunc(well, func(a, b string) int { return len(a) - len(b) }) || well[0] != "well0" || well[399] != "well399" {
-			t.Errorf("out of order: %v", well)
+		for i, name := range well {
+			var n int
+			if _, err := fmt.Sscanf(name, "well%d", &n); err != nil || n-i > 8 || i-n > 8 {
+				t.Errorf("%s came %dth", name, i)
+			}
 		}
 		// All of the 400 had to wait for at most what the silent ones leave them, six places.
 		if i := slices.Index(order, "well399"); i > 440 {
@@ -288,5 +292,56 @@ func TestWattsWhereTheyAreNeeded(t *testing.T) {
 	}
 	if !run(Full, true) {
 		t.Error("a person asks for everything")
+	}
+}
+
+// TestAFullReadThatWasPassedOver: a short read after an order goes before the full one of the same device that waits, which
+// is then due as it was and not a day later.
+func TestAFullReadThatWasPassedOver(t *testing.T) {
+	e := newEnv(t)
+	free := make(chan struct{})
+	var mu sync.Mutex
+	scopes := map[string][]Scope{}
+	e.bmc.fn = func(tg BMCTarget, scope Scope) (*Result, error) {
+		mu.Lock()
+		scopes[tg.Name] = append(scopes[tg.Name], scope)
+		mu.Unlock()
+		if tg.Name == "slow" {
+			<-free
+		}
+		return &Result{Facts: map[string]any{"bmc.power_state": "on"}}, nil
+	}
+	e.set[SettingBMCConcurrency] = 1
+	cred := e.cred("bmc", "bmc", "admin", "none", vault.Secret{Secret: "pw"})
+	var ids []int64
+	for i, name := range []string{"slow", "mine"} {
+		id := e.device(name, func(d *model.DeviceInput) {
+			d.BMCAddress, d.BMCProtocol = ptr(fmt.Sprintf("192.0.2.%d", i+10)), "redfish"
+		})
+		e.give(id, "bmc", cred)
+		ids = append(ids, id)
+	}
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	e.m.launch(e.ctx, ids[0], SourceBMC, Full, now)
+	time.Sleep(50 * time.Millisecond)
+	e.m.launch(e.ctx, ids[1], SourceBMC, Full, now)
+	time.Sleep(50 * time.Millisecond)
+	done := make(chan struct{})
+	go func() { defer close(done); e.m.collectOne(e.ctx, ids[1], SourceBMC, Status, nil, true, true) }()
+	time.Sleep(50 * time.Millisecond)
+	close(free)
+	<-done
+	e.m.wg.Wait()
+	if got := scopes["mine"]; len(got) != 1 || got[0] != Status {
+		t.Errorf("read %v", got)
+	}
+	d, err := e.s.GetDevice(e.ctx, e.s.Read(), ids[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := runKey{ids[1], SourceBMC}
+	if !e.m.fullDue(k, d.Observed.LastBMCFull, d.Observed.LastBMCFullAt, "", DefaultBMCFullInterval*time.Minute, now.Add(time.Minute)) {
+		t.Error("the full read is not due a minute later")
 	}
 }

@@ -20,11 +20,13 @@ CREATE TABLE device_events (
   part      TEXT    NOT NULL DEFAULT '',
   message   TEXT    NOT NULL DEFAULT '',
   fault     INTEGER NOT NULL DEFAULT 0 CHECK (fault IN (0, 1)),
-  private   INTEGER NOT NULL DEFAULT 0 CHECK (private IN (0, 1))
+  private   INTEGER NOT NULL DEFAULT 0 CHECK (private IN (0, 1)),
+  -- One that is there under another name: the same entry of a BMC's log, read in another way. It is in no list.
+  twin      INTEGER NOT NULL DEFAULT 0 CHECK (twin IN (0, 1))
 ) STRICT;
 CREATE UNIQUE INDEX device_events__ref ON device_events (device_id, source, ref);
 CREATE INDEX device_events_device ON device_events (device_id, at);
-CREATE INDEX device_events_at ON device_events (at, level, source);
+CREATE INDEX device_events_at ON device_events (at, level, source, twin);
 -- What is worth a look over all devices is a small part of them.
 CREATE INDEX device_events_bad ON device_events (at) WHERE level <> 'info';
 
@@ -34,9 +36,9 @@ ALTER TABLE device_now ADD COLUMN power_from TEXT NOT NULL DEFAULT '' CHECK (pow
 ALTER TABLE device_now ADD COLUMN power_ok INTEGER NOT NULL DEFAULT 0 CHECK (power_ok IN (0, 1));
 ALTER TABLE device_now ADD COLUMN power_seen_at INTEGER;
 UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc_seen_at WHERE power_watts IS NOT NULL;
--- When the machine started last, as its system said, and how many times it was seen to.
+-- When the machine started last, as its system said, and the id that its kernel gave that start.
 ALTER TABLE device_now ADD COLUMN booted_at INTEGER;
-ALTER TABLE device_now ADD COLUMN boots INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE device_now ADD COLUMN boot_id TEXT NOT NULL DEFAULT '';
 -- How much of the time, in percent, something on it waited for a processor, for memory and for a disk, and
 -- what went through all its ports, in bytes a second.
 ALTER TABLE device_now ADD COLUMN stall_cpu REAL;

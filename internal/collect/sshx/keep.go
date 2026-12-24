@@ -171,24 +171,27 @@ func (c *Collector) fit(ctx context.Context, l *line, t collect.SSHTarget, keys 
 	}
 	// An admin may have taken the trust in its key away, or in that of a host on the way. What a sign-in finds then is
 	// for that sign-in to say, and is not found over a chain that goes through such a host.
-	if s, ok := l.conn.(*slotConn); ok && !s.chain.trusted(ctx, keys) {
-		s.chain.end()
-		return false
+	if s, ok := l.conn.(*slotConn); ok {
+		if yes, err := s.chain.trusted(ctx, keys); err != nil || !yes {
+			if err == nil {
+				s.chain.end()
+			}
+			return false
+		}
 	}
-	if !trusted(ctx, collect.KeysVia(keys, t.Hops), t.Address, t.Port, l.keyType, l.key) {
+	if yes, err := trusted(ctx, collect.KeysVia(keys, t.Hops), t.Address, t.Port, l.keyType, l.key); err != nil || !yes {
 		return false
 	}
 	// A machine that lost its power says nothing of it: without the question the run would wait for its whole time.
 	return aliveIn(l.client, min(aliveWithin, dialTimeout))
 }
 
-// trusted tells whether a key is trusted now, without a word of it anywhere.
-func trusted(ctx context.Context, keys collect.HostKeys, address string, port int, keyType string, key []byte) bool {
+// trusted tells whether a key is trusted now, without a word of it anywhere. An error is that nobody could say.
+func trusted(ctx context.Context, keys collect.HostKeys, address string, port int, keyType string, key []byte) (bool, error) {
 	if k, ok := keys.(collect.HostKeyTrust); ok {
-		yes, err := k.Trusted(ctx, address, port, keyType, key)
-		return err == nil && yes
+		return k.Trusted(ctx, address, port, keyType, key)
 	}
-	return keys != nil && keys.Check(ctx, address, port, keyType, key) == nil
+	return keys != nil && keys.Check(ctx, address, port, keyType, key) == nil, nil
 }
 
 // seenKey is a check of host keys that remembers the key it was shown.

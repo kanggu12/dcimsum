@@ -14,9 +14,10 @@ CREATE TABLE IF NOT EXISTS device_events (
   message LONGTEXT NOT NULL,
   fault BIGINT NOT NULL DEFAULT 0 CHECK (fault IN (0, 1)),
   private BIGINT NOT NULL DEFAULT 0 CHECK (private IN (0, 1)),
+  twin BIGINT NOT NULL DEFAULT 0 CHECK (twin IN (0, 1)),
   UNIQUE KEY device_events__ref (device_id, source, ref),
   KEY device_events_device (device_id, at),
-  KEY device_events_at (at, level, source),
+  KEY device_events_at (at, level, source, twin),
   KEY device_events_bad (level, at),
   FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE CASCADE
 ) CHARACTER SET utf8mb4 COLLATE {text};
@@ -52,8 +53,8 @@ EXECUTE add_column;
 DEALLOCATE PREPARE add_column;
 
 SET @add_column = (SELECT if(count(*) = 0,
-  'ALTER TABLE device_now ADD COLUMN boots BIGINT NOT NULL DEFAULT 0',
-  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'boots');
+  'ALTER TABLE device_now ADD COLUMN boot_id VARCHAR(64) NOT NULL DEFAULT ''''',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'boot_id');
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;

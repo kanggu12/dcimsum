@@ -256,7 +256,7 @@ func TestKernelLinesOfTheUptime(t *testing.T) {
 		t.Errorf("40 lines became %d entries", n)
 	}
 	// It starts again, and the same line comes as many seconds after that.
-	logged(t, s, id, "ssh", map[string]any{"uptime.seconds": 1200.0, "kernel.errors": rows[:1]})
+	ran(t, s, id, "ssh", "ok", &Observation{Facts: map[string]any{"uptime.seconds": 1200.0, "kernel.errors": rows[:1]}, Partial: true, BootID: "a1b2c3d4-0000-4000-8000-000000000002"})
 	if n := countKind(t, s, id, "storage"); n != 41 {
 		t.Errorf("with one of another start there are %d", n)
 	}
@@ -345,5 +345,131 @@ func TestOneLogReadInTwoWays(t *testing.T) {
 	}
 	if d := time.UnixMilli(when).Sub(at.Add(time.Hour)).Abs(); d > time.Second {
 		t.Errorf("the time of an entry read from inside is %v off", d)
+	}
+}
+
+func opened(t *testing.T, s *Store, id int64) []string {
+	t.Helper()
+	list, _, err := s.ListIssues(context.Background(), s.Read(), IssueFilter{DeviceID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, i := range list {
+		out = append(out, i.Code+" "+i.Subject+" "+i.Level)
+	}
+	return out
+}
+
+// TestUndatedFaultOfAKnownLog: once a log was read, an entry without a time is of now, also where it was read in two ways.
+func TestUndatedFaultOfAKnownLog(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	on := map[string]any{"bmc.power_state": "on"}
+	hour := time.Now().Add(-5 * time.Hour)
+	logged(t, s, id, "redfish", on, LogEntry{At: hour, Severity: "info", Message: "The system was turned on.", Ref: "1 a"})
+	// Read from inside while the network of the BMC was gone.
+	logged(t, s, id, "ssh", nil, LogEntry{At: hour.Add(time.Hour), Sensor: "Fan FAN2", Message: "Lower Critical going low", Severity: "critical", Ref: "SEL 7 100"})
+	// It is back, and after a power cut the clock of the BMC is in 1970.
+	n := logged(t, s, id, "redfish", on, LogEntry{At: time.Unix(700, 0), Severity: "critical", Message: "An uncorrectable memory error was detected in DIMM_A3.", Ref: "9 700 x"})
+	if n.Bad != 1 || countKind(t, s, id, "memory") != 1 {
+		t.Errorf("%d news, %d listed, issues %v", n.Bad, countKind(t, s, id, "memory"), opened(t, s, id))
+	}
+}
+
+// TestUndatedFaultAfterAClearedLog: the numbers begin again, and the entries have nothing else to be told apart by.
+func TestUndatedFaultAfterAClearedLog(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	on := map[string]any{"bmc.power_state": "on"}
+	logged(t, s, id, "ipmi", on,
+		LogEntry{Severity: "info", Sensor: "PSU1", Message: "Presence detected", Ref: "SEL 1"},
+		LogEntry{Severity: "info", Sensor: "PSU2", Message: "Presence detected", Ref: "SEL 2"})
+	n := logged(t, s, id, "ipmi", on,
+		LogEntry{Severity: "info", Sensor: "Event Logging", Message: "Log area reset/cleared", Ref: "SEL 1"},
+		LogEntry{Severity: "critical", Sensor: "DIMM_A3", Message: "Uncorrectable ECC", Ref: "SEL 2"})
+	if n.Bad != 1 || countKind(t, s, id, "memory") != 1 {
+		t.Errorf("%d news, %d listed, issues %v", n.Bad, countKind(t, s, id, "memory"), opened(t, s, id))
+	}
+}
+
+// TestTwoFaultsWithinSeconds: what happened six seconds after another entry is not that entry read in another way.
+func TestTwoFaultsWithinSeconds(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	on := map[string]any{"bmc.power_state": "on"}
+	at := time.Now().Add(-20 * time.Minute)
+	logged(t, s, id, "redfish", on, LogEntry{At: at, Severity: "info", Message: "The system was turned on.", Ref: "1 a"})
+	n := logged(t, s, id, "ssh", nil,
+		LogEntry{At: at.Add(1 * time.Second), Sensor: "System", Message: "Initiated by power up", Ref: "SEL 1 100"},
+		LogEntry{At: at.Add(6 * time.Second), Sensor: "Memory DIMM_A3", Message: "Uncorrectable ECC", Severity: "critical", Ref: "SEL 2 105"})
+	if n.Bad != 1 || countKind(t, s, id, "memory") != 1 {
+		t.Errorf("%d news, %d listed, issues %v", n.Bad, countKind(t, s, id, "memory"), opened(t, s, id))
+	}
+	// Two of one kind and one moment: each entry of the one way is the twin of one alone.
+	at = at.Add(10 * time.Minute)
+	logged(t, s, id, "redfish", on, LogEntry{At: at, Severity: "critical", Message: "An uncorrectable memory error was detected in DIMM_B1.", Ref: "2 b"})
+	logged(t, s, id, "ssh", nil,
+		LogEntry{At: at.Add(time.Second), Sensor: "Memory DIMM_B1", Message: "Uncorrectable ECC", Severity: "critical", Ref: "SEL 3 700"},
+		LogEntry{At: at.Add(2 * time.Second), Sensor: "Memory DIMM_B2", Message: "Uncorrectable ECC", Severity: "critical", Ref: "SEL 4 701"})
+	if got := happened(t, s, EventFilter{DeviceID: id, Kind: "memory"}); strings.Count(got, "DIMM B1") != 1 || strings.Count(got, "DIMM B2") != 1 {
+		t.Errorf("two modules within a second:\n%s", got)
+	}
+}
+
+// TestOldUndatedFaultOfALongerRead: from inside the last twenty entries are read; those before them are old when the BMC
+// itself is asked for all.
+func TestOldUndatedFaultOfALongerRead(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	old := time.Now().AddDate(0, -2, 0)
+	var last []LogEntry
+	for i := range 20 {
+		last = append(last, LogEntry{At: old.Add(time.Duration(i) * time.Hour), Severity: "info", Sensor: "PSU1", Message: "Presence detected", Ref: fmt.Sprintf("SEL %d %d", 30+i, i)})
+	}
+	logged(t, s, id, "ssh", nil, last...)
+	all := append([]LogEntry{{Severity: "critical", Sensor: "DIMM_A3", Message: "Uncorrectable ECC", Ref: "SEL 3"}}, last...)
+	n := logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "on"}, all...)
+	if n.Bad != 0 || len(opened(t, s, id)) != 0 {
+		t.Errorf("%d news, issues %v", n.Bad, opened(t, s, id))
+	}
+}
+
+// TestBoots tells a start by the id the kernel gives it, or by the time it is up where there is none.
+func TestBoots(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// was and is are the ids, upThen how long it was up at the read before, passed what went by since then, and up how
+		// long it is up now, in seconds.
+		was, is            string
+		upThen, passed, up float64
+		again              bool
+	}{
+		{"goes on", "", "", 100000, 300, 100300, false},
+		{"a read of four minutes", "", "", 100000, 300, 100060, false},
+		{"up for six minutes and started again", "", "", 360, 300, 270, true},
+		{"the clock here an hour ahead", "", "", 100000, 3900, 100300, false},
+		{"the clock here an hour back", "", "", 100000, -3300, 100300, false},
+		{"up for one minute and started again", "a1b2c3d4-0000-4000-8000-000000000001", "a1b2c3d4-0000-4000-8000-000000000002", 60, 300, 250, true},
+		{"just started, and the clock here an hour ahead", "a1b2c3d4-0000-4000-8000-000000000001", "a1b2c3d4-0000-4000-8000-000000000001", 600, 3900, 900, false},
+		{"the first time that the id is read", "", "a1b2c3d4-0000-4000-8000-000000000001", 100000, 300, 100300, false},
+	} {
+		s := open(t)
+		id, _ := watched(t, s, "n1")
+		read := func(up float64, boot string) News {
+			t.Helper()
+			obs := &Observation{Facts: map[string]any{"uptime.seconds": up}, Partial: true, BootID: boot}
+			ran(t, s, id, "ssh", "ok", obs)
+			return obs.News
+		}
+		read(c.upThen, c.was)
+		write(t, s, func(tx *sql.Tx) error {
+			d := int64(c.passed * 1000)
+			_, err := tx.Exec("UPDATE device_now SET booted_at = booted_at - ?, ssh_seen_at = ssh_seen_at - ? WHERE device_id = ?", d, d, id)
+			return err
+		})
+		if n := read(c.up, c.is); n.Booted != c.again {
+			t.Errorf("%s: started again %v, want %v", c.name, n.Booted, c.again)
+		}
 	}
 }

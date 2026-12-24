@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -73,8 +74,11 @@ const (
 // entry is what a run tells and is not stored yet.
 type entry struct {
 	model.DeviceEvent
-	// undated is an entry of a log that does not say when it was.
-	undated bool
+	// undated is an entry of a log that does not say when it was, and twin one that is there already as it was read in
+	// another way: kept for its name alone, so that it is known the next time.
+	undated, twin bool
+	// num is its number in the log, as IPMI has it.
+	num int64
 }
 
 // noteEvents keeps what a run tells of what happened. seen is when the side it is of answered last before this run, 0 for
@@ -91,25 +95,28 @@ func noteEvents(ctx context.Context, tx *sql.Tx, deviceID int64, runSource strin
 		if undated {
 			at = now
 		}
-		way := ""
+		way, num := "", int64(0)
 		if from == "bmc" && message != "" {
-			if way = readByRedfish; strings.HasPrefix(ref, selRef) {
+			way = readByRedfish
+			if rest, ok := strings.CutPrefix(ref, selRef); ok {
 				way = readByIPMI
+				first, _, _ := strings.Cut(rest, " ")
+				num, _ = strconv.ParseInt(first, 10, 64)
 			}
 		}
 		sum := sha256.Sum256([]byte(ref))
-		list = append(list, entry{model.DeviceEvent{Source: from, Ref: way + hex.EncodeToString(sum[:16]), At: at, SeenAt: now, Kind: s.Kind, Level: s.Level, Part: truncate(s.Part, 120), Message: truncate(message, maxMessage), Fault: s.Fault,
+		list = append(list, entry{DeviceEvent: model.DeviceEvent{Source: from, Ref: way + hex.EncodeToString(sum[:16]), At: at, SeenAt: now, Kind: s.Kind, Level: s.Level, Part: truncate(s.Part, 120), Message: truncate(message, maxMessage), Fault: s.Fault,
 			// What a kernel says can name what the machine is used for.
-			Private: from == "os" && message != "" && s.Kind != signs.Boot}, undated})
+			Private: from == "os" && message != "" && s.Kind != signs.Boot}, undated: undated, num: num})
 	}
 	// In a log read from inside the times are of the BMC's clock, and how far off that is only the BMC itself says.
 	ahead := model.Millis(0)
 	if source == "ssh" {
-		boots, err := noteBoot(ctx, tx, deviceID, obs, seen, now, add)
+		boot, err := noteBoot(ctx, tx, deviceID, obs, seen, now, add)
 		if err != nil {
 			return err
 		}
-		kernelErrors(obs, boots, now, add)
+		kernelErrors(obs, boot, now, add)
 		hardwareCounts(obs, now, add)
 		if len(obs.Events) > 0 {
 			if ahead, err = clockAhead(ctx, tx, deviceID); err != nil {
@@ -129,7 +136,12 @@ func noteEvents(ctx context.Context, tx *sql.Tx, deviceID int64, runSource strin
 		}
 		// That the system stopped is no error of the hardware, and is to be looked at all the same.
 		sign.Fault = sign.Fault || sign.Kind == signs.System && sign.Level == signs.Critical
-		add("bmc", at, sign, message, e.Ref)
+		ref := e.Ref
+		if e.At.IsZero() {
+			// Without a time a number says nothing of which entry it is once the log was cleared.
+			ref += " " + sign.Kind
+		}
+		add("bmc", at, sign, message, ref)
 	}
 	if source == "bmc" && obs.News.Power != "" {
 		add("bmc", now, signs.Sign{Kind: obs.News.Power, Level: signs.Info}, "", "power "+obs.News.Power+" "+strconv.FormatInt(int64(now), 10))
@@ -183,11 +195,19 @@ func saveEvents(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry, o
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	list = slices.DeleteFunc(list, func(e entry) bool { return have[e.Source+e.Ref] })
-	if list, err = notTwice(ctx, tx, deviceID, list); err != nil {
+	// Up to which number the log is known: what is before it and says no time is not of now.
+	known := int64(0)
+	list = slices.DeleteFunc(list, func(e entry) bool {
+		if !have[e.Source+e.Ref] {
+			return false
+		}
+		known = max(known, e.num)
+		return true
+	})
+	if list, err = notTwice(ctx, tx, deviceID, list, known); err != nil {
 		return err
 	}
-	b := batch{tx: tx, into: "INSERT INTO device_events (device_id, source, ref, at, seen_at, kind, level, part, message, fault, private)", after: " ON CONFLICT DO NOTHING"}
+	b := batch{tx: tx, into: "INSERT INTO device_events (device_id, source, ref, at, seen_at, kind, level, part, message, fault, private, twin)", after: " ON CONFLICT DO NOTHING"}
 	added := 0
 	for _, e := range list {
 		if have[e.Source+e.Ref] {
@@ -196,10 +216,10 @@ func saveEvents(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry, o
 		have[e.Source+e.Ref] = true
 		added++
 		// The first read of a log has what happened in years: only what is of the last hour is news.
-		if e.Level != signs.Info && e.SeenAt-e.At < hourMS && !e.undated {
+		if e.Level != signs.Info && e.SeenAt-e.At < hourMS && !e.undated && !e.twin {
 			obs.News.Bad++
 		}
-		if err := b.add(ctx, deviceID, e.Source, e.Ref, e.At, e.SeenAt, e.Kind, e.Level, e.Part, sanitize(e.Message), e.Fault, e.Private); err != nil {
+		if err := b.add(ctx, deviceID, e.Source, e.Ref, e.At, e.SeenAt, e.Kind, e.Level, e.Part, sanitize(e.Message), e.Fault && !e.twin, e.Private, e.twin); err != nil {
 			return err
 		}
 	}
@@ -222,10 +242,26 @@ func saveEvents(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry, o
 // apart is how long lies between two moments.
 func apart(a, b model.Millis) model.Millis { return max(a-b, b-a) }
 
-// notTwice leaves out what is there already under another name. One log can be read over Redfish, over IPMI and from
-// inside the machine, as when its network interface did not answer for a while; and that a machine was turned off is
-// seen in its state as well as written in its log.
-func notTwice(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry) ([]entry, error) {
+// logged is an entry of a BMC's log that is stored.
+type loggedEntry struct {
+	way, kind, part string
+	at              model.Millis
+	id              int64
+	// taken is one that has its twin already.
+	taken bool
+}
+
+// sameEntry tells whether two entries that were read in two ways can be one: of one moment, and of one thing as far as
+// both say it. Two faults of one second are two.
+func sameEntry(o *loggedEntry, kind, part string, at model.Millis) bool {
+	return apart(o.at, at) <= sameMoment && (o.kind == kind || o.kind == signs.Other || kind == signs.Other) &&
+		(o.part == "" || part == "" || o.part == part || signs.SameModule(o.part, part))
+}
+
+// notTwice finds what is there already under another name. One log can be read over Redfish, over IPMI and from inside the
+// machine, as when its network interface did not answer for a while; and that a machine was turned off is seen in its
+// state as well as written in its log. known is up to which number the log was read before.
+func notTwice(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry, known int64) ([]entry, error) {
 	first, last := model.Millis(math.MaxInt64), model.Millis(0)
 	for _, e := range list {
 		if e.Source == "bmc" {
@@ -235,20 +271,15 @@ func notTwice(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry) ([]
 	if last == 0 {
 		return list, nil
 	}
-	type old struct {
-		way, kind string
-		at        model.Millis
-		id        int64
-	}
-	var there []old
-	rows, err := tx.QueryContext(ctx, "SELECT id, ref, kind, at FROM device_events WHERE device_id = ? AND source = 'bmc' AND at >= ? AND at <= ?", deviceID, first-sameSwitch, last+sameSwitch)
+	var there []*loggedEntry
+	rows, err := tx.QueryContext(ctx, "SELECT id, ref, kind, part, at FROM device_events WHERE device_id = ? AND source = 'bmc' AND at >= ? AND at <= ? ORDER BY at, id", deviceID, first-sameSwitch, last+sameSwitch)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var o old
+		o := &loggedEntry{}
 		var ref string
-		if err := rows.Scan(&o.id, &ref, &o.kind, &o.at); err != nil {
+		if err := rows.Scan(&o.id, &ref, &o.kind, &o.part, &o.at); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -258,7 +289,7 @@ func notTwice(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry) ([]
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	// Whether the log was read before at all, and in another way than now.
+	// In which ways the log was read before.
 	var ways []string
 	for _, way := range []string{readByIPMI, readByRedfish} {
 		var any bool
@@ -269,7 +300,30 @@ func notTwice(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry) ([]
 			ways = append(ways, way)
 		}
 	}
-	onOff := func(kind string) bool { return kind == signs.On || kind == signs.Off }
+	// twinOf takes the entry of the other way that is nearest in time. Each is the twin of one alone.
+	twinOf := func(way, kind, part string, at model.Millis) bool {
+		var best *loggedEntry
+		for _, o := range there {
+			if o.way == "" || o.way == way || o.taken || !sameEntry(o, kind, part, at) {
+				continue
+			}
+			if best == nil || apart(o.at, at) < apart(best.at, at) {
+				best = o
+			}
+		}
+		if best == nil {
+			return false
+		}
+		best.taken = true
+		return true
+	}
+	if len(ways) == 2 {
+		for _, o := range there {
+			if o.way == readByRedfish && !o.taken {
+				o.taken = twinOf(o.way, o.kind, o.part, o.at)
+			}
+		}
+	}
 	var out []entry
 	var instead []int64
 	for _, e := range list {
@@ -278,24 +332,25 @@ func notTwice(ctx context.Context, tx *sql.Tx, deviceID int64, list []entry) ([]
 		case e.Source != "bmc":
 		case way == "":
 			// The state alone: the log says the same with more words, there already or read with this.
-			if slices.ContainsFunc(there, func(o old) bool { return o.kind == e.Kind && o.way != "" && apart(o.at, e.At) <= sameSwitch }) ||
-				slices.ContainsFunc(list, func(o entry) bool {
-					return o.Source == "bmc" && o.Kind == e.Kind && wayRead(o.Ref) != "" && apart(o.At, e.At) <= sameSwitch
-				}) {
+			if slices.ContainsFunc(there, func(o *loggedEntry) bool {
+				return o.kind == e.Kind && o.way != "" && apart(o.at, e.At) <= sameSwitch
+			}) || slices.ContainsFunc(list, func(o entry) bool {
+				return o.Source == "bmc" && o.Kind == e.Kind && wayRead(o.Ref) != "" && apart(o.At, e.At) <= sameSwitch
+			}) {
 				continue
 			}
-		default:
-			other := slices.ContainsFunc(ways, func(w string) bool { return w != way })
-			if other && (e.undated || slices.ContainsFunc(there, func(o old) bool { return o.way != "" && o.way != way && apart(o.at, e.At) <= sameMoment })) {
-				continue
-			}
-			if e.undated && len(ways) == 0 {
-				// The first read of a log has entries of years ago, and of one that has no time nobody knows that it is.
-				e.Fault = false
-			} else if e.undated {
+		case e.undated:
+			// The first read of a log has entries of years ago, and of one that has no time nobody knows that it is. Read
+			// in another way before, it is there under another name.
+			seen := slices.Contains(ways, way)
+			if old := !seen || e.num != 0 && e.num < known; old {
+				e.Fault, e.twin = false, !seen && len(ways) > 0
+			} else {
 				e.undated = false
 			}
-			if onOff(e.Kind) {
+		default:
+			e.twin = twinOf(way, e.Kind, e.Part, e.At)
+			if e.Kind == signs.On || e.Kind == signs.Off {
 				for _, o := range there {
 					if o.kind == e.Kind && o.way == "" && apart(o.at, e.At) <= sameSwitch {
 						instead = append(instead, o.id)
@@ -321,37 +376,45 @@ func wayRead(ref string) string {
 	return ""
 }
 
-// noteBoot keeps when the machine started, and that it did so again: it is up for less long than it was the last time, or
-// started after that. That its start seems to move says nothing by itself: a clock that runs a few seconds a day off
-// moves it by minutes in a month, and one that is set by any time at once. boots is how many times it was seen to start.
-func noteBoot(ctx context.Context, tx *sql.Tx, deviceID int64, obs *Observation, seen, now model.Millis, add func(string, model.Millis, signs.Sign, string, string)) (boots int64, err error) {
+// noteBoot keeps when the machine started, and that it did so again: a Linux gives each start an id of its own, which it
+// gives back. Of one that does not, it is up for less long than it was the last time, or started after that. That its
+// start seems to move says nothing by itself: a clock that runs a few seconds a day off moves it by minutes in a month,
+// and one that is set by any time at once.
+func noteBoot(ctx context.Context, tx *sql.Tx, deviceID int64, obs *Observation, seen, now model.Millis, add func(string, model.Millis, signs.Sign, string, string)) (boot string, err error) {
 	var last sql.NullInt64
-	if err := tx.QueryRowContext(ctx, "SELECT booted_at, boots FROM device_now WHERE device_id = ?", deviceID).Scan(&last, &boots); err != nil && err != sql.ErrNoRows {
-		return 0, err
+	var id string
+	if err := tx.QueryRowContext(ctx, "SELECT booted_at, boot_id FROM device_now WHERE device_id = ?", deviceID).Scan(&last, &id); err != nil && err != sql.ErrNoRows {
+		return "", err
 	}
+	boot = cmp.Or(obs.BootID, id)
 	up, ok := floatIn(obs.Facts["uptime.seconds"])
 	if !ok || up < 0 {
-		return boots, nil
+		return boot, nil
 	}
 	at := now - model.Millis(up*1000)
 	was := model.Millis(last.Int64)
-	if last.Valid && apart(at, was) < bootMoves {
-		return boots, nil
+	if last.Valid && apart(at, was) < bootMoves && boot == id {
+		return boot, nil
 	}
-	// How long it was up the last time. One that had only just started then is told by its being up for less alone: a read
-	// that takes a minute moves the start by as much.
-	upThen := seen - was
-	if last.Valid && seen > 0 && (now-at < upThen-readSlack || at > seen+bootSlack/2 || at > seen && upThen > bootSlack) {
+	again := false
+	if obs.BootID != "" && id != "" {
+		again = obs.BootID != id
+	} else if last.Valid && seen > 0 && obs.BootID == "" {
+		// How long it was up the last time. One that had only just started then is told by its being up for less alone: a
+		// read that takes a minute moves the start by as much.
+		upThen := seen - was
+		again = now-at < upThen-readSlack || at > seen+bootSlack/2 || at > seen && upThen > bootSlack
+	}
+	if again {
 		obs.News.Booted = true
-		boots++
-		add("os", at, signs.Sign{Kind: signs.Boot, Level: signs.Info}, "", "boot "+strconv.FormatInt(int64(at)/bootSlack, 10))
+		add("os", at, signs.Sign{Kind: signs.Boot, Level: signs.Info}, "", cmp.Or(boot, "boot "+strconv.FormatInt(int64(at)/bootSlack, 10)))
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE device_now SET booted_at = ?, boots = ? WHERE device_id = ?", at, boots, deviceID)
-	return boots, err
+	_, err = tx.ExecContext(ctx, "UPDATE device_now SET booted_at = ?, boot_id = ? WHERE device_id = ?", at, boot, deviceID)
+	return boot, err
 }
 
 // kernelErrors are the errors the kernel logged.
-func kernelErrors(obs *Observation, boots int64, now model.Millis, add func(string, model.Millis, signs.Sign, string, string)) {
+func kernelErrors(obs *Observation, boot string, now model.Millis, add func(string, model.Millis, signs.Sign, string, string)) {
 	list, _ := obs.Facts["kernel.errors"].([]any)
 	up, _ := floatIn(obs.Facts["uptime.seconds"])
 	for _, r := range list {
@@ -363,7 +426,7 @@ func kernelErrors(obs *Observation, boots int64, now model.Millis, add func(stri
 		if secs, ok := strings.CutSuffix(when, " s"); ok {
 			// Of a system without a journal, in seconds since it started. It is told apart by those: worked out from the
 			// uptime the time is another by some seconds at each read. Of another start the same seconds are others.
-			ref = strconv.FormatInt(boots, 10) + " " + ref
+			ref = boot + " " + ref
 			if n, err := strconv.ParseFloat(secs, 64); err == nil {
 				at = now - model.Millis((up-n)*1000)
 			}
@@ -465,7 +528,7 @@ type EventFilter struct {
 const eventFrom = " FROM device_events e JOIN devices d ON d.id = e.device_id LEFT JOIN racks r ON r.id = d.rack_id"
 
 func (f EventFilter) where() (string, []any) {
-	conds, args := []string{"1 = 1"}, []any{}
+	conds, args := []string{"e.twin = 0"}, []any{}
 	add := func(c string, a ...any) { conds, args = append(conds, c), append(args, a...) }
 	if f.DeviceID != 0 {
 		add("e.device_id = ?", f.DeviceID)

@@ -20,6 +20,7 @@ var fileSections = []struct {
 	line func(file, value string) string
 }{
 	{"uptime", regexp.MustCompile(`^/proc/(uptime|loadavg)$`), plainLine},
+	{"boot-id", regexp.MustCompile(`^/proc/sys/kernel/random/boot_id$`), plainLine},
 	{"meminfo", regexp.MustCompile(`^/proc/meminfo$`), plainLine},
 	{"mdstat", regexp.MustCompile(`^/proc/mdstat$`), plainLine},
 	{"hwmon", regexp.MustCompile(`^/sys/class/hwmon/hwmon\d+/(name|temp\d+_input)$`), wholeLine},

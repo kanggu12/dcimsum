@@ -3,8 +3,13 @@ package sshx
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"io"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -83,5 +88,67 @@ func TestOldKeyIsNotOffered(t *testing.T) {
 	}
 	if offered.Valid && offered.String != "" {
 		t.Errorf("the read after that offered the old key %s", offered.String)
+	}
+}
+
+// asking is a store of keys that can be asked without a word of it, as the real one can.
+type asking struct {
+	*trust
+	fails atomic.Bool
+	not   atomic.Value
+}
+
+func (a *asking) Trusted(ctx context.Context, address string, port int, keyType string, key []byte) (bool, error) {
+	if a.fails.Load() {
+		return false, errors.New("the database is starting up")
+	}
+	if n, _ := a.not.Load().(int); n == port {
+		return false, nil
+	}
+	return a.trust.Check(ctx, address, port, keyType, key) == nil, nil
+}
+
+func throughAJump(t *testing.T, act func(a *asking, jump int)) (error, error) {
+	t.Helper()
+	j := newServer(t, "jump", "j")
+	c := New()
+	defer c.Close()
+	tr := &asking{trust: newTrust()}
+	mine, other := newServer(t, "probe", "secret"), newServer(t, "probe", "secret")
+	a, b := mine.kept(), other.kept()
+	a.DeviceID, a.Hops, b.DeviceID, b.Hops = 1, []collect.Hop{j.hop()}, 2, []collect.Hop{j.hop()}
+	read(t, c, a, tr)
+	// The read of another device goes through the same jump host meanwhile.
+	started, goOn := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	other.with(func() {
+		was := other.reply
+		other.reply = func(in []byte, out, errs io.Writer) uint32 {
+			once.Do(func() { close(started) })
+			<-goOn
+			return was(in, out, errs)
+		}
+	})
+	var otherErr error
+	done := make(chan struct{})
+	go func() { defer close(done); _, otherErr = c.Collect(ctx(t), b, tr) }()
+	<-started
+	_, port := j.addr()
+	act(tr, port)
+	_, err := c.Collect(ctx(t), a, tr)
+	time.Sleep(50 * time.Millisecond)
+	close(goOn)
+	<-done
+	return err, otherErr
+}
+
+// TestAStoreThatDoesNotAnswer: that nobody could say whether a jump host is trusted takes no connection from the others,
+// and that it no longer is does.
+func TestAStoreThatDoesNotAnswer(t *testing.T) {
+	if _, other := throughAJump(t, func(a *asking, _ int) { a.fails.Store(true) }); other != nil {
+		t.Errorf("the read beside it: %s: %v", collect.ClassOf(other), other)
+	}
+	if _, other := throughAJump(t, func(a *asking, jump int) { a.not.Store(jump) }); other == nil {
+		t.Error("a read goes on through a host that is trusted no longer")
 	}
 }

@@ -83,8 +83,16 @@ func parseUname(r *run) {
 	r.set("kernel.version", strings.TrimSpace(l[3]))
 }
 
+// bootID is the id a Linux gives each of its starts.
+var bootID = regexp.MustCompile(`^[0-9a-f-]{16,64}$`)
+
 // parseUptime reads /proc/uptime and /proc/loadavg.
 func parseUptime(r *run) {
+	if s, ok := r.ok("boot-id"); ok {
+		if id := strings.TrimSpace(string(s.Out)); bootID.MatchString(id) {
+			r.res.BootID = id
+		}
+	}
 	keys := []string{"uptime.seconds", "load.avg_1m", "load.avg_5m", "load.avg_15m"}
 	s, ok := r.ok("uptime")
 	l := lines(s.Out)

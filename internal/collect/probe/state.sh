@@ -5,7 +5,7 @@
 # What the kernel says of itself in small files of /proc and /sys, all read by two commands: one command for
 # each file was half of what this costs the machine. What is in which file the server knows.
 #
-# They are the uptime, the load, the memory, software RAID, how long something waited for a processor, memory
+# They are the uptime and the id of this start of the machine, the load, the memory, software RAID, how long something waited for a processor, memory
 # or a disk, the temperatures of the processors, what the machine draws where its firmware tells the kernel,
 # and what the hardware counted itself, which is also what a BMC writes in its log: errors of each memory
 # module and how often each processor was slowed down for its heat. A machine without such counters has no
@@ -28,7 +28,7 @@ for _d in /sys/class/hwmon/hwmon*; do
 	power_meter) [ "${DCIMSUM_WATTS:-1}" != 1 ] || _h="$_h $_d/name $_d/power1_average $_d/device/power1_average" ;;
 	esac
 done
-sec files grep -s -H "" $_p/uptime $_p/loadavg $_p/meminfo $_p/mdstat $_p/pressure/cpu $_p/pressure/memory $_p/pressure/io \
+sec files grep -s -H "" $_p/uptime $_p/sys/kernel/random/boot_id $_p/loadavg $_p/meminfo $_p/mdstat $_p/pressure/cpu $_p/pressure/memory $_p/pressure/io \
 	$_h \
 	$_s/edac/mc/mc*/ce_count $_s/edac/mc/mc*/ue_count $_s/edac/mc/mc*/*/dimm_label $_s/edac/mc/mc*/*/dimm_ce_count $_s/edac/mc/mc*/*/dimm_ue_count \
 	$_s/cpu/cpu[0-9]*/thermal_throttle/package_throttle_count $_s/cpu/cpu[0-9]*/topology/physical_package_id \

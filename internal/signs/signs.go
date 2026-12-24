@@ -94,7 +94,7 @@ var rules = []rule{
 
 	// Processors.
 	{re(`thermal trip|(cpu|processor)[^.]*(throttl|prochot|over ?temp)|(core|package) temperature (is )?above threshold`), Temperature, Warning, false, false},
-	{re(`\bIERR\b|CATERR|\bMCERR\b|machine check|processor[^.]*(fail|internal error)|cpu[^.]*internal error`), Processor, Critical, true, false},
+	{re(`\bIERR\b|CATERR|\bMCERR\b|(?-i:\bMC[EA]\b)|machine check|processor[^.]*(fail|internal error)|cpu[^.]*internal error`), Processor, Critical, true, false},
 
 	// The way to PCI devices.
 	{re(`(pci\w*|aer|bus)\b[^.]*\b(uncorrect(able|ed)|fatal)|\b(uncorrect(able|ed)|fatal)[^.]*\b(pci\w*|bus|component at)|pci (perr|serr)`), PCI, Critical, true, false},
@@ -105,7 +105,7 @@ var rules = []rule{
 	{re(`graceful(ly)? (stop|shut ?down)|soft shutdown`), Off, Info, false, true},
 	{re(`kernel panic|os (critical )?stop|run-?time critical stop|critical stop during|unrecoverable system error|\bNMI\b`), System, Critical, false, true},
 	// A watchdog that only says that its time was over did nothing to the machine.
-	{re(`status only|no action|timer interrupt`), System, Info, false, true},
+	{re(`watchdog.*(status only|no action|timer interrupt)`), System, Info, false, false},
 	{re(`watchdog|timer expired|soft lockup|hard lockup|blocked for more than|rcu\w* .*stall`), System, Critical, false, false},
 	{re(`out of memory|oom-kill|killed process`), System, Warning, false, false},
 
@@ -131,7 +131,7 @@ var rules = []rule{
 }
 
 // over is the end of something, or that it is well again: no fault, whatever it is of.
-var over = re(`\(deasserted\)|\bdeassert|returned to normal|is (now )?(ok|normal|redundant|restored|closed)\b|has been (restored|corrected|repaired)|recovered|is operating normally|within (the )?(normal )?range`)
+var over = re(`\(deasserted\)|\bdeassert|returned to normal|(is|are) (now )?(ok|normal|redundant|restored|closed)\b|fully redundant|redundancy (regained|restored)|has been (restored|corrected|repaired)|recovered|is operating normally|within (the )?(normal )?range`)
 
 // line patterns that name a part.
 var (

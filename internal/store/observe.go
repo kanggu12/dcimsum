@@ -200,6 +200,8 @@ type Observation struct {
 	// what of all this was not known before.
 	Events []LogEntry
 	News   News
+	// BootID is the id a Linux gives each of its starts, empty where it was not read.
+	BootID string
 }
 
 // FinishRun stores what a run saw and closes it, all in one write: the facts that changed get a

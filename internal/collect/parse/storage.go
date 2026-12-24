@@ -249,9 +249,6 @@ var pseudoFS = map[string]bool{
 	"shm": true, "none": true, "udev": true, "nfsd": true, "selinuxfs": true,
 }
 
-// timedOut are the codes a command ends with that was stopped for taking too long, by one timeout or another.
-var timedOut = map[string]bool{"124": true, "137": true, "143": true}
-
 // parseFilesystems reads df -P -T -k, or df -P -k from a busybox without -T. When a file server held df until it
 // was stopped, it reads the machine's own file systems and names those that do not answer.
 func parseFilesystems(r *run) {

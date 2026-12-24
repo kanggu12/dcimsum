@@ -640,3 +640,37 @@ func TestSpaceWeightOfTheModel(t *testing.T) {
 		t.Errorf("its inlets: %+v", v.Wish)
 	}
 }
+
+// TestSpaceOfOneMeasuredAtItsOutlets: a switch without a BMC is known by its outlets alone.
+func TestSpaceOfOneMeasuredAtItsOutlets(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	f := newChainFixture(t, s)
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE device_now SET power_watts = NULL, power_from = '', power_ok = 0, power_seen_at = NULL"); err != nil {
+			return err
+		}
+		r, err := s.GetRack(ctx, tx, f.rack)
+		if err != nil {
+			return err
+		}
+		r.PowerBudgetW = ptr(int64(1500))
+		return s.UpdateRack(ctx, tx, f.rack, r.Version, &r.RackInput)
+	})
+	outlet := func(n string, w float64) map[string]any {
+		return map[string]any{"outlet": n, "state": "on", "power_watts": w}
+	}
+	for _, p := range []int64{f.pduA, f.pduB} {
+		ran(t, s, p, "snmp", "ok", &Observation{Facts: map[string]any{"pdu.power_watts": 500.0, "pdu.outlets": []any{outlet("1", 400), outlet("2", 100)}}})
+	}
+	// 800 W of the 1,000 W that the two PDUs measure are its own.
+	v := find(t, s, SpaceQuery{Devices: []int64{f.both1}, PowerW: 800, RackID: f.rack})
+	for _, r := range v.Racks {
+		if r.Power.Now != 200 {
+			t.Errorf("the rack draws %.0f W without it", r.Power.Now)
+		}
+	}
+	if len(v.Refused) > 0 {
+		t.Errorf("its own rack is refused: %+v", v.Refused)
+	}
+}

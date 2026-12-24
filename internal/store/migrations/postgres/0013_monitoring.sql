@@ -12,11 +12,12 @@ CREATE TABLE device_events (
   part TEXT COLLATE "C" NOT NULL DEFAULT '',
   message TEXT COLLATE "C" NOT NULL DEFAULT '',
   fault BIGINT NOT NULL DEFAULT 0 CHECK (fault IN (0, 1)),
-  private BIGINT NOT NULL DEFAULT 0 CHECK (private IN (0, 1))
+  private BIGINT NOT NULL DEFAULT 0 CHECK (private IN (0, 1)),
+  twin BIGINT NOT NULL DEFAULT 0 CHECK (twin IN (0, 1))
 );
 CREATE UNIQUE INDEX device_events__ref ON device_events (device_id, source, ref);
 CREATE INDEX device_events_device ON device_events (device_id, at);
-CREATE INDEX device_events_at ON device_events (at, level, source);
+CREATE INDEX device_events_at ON device_events (at, level, source, twin);
 CREATE INDEX device_events_bad ON device_events (at) WHERE level <> 'info';
 
 ALTER TABLE device_now ADD COLUMN power_from TEXT COLLATE "C" NOT NULL DEFAULT '' CHECK (power_from IN ('', 'bmc', 'ssh'));
@@ -24,7 +25,7 @@ ALTER TABLE device_now ADD COLUMN power_ok BIGINT NOT NULL DEFAULT 0 CHECK (powe
 ALTER TABLE device_now ADD COLUMN power_seen_at BIGINT;
 UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc_seen_at WHERE power_watts IS NOT NULL;
 ALTER TABLE device_now ADD COLUMN booted_at BIGINT;
-ALTER TABLE device_now ADD COLUMN boots BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE device_now ADD COLUMN boot_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE device_now ADD COLUMN stall_cpu DOUBLE PRECISION;
 ALTER TABLE device_now ADD COLUMN stall_memory DOUBLE PRECISION;
 ALTER TABLE device_now ADD COLUMN stall_io DOUBLE PRECISION;

@@ -28,7 +28,8 @@ func (rd *reading) dimms() error {
 		if string(m.Status.State) == "Absent" || len(rows) >= maxModules || m.CapacityMiB != nil && *m.CapacityMiB == 0 {
 			continue
 		}
-		name := nameOf(firstText(m.DeviceLocator, m.Name), m.ID, "DIMM")
+		//lint:ignore SA1019 Most BMCs name a module in the older property alone.
+		name := nameOf(firstText(m.Location.PartLocation.ServiceLabel, m.DeviceLocator, m.Name), m.ID, "DIMM")
 		if seen[name] {
 			// Two sockets with a slot A1 each: the ids tell them apart.
 			name = m.ID

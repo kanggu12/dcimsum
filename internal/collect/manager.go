@@ -753,6 +753,12 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	}
 	leave, err := m.inLine(ctx, lim, runKey{id, source}, manual, func() int { return m.setting(key, def) })
 	if err != nil {
+		if scope == Full && !manual {
+			// One that a person asked for went before it, which may be the short one: the full one is due as it was.
+			m.mu.Lock()
+			delete(m.startedFull, runKey{id, source})
+			m.mu.Unlock()
+		}
 		return OutcomeSkipped
 	}
 	defer leave()
@@ -930,6 +936,7 @@ func Judge(res *Result, err error, source string, keepOthers bool) (string, *sto
 		Partial:   res.Partial || err != nil || keepOthers,
 		Owned:     func(k string) bool { return facts.OwnedBy(source, k) },
 		Addresses: res.Addresses, Neighbors: res.Neighbors, IBNeighbors: res.IBNeighbors, MACs: res.MACs, Raw: res.Raw, SudoUsed: res.SudoUsed,
+		BootID: res.BootID,
 	}
 	for _, e := range append(slices.Clone(res.Events), res.BMCEvents...) {
 		obs.Events = append(obs.Events, store.LogEntry{At: e.At, Severity: e.Severity, Sensor: e.Sensor, Message: e.Message, Ref: e.Ref})
