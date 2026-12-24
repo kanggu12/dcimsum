@@ -81,8 +81,21 @@ function slatPaths(slats: Slat[], bay: { x: number; y: number; w: number; h: num
   return [...of].map(([key, v]) => ({ key, ...v }));
 }
 
+// Band is units of a rack that are reserved, as shares of its height; behind is on its rear alone.
+export type Band = { lo: number; hi: number; behind: boolean };
+
+// ReservedHatch is what they are filled with, once for the plan: as the units of the rack's own drawing are.
+export const ReservedHatch = () => (
+  <defs>
+    <pattern id="pl-reserved" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="5" height="5" style={{ fill: "color-mix(in oklab, var(--room) 14%, transparent)" }} />
+      <rect width="1.8" height="5" style={{ fill: "color-mix(in oklab, var(--room) 62%, transparent)" }} />
+    </pattern>
+  </defs>
+);
+
 // RackTop is the rack but for its words, in its own frame. The caller turns it.
-export const RackTop = memo(function RackTop({ shape, look, slats, units }: { shape: Shape; look: Look | undefined; slats: Slat[] | undefined; units: number }) {
+export const RackTop = memo(function RackTop({ shape, look, slats, units, kept }: { shape: Shape; look: Look | undefined; slats: Slat[] | undefined; units: number; kept?: Band[] }) {
   const { x, y, w, h, plate, bay } = shape;
   const quiet = { pointerEvents: "none" } as const;
   const lit = !!look?.ring && !!look.mark;
@@ -107,6 +120,10 @@ export const RackTop = memo(function RackTop({ shape, look, slats, units }: { sh
           {u >= 3 && (
             <path d={Array.from({ length: units - 1 }, (_, i) => `M${bay.x} ${Math.round(bay.y + u * (i + 1)) + 0.5}h${bay.w}`).join("")} style={{ stroke: "var(--line-soft)", strokeWidth: 1 }} />
           )}
+          {/* Under the devices: one that somebody put there all the same covers it. */}
+          {kept?.map((k) => (
+            <rect key={k.lo} data-kept="" x={bay.x} y={bay.y + bay.h * (1 - k.hi)} width={bay.w} height={Math.max(1, bay.h * (k.hi - k.lo))} style={{ fill: "url(#pl-reserved)", opacity: k.behind ? 0.45 : 1 }} />
+          ))}
           {slats && slatPaths(slats, gauge ? { ...bay, x: bay.x + gaugeWidth(bay.w) + 1.5, w: bay.w - gaugeWidth(bay.w) - 1.5 } : bay, units).map((p) => <path key={p.key} d={p.d} // Under the machines' names a slat is a shade of its colour, and not see-through: the lines
             // of the units ran through the letters of one that takes two.
             style={u >= READABLE ? { fill: `color-mix(in oklab, ${p.css} ${p.behind ? 14 : 34}%, var(--face))` } : { fill: p.css, opacity: p.behind ? 0.42 : 1 }} />)}

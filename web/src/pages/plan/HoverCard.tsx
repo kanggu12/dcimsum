@@ -91,6 +91,7 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
   const rows: [string, ReactNode][] = r
     ? [
         [t("plan.rack.units"), `${r.used_u} / ${r.height_u} U`],
+        [t("rack.vital.reserved"), r.reserved_u > 0 ? `${r.reserved_u} U` : null],
         [t("plan.rack.devices"), r.devices],
         // What the rack is painted by, where a device in it is worse off than the rack is said to be.
         [t("plan.rack.worst"), rackState(r.status, stats?.worst) !== (r.status ?? "active") ? <Status status={rackState(r.status, stats?.worst)} /> : null],

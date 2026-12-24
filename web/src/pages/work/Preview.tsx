@@ -8,6 +8,7 @@ import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Elevation } from "../../components/Elevation";
 import { Segmented } from "../../components/Fields";
+import { useKept } from "../../components/kept";
 import { SkeletonElevation } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { blockers, fitRack, type Face } from "../../lib/rackfit";
@@ -74,6 +75,7 @@ function RackPlan({ id, name, steps, face, compact }: { id: number; name: string
   const bad = useMemo(() => new Set(blockers(devices.filter((d) => !planned.goes.has(d.id)), planned.comes).map((d) => d.id)), [devices, planned]);
   // A rack or its devices that could not be read say so, with the way to try again: the drawing's
   // skeleton stood there for good.
+  const kept = useKept(id).all;
   const failed = rack.error ?? there.error;
   if (failed && (!rack.data || !there.data)) return <ErrorNote error={failed} retry={() => void Promise.all([rack.refetch(), there.refetch()])} />;
   if (!rack.data || !there.data) return <SkeletonElevation height={rack.data?.height_u ?? 42} />;
@@ -96,6 +98,7 @@ function RackPlan({ id, name, steps, face, compact }: { id: number; name: string
         fold
         moving={{ at: new Map(), bad, away: planned.goes, sent: true }}
         ghosts={planned.comes}
+        kept={kept}
       />
     </>
   );

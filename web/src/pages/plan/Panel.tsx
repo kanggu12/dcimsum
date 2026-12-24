@@ -26,6 +26,7 @@ import type { S } from "../../api/client";
 import { Status } from "../../components/Bits";
 import { Combo, Field, Segmented, TagInput } from "../../components/Fields";
 import { Elevation } from "../../components/Elevation";
+import { useKept } from "../../components/kept";
 import { can } from "../../components/Header";
 import { PlaceTrend } from "../../components/PlaceTrend";
 import { useT } from "../../i18n";
@@ -733,6 +734,7 @@ function RackBody({ rack, stats, devices, sought, links, editing, onPick }: { ra
     if (foundId) inside.current?.querySelector(`[data-plate="${foundId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [foundId, face]);
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
+  const kept = useKept(rack.id).all;
   const fit = useMemo(() => fitRack(rack.height_u, mine), [rack.height_u, mine]);
   const byId = useMemo(() => new Map(mine.map((d) => [d.id, d])), [mine]);
   const drift = stats?.drift ?? 0;
@@ -747,14 +749,14 @@ function RackBody({ rack, stats, devices, sought, links, editing, onPick }: { ra
           </Link>
         </p>
       )}
-      {!editing && mine.length > 0 && (
+      {!editing && (mine.length > 0 || kept.length > 0) && (
         <section ref={inside} className="mt-5">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="font-normal text-ink-3">{t("plan.rack.inside")}</h3>
             <Segmented label={t("plan.rack.inside")} value={face} onChange={setFace} options={(["front", "rear"] as const).map((f) => ({ value: f, label: t(`rack.${f}`) }))} />
           </div>
           {/* High enough for the names; a machine opens its page. */}
-          <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={15} compact fold hot={foundId} onPick={(d) => void go(`/devices/${d.id}`)} />
+          <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={15} compact fold hot={foundId} kept={kept} onPick={(d) => void go(`/devices/${d.id}`)} />
         </section>
       )}
       {links && <LinkedRacks links={links} room={rack.room_id} onPick={onPick} />}

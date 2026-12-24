@@ -4,6 +4,7 @@
 // it be, and a bar along the foot of the window where it does not. Pointing at a line makes the
 // other racks step back, and a press keeps them there.
 import type { Ref } from "react";
+import { HATCH, KEPT_LINE } from "../../components/Elevation";
 import { Combo } from "../../components/Fields";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
@@ -30,6 +31,7 @@ export function Legend({
   waiting,
   failed,
   notes,
+  reserved,
   heat,
   densest,
   pinned,
@@ -51,6 +53,8 @@ export function Legend({
   waiting: boolean;
   failed: boolean;
   notes: string[];
+  // reserved is how many units of the room's racks are, for what the hatched ones are.
+  reserved: number;
   heat: Heat;
   densest: number;
   pinned: string | null;
@@ -85,6 +89,14 @@ export function Legend({
       <span className="font-medium text-ink tabular-nums">{r.count}</span>
     </button>
   ));
+  // The hatched units, which are no colour of any kind of rack.
+  const hatched = reserved > 0 && (
+    <span className={`flex items-center gap-2 whitespace-nowrap text-ink-2 ${aside ? "h-8" : "h-7"}`}>
+      <span className="cabinet inline-block h-[18px] w-[13px] flex-none border" style={{ borderColor: KEPT_LINE, backgroundColor: "var(--bay)", backgroundImage: HATCH }} aria-hidden="true" />
+      <span className={aside ? "min-w-0 flex-1 truncate" : ""}>{t("rack.legend.reserved")}</span>
+      <span className="font-medium text-ink tabular-nums">{reserved} U</span>
+    </span>
+  );
   // Until the devices have come there is nothing to count: counted then, every rack was one
   // without devices.
   const body = failed ? <span className="text-ink-3">{t("plan.legend.no_devices")}</span> : waiting ? <SkText w={180} /> : lines;
@@ -98,7 +110,10 @@ export function Legend({
               <span className="text-xs text-ink-2">{t("plan.paint")}</span>
               {chooser}
             </div>
-            <div className="flex flex-col">{body}</div>
+            <div className="flex flex-col">
+              {body}
+              {hatched}
+            </div>
             {scale}
             {notes.length > 0 && !waiting && (
               <div className="flex flex-col gap-1 border-t border-line pt-2.5 text-xs text-ink-2">
@@ -131,6 +146,7 @@ export function Legend({
             <div className="w-[150px]">{chooser}</div>
           </div>
           {body}
+          {hatched}
           {scale}
           {!waiting &&
             notes.map((n) => (
