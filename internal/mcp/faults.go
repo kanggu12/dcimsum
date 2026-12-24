@@ -14,7 +14,7 @@ import (
 func faultTools() []*tool {
 	return []*tool{
 		define("list_issues", "List issues",
-			"Lists what is wrong with devices, worst first: open issues, or those that are over, the last to end first; of any time, as last night.",
+			"Lists what is wrong with devices, worst first: open issues, or those that are over, the last to end first; of any time, as last night. An issue that a channel opened a ticket for has its key and state.",
 			reads, viewer, listIssues),
 		define("count_issues", "Issues over time",
 			"How many issues began and ended over time, step by step, to see when things went wrong.",
@@ -50,7 +50,7 @@ func faultTools() []*tool {
 			"Lists the alert channels with how their last message went, and the messages sent and waiting, newest first. Where a channel goes is shown to an admin alone.",
 			reads, operator, listAlerts),
 		define("test_alert_channel", "Test an alert channel",
-			"Sends a test message over an alert channel now and says how it went.",
+			"Sends a test message over an alert channel now and says how it went. One to a Jira or a ServiceNow opens a test ticket.",
 			outside, admin, testAlertChannel),
 		define("preview_alert_channel", "Look at what an alert channel tells",
 			"Says what an alert channel would have told in the last days as it is set now, by how many messages, and how a message of it reads. Nothing is sent.",
@@ -95,6 +95,18 @@ type issueRow struct {
 	AckedBy    string   `json:"acked_by"`
 	AckNote    string   `json:"ack_note"`
 	QuietUntil string   `json:"quiet_until"`
+	// Tickets are those that alert channels opened for it.
+	Tickets []ticketRow `json:"tickets,omitempty"`
+}
+
+// ticketRow is a ticket in a Jira or a ServiceNow in an answer.
+type ticketRow struct {
+	Key     string `json:"key"`
+	State   string `json:"state"`
+	Phase   string `json:"phase"`
+	URL     string `json:"url"`
+	Channel string `json:"channel"`
+	Gone    bool   `json:"gone,omitempty"`
 }
 
 func listIssues(ctx context.Context, c *call, in *listIssuesInput) (any, error) {
@@ -438,6 +450,8 @@ type channelRow struct {
 	LastSentAt string   `json:"last_sent_at"`
 	LastError  string   `json:"last_error"`
 	LastDetail string   `json:"last_detail"`
+	// ReadError is why the states of its tickets could not be read the last time.
+	ReadError string `json:"read_error,omitempty"`
 }
 
 // sendRow is a message in an answer.
@@ -452,6 +466,8 @@ type sendRow struct {
 	Status      *int64 `json:"status"`
 	Error       string `json:"error"`
 	Detail      string `json:"detail"`
+	// Ticket is the one it opened or added to.
+	Ticket *ticketRow `json:"ticket,omitempty"`
 }
 
 func listAlerts(ctx context.Context, c *call, in *listAlertsInput) (any, error) {
@@ -523,7 +539,7 @@ func previewAlertChannel(ctx context.Context, c *call, in *previewAlertInput) (a
 	if err := c.get(ctx, byID("/alert-channels", ch.ID), nil, &stored); err != nil {
 		return nil, err
 	}
-	for _, k := range []string{"version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting"} {
+	for _, k := range []string{"version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting", "read_at", "read_error", "read_detail"} {
 		delete(stored, k)
 	}
 	if in.Days == 0 {

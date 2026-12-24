@@ -169,7 +169,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `release_address` | operator | gives a reserved one back |
 | `follow_cable` | viewer | the way of a cable through the patch panels, from end to end |
 | **Faults and alerts** | | |
-| `list_issues` | viewer | what is wrong, worst first |
+| `list_issues` | viewer | what is wrong, worst first, with the tickets that were opened for it |
 | `count_issues` | viewer | how many issues began and ended over time, to see when things went wrong |
 | `monitor_systems` | viewer | how busy each machine is and what it waits for, as its operating system says |
 | `monitor_bmcs` | viewer | how the hardware of each machine is, as its BMC says: supplies, fans, the sensor nearest to its limit, firmware |
@@ -181,7 +181,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `add_maintenance` | operator | adds one, in which nothing is told of faults |
 | `end_maintenance` | operator | ends one; the work orders in one that has not started keep its time |
 | `list_alerts` | operator | the alert channels and the messages sent; for an operator without whom they reach |
-| `test_alert_channel` | admin | sends a test message |
+| `test_alert_channel` | admin | sends a test message, or opens a test ticket |
 | `preview_alert_channel` | admin | what a channel would have told of late, and how a message of it reads |
 | `list_limits` | viewer | the rooms and devices with limits of their own |
 | `set_limits` | operator | gives one limits of its own, or takes them away |
@@ -190,6 +190,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_work_order` | viewer | one with its steps, and what changed in the records since each was planned |
 | `add_work_order` | operator | adds one, with its steps |
 | `update_work_order` | operator | changes its title, state, assignee, time, ticket or notes |
+| `open_work_ticket` | operator | opens a ticket for one in the Jira or the ServiceNow of an alert channel |
 | `add_work_step` | operator | plans one more step, or an install step for each of several new devices; a cable may go to a device that a step puts in, and a move can plan the steps for its cables |
 | `do_work_step` | operator | marks a step done, which makes its change in the records |
 | `undo_work_step` | operator | takes a done step back: a note, or a move or a connect while the records are as it left them |

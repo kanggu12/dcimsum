@@ -25,6 +25,9 @@ func workTools() []*tool {
 		define("update_work_order", "Change a work order",
 			"Changes a work order's title, state, assignee, time, ticket or notes; what is not given stays. State done or called_off ends it.",
 			repeats, operator, updateWorkOrder),
+		define("open_work_ticket", "Open a ticket for a work order",
+			"Opens a ticket for a work order in the Jira or the ServiceNow of an alert channel, and links the two. A work order with a ticket gets no other; one there is is linked with update_work_order and its key as ticket_url.",
+			outside, operator, openWorkTicket),
 		define("add_work_step", "Add a step to a work order",
 			"Plans one more step at the end of a work order, or with count that many install steps. A cable may go to a device that an install step of the work order puts in. A move to another rack says which cables the device has (plugged); cables plans the steps that disconnect them before it and connect them again after it.",
 			0, operator, addWorkStep),
@@ -39,21 +42,23 @@ func workTools() []*tool {
 
 // workRow is a work order in an answer.
 type workRow struct {
-	ID        int64     `json:"id"`
-	Version   int64     `json:"version"`
-	Title     string    `json:"title"`
-	Kind      string    `json:"kind"`
-	State     string    `json:"state"`
-	Assignee  string    `json:"assignee"`
-	From      string    `json:"from"`
-	To        string    `json:"to"`
-	Window    string    `json:"window"`
-	Ticket    string    `json:"ticket_url"`
-	Notes     string    `json:"notes"`
-	StepCount int64     `json:"step_count"`
-	StepsDone int64     `json:"steps_done"`
-	Racks     []rackRef `json:"racks"`
-	Steps     []stepRow `json:"steps,omitempty"`
+	ID       int64  `json:"id"`
+	Version  int64  `json:"version"`
+	Title    string `json:"title"`
+	Kind     string `json:"kind"`
+	State    string `json:"state"`
+	Assignee string `json:"assignee"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Window   string `json:"window"`
+	Ticket   string `json:"ticket_url"`
+	// TicketNow is that ticket with its state, when it is in the system of an alert channel.
+	TicketNow *ticketRow `json:"ticket"`
+	Notes     string     `json:"notes"`
+	StepCount int64      `json:"step_count"`
+	StepsDone int64      `json:"steps_done"`
+	Racks     []rackRef  `json:"racks"`
+	Steps     []stepRow  `json:"steps,omitempty"`
 	// What the API calls them, read and not sent on.
 	AssigneeID  *int64  `json:"assignee_id"`
 	QuietTimeID *int64  `json:"quiet_time_id"`
@@ -112,6 +117,9 @@ func (w *workRow) shown() map[string]any {
 		racks = append(racks, r.Name)
 	}
 	out["racks"] = racks
+	if w.TicketNow != nil {
+		out["ticket"] = w.TicketNow
+	}
 	if w.Steps != nil {
 		out["steps"] = w.Steps
 	}
@@ -380,7 +388,7 @@ type WorkFields struct {
 	At       string `json:"at,omitempty" doc:"When it is done: a time as 2026-12-24T18:00:00+09:00, or how far ahead as 2h or 3d; none for no time."`
 	Until    string `json:"until,omitempty" doc:"Until when, the same way, counted from at."`
 	Window   int64  `json:"window,omitempty" minimum:"0" doc:"The id of the maintenance window it is done in, from list_maintenance. A time given by at takes its place."`
-	Ticket   string `json:"ticket_url,omitempty" maxLength:"2000" doc:"The address of its ticket in another system."`
+	Ticket   string `json:"ticket_url,omitempty" maxLength:"2000" doc:"The address of its ticket in another system, or the key of one in the Jira or the ServiceNow of an alert channel, as OPS-231: its state is then shown."`
 	Notes    string `json:"notes,omitempty" maxLength:"10000"`
 }
 
@@ -557,6 +565,41 @@ func updateWorkOrder(ctx context.Context, c *call, in *updateWorkOrderInput) (an
 		return nil, err
 	}
 	if err := c.send(ctx, "PUT", path, nil, w.Version, body, nil); err != nil {
+		return nil, err
+	}
+	return getWorkOrder(ctx, c, &getWorkOrderInput{WorkOrder: in.WorkOrder})
+}
+
+type openWorkTicketInput struct {
+	WorkOrder int64  `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
+	Channel   string `json:"channel,omitempty" doc:"The alert channel, by name or id, from list_alerts; left out, the only one that opens tickets."`
+}
+
+func openWorkTicket(ctx context.Context, c *call, in *openWorkTicketInput) (any, error) {
+	var channels paged[channelRow]
+	if err := c.get(ctx, "/alert-channels", nil, &channels); err != nil {
+		return nil, err
+	}
+	var open []channelRow
+	for _, ch := range channels.Items {
+		if ch.Enabled && (ch.Kind == "jira" || ch.Kind == "servicenow") {
+			open = append(open, ch)
+		}
+	}
+	if len(open) == 0 {
+		return nil, wrong("channel", "No alert channel opens tickets.")
+	}
+	ch := &open[0]
+	if in.Channel != "" || len(open) > 1 {
+		if in.Channel == "" {
+			return nil, wrong("channel", "Say in which: "+few(open, func(r channelRow) string { return r.Name })+".")
+		}
+		var err error
+		if ch, err = channelOf(in.Channel, open); err != nil {
+			return nil, err
+		}
+	}
+	if err := c.post(ctx, byID("/work-orders", in.WorkOrder, "/ticket"), map[string]any{"channel_id": ch.ID}, nil); err != nil {
 		return nil, err
 	}
 	return getWorkOrder(ctx, c, &getWorkOrderInput{WorkOrder: in.WorkOrder})
