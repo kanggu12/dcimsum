@@ -24,8 +24,9 @@ type keptAnswer[T any] struct {
 }
 
 // get gives the answer of key, at most as old as ttl, and works it out with fn when there is none.
-// It is another one for whoever sees other places.
+// It is another one for whoever sees other places, and the same for all who see the same ones.
 func (k *kept[T]) get(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) (T, error)) (T, error) {
+	ctx = store.Together(ctx)
 	key = store.ScopeKey(ctx) + "|" + key
 	k.mu.Lock()
 	if k.all == nil {

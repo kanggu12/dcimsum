@@ -642,3 +642,69 @@ func TestWhatTeamsUsed(t *testing.T) {
 		t.Errorf("Red: %s", got)
 	}
 }
+
+// Somebody with a room and a team has the hours of both, each once, and by what is kept of them the same as added up from
+// their devices: their rooms, the racks elsewhere that are the team's alone, and its devices among those of others.
+func TestPlacesOfARoomAndATeam(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	site, room, rack := fixture(t, s)
+	var team, other int64
+	var racks [2]int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		for _, one := range []struct {
+			id   *int64
+			name string
+		}{{&team, "ours"}, {&other, "others"}} {
+			if *one.id, err = s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: one.name}}); err != nil {
+				return err
+			}
+		}
+		next, err := s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "next", WidthMM: 9000, DepthMM: 9000, TileMM: 600})
+		if err != nil {
+			return err
+		}
+		for i, name := range []string{"all ours", "shared"} {
+			if racks[i], err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: next, Name: name, WidthMM: 600, DepthMM: 1000, HeightU: 42, Status: "active"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	now := model.Now()/hourMS*hourMS + 30*60_000
+	for i, d := range []struct {
+		rack, u, team int64
+		watts         float64
+	}{{rack, 1, 0, 1}, {rack, 3, team, 10}, {rack, 5, other, 100}, {racks[0], 1, team, 1000}, {racks[1], 1, team, 2000}, {racks[1], 3, other, 50000}, {0, 0, team, 4000}, {0, 0, other, 90000}} {
+		id := placed(t, s, "d"+itoa(i), "server", d.rack, d.u)
+		write(t, s, func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE devices SET team_id = ? WHERE id = ?", placeID(d.team), id)
+			return err
+		})
+		for h := model.Millis(0); h < 50; h++ {
+			drew(t, s, id, "bmc", now-50*hourMS+h*hourMS, d.watts, 20+float64(i))
+		}
+	}
+	both := func(user int64) context.Context {
+		return WithAccess(ctx, &Access{User: user, Grants: []Grant{{Room: room, Role: "viewer"}, {Team: team, Role: "viewer"}}})
+	}
+	graph := func(ctx context.Context) string {
+		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, now-48*hourMS, now, 300_000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *g.Watts[20] != 7111 || g.Devices[20] != 6 || *g.InletC[20] != 26 || *g.Peak[20] != 7111 {
+			t.Fatalf("an hour of a room and a team: %s", text(t, g))
+		}
+		return text(t, g)
+	}
+	before := graph(both(1))
+	roll(t, s, now)
+	if after := graph(both(1)); after != before {
+		t.Errorf("by what is kept it is\n%s\nand was\n%s", after, before)
+	}
+	// Who has the same places has the same answer, which is worked out once for all of them.
+	if ScopeKey(Together(both(1))) != ScopeKey(Together(both(2))) || ScopeKey(both(1)) == ScopeKey(both(2)) || ScopeKey(Together(ctx)) != "" {
+		t.Error("two people with the same places do not share what is kept")
+	}
+}
