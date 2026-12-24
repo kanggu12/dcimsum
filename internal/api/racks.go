@@ -82,13 +82,6 @@ func (s *Server) registerRacks(api huma.API) {
 				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, NoName: !in.Name, Colours: colours})}, nil
 		})
 
-	huma.Register(api, op("listDeviceModels", http.MethodGet, "/device-models", viewer,
-		"List the models devices are recorded with, the most used first, and how they are mounted", "Devices"),
-		func(ctx context.Context, _ *struct{}) (*List[model.DeviceModel], error) {
-			v, err := s.store.DeviceModels(ctx, s.store.Read())
-			return listOf(s, ctx, v, err)
-		})
-
 	huma.Register(api, op("getPDULoad", http.MethodGet, "/devices/{id}/pdu", viewer,
 		"What is plugged into a PDU's outlets, and what that draws against what the PDU can give", "Devices"),
 		func(ctx context.Context, in *IDInput) (*struct{ Body model.PDULoad }, error) {

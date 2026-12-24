@@ -445,6 +445,21 @@
               "null"
             ]
           },
+          "height_u": {
+            "description": "The units it is recorded with, when its model's height is known; null for one, as nobody knows.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "manufacturer": {
+            "description": "The maker it is recorded with, when the scan learned it.",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
           "name": {
             "description": "What to call it; empty to name it by naming.",
             "maxLength": 100,
@@ -465,10 +480,20 @@
           },
           "ssh_credential": {
             "$ref": "#/components/schemas/AddCredential"
+          },
+          "weight_kg": {
+            "description": "What it is recorded to weigh, when that is known of its model.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
-          "problems"
+          "problems",
+          "height_u",
+          "weight_kg"
         ],
         "type": "object"
       },
@@ -4451,6 +4476,16 @@
               "null"
             ]
           },
+          "power_inlets": {
+            "description": "How many power inlets it has, each with a cable of its own; null when nobody has said. Until its BMC names its power supplies, they are PSU1 to PSUn.",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "rack_id": {
             "format": "int64",
             "minimum": 1,
@@ -4886,6 +4921,16 @@
               "null"
             ]
           },
+          "power_inlets": {
+            "description": "How many power inlets it has, each with a cable of its own; null when nobody has said. Until its BMC names its power supplies, they are PSU1 to PSUn.",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "rack_id": {
             "format": "int64",
             "minimum": 1,
@@ -5119,6 +5164,9 @@
       "DeviceModel": {
         "additionalProperties": false,
         "properties": {
+          "airflow": {
+            "type": "string"
+          },
           "bays": {
             "format": "int64",
             "type": "integer"
@@ -5144,6 +5192,13 @@
               "null"
             ]
           },
+          "from": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Where each value is from, by the name of its field: own (entered here for the model), devices (as most of its devices here are) or library. A field that is not in it is not known, whatever stands in it.",
+            "type": "object"
+          },
           "full_depth": {
             "type": "boolean"
           },
@@ -5159,11 +5214,93 @@
           "kind": {
             "type": "string"
           },
+          "library": {
+            "$ref": "#/components/schemas/LibraryModel",
+            "description": "The same model in the library; left out when it has none."
+          },
+          "likely": {
+            "description": "Models of the library that this may be, the closest first, when none is the same. Nothing is taken from them until one is chosen as library_model.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryModel"
+            },
+            "type": "array"
+          },
           "manufacturer": {
             "type": "string"
           },
+          "max_watts": {
+            "description": "The most power one draws, in watts, as entered here or as the library has its power supplies: of several supplies what half of them give. Null when nobody knows.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "model": {
             "type": "string"
+          },
+          "no_inlets": {
+            "description": "Devices with no number of power inlets on record, of a model whose number is known.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "other_height": {
+            "description": "Devices whose height on record is another than the one entered here for the model, or than the library's.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "other_weight": {
+            "description": "Devices whose weight on record is another than the one entered here for the model, or than the library's.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "own": {
+            "$ref": "#/components/schemas/ModelSpec",
+            "description": "What was entered here for the model."
+          },
+          "panel_ports": {
+            "description": "Of a patch panel: how many pairs of ports it has.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "part_number": {
+            "type": "string"
+          },
+          "pdu_outlets": {
+            "description": "Of a PDU: how many outlets it has.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "power_inlets": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seen_watts": {
+            "description": "The most power any of its devices here drew in the last 30 days, in watts, as they said themselves; null when none did.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "unrecorded": {
+            "description": "Devices with no model on record that say themselves they are of it. Only when asked for with seen.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unweighed": {
+            "description": "Devices of it with no weight on record.",
+            "format": "int64",
+            "type": "integer"
           },
           "version": {
             "description": "Its version; 0 when nothing is kept yet.",
@@ -5171,7 +5308,7 @@
             "type": "integer"
           },
           "weight_kg": {
-            "description": "What most of those with a weight weigh, in kilograms; null when none has one.",
+            "description": "What one weighs, in kilograms: as entered here for the model, or what most of its devices with a weight weigh, or as the library has it; null when nobody knows. So are kind, height_u and full_depth; from says which it is.",
             "format": "double",
             "type": [
               "number",
@@ -5190,13 +5327,41 @@
           "id",
           "version",
           "end_of_sale",
-          "end_of_support"
+          "end_of_support",
+          "own",
+          "max_watts",
+          "seen_watts",
+          "power_inlets",
+          "pdu_outlets",
+          "panel_ports",
+          "from",
+          "unweighed",
+          "other_weight",
+          "other_height",
+          "no_inlets",
+          "unrecorded"
         ],
         "type": "object"
       },
       "DeviceModelInput": {
         "additionalProperties": false,
         "properties": {
+          "airflow": {
+            "description": "Which way the air goes through it.",
+            "enum": [
+              "front-to-rear",
+              "rear-to-front",
+              "left-to-right",
+              "right-to-left",
+              "side-to-rear",
+              "rear-to-side",
+              "bottom-to-top",
+              "top-to-bottom",
+              "passive",
+              "mixed"
+            ],
+            "type": "string"
+          },
           "end_of_sale": {
             "description": "The day the maker stops selling it; null when nobody has said.",
             "format": "date",
@@ -5213,16 +5378,100 @@
               "null"
             ]
           },
+          "full_depth": {
+            "description": "Whether one takes its units on both faces of the rack; null when nobody has said.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "height_u": {
+            "description": "The units one takes; 0 for one that stands along the rack; null when nobody has said.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "What kind of device it is; left out when nobody has said.",
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "ups",
+              "cooling",
+              "other"
+            ],
+            "type": "string"
+          },
+          "library_manufacturer": {
+            "description": "The maker of the model of the library that this one is, as the library writes it, where a person has said so.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "library_model": {
+            "description": "The name of that model in the library; left out for the one found by the maker and the name.",
+            "maxLength": 255,
+            "type": "string"
+          },
           "manufacturer": {
             "description": "The maker, as devices are recorded with it; empty for devices recorded with none.",
             "maxLength": 255,
             "type": "string"
+          },
+          "max_watts": {
+            "description": "The most power one draws, in watts; null when nobody has said.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "model": {
             "description": "The model name, as devices are recorded with it.",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
+          },
+          "part_number": {
+            "description": "The maker's part number.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "ports": {
+            "description": "Its ports. A device of the model that nothing is read from has them, so that a cable can be recorded at one by its name. With none, those the library has.",
+            "items": {
+              "$ref": "#/components/schemas/ModelPorts"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "power_inlets": {
+            "description": "How many power inlets one has; null when nobody has said.",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weight_kg": {
+            "description": "What one weighs as it stands in the rack, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 10000,
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5396,6 +5645,10 @@
               "unseen",
               "free"
             ],
+            "type": "string"
+          },
+          "type": {
+            "description": "What plugs in, by NetBox's name for the type, for a port that is known from the device's model. Only when the free ports are asked for.",
             "type": "string"
           }
         },
@@ -7137,6 +7390,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "power_inlets": {
+            "description": "How many power supplies with a cable of their own it has.",
+            "format": "int64",
+            "type": "integer"
+          },
           "rack": {
             "type": "string"
           },
@@ -7350,6 +7608,50 @@
         ],
         "type": "object"
       },
+      "ImportFilled": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "kind",
+                "height_u",
+                "full_depth",
+                "weight_kg",
+                "power_inlets",
+                "pdu_outlets",
+                "panel_ports"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "weight_kg": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "devices",
+          "fields"
+        ],
+        "type": "object"
+      },
       "ImportGrown": {
         "additionalProperties": false,
         "properties": {
@@ -7405,6 +7707,9 @@
       "ImportModel": {
         "additionalProperties": false,
         "properties": {
+          "airflow": {
+            "type": "string"
+          },
           "end_of_sale": {
             "description": "The last day it is sold, written as 2027-03-31.",
             "type": "string"
@@ -7413,11 +7718,53 @@
             "description": "The last day its maker supports it, written as 2027-03-31.",
             "type": "string"
           },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "description": "The units one takes; 0 for one that stands along the rack.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "library_manufacturer": {
+            "description": "The model of the library in the binary that it is, where somebody said so.",
+            "type": "string"
+          },
+          "library_model": {
+            "type": "string"
+          },
           "manufacturer": {
             "type": "string"
           },
+          "max_watts": {
+            "description": "The most one draws, in watts.",
+            "format": "int64",
+            "type": "integer"
+          },
           "model": {
             "type": "string"
+          },
+          "part_number": {
+            "type": "string"
+          },
+          "ports": {
+            "description": "Its ports, those that count on in one line: Ethernet1/[1-48].",
+            "items": {
+              "$ref": "#/components/schemas/ModelPorts"
+            },
+            "type": "array"
+          },
+          "power_inlets": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "weight_kg": {
+            "description": "In kilograms.",
+            "format": "double",
+            "type": "number"
           }
         },
         "required": [
@@ -7908,6 +8255,13 @@
               "$ref": "#/components/schemas/ImportCount"
             },
             "type": "object"
+          },
+          "filled": {
+            "description": "What new devices of a spreadsheet got from what is known of their model, as the sheet does not say it: for each model how many of them, and which fields.",
+            "items": {
+              "$ref": "#/components/schemas/ImportFilled"
+            },
+            "type": "array"
           },
           "grown": {
             "description": "Rooms made larger to hold the racks that were added to them.",
@@ -8884,6 +9238,92 @@
         ],
         "type": "object"
       },
+      "LibraryModel": {
+        "additionalProperties": false,
+        "properties": {
+          "airflow": {
+            "type": "string"
+          },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "description": "In whole units; null for one that stands in a chassis.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "max_watts": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "panel_ports": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "part_number": {
+            "type": "string"
+          },
+          "pdu_outlets": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ports": {
+            "description": "Its ports; only where one model is asked for.",
+            "items": {
+              "$ref": "#/components/schemas/ModelPorts"
+            },
+            "type": "array"
+          },
+          "power_inlets": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weight_kg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "manufacturer",
+          "model",
+          "kind",
+          "height_u",
+          "full_depth",
+          "weight_kg",
+          "max_watts",
+          "power_inlets",
+          "pdu_outlets",
+          "panel_ports"
+        ],
+        "type": "object"
+      },
       "Line": {
         "additionalProperties": false,
         "properties": {
@@ -9509,6 +9949,471 @@
         "required": [
           "items"
         ],
+        "type": "object"
+      },
+      "ModelChange": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "enum": [
+              "weight_kg",
+              "height_u",
+              "power_inlets",
+              "recorded_manufacturer",
+              "recorded_model"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "ModelFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "airflow": {
+            "type": "string"
+          },
+          "bays": {
+            "description": "Into how many bays its units are split, as most of its devices here are; 1 for one as wide as the rack.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices here are of it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "end_of_sale": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_of_support": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Where each value is from, by the name of its field: own (entered here for the model), devices (as most of its devices here are) or library. A field that is not in it is not known, whatever stands in it.",
+            "type": "object"
+          },
+          "full_depth": {
+            "description": "Null when not known.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "height_u": {
+            "description": "The units one takes; null when not known.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "Left out when not known.",
+            "type": "string"
+          },
+          "library": {
+            "$ref": "#/components/schemas/LibraryModel",
+            "description": "The same model in the library; left out when it has none."
+          },
+          "likely": {
+            "description": "Models of the library that this may be, the closest first, when none is the same. Nothing is taken from them until one is chosen as library_model.",
+            "items": {
+              "$ref": "#/components/schemas/LibraryModel"
+            },
+            "type": "array"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "max_watts": {
+            "description": "The most power one draws, in watts, as entered here or as the library has its power supplies: of several supplies what half of them give. Null when nobody knows.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "panel_ports": {
+            "description": "Of a patch panel: how many pairs of ports it has.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "part_number": {
+            "type": "string"
+          },
+          "pdu_outlets": {
+            "description": "Of a PDU: how many outlets it has.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ports": {
+            "description": "Its ports, as entered here or as the library has them.",
+            "items": {
+              "$ref": "#/components/schemas/ModelPorts"
+            },
+            "type": "array"
+          },
+          "power_inlets": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seen_watts": {
+            "description": "The most power any of its devices here drew in the last 30 days, in watts, as they said themselves; null when none did.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weight_kg": {
+            "description": "Null when not known.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "manufacturer",
+          "model",
+          "devices",
+          "height_u",
+          "full_depth",
+          "bays",
+          "weight_kg",
+          "ports",
+          "end_of_sale",
+          "end_of_support",
+          "max_watts",
+          "seen_watts",
+          "power_inlets",
+          "pdu_outlets",
+          "panel_ports",
+          "from"
+        ],
+        "type": "object"
+      },
+      "ModelFill": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "description": "Change nothing, and say what would change.",
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "weight: into devices with none; other_weight: into those with another; height: into those with another; inlets: the number of power inlets, into devices with none; model: the maker and the model, into devices that say they are of it and have none on record.",
+            "items": {
+              "enum": [
+                "weight",
+                "other_weight",
+                "height",
+                "inlets",
+                "model"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array"
+          },
+          "items": {
+            "description": "Only these devices, each as it was when it was looked at; left out for all of them as they are now.",
+            "items": {
+              "$ref": "#/components/schemas/ModelFillItem"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
+          "manufacturer": {
+            "description": "The maker, as the list of models has it.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "ModelFillItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "type": "object"
+      },
+      "ModelFilled": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The devices that changed, or with dry_run would, by their names.",
+            "items": {
+              "$ref": "#/components/schemas/ModelFilledDevice"
+            },
+            "type": "array"
+          },
+          "left": {
+            "description": "The devices that were left as they are, as their new height does not fit where they stand.",
+            "items": {
+              "$ref": "#/components/schemas/ModelFilledDevice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "left"
+        ],
+        "type": "object"
+      },
+      "ModelFilledDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ModelChange"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Its version before the change.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "why": {
+            "description": "Of one that was left: what is in the way.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "name",
+          "rack_id",
+          "position_u",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "ModelPorts": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "description": "What they are for: network, console, inlet (power in), outlet (power out), or front and rear of a patch panel.",
+            "enum": [
+              "network",
+              "console",
+              "inlet",
+              "outlet",
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "names": {
+            "description": "Their names, a count in brackets: Ethernet1/[1-48] is 48 ports, [01-24] has two digits.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "What plugs in, by NetBox's name for the type, such as 1000base-t or 10gbase-x-sfpp.",
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "names"
+        ],
+        "type": "object"
+      },
+      "ModelSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "airflow": {
+            "description": "Which way the air goes through it.",
+            "enum": [
+              "front-to-rear",
+              "rear-to-front",
+              "left-to-right",
+              "right-to-left",
+              "side-to-rear",
+              "rear-to-side",
+              "bottom-to-top",
+              "top-to-bottom",
+              "passive",
+              "mixed"
+            ],
+            "type": "string"
+          },
+          "full_depth": {
+            "description": "Whether one takes its units on both faces of the rack; null when nobody has said.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "height_u": {
+            "description": "The units one takes; 0 for one that stands along the rack; null when nobody has said.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "What kind of device it is; left out when nobody has said.",
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "ups",
+              "cooling",
+              "other"
+            ],
+            "type": "string"
+          },
+          "library_manufacturer": {
+            "description": "The maker of the model of the library that this one is, as the library writes it, where a person has said so.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "library_model": {
+            "description": "The name of that model in the library; left out for the one found by the maker and the name.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "max_watts": {
+            "description": "The most power one draws, in watts; null when nobody has said.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "part_number": {
+            "description": "The maker's part number.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "ports": {
+            "description": "Its ports. A device of the model that nothing is read from has them, so that a cable can be recorded at one by its name. With none, those the library has.",
+            "items": {
+              "$ref": "#/components/schemas/ModelPorts"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "power_inlets": {
+            "description": "How many power inlets one has; null when nobody has said.",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weight_kg": {
+            "description": "What one weighs as it stands in the rack, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 10000,
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "MoveInputBody": {
@@ -11964,6 +12869,26 @@
         ],
         "type": "object"
       },
+      "PageLibraryModel": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryModel"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageNetBox": {
         "additionalProperties": false,
         "properties": {
@@ -12530,6 +13455,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/SpareMoved"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageString": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
             },
             "type": "array"
           },
@@ -19177,6 +20122,22 @@
       "StoredModel": {
         "additionalProperties": false,
         "properties": {
+          "airflow": {
+            "description": "Which way the air goes through it.",
+            "enum": [
+              "front-to-rear",
+              "rear-to-front",
+              "left-to-right",
+              "right-to-left",
+              "side-to-rear",
+              "rear-to-side",
+              "bottom-to-top",
+              "top-to-bottom",
+              "passive",
+              "mixed"
+            ],
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -19202,20 +20163,94 @@
               "null"
             ]
           },
+          "full_depth": {
+            "description": "Whether one takes its units on both faces of the rack; null when nobody has said.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "height_u": {
+            "description": "The units one takes; 0 for one that stands along the rack; null when nobody has said.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "format": "int64",
             "type": "integer"
+          },
+          "kind": {
+            "description": "What kind of device it is; left out when nobody has said.",
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "ups",
+              "cooling",
+              "other"
+            ],
+            "type": "string"
+          },
+          "library_manufacturer": {
+            "description": "The maker of the model of the library that this one is, as the library writes it, where a person has said so.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "library_model": {
+            "description": "The name of that model in the library; left out for the one found by the maker and the name.",
+            "maxLength": 255,
+            "type": "string"
           },
           "manufacturer": {
             "description": "The maker, as devices are recorded with it; empty for devices recorded with none.",
             "maxLength": 255,
             "type": "string"
           },
+          "max_watts": {
+            "description": "The most power one draws, in watts; null when nobody has said.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "model": {
             "description": "The model name, as devices are recorded with it.",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
+          },
+          "part_number": {
+            "description": "The maker's part number.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "ports": {
+            "description": "Its ports. A device of the model that nothing is read from has them, so that a cable can be recorded at one by its name. With none, those the library has.",
+            "items": {
+              "$ref": "#/components/schemas/ModelPorts"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "power_inlets": {
+            "description": "How many power inlets one has; null when nobody has said.",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "updated_at": {
             "format": "date-time",
@@ -19224,6 +20259,16 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "weight_kg": {
+            "description": "What one weighs as it stands in the rack, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 10000,
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -25132,8 +26177,61 @@
     },
     "/device-models": {
       "get": {
-        "description": "Needs the viewer role.",
+        "description": "Needs the viewer role. What is known of a model is what was entered here for it, before what its devices here are recorded with, before what the library in the binary has of it; the height and the depth are the library's before the devices'. The list holds 1000 at most.",
         "operationId": "listDeviceModels",
+        "parameters": [
+          {
+            "description": "Also the models that devices with none on record say they are of themselves.",
+            "explode": false,
+            "in": "query",
+            "name": "seen",
+            "schema": {
+              "description": "Also the models that devices with none on record say they are of themselves.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Words in the maker, the model or the part number.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words in the maker, the model or the part number.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only models of this kind.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only models of this kind.",
+              "enum": [
+                "server",
+                "switch",
+                "storage",
+                "pdu",
+                "patch_panel",
+                "ups",
+                "cooling",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the models whose devices lack a weight, a number of power inlets that is known, or a model on record, or have another weight or height than the model.",
+            "explode": false,
+            "in": "query",
+            "name": "gaps",
+            "schema": {
+              "description": "Only the models whose devices lack a weight, a number of power inlets that is known, or a model on record, or have another weight or height than the model.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -25164,7 +26262,7 @@
             "token": []
           }
         ],
-        "summary": "List the models devices are recorded with, the most used first, and how they are mounted",
+        "summary": "List the models devices are recorded with and those entered here, the most used first, with what is known of each",
         "tags": [
           "Devices"
         ]
@@ -25220,6 +26318,378 @@
           }
         ],
         "summary": "Create a device model",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/device-models/export": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "exportDeviceModels",
+        "parameters": [
+          {
+            "description": "Also the models that devices with none on record say they are of themselves.",
+            "explode": false,
+            "in": "query",
+            "name": "seen",
+            "schema": {
+              "description": "Also the models that devices with none on record say they are of themselves.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Words in the maker, the model or the part number.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words in the maker, the model or the part number.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only models of this kind.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only models of this kind.",
+              "enum": [
+                "server",
+                "switch",
+                "storage",
+                "pdu",
+                "patch_panel",
+                "ups",
+                "cooling",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the models whose devices lack a weight, a number of power inlets that is known, or a model on record, or have another weight or height than the model.",
+            "explode": false,
+            "in": "query",
+            "name": "gaps",
+            "schema": {
+              "description": "Only the models whose devices lack a weight, a number of power inlets that is known, or a model on record, or have another weight or height than the model.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the models a filter finds as a spreadsheet",
+        "tags": [
+          "Devices",
+          "Transfer"
+        ]
+      }
+    },
+    "/device-models/facts": {
+      "get": {
+        "description": "Needs the viewer role. The maker and the name are taken as machines and people write them (Dell Inc., DELL and Dell are one). It answers for every name: what nobody knows is null, and models it may be are in likely.",
+        "operationId": "getModelFacts",
+        "parameters": [
+          {
+            "description": "The maker, as a person or the machine itself calls it.",
+            "explode": false,
+            "in": "query",
+            "name": "manufacturer",
+            "schema": {
+              "description": "The maker, as a person or the machine itself calls it.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelFacts"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What is known of one model, for a new device of it: height, weight, watts, power inlets and ports",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/device-models/fill": {
+      "post": {
+        "description": "Needs the operator role. What is put in was entered here for the model, or is the library's. With dry_run nothing changes, and the answer is what would. A height changes only where the device fits: the others are in left, with what is in the way.",
+        "operationId": "fillModelDevices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelFill"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelFilled"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Put what is known of a model into the devices of it that lack it",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/device-models/library": {
+      "get": {
+        "description": "Needs the viewer role. The library is made of the NetBox community's device type library: the models that stand in a rack.",
+        "operationId": "searchModelLibrary",
+        "parameters": [
+          {
+            "description": "Words in the maker, the name or the part number, each whole or a part of one.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words in the maker, the name or the part number, each whole or a part of one.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this maker's models.",
+            "explode": false,
+            "in": "query",
+            "name": "manufacturer",
+            "schema": {
+              "description": "Only this maker's models.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageLibraryModel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Find models in the library in the binary, those whose name begins with what is asked first",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/device-models/makers": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listModelMakers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageString"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The names of the makers in the library, as it writes them",
         "tags": [
           "Devices"
         ]

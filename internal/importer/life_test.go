@@ -3,6 +3,7 @@ package importer
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -188,7 +189,7 @@ func TestRemoveExampleLife(t *testing.T) {
 
 // NetBox keeps the day a device type is no longer supported (DeviceType.end_of_life, a date field
 // NetBox 4.7 added in its pull request 22634, answered as 2027-06-30 or null): it becomes the end of
-// support of the model, and the type with none is passed over.
+// support of the model, beside the height, the depth and the part number that the type has.
 func TestNetBoxEndOfLife(t *testing.T) {
 	ctx := context.Background()
 	url := changed(t, func(path string, o map[string]any) {
@@ -213,9 +214,23 @@ func TestNetBoxEndOfLife(t *testing.T) {
 	if res := run(t, s, read.Document, Options{}); !res.Applied || len(res.Problems) != 0 {
 		t.Fatalf("%s", asJSON(t, res.Problems))
 	}
+	// The types its devices are of are models with what NetBox has of them; that of no device is not.
 	models, err := s.ListStoredModels(ctx, s.Read())
-	if err != nil || len(models) != 1 || *models[0].EndOfSupport != "2027-06-30" {
-		t.Fatalf("%+v %v", models, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var is []string
+	for _, m := range models {
+		days := ""
+		if m.EndOfSupport != nil {
+			days = " " + *m.EndOfSupport
+		}
+		is = append(is, fmt.Sprintf("%s %s %dU %v%s", m.Manufacturer, strings.TrimSpace(m.Model+" "+m.PartNumber), *m.HeightU, *m.FullDepth, days))
+	}
+	want := []string{"Generic 48-Pair Fiber Panel 2U false", "Panduit 48-Port Patch Panel 2U false", "APC AP7901 AP7901B 1U false", "Cisco C9200-48P C9200-48P 1U true", "Juniper EX9214 16U true",
+		"Lenovo Flex system 8721W3X 10U true", "APC Half-U cable shelf 1U false", "Cisco ISR 1111-8P C1111-8P 1U false", "Juniper QFX5100-48T-6Q 1U true", "Juniper QFX5110-48S-4C 1U true", "Lenovo ThinkSystem SR630 1U true 2027-06-30"}
+	if strings.Join(is, "|") != strings.Join(want, "|") {
+		t.Errorf("the models are\n%q, want\n%q", is, want)
 	}
 	// The server of that type shows the day of its model.
 	devs, _, err := s.ListDevices(ctx, s.Read(), store.DeviceFilter{Q: "dmi01-akron-srv01"})

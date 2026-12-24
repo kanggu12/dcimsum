@@ -394,13 +394,16 @@ func TestDeviceModels(t *testing.T) {
 		}
 		return nil
 	})
-	got, err := st.DeviceModels(t.Context(), st.Read())
-	want := []model.DeviceModel{
-		{Manufacturer: "Dell", Model: "R760", Kind: "server", HeightU: 2, FullDepth: true, Bays: 1, Devices: 3},
-		{Model: "N4", Kind: "server", HeightU: 2, FullDepth: true, Bays: 4, Devices: 1},
+	got, err := st.DeviceModels(t.Context(), st.Read(), false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err != nil || !slices.Equal(got, want) {
-		t.Fatalf("%v %v", got, err)
+	var is []string
+	for _, m := range got {
+		is = append(is, fmt.Sprintf("%s|%s|%s %dU %v %d of %d", m.Manufacturer, m.Model, m.Kind, m.HeightU, m.FullDepth, m.Bays, m.Devices))
+	}
+	if want := []string{"Dell|R760|server 2U true 1 of 3", "|N4|server 2U true 4 of 1"}; !slices.Equal(is, want) {
+		t.Fatalf("%v, want %v", is, want)
 	}
 }
 
@@ -467,7 +470,7 @@ func TestRackWeight(t *testing.T) {
 		t.Errorf("%d racks over without a limit", n)
 	}
 	// A new one of the model is offered the weight that most of them have.
-	models, err := s.DeviceModels(ctx, s.Read())
+	models, err := s.DeviceModels(ctx, s.Read(), false)
 	if err != nil || len(models) != 1 || models[0].WeightKG == nil || *models[0].WeightKG != 0.1 {
 		t.Errorf("%+v, %v", models, err)
 	}

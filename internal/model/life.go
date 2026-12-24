@@ -21,13 +21,15 @@ type ModelDates struct {
 	EndOfSupport *string `db:"-" json:"end_of_support" format:"date" doc:"The last day its model is supported, kept for the model; null when nobody has said."`
 }
 
-// DeviceModelInput is what is kept of a model for all its devices. A model is a maker and a model
+// DeviceModelInput is what is entered of a model for all its devices. A model is a maker and a model
 // name as devices are recorded with them, in any case.
 type DeviceModelInput struct {
 	Manufacturer string  `db:"manufacturer" json:"manufacturer" maxLength:"255" doc:"The maker, as devices are recorded with it; empty for devices recorded with none."`
 	Model        string  `db:"model" json:"model" minLength:"1" maxLength:"255" doc:"The model name, as devices are recorded with it."`
 	EndOfSale    *string `db:"end_of_sale" json:"end_of_sale" required:"false" format:"date" doc:"The day the maker stops selling it; null when nobody has said."`
 	EndOfSupport *string `db:"end_of_support" json:"end_of_support" required:"false" format:"date" doc:"The last day the maker supports it; null when nobody has said. Every device of the model has an issue from the day after."`
+	// What the model itself is like (models.go).
+	ModelSpec
 }
 
 // StoredModel is what is kept of a model, with how many devices are of it.

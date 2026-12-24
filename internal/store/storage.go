@@ -17,7 +17,7 @@ import (
 // not here is part of the record.
 var kindOfTable = map[string]string{
 	"samples":      "readings",
-	"sample_hours": "hours", "sample_series": "hours", "place_hours": "hours",
+	"sample_hours": "hours", "sample_series": "hours", "place_hours": "hours", "device_peaks": "hours",
 	"runs": "runs", "raw_outputs": "runs", "jobs": "runs",
 	"facts": "facts", "fact_missing": "facts", "device_now": "facts", "drift_items": "facts", "observed_addresses": "facts", "observed_macs": "facts", "observed_neighbors": "facts",
 	"fact_changes": "changes",

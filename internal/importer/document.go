@@ -236,6 +236,8 @@ type Device struct {
 	PDUPhases  int64  `json:"pdu_phases,omitempty"`
 	PDUOutlets *int64 `json:"pdu_outlets,omitempty"`
 
+	PowerInlets *int64 `json:"power_inlets,omitempty" doc:"How many power supplies with a cable of their own it has."`
+
 	// How many paired ports a patch panel has, F1 to Fn and R1 to Rn.
 	PanelPorts *int64 `json:"panel_ports,omitempty" doc:"For a patch panel: how many pairs of front and rear ports it has."`
 

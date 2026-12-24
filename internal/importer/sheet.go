@@ -80,6 +80,7 @@ var deviceColumns = []deviceColumn{
 	}},
 	{"weight_kg", 10, func(d *model.Device, _ string) any { return floatOf(d.WeightKG) }},
 	// How many pairs of front and rear ports a patch panel has; nothing for every other device.
+	{"power_inlets", 12, func(d *model.Device, _ string) any { return intOf(d.PowerInlets) }},
 	{"panel_ports", 11, func(d *model.Device, _ string) any {
 		if d.PanelPorts == nil {
 			return nil
@@ -158,6 +159,69 @@ func WriteDevices(w io.Writer, format string, devs []model.Device, sites map[int
 		return writeXLSX(w, "Devices", names, widths, len(devs), row)
 	}
 	return writeCSV(w, names, len(devs), row)
+}
+
+func intOf(n *int64) any {
+	if n == nil {
+		return nil
+	}
+	return *n
+}
+
+// modelColumns are the columns of a list of models: what each is, what is known of it, and what its devices
+// lack.
+var modelColumns = []struct {
+	name  string
+	width int
+	get   func(m *model.DeviceModel) any
+}{
+	{"manufacturer", 20, func(m *model.DeviceModel) any { return m.Manufacturer }},
+	{"model", 28, func(m *model.DeviceModel) any { return m.Model }},
+	{"part_number", 18, func(m *model.DeviceModel) any { return m.PartNumber }},
+	{"kind", 12, func(m *model.DeviceModel) any { return m.Kind }},
+	{"devices", 9, func(m *model.DeviceModel) any { return m.Devices }},
+	{"height_u", 9, func(m *model.DeviceModel) any {
+		// One unit is what stands in the list for a height that nobody knows.
+		if m.From["height_u"] == "" {
+			return nil
+		}
+		return m.HeightU
+	}},
+	{"weight_kg", 10, func(m *model.DeviceModel) any { return floatOf(m.WeightKG) }},
+	{"max_watts", 10, func(m *model.DeviceModel) any { return intOf(m.MaxWatts) }},
+	{"seen_watts", 11, func(m *model.DeviceModel) any { return intOf(m.SeenWatts) }},
+	{"power_inlets", 12, func(m *model.DeviceModel) any { return intOf(m.PowerInlets) }},
+	{"airflow", 14, func(m *model.DeviceModel) any { return m.Airflow }},
+	{"end_of_sale", 12, func(m *model.DeviceModel) any { return textOf(m.EndOfSale) }},
+	{"end_of_support", 14, func(m *model.DeviceModel) any { return textOf(m.EndOfSupport) }},
+	{"unweighed", 11, func(m *model.DeviceModel) any { return m.Unweighed }},
+	{"other_weight", 12, func(m *model.DeviceModel) any { return m.OtherWeight }},
+	{"other_height", 12, func(m *model.DeviceModel) any { return m.OtherHeight }},
+	{"library", 28, func(m *model.DeviceModel) any {
+		if m.Library == nil {
+			return nil
+		}
+		return m.Library.Manufacturer + " " + m.Library.Model
+	}},
+}
+
+// WriteModels writes a list of models as a sheet, "csv" or "xlsx".
+func WriteModels(w io.Writer, format string, list []model.DeviceModel) error {
+	names, widths := make([]string, len(modelColumns)), make([]int, len(modelColumns))
+	for i, c := range modelColumns {
+		names[i], widths[i] = c.name, c.width
+	}
+	row := func(i int) []any {
+		out := make([]any, len(modelColumns))
+		for j, c := range modelColumns {
+			out[j] = c.get(&list[i])
+		}
+		return out
+	}
+	if format == "xlsx" {
+		return writeXLSX(w, "Models", names, widths, len(list), row)
+	}
+	return writeCSV(w, names, len(list), row)
 }
 
 // cellText is a value as text.

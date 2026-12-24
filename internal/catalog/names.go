@@ -307,3 +307,47 @@ func inARow(long, short []string) bool {
 	}
 	return false
 }
+
+// Same tells whether two names are of one model by the rule at the top: of the same company, and written
+// with the same letters and digits. Two with no maker are the same by the name alone.
+func Same(maker, model, maker2, model2 string) bool {
+	if strings.EqualFold(maker, maker2) && strings.EqualFold(model, model2) {
+		return true
+	}
+	a, b := lib().companyOf(maker), lib().companyOf(maker2)
+	if a != b {
+		return false
+	}
+	x, y := squash(plain(a, model)), squash(plain(b, model2))
+	return x == y && !nothing[x]
+}
+
+// Key is a model's names in the one spelling they are compared in: two for which Same is true have one key.
+func Key(maker, model string) string {
+	mk := lib().companyOf(maker)
+	return mk + "\x00" + squash(plain(mk, model))
+}
+
+// Says tells whether a name says anything: an empty one, and what firmware has where nobody set a name
+// ("To be filled by O.E.M."), do not.
+func Says(name string) bool { return !nothing[squash(name)] }
+
+// SameMaker tells whether two names are of one company.
+func SameMaker(a, b string) bool {
+	k := lib().companyOf(a)
+	return k != "" && k == lib().companyOf(b)
+}
+
+// SameModel tells whether two names are of one model: written the same (Same), or both those of one model of
+// the library, as a Nexus 93180YC-FX says that it is an N9K-C93180YC-FX.
+func SameModel(maker, model, maker2, model2 string) bool {
+	if Same(maker, model, maker2, model2) {
+		return true
+	}
+	a, _ := Find(maker, model)
+	if a == nil {
+		return false
+	}
+	b, _ := Find(maker2, model2)
+	return b != nil && a.position == b.position
+}

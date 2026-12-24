@@ -311,6 +311,7 @@ var TableFields = []Field{
 	{"face", []string{"face", "side", "orientation", "방향", "면", "장착 면"}},
 	{"stand_side", []string{"stand side", "rack side", "pdu side", "세로 위치", "랙 옆", "세울 쪽", "pdu 위치"}},
 	{"weight_kg", []string{"weight", "weight kg", "mass", "무게", "무게(kg)", "중량", "중량(kg)", "장비 무게", "장비 중량"}},
+	{"power_inlets", []string{"power inlets", "power supplies", "power supply count", "number of power supplies", "psus", "psu count", "power feeds", "전원 입력 수", "전원 수", "전원 공급 장치 수", "파워 수", "psu 수", "psu 개수"}},
 	// A patch panel's pairs of front and rear ports. Not "ports" alone: a list of switches has the
 	// number of their ports under it, and only a patch panel has pairs.
 	{"panel_ports", []string{"panel ports", "paired ports", "pairs", "port pairs", "number of pairs", "patch ports", "front ports",
@@ -730,6 +731,19 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				return false
 			}
 			v.PanelPorts = &n
+			return true
+		})
+		set("power_inlets", func(s string) bool {
+			n, ok := number(s)
+			if !ok || n < 0 {
+				unread("power_inlets", "not_number", s, fmt.Sprintf("%s is not a number of power inlets", short(s)))
+				return false
+			}
+			// A list that has the column for every device writes 0 for those with no power.
+			if n == 0 {
+				return false
+			}
+			v.PowerInlets = &n
 			return true
 		})
 		set("weight_kg", func(s string) bool {

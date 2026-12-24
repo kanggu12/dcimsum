@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -65,6 +66,8 @@ type Result struct {
 	// Grown are the rooms that were there already and were made larger, for the racks this import
 	// placed by itself: the counts say only that a room changed.
 	Grown []Grown `json:"grown,omitempty" nullable:"false" doc:"Rooms made larger to hold the racks that were added to them."`
+	// Filled is what new devices of a sheet got that the sheet does not say (models.go).
+	Filled []Filled `json:"filled,omitempty" nullable:"false" doc:"What new devices of a spreadsheet got from what is known of their model, as the sheet does not say it: for each model how many of them, and which fields."`
 	// NoToken are the secret stores that a file made or gave another address: a file has no token in it.
 	NoToken []string `json:"no_token,omitempty" nullable:"false" doc:"Secret stores that have to be given their token now: new ones, and those whose address or way to sign in is another."`
 }
@@ -175,6 +178,10 @@ type applier struct {
 	// its cables are still in the ports as its source named them before, and of a followed source a
 	// rack made lower than the devices in it are now, which the run may move down.
 	later []func() error
+	// book is what is known of the models of devices, read when the first of a sheet needs it, and units
+	// are those that the rows of a sheet name, by rack.
+	book  *store.ModelBook
+	units map[string]map[int64]bool
 	// turns are kept while things that stand in each other's way are taken in together.
 	turns turns
 	// f is set when a source is followed.
@@ -1143,6 +1150,7 @@ func (a *applier) devices(d *Document) error {
 	for _, v := range d.Devices {
 		names[nocase(v.Name)]++
 	}
+	a.noteUnits(d.Devices)
 	said := map[string]bool{}
 	settled := func(v Device) (bool, error) {
 		if names[nocase(v.Name)] > 1 {
@@ -1350,10 +1358,20 @@ func (a *applier) device(v Device) error {
 	if has("pdu_outlets") {
 		in.PDUOutlets = v.PDUOutlets
 	}
+	if has("power_inlets") {
+		in.PowerInlets = v.PowerInlets
+	}
 	// Only a patch panel has pairs: a NetBox device that is one there and another kind here keeps
 	// the kind people gave it, and no pairs.
 	if has("panel_ports") && (in.Kind == "patch_panel" || !v.KindGuessed) {
 		in.PanelPorts = v.PanelPorts
+	}
+	// What the sheet does not say of a new device is taken from its model.
+	var filled []string
+	if !exists && v.row > 0 {
+		if filled, err = a.fillModel(&v, &in); err != nil {
+			return err
+		}
 	}
 	// As the store keeps it, so that a device of no height that a file or another DCIM has at a unit is
 	// not changed again by every import.
@@ -1399,13 +1417,24 @@ func (a *applier) device(v Device) error {
 	switch {
 	case !exists:
 		// A device mounted over another on purpose, as the API allows, says so in the file.
-		if err = a.try(func() (err error) {
+		create := func() (err error) {
 			id, err = a.st.CreateDevice(a.ctx, a.tx, &in, v.Force)
 			return err
-		}); err != nil {
-			return a.fail("device", key, err)
+		}
+		if err = a.try(create); err != nil {
+			// The height was not the sheet's: where it does not fit, the device is one unit high, as it is for
+			// a model nobody knows.
+			if at := slices.Index(filled, "height_u"); at >= 0 && noRoom(err) {
+				filled = slices.DeleteFunc(filled, func(f string) bool { return f == "height_u" || f == "full_depth" })
+				in.HeightU, in.FullDepth = 1, true
+				err = a.try(create)
+			}
+			if err != nil {
+				return a.fail("device", key, err)
+			}
 		}
 		a.count("device").Created++
+		a.noteFilled(&in, filled)
 		if a.f != nil {
 			if err := a.born("device", key, src, id, a.storedDevice, &in); err != nil {
 				return err

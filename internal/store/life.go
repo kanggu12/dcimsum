@@ -165,26 +165,6 @@ func keptModels(ctx context.Context, q querier) (map[string]model.StoredModel, e
 	return out, nil
 }
 
-// addKeptModels puts the days kept for each model into a list of models, and the models kept that
-// no device is of at its end, so that their days can be seen and changed.
-func addKeptModels(ctx context.Context, q querier, list []model.DeviceModel, at map[string]int) ([]model.DeviceModel, error) {
-	all, err := queryAll[model.StoredModel](ctx, q, selectFrom[model.StoredModel]("device_models")+" ORDER BY model, manufacturer, id")
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range all {
-		rec := model.ModelRecord{ID: m.ID, Version: m.Version, EndOfSale: m.EndOfSale, EndOfSupport: m.EndOfSupport}
-		if i, ok := at[modelKey(m.Manufacturer, m.Model)]; ok {
-			list[i].ModelRecord = rec
-			continue
-		}
-		if len(list) < maxModels {
-			list = append(list, model.DeviceModel{Manufacturer: m.Manufacturer, Model: m.Model, HeightU: 1, Bays: 1, ModelRecord: rec})
-		}
-	}
-	return list, nil
-}
-
 // checkModel tidies what is kept of a model and checks its days.
 func checkModel(in *model.DeviceModelInput) error {
 	in.Manufacturer, in.Model = strings.TrimSpace(in.Manufacturer), strings.TrimSpace(in.Model)
@@ -194,7 +174,10 @@ func checkModel(in *model.DeviceModelInput) error {
 	if err := cleanDay(&in.EndOfSale, "end_of_sale"); err != nil {
 		return err
 	}
-	return cleanDay(&in.EndOfSupport, "end_of_support")
+	if err := cleanDay(&in.EndOfSupport, "end_of_support"); err != nil {
+		return err
+	}
+	return checkSpec(&in.ModelSpec)
 }
 
 // GetStoredModel is what is kept of one model, with how many devices are of it.
