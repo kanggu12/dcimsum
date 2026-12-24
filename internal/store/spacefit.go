@@ -566,13 +566,13 @@ func (f *placer) feeds(r *spaceRack, v *fits, w float64, no func(code, what, nam
 
 // tightest is the limit that a rack is nearest to with the devices in it, of those that were asked about.
 func (v *fits) tightest(power, weight bool) model.SpaceTight {
-	out := model.SpaceTight{What: "units", LeftPct: 100}
+	out, least := model.SpaceTight{What: "units", LeftPct: 100}, int64(100)
 	see := func(what, name string, limit, after float64) {
 		if limit <= 0 {
 			return
 		}
-		if pct := int64(math.Floor(100 * (limit - after) / limit)); pct < out.LeftPct {
-			out = model.SpaceTight{What: what, Name: name, LeftPct: max(pct, 0)}
+		if pct := int64(math.Floor(100 * (limit - after) / limit)); pct < least {
+			out, least = model.SpaceTight{What: what, Name: name, LeftPct: max(pct, 0)}, pct
 		}
 	}
 	see("units", "", float64(v.HeightU), v.Units.After)
@@ -582,8 +582,13 @@ func (v *fits) tightest(power, weight bool) model.SpaceTight {
 	if weight && v.Weight.Limit != nil {
 		see("weight", "", *v.Weight.Limit, v.Weight.After)
 	}
-	for i := range v.Feeds {
-		see("feed", v.Feeds[i].Name, v.Feeds[i].RatedW, v.Feeds[i].FailsW)
+	// A PDU carries what its circuit does and has its rating as a rule: of the two the circuit is named.
+	for _, circuits := range []bool{true, false} {
+		for i := range v.Feeds {
+			if (v.Feeds[i].Level == "circuit") == circuits {
+				see("feed", v.Feeds[i].Name, v.Feeds[i].RatedW, v.Feeds[i].FailsW)
+			}
+		}
 	}
 	return out
 }

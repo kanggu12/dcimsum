@@ -265,13 +265,18 @@ func TestSpaceFeeds(t *testing.T) {
 	if b.Level != "circuit" || b.Panel != "PP-B" || b.Side != "B" || b.RatedW != 3680 || b.NowW != 1400 || b.AfterW != 1900 || b.FailsW != 3400 || !b.Holds || b.IfFails == nil || b.IfFails.Name != "UPS-A" && b.IfFails.Name != "pdu-a" && b.IfFails.Name != "PP-A" && b.IfFails.Name != "A-1" {
 		t.Errorf("%+v", b)
 	}
-	if r := v.Racks[0]; r.Holds == nil || !*r.Holds || r.OneFeed {
+	// A carries 3600 without B; the circuit is named, and not the PDU on it that carries the same.
+	if r := v.Racks[0]; r.Holds == nil || !*r.Holds || r.OneFeed || r.Tightest != (model.SpaceTight{What: "feed", Name: "A-1", LeftPct: 2}) {
 		t.Errorf("%+v", r)
 	}
 	// 1500 W more are too much for B alone, and not while both sides are there.
 	v = find(t, s, SpaceQuery{Count: 3, HeightU: 1, PowerW: 500, RackID: f.rack})
 	if b = feed(v, "B-1"); b.FailsW != 3900 || b.Holds || *v.Racks[0].Holds {
 		t.Errorf("%+v", b)
+	}
+	// Both are over then, and the one that is over the most is named.
+	if r := v.Racks[0]; r.Tightest != (model.SpaceTight{What: "feed", Name: "A-1"}) {
+		t.Errorf("%+v", r.Tightest)
 	}
 	// 5000 W more are too much for each side as it is.
 	v = find(t, s, SpaceQuery{Count: 5, HeightU: 1, PowerW: 1000, RackID: f.rack})
