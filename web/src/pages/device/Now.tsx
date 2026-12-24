@@ -426,7 +426,7 @@ export function Now() {
       <Issues />
       <Nodes />
       {unlisted && (
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-soft px-4 py-3 text-ink-2 sm:px-5">
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-soft px-4 pt-5 pb-5 text-ink-2 sm:px-5">
           {t("now.unlisted")}
           {can(me, "admin") && (
             <Link to={`/access/snmp?new=1&device=${d.id}`} className="btn btn-sm">

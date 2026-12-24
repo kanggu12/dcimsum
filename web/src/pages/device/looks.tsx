@@ -210,7 +210,7 @@ looks["pdu.loads"] = {
   hide: ["current_amps", "rated_amps", "load_percent"],
   extra: [
     {
-      key: "load", after: "load_percent", label: (t) => t("factcol.load_percent"),
+      key: "load", after: "name", label: (t) => t("factcol.load_percent"),
       cell: (r) => (num(r.load_percent) === null ? null : <Share pct={num(r.load_percent)!} code="snmp.bank_over" subject={String(r.name)} />),
       sort: (r) => num(r.load_percent) ?? -1,
     },

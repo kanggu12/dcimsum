@@ -441,7 +441,7 @@ function EntryRow({ e, fact, facts, open, onOpen, onChange, onRemove, tried, fe 
           <Field label={t("defs.entry.fact")} error={fe("fact")} className="col-span-2 sm:col-span-1">
             {(id) => <Combo id={id} value={e.fact} options={facts.map((x) => ({ value: x.fact, label: labelOf(t, x.fact) }))} placeholder={t("defs.entry.fact.pick")} onChange={(v) => onChange({ fact: v, states: {}, unit: "", many: "" })} />}
           </Field>
-          <Field label={t("defs.entry.oid")} error={fe("oid") ?? (e.oid && !isOID(e.oid) ? t("defs.error.oid") : undefined)} className="col-span-2 sm:col-span-1">
+          <Field label={t("defs.entry.oid")} error={fe("oid") ?? (/[^\d.\s]/.test(e.oid) ? t("defs.error.oid") : undefined)} className="col-span-2 sm:col-span-1">
             {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} maxLength={255} placeholder="1.3.6.1.4.1.32473.9.2.1.0" value={e.oid} onChange={(x) => onChange({ oid: x.target.value })} aria-invalid={!!fe("oid")} />}
           </Field>
           {isRoom(e.fact) && (
@@ -498,6 +498,7 @@ const places = [{ oid: "1.3.6.1.4.1", label: "defs.browse.own" }, { oid: "1.3.6.
 function Browse({ on, taken, onTake, full, onClose }: { on: { id: number; name: string }; taken: Set<string>; onTake: (oid: string) => void; full: boolean; onClose: () => void }) {
   const { t } = useT();
   const why = useAskText();
+  const qc = useQueryClient();
   const [typed, setTyped] = useState(places[0]!.oid);
   const [below, setBelow] = useState(places[0]!.oid);
   const [text, setText] = useState("");
@@ -514,14 +515,15 @@ function Browse({ on, taken, onTake, full, onClose }: { on: { id: number; name: 
   const shown = find ? all.filter((v) => v.oid.includes(find) || v.value.toLowerCase().includes(find)) : all;
   const go = (oid: string) => {
     setTyped(oid);
-    if (oid.trim().replace(/^\./, "") === below) void q.refetch();
+    // Read again from the start, and not as many parts as were read before.
+    if (oid.trim().replace(/^\./, "") === below) void qc.resetQueries({ queryKey: ["snmp-walk", on.id, below] });
     else setBelow(oid.trim().replace(/^\./, ""));
   };
   const reading = q.isFetching;
   return (
     <Sheet title={t("defs.browse.title", { name: on.name })} onClose={onClose} width={760}>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label={t("defs.browse.below")} className="min-w-0 flex-1 basis-60" error={isOID(typed) ? undefined : t("defs.error.oid")}>
+        <Field label={t("defs.browse.below")} className="min-w-0 flex-1 basis-60" error={/[^\d.\s]/.test(typed) ? t("defs.error.oid") : undefined}>
           {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} data-find="" value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && isOID(typed) && !reading && go(typed)} />}
         </Field>
         <button className="btn" disabled={reading || !isOID(typed)} onClick={() => go(typed)}>{t(reading ? "defs.browse.run" : "defs.browse.go")}</button>
