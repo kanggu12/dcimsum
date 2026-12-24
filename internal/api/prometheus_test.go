@@ -75,6 +75,7 @@ func TestMetricsForPrometheus(t *testing.T) {
 		d["kind"], d["rack_id"] = "server", 2
 		a.do("POST", "/devices", d).want(t, 201)
 	}
+	a.do("POST", "/rack-reservations", map[string]any{"rack_id": 2, "name": "to come", "position_u": 14, "height_u": 6}).want(t, 201)
 
 	ts := httptest.NewServer(e.srv.Metrics())
 	defer ts.Close()
@@ -117,6 +118,7 @@ func TestMetricsForPrometheus(t *testing.T) {
 		`dcimsum_rack_units{site="Main",room="Hall \"A\"",rack="A01"} 42`, `dcimsum_rack_units_used{site="Main",room="Hall \"A\"",rack="A01"} 1`,
 		`dcimsum_rack_power_limit_watts{site="Annex",room="Hall \"A\"",rack="A01"} 6000`,
 		`dcimsum_rack_units{site="Annex",room="Hall \"A\"",rack="A01"} 24`, `dcimsum_rack_units_used{site="Annex",room="Hall \"A\"",rack="A01"} 3`,
+		`dcimsum_rack_units_reserved{site="Annex",room="Hall \"A\"",rack="A01"} 6`, `dcimsum_rack_units_reserved{site="Main",room="Hall \"A\"",rack="A01"} 0`,
 		`dcimsum_rack_weight_limit_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 900.5`, `dcimsum_rack_weight_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 21.5`,
 		`dcimsum_rack_devices_without_weight{site="Annex",room="Hall \"A\"",rack="A01"} 1`, `dcimsum_rack_devices_without_weight{site="Main",room="Hall \"A\"",rack="A01"} 2`,
 		`dcimsum_device_health{device="node-1"} 1`, `dcimsum_device_health{device="never-read"} -1`, `dcimsum_device_issues{device="node-1"} 1`,

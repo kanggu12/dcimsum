@@ -264,6 +264,12 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		e.sample("dcimsum_rack_units_used", float64(r.Used), "site", r.Site, "room", r.Room, "rack", r.Rack)
 	}
 
+	e.family("dcimsum_rack_units_reserved", "gauge", "Units of a rack that are reserved and have no device in them yet.")
+	for i := range racks {
+		r := &racks[i]
+		e.sample("dcimsum_rack_units_reserved", float64(r.Reserved), "site", r.Site, "room", r.Room, "rack", r.Rack)
+	}
+
 	e.family("dcimsum_rack_weight_limit_kilograms", "gauge", "Weight a rack may hold, for the racks that have a limit.")
 	for i := range racks {
 		if r := &racks[i]; r.MaxKG != nil {

@@ -103,7 +103,7 @@ func TestDevicesHaveThePagesColours(t *testing.T) {
 // The words of the picture are the page's.
 func TestWordsAreThePages(t *testing.T) {
 	page := ""
-	for _, f := range []string{"plan", "common", "health", "clusters"} {
+	for _, f := range []string{"plan", "common", "health", "clusters", "space"} {
 		raw, err := os.ReadFile("../../web/src/i18n/areas/" + f + ".ts")
 		if err != nil {
 			t.Fatal(err)
@@ -177,6 +177,15 @@ func TestDraw(t *testing.T) {
 	}
 	if strings.Contains(string(svg), "<image") {
 		t.Error("a picture under a room that has none")
+	}
+	// What is reserved is hatched in its rack and said once in the legend; without any, nothing of it is there.
+	if strings.Contains(string(svg), "kept") || strings.Contains(words, "예약됨") {
+		t.Error("units are reserved in a room that has none")
+	}
+	p.Kept = []model.RackReservation{{RackReservationInput: model.RackReservationInput{RackID: 1, PositionU: 1, HeightU: 8, FullDepth: true}}, {RackReservationInput: model.RackReservationInput{RackID: 2, PositionU: 40, HeightU: 4, Face: "rear"}}}
+	svg = Draw(p)
+	if words = read(t, svg); !strings.Contains(words, "예약됨") || !strings.Contains(words, "12 U") || strings.Count(string(svg), `fill="url(#kept)"`) != 3 {
+		t.Errorf("%d hatched: %s", strings.Count(string(svg), `fill="url(#kept)"`), words)
 	}
 	// The sheets left out, with their names.
 	p.Hide = []string{"racks", "trays", "words"}

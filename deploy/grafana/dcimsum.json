@@ -469,7 +469,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(dcimsum_rack_units{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"} - dcimsum_rack_units_used{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "expr": "sum(dcimsum_rack_units{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"} - dcimsum_rack_units_used{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"} - dcimsum_rack_units_reserved{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -1231,7 +1231,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (site, room, rack) (dcimsum_rack_units{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"} - dcimsum_rack_units_used{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "expr": "max by (site, room, rack) (dcimsum_rack_units{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"} - dcimsum_rack_units_used{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"} - dcimsum_rack_units_reserved{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
           "editorMode": "code",
           "range": false,
           "instant": true,

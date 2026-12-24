@@ -39,6 +39,8 @@ type Plan struct {
 	Objects []model.RoomObject
 	Devices []model.Device
 	Roles   []model.DeviceRole
+	// Kept are the units of the racks that are reserved.
+	Kept []model.RackReservation
 	// Picture is the file of the picture under the plan; none when the room has none.
 	Picture []byte
 	// Paint is one of Paints, Lang one of Langs, and Hide the sheets left out.
@@ -203,11 +205,14 @@ func Draw(in Plan) []byte {
 		}
 		things = append(things, thing{level, func() { p.object(o) }, func() { p.objectName(o) }})
 	}
-	slats := slatsOf(in)
+	slats, kept := slatsOf(in), keptOf(in)
+	if len(kept) > 0 && len(racks) > 0 {
+		p.f(`<pattern id="kept" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.8" height="5" fill="%s" fill-opacity=".7"/></pattern>`+"\n", roomTint)
+	}
 	for i := range racks {
 		k := &racks[i]
 		p.racks = append(p.racks, p.boxOf(k))
-		things = append(things, thing{3, func() { p.rack(k, looks[k.ID], slats[k.ID], in.Paint) }, func() { p.rackName(k, looks[k.ID]) }})
+		things = append(things, thing{3, func() { p.rack(k, looks[k.ID], slats[k.ID], kept[k.ID], in.Paint) }, func() { p.rackName(k, looks[k.ID]) }})
 	}
 	slices.SortStableFunc(things, func(a, b thing) int { return a.level - b.level })
 
@@ -686,6 +691,19 @@ func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) flo
 			}
 		}
 		p.f("\n")
+		p.f(`<text x="%s" y="%s" font-size="12" fill="%s">%s <tspan fill="%s">%s</tspan></text>`+"\n", n(at+19), n(y), ink2, esc(words), ink3, count)
+	}
+	// The units that are reserved, hatched as in the racks, and how many there are.
+	var units int64
+	for i := range in.Kept {
+		units += in.Kept[i].HeightU
+	}
+	if units > 0 {
+		words, count := p.w["rack.legend.reserved"], strconv.FormatInt(units, 10)+" U"
+		at := put(22 + width(words, 12) + 6 + width(count, 12))
+		b := box{at, y - 13, 12, 17}
+		p.rect(b, bayDark, roomTint, "")
+		p.rect(b, "url(#kept)", "none", "")
 		p.f(`<text x="%s" y="%s" font-size="12" fill="%s">%s <tspan fill="%s">%s</tspan></text>`+"\n", n(at+19), n(y), ink2, esc(words), ink3, count)
 	}
 	for _, s := range notes {

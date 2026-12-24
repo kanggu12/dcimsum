@@ -506,8 +506,8 @@ dcimsum_ups_on_battery == 1
 # How much warmer the air comes back to each cooling unit than it leaves.
 dcimsum_cooling_return_temperature_celsius - dcimsum_cooling_supply_temperature_celsius
 
-# The units of each rack that are free.
-dcimsum_rack_units - dcimsum_rack_units_used
+# The units of each rack that are free and not reserved.
+dcimsum_rack_units - dcimsum_rack_units_used - dcimsum_rack_units_reserved
 
 # How full the disk with dcimsum's own data is.
 1 - dcimsum_data_disk_free_bytes / dcimsum_data_disk_size_bytes

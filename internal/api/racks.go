@@ -74,12 +74,16 @@ func (s *Server) registerRacks(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			kept, err := s.store.ListRackReservations(ctx, q, store.ReservationFilter{RackID: in.ID})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
 			colours := map[int64]string{}
 			for _, v := range roles {
 				colours[v.ID] = v.Color
 			}
 			return &ImageOutput{ContentType: "image/svg+xml; charset=utf-8", Policy: drawingPolicy,
-				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, NoName: !in.Name, Colours: colours})}, nil
+				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, NoName: !in.Name, Colours: colours, Kept: kept})}, nil
 		})
 
 	huma.Register(api, op("listDeviceModels", http.MethodGet, "/device-models", viewer,

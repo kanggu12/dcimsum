@@ -50,6 +50,9 @@ func (s *Server) registerPlanDraw(api huma.API) {
 		if p.Devices, _, err = s.store.ListDevices(ctx, tx, store.DeviceFilter{RoomID: in.ID}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
+		if p.Kept, err = s.store.ListRackReservations(ctx, tx, store.ReservationFilter{RoomID: in.ID}); err != nil {
+			return nil, s.fail(ctx, err)
+		}
 		limits, err := store.Limits(ctx, tx)
 		if err != nil {
 			return nil, s.fail(ctx, err)

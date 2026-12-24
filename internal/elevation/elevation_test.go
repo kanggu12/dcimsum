@@ -141,6 +141,12 @@ func TestSVGIsWellFormed(t *testing.T) {
 	if s := string(SVG(r, devices, Options{NoName: true})); strings.Contains(s, "A&lt;01&gt;") || !strings.Contains(s, "Front") {
 		t.Errorf("without its name: %s", s)
 	}
+	// What is reserved is on the faces that it holds, with what it is for.
+	kept := []model.RackReservation{{RackReservationInput: model.RackReservationInput{Name: "Order <1182>", PositionU: 20, HeightU: 4, Face: "front"}}, {RackReservationInput: model.RackReservationInput{Name: "deep", PositionU: 30, HeightU: 2, FullDepth: true}}}
+	s := string(SVG(r, devices, Options{Lang: "en", Kept: kept}))
+	if strings.Count(s, "Reserved: Order &lt;1182&gt;") != 1 || strings.Count(s, "Reserved: deep") != 2 || strings.Count(s, "url(#kept)") != 3 {
+		t.Errorf("%s", s)
+	}
 	if s := string(SVG(r, devices, Options{Lang: "ko"})); !strings.Contains(s, "42U 중 4U 사용") || !strings.Contains(s, "뒷면") {
 		t.Errorf("%s", s)
 	}

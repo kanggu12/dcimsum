@@ -138,6 +138,30 @@ func slatsOf(in Plan) map[int64][]slat {
 	return out
 }
 
+// band is units of a rack that are reserved, as shares of its height. behind is on its rear alone.
+type band struct {
+	lo, hi float64
+	behind bool
+}
+
+// keptOf is what is reserved in each rack.
+func keptOf(in Plan) map[int64][]band {
+	high := make(map[int64]int64, len(in.Racks))
+	for i := range in.Racks {
+		high[in.Racks[i].ID] = in.Racks[i].HeightU
+	}
+	out := map[int64][]band{}
+	for i := range in.Kept {
+		v := &in.Kept[i]
+		units := high[v.RackID]
+		if units < 1 || v.PositionU > units {
+			continue
+		}
+		out[v.RackID] = append(out[v.RackID], band{float64(v.PositionU-1) / float64(units), math.Min(1, float64(v.PositionU-1+v.HeightU)/float64(units)), !v.FullDepth && v.Face == "rear"})
+	}
+	return out
+}
+
 // shape is a rack laid out in its own frame, its front edge at the bottom: how high the plate with
 // its name is, where its devices stand, and how large its words are.
 type shape struct {
@@ -208,7 +232,7 @@ func (p *page) air(r *model.Rack, l look) {
 
 // rack draws a cabinet with its devices: the bay, the slats in it, its level at the side of them,
 // and the plate along its front, filled with the colour of trouble or with its light as a line.
-func (p *page) rack(r *model.Rack, l look, slats []slat, paint string) {
+func (p *page) rack(r *model.Rack, l look, slats []slat, kept []band, paint string) {
 	b := p.turned(r.XMM, r.YMM, r.WidthMM, r.DepthMM, r.Rotation)
 	defer p.f("</g>\n")
 	s := shapeOf(b, r, l, r.Rotation%180 != 0)
@@ -246,6 +270,14 @@ func (p *page) rack(r *model.Rack, l look, slats []slat, paint string) {
 				p.rect(box{bay.x, bay.y + bay.d*(1-l.Gauge), thick, bay.d * (l.Gauge - base)}, warnDot, "none", "")
 			}
 			bay.x, bay.w = bay.x+thick+1.5, bay.w-thick-1.5
+		}
+		// Under the devices: one that somebody put there all the same covers it.
+		for _, k := range kept {
+			faint := ""
+			if k.behind {
+				faint = ` fill-opacity=".45"`
+			}
+			p.rect(box{bay.x, bay.y + bay.d*(1-k.hi), bay.w, bay.d * (k.hi - k.lo)}, "url(#kept)", "none", faint)
 		}
 		p.slats(slats, bay, u)
 	}
