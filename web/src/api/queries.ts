@@ -114,6 +114,7 @@ export const affects: Record<string, string[]> = {
   reservation: ["reservations", "addresses", "prefixes"],
   credential: ["credentials", "credential-uses", "device-credentials", "access-paths", "paused", "secret-stores"],
   secret_store: ["secret-stores", "credentials"],
+  snmp_definition: ["snmp-definitions"],
   credential_rule: ["credential-rules", "device-credentials"],
   access_path: ["access-paths", "devices", "compare"],
   host_key: ["host-keys"],

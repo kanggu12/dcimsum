@@ -25,7 +25,7 @@ type explorer interface {
 type snmpFact struct {
 	Fact   string   `json:"fact"`
 	Unit   string   `json:"unit,omitempty" doc:"The unit that its numbers are kept in."`
-	States []string `json:"states,omitempty" doc:"The words of a state, one of which each number of the device means."`
+	States []string `json:"states,omitempty" nullable:"false" doc:"The words of a state, one of which each number of the device means."`
 	Column bool     `json:"column" doc:"Whether it is one column of a table: of outlets, phases or breakers."`
 }
 

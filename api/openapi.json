@@ -18906,10 +18906,7 @@
             "items": {
               "type": "string"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "unit": {
             "description": "The unit that its numbers are kept in.",

@@ -32,6 +32,7 @@ const entities = [
   "reservation",
   "credential",
   "secret_store",
+  "snmp_definition",
   "credential_rule",
   "access_path",
   "host_key",
