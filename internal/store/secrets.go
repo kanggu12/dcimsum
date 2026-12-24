@@ -70,7 +70,10 @@ func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (Forgotten, error
 			return out, err
 		}
 	}
-	return out, nil
+	// The keys that dcimsum shows to SAML providers are its own: it makes another when it needs one, and
+	// the providers are given its metadata again.
+	_, err := tx.ExecContext(ctx, "DELETE FROM saml_keys")
+	return out, err
 }
 
 // sealedIn are the places that a sealed secret is stored in: the table, the column with the id of the
@@ -86,6 +89,7 @@ var sealedIn = []struct {
 	{vault.OfNetBox, "netbox_secrets", "netbox_id", "sealed"},
 	{vault.OfOpenDCIM, "opendcim_secrets", "opendcim_id", "sealed"},
 	{vault.OfStore, "store_secrets", "store_id", "sealed"},
+	{vault.OfSAML, "saml_keys", "id", "sealed"},
 }
 
 // ResealSecrets seals every secret anew, all of them or none, and gives how many there were. Nothing else

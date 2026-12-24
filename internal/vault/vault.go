@@ -161,6 +161,8 @@ const (
 	OfNetBox     Owner = "netbox "
 	OfOpenDCIM   Owner = "opendcim "
 	OfStore      Owner = "secret store "
+	// OfSAML is a key of dcimsum's own, which it signs requests to SAML providers with.
+	OfSAML Owner = "saml key "
 )
 
 func (o Owner) aad(id int64) []byte { return append([]byte(o), aad(id)...) }
@@ -345,6 +347,16 @@ func (v *Vault) OpenOpenDCIM(id int64, sealed []byte) (string, error) {
 	}
 	b, err := v.open(opendcimAAD(id), sealed)
 	return string(b), err
+}
+
+// SealSAML seals the private part of a key for SAML.
+func (v *Vault) SealSAML(id int64, private []byte) ([]byte, error) {
+	return v.seal(OfSAML.aad(id), private)
+}
+
+// OpenSAML opens what SealSAML sealed for the same key.
+func (v *Vault) OpenSAML(id int64, sealed []byte) ([]byte, error) {
+	return v.open(OfSAML.aad(id), sealed)
 }
 
 // SealStore seals the token or the secret id that signs in to a secret store.
