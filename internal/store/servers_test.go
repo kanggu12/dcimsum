@@ -247,3 +247,32 @@ func TestMariaDBWithoutRowidFilter(t *testing.T) {
 		t.Errorf("%s", v)
 	}
 }
+
+// A MySQL and a MariaDB give up on a question that nobody waits for any more, and a copy of everything takes its time.
+func TestReadsComeToAnEnd(t *testing.T) {
+	s := open(t)
+	ask := map[Kind]string{MySQL: "SELECT @@session.max_execution_time / 1000", MariaDB: "SELECT @@session.max_statement_time"}[s.Kind()]
+	if ask == "" {
+		t.Skip("whoever goes away ends the question there")
+	}
+	limit := func(db *sql.DB) (n float64) {
+		t.Helper()
+		if err := db.QueryRow(ask).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := limit(s.r); n != longestRead.Seconds() {
+		t.Errorf("a question is given %v s", n)
+	}
+	if n := limit(s.w); n != 0 {
+		t.Errorf("a write is given %v s", n)
+	}
+	s.r.SetMaxOpenConns(1)
+	if err := s.Backup(context.Background(), filepath.Join(t.TempDir(), "copy.db")); err != nil {
+		t.Fatal(err)
+	}
+	if n := limit(s.r); n != longestRead.Seconds() {
+		t.Errorf("after a copy a question is given %v s", n)
+	}
+}

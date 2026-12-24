@@ -258,6 +258,13 @@ func (s *Store) fileOf(ctx context.Context, dest string, without []string) error
 		return err
 	}
 	defer rtx.Rollback()
+	// A table with years of readings takes as long as it takes.
+	if limit := s.readLimit(0); limit != "" {
+		if _, err := rtx.ExecContext(ctx, limit); err != nil {
+			return err
+		}
+		defer rtx.ExecContext(context.WithoutCancel(ctx), s.readLimit(longestRead))
+	}
 	err = to.Write(ctx, func(tx *sql.Tx) error {
 		last, err := copyAll(ctx, s, rtx, tx, to, all)
 		if err != nil {
