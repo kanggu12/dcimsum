@@ -93,12 +93,12 @@ export default function Fields() {
                       <td className="py-1.5">
                         {t(`custom.kind.${f.kind}`)}
                         {f.unit && <span className="text-ink-3"> {f.unit}</span>}
-                        {f.kind === "choice" && <span className="hidden max-w-[320px] truncate text-xs text-ink-3 md:block">{(f.choices ?? []).slice(0, 4).join(", ")}{(f.choices?.length ?? 0) > 4 ? ` ${t("fields.choices.more", { n: f.choices!.length - 4 })}` : ""}</span>}
+                        {f.kind === "choice" && <span className="hidden max-w-[200px] truncate text-xs text-ink-3 md:block xl:max-w-[320px]">{(f.choices ?? []).slice(0, 4).join(", ")}{(f.choices?.length ?? 0) > 4 ? ` ${t("fields.choices.more", { n: f.choices!.length - 4 })}` : ""}</span>}
                       </td>
                       <td className="hidden text-ink-2 md:table-cell">{f.targets.map((x) => t(`custom.of.${x}`)).join(", ")}</td>
                       {/* Each number is the way to the list of those. */}
                       <td className="hidden sm:table-cell" onClick={(e) => e.stopPropagation()}>
-                        <span className="flex flex-wrap gap-x-4 gap-y-0.5">
+                        <span className="flex gap-x-4">
                           {(f.devices ?? 0) > 0 && (
                             <Link className="hover:underline" to={`/devices?${new URLSearchParams({ field: `${f.key}!=`, cols: f.key })}`}>
                               {t("fields.filled.devices", { n: f.devices! })}

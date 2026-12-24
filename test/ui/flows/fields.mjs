@@ -241,6 +241,25 @@ export default async function (t) {
     await t.check("fields: and nothing was taken away", (await fieldsOf(one.id)).cost_center === "CC-1150");
   });
 
+  await t.step("a sheet fills them in", async () => {
+    const { page } = await t.open("olive", "/import");
+    await page.getByRole("button", { name: "Import a spreadsheet" }).click();
+    const s = sheet(page);
+    const file = (rows) => ({ name: "more.csv", mimeType: "text/csv", buffer: Buffer.from(["name,rack,position_u,Cost Center,field.contract", ...rows].join("\n")) });
+    await s.locator("input[type=file]").setInputFiles(file(["cn09,RK1,20,CC-1150,C-9", "cn10,RK1,22,CC-9999,"]));
+    const line = s.getByRole("row").filter({ has: page.getByRole("cell", { name: "Cost Center", exact: true }) });
+    await t.check("fields: a column with the name of one is taken for it", (await waitFor(() => line.first().isVisible())) && (await line.first().getByRole("button").first().innerText()).includes("Cost Center"), await s.innerText());
+    await s.getByRole("button", { name: "Next" }).click();
+    await t.check("fields: a value that is no choice is said with its row and its field", (await waitFor(() => s.getByText("CC-9999").first().isVisible())) && (await s.getByRole("cell", { name: /row 3/i }).first().innerText()).includes("Cost Center"), (await s.innerText()).slice(0, 600));
+    await s.getByRole("button", { name: "Back" }).click();
+    await s.getByRole("button", { name: "Back" }).click();
+    await s.locator("input[type=file]").setInputFiles(file(["cn09,RK1,20,CC-1150,C-9"]));
+    await s.getByRole("button", { name: "Next" }).click();
+    await s.getByRole("button", { name: "Import", exact: true }).click();
+    const cn09 = async () => (await api.get("/devices?q=cn09")).items[0]?.fields;
+    await t.check("fields: the rest comes in with its values", await waitFor(async () => JSON.stringify(await cn09()) === JSON.stringify({ contract: "C-9", cost_center: "CC-1150" }), 10000), JSON.stringify(await cn09()));
+  });
+
   await t.step("a field is deleted", async () => {
     const { page } = await t.open("admin", "/fields");
     await page.getByRole("button", { name: "Edit Rent" }).click();
@@ -253,7 +272,7 @@ export default async function (t) {
     await t.check("fields: it is gone with its values", await waitFor(async () => !(await api.get("/fields")).items.some((f) => f.key === "rent") && !("rent" in (await fieldsOf(one.id)))));
     // A view with a column of it opens as if it had none.
     await page.goto(`${t.base}/devices?cols=rent,cost_center&sort=field.rent&field=${encodeURIComponent("rent>=5")}`);
-    await t.check("fields: a list that was sorted and filtered by it opens without", await waitFor(async () => (await page.locator("main table tbody tr").count()) === 6 && (await page.getByRole("columnheader", { name: "Cost Center" }).isVisible())), page.url());
+    await t.check("fields: a list that was sorted and filtered by it opens without", await waitFor(async () => (await page.locator("main table tbody tr").count()) === 7 && (await page.getByRole("columnheader", { name: "Cost Center" }).isVisible())), page.url());
     await page.goto(`${t.base}/audit`);
     await t.check("fields: the record of changes has it by name", await waitFor(() => page.locator("main").getByText("Rent", { exact: true }).filter({ visible: true }).first().isVisible()));
     await sleep(200);
