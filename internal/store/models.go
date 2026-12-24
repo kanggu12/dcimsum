@@ -218,7 +218,7 @@ func countModels(ctx context.Context, q querier) (map[string]*modelCount, []stri
 				v.to[v.n.Int64] += n
 			}
 		}
-		if !inlets.Valid {
+		if !inlets.Valid && hasInlets(m.kind) {
 			c.noInlets += n
 		}
 	}
@@ -627,6 +627,10 @@ func SearchLibrary(maker, words string, most int) []model.LibraryModel {
 	return out
 }
 
+// hasInlets says whether power supplies are counted for a kind of device: a PDU is fed by its circuit, and a
+// patch panel by nothing.
+func hasInlets(kind string) bool { return kind != "pdu" && kind != "patch_panel" }
+
 // FillFrom puts what is known of a new device's model into the fields that were not given. given tells
 // which were, by their names in the API; what came to be another than it was comes back by the same names.
 func FillFrom(in *model.DeviceInput, f *model.ModelFacts, given func(field string) bool) []string {
@@ -641,7 +645,7 @@ func FillFrom(in *model.DeviceInput, f *model.ModelFacts, given func(field strin
 	fill("height_u", f.HeightU != nil && *f.HeightU != in.HeightU, func() { in.HeightU = *f.HeightU })
 	fill("full_depth", f.FullDepth != nil && *f.FullDepth != in.FullDepth, func() { in.FullDepth = *f.FullDepth })
 	fill("weight_kg", f.WeightKG != nil, func() { in.WeightKG = f.WeightKG })
-	fill("power_inlets", f.PowerInlets != nil, func() { in.PowerInlets = f.PowerInlets })
+	fill("power_inlets", f.PowerInlets != nil && hasInlets(in.Kind), func() { in.PowerInlets = f.PowerInlets })
 	fill("pdu_outlets", f.PDUOutlets != nil && in.Kind == "pdu", func() { in.PDUOutlets = f.PDUOutlets })
 	fill("panel_ports", f.PanelPorts != nil && in.Kind == "patch_panel", func() { in.PanelPorts = f.PanelPorts })
 	return out
@@ -787,7 +791,7 @@ func (s *Store) FillModel(ctx context.Context, tx *sql.Tx, f *model.ModelFill) (
 			change("weight_kg", kilos(in.WeightKG), kilos(to.kg))
 			in.WeightKG = to.kg
 		}
-		if to.inlets != nil && in.PowerInlets == nil && want("inlets") {
+		if to.inlets != nil && in.PowerInlets == nil && hasInlets(in.Kind) && want("inlets") {
 			change("power_inlets", "", strconv.FormatInt(*to.inlets, 10))
 			in.PowerInlets = to.inlets
 		}

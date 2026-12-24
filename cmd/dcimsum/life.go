@@ -217,14 +217,6 @@ func warrantyCmd(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// orNone is a day, or "none said" when there is none.
-func orNone(d *string) string {
-	if d == nil {
-		return "none said"
-	}
-	return *d
-}
-
 // spare is a spare part as the command line uses it.
 type spare struct {
 	ID           int64  `json:"id"`

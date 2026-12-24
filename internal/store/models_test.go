@@ -263,6 +263,29 @@ func TestFillModel(t *testing.T) {
 	}
 }
 
+// A PDU is fed by its circuit and a patch panel by nothing: neither lacks a number of power inlets, and none
+// goes into them, though the library counts the cord of a PDU as one.
+func TestFillModelWithoutInlets(t *testing.T) {
+	s := open(t)
+	pdu := add(t, s, "pdu", "pdu", of("APC", "AP8941"))
+	if m := modelRow(t, s, false, "AP8941"); m.NoInlets != 0 || m.Unweighed != 1 {
+		t.Errorf("%d without inlets and %d without a weight, want 0 and 1", m.NoInlets, m.Unweighed)
+	}
+	var changed [][2]model.Device
+	write(t, s, func(tx *sql.Tx) (err error) {
+		_, changed, err = s.FillModel(context.Background(), tx, &model.ModelFill{Manufacturer: "APC", Model: "AP8941", Fields: []string{"weight", "inlets"}})
+		return
+	})
+	if len(changed) != 1 || changed[0][1].ID != pdu || changed[0][1].WeightKG == nil || changed[0][1].PowerInlets != nil {
+		t.Errorf("filled: %+v", changed)
+	}
+	in := model.DeviceInput{Kind: "server"}
+	FillFrom(&in, modelFacts(t, s, "APC", "AP8941"), func(string) bool { return false })
+	if in.Kind != "pdu" || in.PowerInlets != nil || in.PDUOutlets == nil {
+		t.Errorf("a new one: %+v", in)
+	}
+}
+
 // The weight that the others of a model have goes into one with none, where nobody entered one and the
 // library has none either.
 func TestFillModelFromTheOthers(t *testing.T) {

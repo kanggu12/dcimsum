@@ -59,17 +59,6 @@ type LifeFilter struct {
 	SupportEnded   bool   `json:"support_ended,omitempty" doc:"Only devices whose model its maker no longer supports."`
 }
 
-// matches tells whether every word of a query is in a text, in any case.
-func matches(text, q string) bool {
-	text = strings.ToLower(text)
-	for _, w := range strings.Fields(strings.ToLower(q)) {
-		if !strings.Contains(text, w) {
-			return false
-		}
-	}
-	return true
-}
-
 // spare is a spare part as the API has it.
 type spare struct {
 	ID           int64  `json:"id"`

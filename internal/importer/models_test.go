@@ -116,7 +116,7 @@ func TestSheetFillsFromTheModel(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"r1": "server 1U 25.1kg 2 inlets", "r2": "server 2U 31.5kg 4 inlets", "r3": "server 1U 25.1kg 2 inlets", "r4": "server 1U 25.1kg 2 inlets", "r5": "server 2U 25.1kg 2 inlets",
-		"sw": "switch 1U 7.9kg 2 inlets", "pdu": "pdu 1U 7.64kg 1 inlets 24 outlets", "guess": "server 1U -kg - inlets", "cn01": "server 2U 32.45kg - inlets",
+		"sw": "switch 1U 7.9kg 2 inlets", "pdu": "pdu 1U 7.64kg - inlets 24 outlets", "guess": "server 1U -kg - inlets", "cn01": "server 2U 32.45kg - inlets",
 	} {
 		if got := is(name); got != want {
 			t.Errorf("%s is a %s, want %s", name, got, want)
@@ -126,7 +126,7 @@ func TestSheetFillsFromTheModel(t *testing.T) {
 	for _, f := range res.Filled {
 		said = append(said, fmt.Sprintf("%d %s %s: %s", f.Devices, f.Manufacturer, f.Model, strings.Join(f.Fields, " ")))
 	}
-	want := "1 Dell Inc. PowerEdge R760: weight_kg power_inlets|4 Dell PowerEdge R760: height_u weight_kg power_inlets|1 Cisco Systems N9K-C93180YC-FX: kind weight_kg power_inlets|1 APC AP8941: kind full_depth weight_kg power_inlets pdu_outlets"
+	want := "1 Dell Inc. PowerEdge R760: weight_kg power_inlets|4 Dell PowerEdge R760: height_u weight_kg power_inlets|1 Cisco Systems N9K-C93180YC-FX: kind weight_kg power_inlets|1 APC AP8941: kind full_depth weight_kg pdu_outlets"
 	if got := strings.Join(said, "|"); got != want {
 		t.Errorf("filled %s, want %s", got, want)
 	}
