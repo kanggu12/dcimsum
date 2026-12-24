@@ -995,6 +995,17 @@
     appearance: none;
     margin: 0;
   }
+  /* A value to read and to copy: as high as its lines, and no place to type. */
+  output.field.value {
+    height: auto;
+    min-height: 30px;
+    padding: 4px 9px;
+    color: var(--ink-2);
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    background: none;
+    border-color: var(--line);
+  }
   textarea.field {
     height: auto;
     padding: 6px 9px;
@@ -1219,6 +1230,15 @@
   }
   .drop-row[aria-selected="true"][data-active]:has(.drop-check) {
     background: color-mix(in oklab, var(--accent) 26%, transparent);
+  }
+  /* On a row that is lit the third gray is too light to read. */
+  .drop-row[data-active] > .drop-hint,
+  .drop-row[aria-selected="true"] > .drop-hint,
+  .drop-row:hover > .drop-hint {
+    color: var(--ink-2);
+  }
+  .drop-row[aria-selected="true"][data-active] > .drop-hint {
+    color: var(--ink);
   }
   .drop-check {
     flex: none;

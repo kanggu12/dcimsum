@@ -39,6 +39,20 @@ describe("a provider's form", () => {
     expect(ready({ ...f, servers: ["dc2"], secret: "x" }, stored)).toBe(true);
     expect(ready({ ...f, bind_dn: "" }, stored)).toBe(true);
   });
+  it("has the server read the metadata of a SAML provider from an address that was not read yet", () => {
+    const f = { ...shape(), variant: "saml" as const, name: "S" };
+    expect(ready(f)).toBe(false);
+    expect(ready({ ...f, metadata_url: "https://sso/metadata" })).toBe(true);
+    const read = { ...f, metadata_url: "https://sso/metadata", read_from: "https://sso/metadata", issuer: "https://sso", sign_in_url: "https://sso/in", certificates: "PEM" };
+    expect(bodyOf(read)).toMatchObject({ kind: "saml", issuer: "https://sso", sign_in_url: "https://sso/in", certificates: "PEM" });
+    // Another address: what was read from the one before is not that provider's.
+    expect(bodyOf({ ...read, metadata_url: "https://other/metadata" })).toMatchObject({ issuer: "", sign_in_url: "", certificates: "" });
+    expect(bodyOf(read)).not.toHaveProperty("client_id");
+    // Without metadata the three are typed in.
+    expect(ready({ ...f, issuer: "https://sso", sign_in_url: "https://sso/in" })).toBe(false);
+    expect(ready({ ...f, issuer: "https://sso", sign_in_url: "https://sso/in", certificates: "PEM" })).toBe(true);
+    expect(variantOf(bodyOf(read) as S["IdentityProvider"])).toBe("saml");
+  });
   it("needs a password with an account and none without", () => {
     const f = { ...shape(), variant: "ldap" as const, name: "L", servers: ["l"], base_dn: "dc=x" };
     expect(ready(f)).toBe(true);

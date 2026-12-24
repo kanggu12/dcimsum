@@ -42,20 +42,27 @@ func countProviderUsers(ctx context.Context, q querier, v *model.IdentityProvide
 // that a hidden field of a form cannot hold something nobody sees.
 func tidyProvider(in *model.IdentityProviderFields) {
 	for _, f := range []*string{&in.Name, &in.CA, &in.Issuer, &in.ClientID, &in.Scopes, &in.UsernameClaim, &in.GroupsClaim,
-		&in.BindDN, &in.BaseDN, &in.UserFilter, &in.UsernameAttr, &in.GroupBaseDN, &in.GroupFilter} {
+		&in.MetadataURL, &in.SignInURL, &in.NameClaim, &in.EmailClaim, &in.BindDN, &in.BaseDN, &in.UserFilter, &in.UsernameAttr, &in.GroupBaseDN, &in.GroupFilter} {
 		*f = strings.TrimSpace(*f)
 	}
 	if in.DefaultRole == "" {
 		in.DefaultRole = "none"
 	}
-	if in.Security == "" || in.Kind == "oidc" {
+	if in.Security == "" || in.Kind != "ldap" {
 		in.Security = "tls"
 	}
-	if in.Kind == "oidc" {
-		in.Servers, in.BindDN, in.BaseDN, in.UserFilter, in.UsernameAttr, in.GroupBaseDN, in.GroupFilter = model.Tags{}, "", "", "", "", "", ""
-		return
+	if in.Kind != "saml" {
+		in.MetadataURL, in.SignInURL, in.Certificates, in.NameClaim, in.EmailClaim, in.AllowUnsolicited = "", "", "", "", "", false
 	}
-	in.Issuer, in.ClientID, in.Scopes, in.UsernameClaim, in.GroupsClaim = "", "", "", "", ""
+	if in.Kind != "ldap" {
+		in.Servers, in.BindDN, in.BaseDN, in.UserFilter, in.UsernameAttr, in.GroupBaseDN, in.GroupFilter = model.Tags{}, "", "", "", "", "", ""
+	}
+	switch in.Kind {
+	case "saml":
+		in.ClientID, in.Scopes = "", ""
+	case "ldap":
+		in.Issuer, in.ClientID, in.Scopes, in.UsernameClaim, in.GroupsClaim = "", "", "", "", ""
+	}
 }
 
 // CreateIdentityProvider adds a provider without its secret, which the caller seals with the new

@@ -94,10 +94,18 @@ var leftOut = map[string]string{
 
 	"startOpenID":            "signing in with a provider takes a browser",
 	"finishOpenID":           "signing in with a provider takes a browser",
+	"startSAML":              "signing in with a provider takes a browser",
+	"takeSAML":               "signing in with a provider takes a browser",
+	"finishSAML":             "signing in with a provider takes a browser",
 	"createIdentityProvider": "who can sign in is set by a person in the web interface",
 	"updateIdentityProvider": "who can sign in is set by a person in the web interface",
 	"deleteIdentityProvider": "who can sign in is set by a person in the web interface",
 	"testIdentityProvider":   "who can sign in is set by a person in the web interface",
+	"tryIdentityProvider":    "signing in with a provider takes a browser",
+	"getIdentityProviderTry": "only the admin who began it in a browser can look at it",
+	"readSAMLMetadata":       "who can sign in is set by a person in the web interface",
+	"addSAMLKey":             "who can sign in is set by a person in the web interface",
+	"deleteSAMLKey":          "who can sign in is set by a person in the web interface",
 }
 
 // secretsApart is why these are left out.

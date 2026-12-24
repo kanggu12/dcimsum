@@ -212,6 +212,7 @@ export function entityHref(entity: string, id: number | null | undefined): strin
     case "user":
       return "/users";
     case "identity_provider":
+    case "saml_key":
       return "/users/providers";
     case "settings":
       return "/settings";

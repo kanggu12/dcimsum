@@ -7,7 +7,7 @@ GORELEASER := github.com/goreleaser/goreleaser/v2@v2.19.0
 
 # The tests that need something running beside them: the lab, real sshd servers, a NetBox.
 # Vetted and linted with the rest, so that they still build; run by their own scripts.
-TAGS := lab,ssh,netbox,vault
+TAGS := lab,ssh,netbox,vault,sso
 
 .PHONY: build web check fmt tidy vet lint test webcheck throwaway vuln notices badges snapshot clean
 
@@ -38,8 +38,11 @@ vet:
 	go vet ./...
 	go vet -tags $(TAGS) ./...
 	GOARCH=386 go vet ./...
-# With text/template in it the linker keeps every method there is, and the binary grows by a quarter.
-	@if go list -deps ./cmd/dcimsum | grep -x text/template; then echo "the binary has text/template in it"; exit 1; fi
+# Where a template is carried out, methods are called by their names: the linker keeps every method there is
+# then, and the binary grows by a quarter. The SAML library has templates for forms that dcimsum does not send, which
+# the linker leaves out, so it is the binary that is looked at and not what is imported.
+	CGO_ENABLED=0 go build -o build/vetted ./cmd/dcimsum
+	@if go tool nm build/vetted | grep -m1 'text/template\.(\*state)'; then echo "the binary carries out templates (text/template)"; exit 1; fi
 
 lint:
 	GOBIN=$(CURDIR)/build/tools go install $(STATICCHECK)

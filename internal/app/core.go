@@ -137,6 +137,8 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	k := b.serve(term, deps, world)
 	go maintain(ctx, st, ev, sc, last, log)
 	go rollPlaces(ctx, st, log)
+	// A copy of a database asks nobody anything by itself.
+	go k.api.KeepSAML(ctx, !c.NoCollect)
 	// Waited for at the end too: the last that the serial ports printed is stored then.
 	serial := make(chan struct{})
 	if c.NoCollect {

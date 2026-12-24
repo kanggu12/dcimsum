@@ -110,7 +110,7 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
-- **Knows your people.** Keycloak and other OpenID Connect providers, Active Directory and LDAP, with roles by group.
+- **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by group.
 - **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [112 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
@@ -153,7 +153,7 @@ in Docker.
   costs, and what a failed collection means
 - [Running](docs/running.md): settings, PostgreSQL and MySQL, several servers, HTTPS, backups, upgrades
 - [Connecting](docs/connections.md): alerts, clusters, NetBox, openDCIM
-- [Sign-in](docs/sign-in.md): Keycloak, Entra ID, Active Directory and OpenLDAP
+- [Sign-in](docs/sign-in.md): Keycloak, Entra ID, SAML, Active Directory and OpenLDAP
 - [MCP server](docs/mcp.md): connecting an agent or an editor, and its tools
 - [Architecture](docs/architecture.md): how it is built, trust and secrets, size and load
 

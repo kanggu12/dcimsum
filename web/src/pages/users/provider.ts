@@ -1,8 +1,8 @@
-// What a provider is in the page's words. The server knows two kinds; Active Directory is a
+// What a provider is in the page's words. The server knows three kinds; Active Directory is a
 // directory with names and rules of its own, which the form fills in.
 import type { S } from "../../api/client";
 
-export const variants = ["oidc", "ad", "ldap"] as const;
+export const variants = ["oidc", "saml", "ad", "ldap"] as const;
 export type Variant = (typeof variants)[number];
 
 // What finds a person and their groups in Active Directory: by the short name or by the one with
@@ -10,9 +10,9 @@ export type Variant = (typeof variants)[number];
 export const adUser = "(&(objectClass=user)(!(objectClass=computer))(|(sAMAccountName={username})(userPrincipalName={username})))";
 export const adGroups = "(member:1.2.840.113556.1.4.1941:={dn})";
 
-export const variantOf = (p: Pick<S["IdentityProvider"], "kind" | "username_attr">): Variant => (p.kind === "oidc" ? "oidc" : p.username_attr?.toLowerCase() === "samaccountname" ? "ad" : "ldap");
+export const variantOf = (p: Pick<S["IdentityProvider"], "kind" | "username_attr">): Variant => (p.kind !== "ldap" ? p.kind : p.username_attr?.toLowerCase() === "samaccountname" ? "ad" : "ldap");
 
-export const whereOf = (p: S["IdentityProvider"]): string => (p.kind === "oidc" ? (p.issuer ?? "") : (p.servers ?? []).join(", "));
+export const whereOf = (p: S["IdentityProvider"]): string => (p.kind !== "ldap" ? (p.issuer ?? "") : (p.servers ?? []).join(", "));
 
 export type Form = {
   name: string;
@@ -25,6 +25,15 @@ export type Form = {
   scopes: string;
   username_claim: string;
   groups_claim: string;
+  metadata_url: string;
+  // read_from is the address that issuer, sign_in_url and certificates were read from: with another one typed
+  // since, the server reads them there.
+  read_from: string;
+  sign_in_url: string;
+  certificates: string;
+  name_claim: string;
+  email_claim: string;
+  allow_unsolicited: boolean;
   servers: string[];
   security: "tls" | "starttls" | "none";
   bind_dn: string;
@@ -50,6 +59,13 @@ export const shape = (p?: S["IdentityProvider"]): Form => ({
   scopes: p?.scopes ?? "",
   username_claim: p?.username_claim ?? "",
   groups_claim: p?.groups_claim ?? "",
+  metadata_url: p?.metadata_url ?? "",
+  read_from: p?.metadata_url ?? "",
+  sign_in_url: p?.sign_in_url ?? "",
+  certificates: p?.certificates ?? "",
+  name_claim: p?.name_claim ?? "",
+  email_claim: p?.email_claim ?? "",
+  allow_unsolicited: p?.allow_unsolicited ?? false,
   servers: p?.servers ?? [],
   security: (p?.security as Form["security"]) ?? "tls",
   bind_dn: p?.bind_dn ?? "",
@@ -88,6 +104,23 @@ export function bodyOf(f: Form): S["IdentityProviderInput"] {
       username_claim: f.username_claim.trim(),
       groups_claim: f.groups_claim.trim(),
     };
+  if (f.variant === "saml") {
+    const anew = toBeRead(f);
+    return {
+      ...common,
+      kind: "saml",
+      security: "tls",
+      metadata_url: f.metadata_url.trim(),
+      issuer: anew ? "" : f.issuer.trim(),
+      sign_in_url: anew ? "" : f.sign_in_url.trim(),
+      certificates: anew ? "" : f.certificates.trim(),
+      username_claim: f.username_claim.trim(),
+      name_claim: f.name_claim.trim(),
+      email_claim: f.email_claim.trim(),
+      groups_claim: f.groups_claim.trim(),
+      allow_unsolicited: f.allow_unsolicited,
+    };
+  }
   const ad = f.variant === "ad";
   return {
     ...common,
@@ -103,6 +136,9 @@ export function bodyOf(f: Form): S["IdentityProviderInput"] {
   };
 }
 
+// toBeRead is whether the metadata has an address that it was not read from yet.
+export const toBeRead = (f: Form): boolean => !!f.metadata_url.trim() && f.metadata_url.trim() !== f.read_from;
+
 // sameSecret is whether the stored secret still goes where it was meant for. With another server,
 // client or account it is asked for again.
 export const sameSecret = (f: Form, p?: S["IdentityProvider"]): boolean => {
@@ -113,6 +149,7 @@ export const sameSecret = (f: Form, p?: S["IdentityProvider"]): boolean => {
 
 export const ready = (f: Form, p?: S["IdentityProvider"]): boolean => {
   if (!f.name.trim()) return false;
+  if (f.variant === "saml") return toBeRead(f) || (!!f.issuer.trim() && !!f.sign_in_url.trim() && !!f.certificates.trim());
   if (f.variant === "oidc") return !!f.issuer.trim() && !!f.client_id.trim() && (!p?.has_secret || !!f.secret || sameSecret(f, p));
   return f.servers.length > 0 && !!f.base_dn.trim() && !!f.bind_dn.trim() === (!!f.secret || sameSecret(f, p));
 };

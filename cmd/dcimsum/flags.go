@@ -126,6 +126,8 @@ var synopsis = map[string]string{
 	"dcimsum credentials uses":     "NAME",
 	"dcimsum credentials try":      "NAME --device NAME",
 	"dcimsum credentials replace":  "NAME --secret-file FILE",
+	"dcimsum providers show":       "NAME",
+	"dcimsum providers metadata":   "",
 	"dcimsum stores add":           "NAME --address URL --secret-file FILE",
 	"dcimsum stores set":           "NAME",
 	"dcimsum stores read":          "NAME",

@@ -153,6 +153,8 @@ rack stays in the graph of that rack when a device moves on or is deleted.
   kept in memory alone.
 - **Passwords of people** are hashed with argon2id. Session and token values are stored as hashes, and so
   is the key of a calendar address.
+- **Sign-ins with SAML** are taken from what the provider signed and from nothing else, once for each assertion over all
+  servers of an installation, and in the browser that asked for them. [What is checked](sign-in.md#what-is-checked).
 - **Host keys and BMC certificates** are pinned the first time they are seen.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.

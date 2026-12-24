@@ -5,6 +5,38 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Added
+
+- **[A demo in the browser](https://kanggu12.github.io/dcimsum/)**: dcimsum itself with its example data center, and nothing
+  to install. The server runs in the page, so everything works that needs no network, consoles too, and changes are gone
+  with a reload.
+- **Sign-in with SAML 2.0**, for organizations whose identity provider has no OpenID Connect or whose security team hands
+  out SAML. An admin gives the address or the file of the provider's metadata, and sees its entity ID, its sign-in address
+  and its certificates with their ends. Groups decide the role as with the other providers. It was run against Keycloak
+  and SimpleSAMLphp; [Sign-in](docs/sign-in.md#saml-20) has their steps, and those of Entra ID, Okta and AD FS after their
+  documentation.
+- **Try a sign-in** shows what a SAML provider sends, who the person would be here and with which role, or why the answer
+  would be refused, before anybody uses the provider. Nobody is signed in by it.
+- A SAML provider's new certificate is taken over by itself from metadata at an `https://` address, and the list of
+  providers says when the last certificate of one is about to end.
+- `dcimsum providers` lists the identity providers and how each is set, and writes dcimsum's SAML metadata to a file.
+- **Tickets in Jira and ServiceNow.** An alert channel to a Jira Cloud, a Jira Data Center or a ServiceNow opens one
+  ticket for each issue, or one for what fails together in a rack, with the project, type, priority by level, assignee
+  or group and labels that are picked from what the service has. An issue that comes and goes stays the same ticket. The
+  ticket gets a comment when the issue gets worse, is acknowledged or is over, and is moved to a state that is picked.
+  The issue shows its ticket with a link and its state wherever it is listed, and in `dcimsum issues`, the API and MCP.
+- A work order can have a ticket opened for it, on its page, with `dcimsum work ticket` or by the MCP tool
+  `open_work_ticket`, or be linked to one by its key, and shows its state.
+- Alerts to Discord, Google Chat, Mattermost, Telegram, PagerDuty and ntfy, each in its own form and within its limits.
+  PagerDuty has an alert for each issue that is acknowledged and resolved with it. The form of a Telegram channel finds
+  the chat that the bot was added to.
+- `dcimsum alerts choices` and `POST /alert-channels/choices` say what the fields of a channel can be, as its service
+  has them.
+- The example data has an alert channel of each kind, with what each was told and the tickets that were opened. Nothing
+  is sent for any of them.
+
 ## [0.8.0] - 2026-12-24
 
 Monitoring of all machines at once, by their operating systems and by their BMCs; racks found and reserved for what is

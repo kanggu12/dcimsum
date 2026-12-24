@@ -49,7 +49,7 @@ export default async function (t) {
     await page.getByText("No identity providers.").waitFor();
     await page.getByRole("button", { name: "Add provider" }).click();
     await sheet(page).getByLabel("Name", { exact: true }).fill("Company account");
-    const back = await sheet(page).getByLabel("Redirect URI").inputValue();
+    const back = await sheet(page).getByLabel("Redirect URI").textContent();
     await t.check("providers: the address to register is the server's own", back === `${t.server.base}/api/v1/auth/oidc/callback`, back);
     await sheet(page).getByLabel("Issuer URL").fill("sso.example.com");
     await sheet(page).getByLabel("Client ID").fill("dcimsum");

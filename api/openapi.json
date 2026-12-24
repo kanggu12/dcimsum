@@ -1964,6 +1964,24 @@
         ],
         "type": "object"
       },
+      "Begun": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where the browser goes to sign in at the provider.",
+            "type": "string"
+          },
+          "try": {
+            "description": "What the answer is asked for with.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "try"
+        ],
+        "type": "object"
+      },
       "BulkInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7257,6 +7275,10 @@
             "maxItems": 50,
             "type": "array"
           },
+          "allow_unsolicited": {
+            "description": "saml: whether people can begin at the provider, from its page of applications. Such an answer is taken from any browser that brings it.",
+            "type": "boolean"
+          },
           "base_dn": {
             "description": "ldap: where the people are, as dc=example,dc=com.",
             "maxLength": 1024,
@@ -7269,6 +7291,11 @@
           },
           "ca": {
             "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own; for ldap also a server's own certificate.",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "certificates": {
+            "description": "saml: the certificates in PEM that the provider signs with. An answer signed with any other is refused.",
             "maxLength": 65536,
             "type": "string"
           },
@@ -7291,6 +7318,11 @@
             ],
             "type": "string"
           },
+          "email_claim": {
+            "description": "saml: the attribute with the mail address, which is the user name of people without another; empty is what saml.names says.",
+            "maxLength": 255,
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -7305,8 +7337,8 @@
             "type": "string"
           },
           "groups_claim": {
-            "description": "oidc: the claim with the groups; empty is groups. Dots lead into it, as realm_access.roles.",
-            "maxLength": 100,
+            "description": "oidc: the claim with the groups; empty is groups. Dots lead into it, as realm_access.roles. saml: the attribute with them; empty is what saml.names says.",
+            "maxLength": 255,
             "type": "string"
           },
           "has_secret": {
@@ -7317,22 +7349,42 @@
             "type": "integer"
           },
           "issuer": {
-            "description": "oidc: the issuer's address, as https://sso.example.com/realms/main; what is under /.well-known/openid-configuration there says the rest.",
+            "description": "oidc: the issuer's address, as https://sso.example.com/realms/main; what is under /.well-known/openid-configuration there says the rest. saml: the provider's entity ID, as its metadata has it.",
             "maxLength": 1024,
             "type": "string"
           },
           "kind": {
-            "description": "oidc is OpenID Connect, as Keycloak, Entra ID, Okta and Google speak it; ldap a directory, as Active Directory, OpenLDAP and FreeIPA. It cannot be changed later.",
+            "description": "oidc is OpenID Connect, as Keycloak, Entra ID, Okta and Google speak it; saml is SAML 2.0, as those, AD FS, Shibboleth and SimpleSAMLphp speak it; ldap a directory, as Active Directory, OpenLDAP and FreeIPA. It cannot be changed later.",
             "enum": [
               "oidc",
+              "saml",
               "ldap"
             ],
             "type": "string"
           },
+          "metadata_at": {
+            "description": "saml: when the metadata was last read from metadata_url, or was tried to.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "metadata_error": {
+            "description": "saml: why the last reading failed; empty when it did not. What was read before is used on.",
+            "type": "string"
+          },
+          "metadata_url": {
+            "description": "saml: where the provider's metadata is. Over https it is read again once a day, and when an answer is signed with a certificate that is not known yet.",
+            "maxLength": 2048,
+            "type": "string"
+          },
           "name": {
-            "description": "On the button of the sign-in page, for oidc.",
+            "description": "On the button of the sign-in page, for oidc and saml.",
             "maxLength": 100,
             "minLength": 1,
+            "type": "string"
+          },
+          "name_claim": {
+            "description": "saml: the attribute with the person's name for people; empty is what saml.names says.",
+            "maxLength": 255,
             "type": "string"
           },
           "operator_groups": {
@@ -7341,6 +7393,10 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "saml": {
+            "$ref": "#/components/schemas/SAMLAbout",
+            "description": "What the settings of a SAML provider come to."
           },
           "scopes": {
             "description": "oidc: the scopes asked for, with spaces between; empty is openid profile email.",
@@ -7365,6 +7421,11 @@
             "maxItems": 5,
             "type": "array"
           },
+          "sign_in_url": {
+            "description": "saml: where people are sent to sign in, the address of the HTTP-Redirect binding in the metadata.",
+            "maxLength": 2048,
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -7380,8 +7441,8 @@
             "type": "string"
           },
           "username_claim": {
-            "description": "oidc: the claim with the user name; empty is preferred_username.",
-            "maxLength": 100,
+            "description": "oidc: the claim with the user name; empty is preferred_username. saml: the attribute with it, or NameID; empty is what saml.names says.",
+            "maxLength": 255,
             "type": "string"
           },
           "users": {
@@ -7425,6 +7486,10 @@
             "maxItems": 50,
             "type": "array"
           },
+          "allow_unsolicited": {
+            "description": "saml: whether people can begin at the provider, from its page of applications. Such an answer is taken from any browser that brings it.",
+            "type": "boolean"
+          },
           "base_dn": {
             "description": "ldap: where the people are, as dc=example,dc=com.",
             "maxLength": 1024,
@@ -7437,6 +7502,11 @@
           },
           "ca": {
             "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own; for ldap also a server's own certificate.",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "certificates": {
+            "description": "saml: the certificates in PEM that the provider signs with. An answer signed with any other is refused.",
             "maxLength": 65536,
             "type": "string"
           },
@@ -7455,6 +7525,11 @@
             ],
             "type": "string"
           },
+          "email_claim": {
+            "description": "saml: the attribute with the mail address, which is the user name of people without another; empty is what saml.names says.",
+            "maxLength": 255,
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -7469,27 +7544,38 @@
             "type": "string"
           },
           "groups_claim": {
-            "description": "oidc: the claim with the groups; empty is groups. Dots lead into it, as realm_access.roles.",
-            "maxLength": 100,
+            "description": "oidc: the claim with the groups; empty is groups. Dots lead into it, as realm_access.roles. saml: the attribute with them; empty is what saml.names says.",
+            "maxLength": 255,
             "type": "string"
           },
           "issuer": {
-            "description": "oidc: the issuer's address, as https://sso.example.com/realms/main; what is under /.well-known/openid-configuration there says the rest.",
+            "description": "oidc: the issuer's address, as https://sso.example.com/realms/main; what is under /.well-known/openid-configuration there says the rest. saml: the provider's entity ID, as its metadata has it.",
             "maxLength": 1024,
             "type": "string"
           },
           "kind": {
-            "description": "oidc is OpenID Connect, as Keycloak, Entra ID, Okta and Google speak it; ldap a directory, as Active Directory, OpenLDAP and FreeIPA. It cannot be changed later.",
+            "description": "oidc is OpenID Connect, as Keycloak, Entra ID, Okta and Google speak it; saml is SAML 2.0, as those, AD FS, Shibboleth and SimpleSAMLphp speak it; ldap a directory, as Active Directory, OpenLDAP and FreeIPA. It cannot be changed later.",
             "enum": [
               "oidc",
+              "saml",
               "ldap"
             ],
             "type": "string"
           },
+          "metadata_url": {
+            "description": "saml: where the provider's metadata is. Over https it is read again once a day, and when an answer is signed with a certificate that is not known yet.",
+            "maxLength": 2048,
+            "type": "string"
+          },
           "name": {
-            "description": "On the button of the sign-in page, for oidc.",
+            "description": "On the button of the sign-in page, for oidc and saml.",
             "maxLength": 100,
             "minLength": 1,
+            "type": "string"
+          },
+          "name_claim": {
+            "description": "saml: the attribute with the person's name for people; empty is what saml.names says.",
+            "maxLength": 255,
             "type": "string"
           },
           "operator_groups": {
@@ -7528,6 +7614,11 @@
             "maxItems": 5,
             "type": "array"
           },
+          "sign_in_url": {
+            "description": "saml: where people are sent to sign in, the address of the HTTP-Redirect binding in the metadata.",
+            "maxLength": 2048,
+            "type": "string"
+          },
           "user_filter": {
             "description": "ldap: finds a person, with {username} for what was typed; empty finds people by username_attr.",
             "maxLength": 1024,
@@ -7539,8 +7630,8 @@
             "type": "string"
           },
           "username_claim": {
-            "description": "oidc: the claim with the user name; empty is preferred_username.",
-            "maxLength": 100,
+            "description": "oidc: the claim with the user name; empty is preferred_username. saml: the attribute with it, or NameID; empty is what saml.names says.",
+            "maxLength": 255,
             "type": "string"
           },
           "viewer_groups": {
@@ -16531,6 +16622,7 @@
               "name_taken",
               "no_name",
               "sign_in_expired",
+              "no_public_url",
               "consoles_off",
               "snmp_busy",
               "snmp_failed",
@@ -18176,6 +18268,26 @@
         ],
         "type": "object"
       },
+      "ReadInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ca": {
+            "description": "Certificates in PEM to trust for the address beside the system's.",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "url": {
+            "description": "Where the provider's metadata is.",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "xml": {
+            "description": "The metadata itself, in place of its address.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Record": {
         "additionalProperties": false,
         "properties": {
@@ -19096,6 +19208,256 @@
           "error_detail",
           "sudo_used",
           "duration_ms"
+        ],
+        "type": "object"
+      },
+      "SAMLAbout": {
+        "additionalProperties": false,
+        "properties": {
+          "certificates": {
+            "items": {
+              "$ref": "#/components/schemas/SAMLCertificate"
+            },
+            "type": "array"
+          },
+          "maker": {
+            "description": "Which product the entity ID and the sign-in address are of; empty when they do not show it.",
+            "enum": [
+              "",
+              "keycloak",
+              "entra",
+              "okta",
+              "adfs",
+              "shibboleth",
+              "simplesamlphp"
+            ],
+            "type": "string"
+          },
+          "names": {
+            "$ref": "#/components/schemas/SAMLNames",
+            "description": "The attributes that are looked for first where the provider's own fields are empty."
+          }
+        },
+        "required": [
+          "maker",
+          "certificates",
+          "names"
+        ],
+        "type": "object"
+      },
+      "SAMLAttribute": {
+        "additionalProperties": false,
+        "properties": {
+          "friendly_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object"
+      },
+      "SAMLCertificate": {
+        "additionalProperties": false,
+        "properties": {
+          "not_after": {
+            "description": "The end: after it nothing signed with this certificate is taken.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "The fingerprint, in hex with colons between.",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "sha256",
+          "not_before",
+          "not_after"
+        ],
+        "type": "object"
+      },
+      "SAMLKey": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "in_use": {
+            "description": "Whether requests are signed with it: the oldest does. Assertions can be encrypted to any of them.",
+            "type": "boolean"
+          },
+          "not_after": {
+            "description": "The end: after it nothing signed with this certificate is taken.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "The fingerprint, in hex with colons between.",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "in_use",
+          "created_at",
+          "subject",
+          "sha256",
+          "not_before",
+          "not_after"
+        ],
+        "type": "object"
+      },
+      "SAMLNames": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "name",
+          "email",
+          "groups"
+        ],
+        "type": "object"
+      },
+      "SAMLRead": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/SAMLAbout"
+          },
+          "certificates": {
+            "description": "In PEM.",
+            "type": "string"
+          },
+          "issuer": {
+            "description": "The provider's entity ID.",
+            "type": "string"
+          },
+          "sign_in_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "sign_in_url",
+          "certificates",
+          "about"
+        ],
+        "type": "object"
+      },
+      "SAMLSelf": {
+        "additionalProperties": false,
+        "properties": {
+          "answer_address": {
+            "description": "Where providers send people back to, by POST (the assertion consumer service).",
+            "type": "string"
+          },
+          "entity_id": {
+            "description": "What dcimsum is called at a provider, which is also the address of its metadata.",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/SAMLKey"
+            },
+            "type": "array"
+          },
+          "metadata_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_id",
+          "metadata_url",
+          "answer_address",
+          "keys"
+        ],
+        "type": "object"
+      },
+      "SAMLTry": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/SAMLAttribute"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "done": {
+            "description": "Whether the provider answered yet.",
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "encrypted": {
+            "type": "boolean"
+          },
+          "format": {
+            "type": "string"
+          },
+          "found": {
+            "$ref": "#/components/schemas/FoundPerson"
+          },
+          "name_id": {
+            "type": "string"
+          },
+          "ok": {
+            "description": "Whether the person of the answer could sign in.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "done",
+          "ok",
+          "encrypted",
+          "attributes"
         ],
         "type": "object"
       },
@@ -20728,13 +21090,22 @@
             "format": "int64",
             "type": "integer"
           },
+          "kind": {
+            "description": "The sign-in begins at /auth/KIND/ID/start.",
+            "enum": [
+              "oidc",
+              "saml"
+            ],
+            "type": "string"
+          },
           "name": {
             "type": "string"
           }
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -25905,6 +26276,210 @@
           }
         ],
         "summary": "Change your name, language and theme",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/saml/acs": {
+      "post": {
+        "description": "The address to give a provider, which has the browser post a form with SAMLResponse here. The answer is checked and put aside, and the browser is led on to fetch it.",
+        "operationId": "takeSAML",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "303": {
+            "description": "See Other",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take the answer of a SAML provider (the assertion consumer service)",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/saml/finish": {
+      "get": {
+        "description": "Where the browser is led after the answer was taken. It answers with a session cookie and leads to the page the sign-in was begun on, or to the sign-in page with the reason.",
+        "operationId": "finishSAML",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "t",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dcimsum_saml",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "See Other",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Fetch the answer of a SAML provider and be signed in",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/saml/metadata": {
+      "get": {
+        "description": "The address is also dcimsum's entity ID.",
+        "operationId": "getSAMLMetadata",
+        "responses": {
+          "200": {
+            "content": {
+              "application/samlmetadata+xml": {}
+            },
+            "description": "The metadata",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "dcimsum's metadata for SAML providers, as XML",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/saml/{id}/start": {
+      "get": {
+        "description": "For a browser: the answer leads to the provider, and that one back here. Scripts use a token.",
+        "operationId": "startSAML",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The page to come back to.",
+            "explode": false,
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "description": "The page to come back to.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "See Other",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Go to a SAML provider to sign in",
         "tags": [
           "Sign-in"
         ]
@@ -34628,6 +35203,119 @@
           }
         ],
         "summary": "Try whether a provider answers with its stored settings",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/identity-providers/{id}/tries": {
+      "post": {
+        "description": "Needs the admin role. It works for a provider that is off too. After the sign-in there the browser is led to the page Users, which shows what came. Only from a signed-in page: a token is refused.",
+        "operationId": "tryIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Begun"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Begin a try of a SAML provider: a sign-in that signs nobody in and shows what the provider sends",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/identity-providers/{id}/tries/{try}": {
+      "get": {
+        "description": "Needs the admin role. Only for the admin who began it, for half an hour. It is read with the provider's settings as they are now.",
+        "operationId": "getIdentityProviderTry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "try",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SAMLTry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What came of a try of a SAML provider",
         "tags": [
           "Users"
         ]
@@ -43981,6 +44669,181 @@
         "summary": "Add racks to the nearest free places beside a room's last rack, all of them or none",
         "tags": [
           "Places"
+        ]
+      }
+    },
+    "/saml": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "getSAML",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SAMLSelf"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What a SAML provider is told of dcimsum: its entity ID, its addresses and its certificates",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/saml/keys": {
+      "post": {
+        "description": "Needs the admin role. Its certificate is in the metadata from now on, beside the one in use, so that providers know it before it is used. It is used once the older one is deleted. Only from a signed-in page: a token is refused.",
+        "operationId": "addSAMLKey",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SAMLSelf"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Make the key that dcimsum will have for SAML after the one it has",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/saml/keys/{id}": {
+      "delete": {
+        "description": "Needs the admin role. With the one in use gone, the next is used. The only one stays. Only from a signed-in page: a token is refused.",
+        "operationId": "deleteSAMLKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a key of dcimsum's own for SAML",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/saml/metadata": {
+      "post": {
+        "description": "Needs the admin role. Only from a signed-in page: a token is refused.",
+        "operationId": "readSAMLMetadata",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SAMLRead"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read the metadata of a SAML provider and say what is in it; nothing is stored",
+        "tags": [
+          "Users"
         ]
       }
     },

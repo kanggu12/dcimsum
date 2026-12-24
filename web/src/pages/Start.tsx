@@ -156,7 +156,7 @@ export function Login({ midway }: { midway?: boolean }) {
         <div className="mt-5 flex flex-col gap-3 border-t border-line pt-5">
           {ways.map((w) => (
             // A way out of the app and back: a plain link, not one of the app's own.
-            <a key={w.id} className="btn justify-center" href={`${base}/api/v1/auth/oidc/${w.id}/start?next=${encodeURIComponent(location.pathname + location.search)}`}>
+            <a key={w.id} className="btn justify-center" href={`${base}/api/v1/auth/${w.kind}/${w.id}/start?next=${encodeURIComponent(location.pathname + location.search)}`}>
               {t("login.with", { name: w.name })}
             </a>
           ))}

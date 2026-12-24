@@ -127,7 +127,7 @@ only one way for their power.
 - **Alerts** sends issues to Slack, Teams, mail or a webhook. One channel for everything critical is a good start; a
   second one for a room or a kind of issue can come later. Send a test message.
 - **Users** makes accounts: viewers look, operators change the record, admins also hold the credentials. People can sign
-  in with [the account they have](sign-in.md).
+  in with [the account they have](sign-in.md), with OpenID Connect, SAML or a directory.
 - A backup is made every day into the data folder. It is of use only on another machine, together with `secret.key`:
   [Backup and restore](running.md#backup-and-restore).
 

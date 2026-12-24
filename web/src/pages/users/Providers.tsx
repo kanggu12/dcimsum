@@ -2,7 +2,8 @@
 // and how many have come from it. A row opens the provider; the button in it tries it out.
 import { useMutation } from "@tanstack/react-query";
 import { PlugZap, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
@@ -11,6 +12,7 @@ import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
 import { ProviderForm } from "./ProviderForm";
+import { endOf, lastEnd } from "./Saml";
 import { variantOf, whereOf } from "./provider";
 
 export function useProviderTest() {
@@ -18,8 +20,13 @@ export function useProviderTest() {
   const toast = useToast();
   const problem = useProblemText();
   return useMutation({
-    mutationFn: (p: { id: number; name: string }) => call(api.POST("/identity-providers/{id}/test", { params: { path: { id: p.id } }, body: {} })),
-    onSuccess: (r, p) => (r.ok ? toast(t("idp.test.ok", { name: p.name })) : toast(t("idp.test.bad", { name: p.name, why: r.detail ?? "" }), "bad")),
+    mutationFn: (p: Pick<S["IdentityProvider"], "id" | "name" | "kind" | "metadata_url">) => call(api.POST("/identity-providers/{id}/test", { params: { path: { id: p.id } }, body: {} })),
+    onSuccess: (r, p) => {
+      // A SAML provider without an address of its metadata was not asked: its certificate was looked at.
+      const asked = p.kind !== "saml" || !!p.metadata_url;
+      if (r.ok) toast(t(asked ? "idp.test.ok" : "idp.saml.test.ok", { name: p.name }));
+      else toast(t(asked ? "idp.test.bad" : "idp.saml.test.bad", { name: p.name, why: r.detail ?? "" }), "bad");
+    },
     onError: (e) => toast(problem(e), "bad"),
   });
 }
@@ -30,6 +37,11 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
   const test = useProviderTest();
   const arrive = useArrive(!!list.data);
   const items = list.data?.items ?? [];
+  // Back from a try of a SAML provider: its sheet opens with what came.
+  const [params, setParams] = useSearchParams();
+  const tried = params.get("try") ?? undefined;
+  const of = tried && items.find((p) => String(p.id) === params.get("provider"));
+  useEffect(() => void (of && setEditing(of)), [of && of.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
@@ -50,9 +62,10 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
               {items.map((p) => (
                 <tr key={p.id} className="cursor-default" onClick={() => setEditing(p)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(p)}>
                   <td>
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-x-2 py-1.5">
                       <span className={`font-medium ${p.enabled ? "" : "text-ink-2"}`}>{p.name}</span>
                       {!p.enabled && <span className="tag">{t("idp.off")}</span>}
+                      <EndTag provider={p} />
                     </span>
                   </td>
                   <td className="hidden text-ink-2 sm:table-cell">{t(`idp.kind.${variantOf(p)}`)}</td>
@@ -89,13 +102,30 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
       </div>
       {(adding || editing) && (
         <ProviderForm
+          key={editing?.version}
           provider={editing ?? undefined}
+          tried={editing && of && editing.id === of.id ? tried : undefined}
           onClose={() => {
             setEditing(null);
+            if (tried) setParams({}, { replace: true });
             onAdded();
           }}
         />
       )}
     </>
+  );
+}
+
+// EndTag says that a SAML provider's last certificate is over, or will be within a month: nobody signs in
+// with the provider then.
+function EndTag({ provider }: { provider: S["IdentityProvider"] }) {
+  const { t } = useT();
+  const c = lastEnd(provider.saml?.certificates ?? []);
+  const state = c && endOf(c);
+  if (!c || state === "ok") return null;
+  return (
+    <span className="flex items-center gap-1.5 text-ink-2">
+      <span className={`dot dot-${state}`} /> {t(state === "bad" ? "idp.saml.over" : "idp.saml.soon", { day: c.not_after.slice(0, 10) })}
+    </span>
   );
 }

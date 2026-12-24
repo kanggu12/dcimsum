@@ -1,6 +1,6 @@
 name: Sign-in
 
-# Sign-in with a provider, against real ones: Keycloak, OpenLDAP and a Samba domain. Apart from CI,
+# Sign-in with a provider, against real ones: Keycloak, SimpleSAMLphp, OpenLDAP and a Samba domain. Apart from CI,
 # and so from a release, because it waits for images and servers of others to start. The made-up
 # providers of the Go tests run in every CI.
 on:
@@ -11,6 +11,8 @@ on:
       - "internal/outbound/**"
       - "internal/api/identity.go"
       - "internal/api/realsso_test.go"
+      - "internal/api/saml.go"
+      - "internal/api/realsaml_test.go"
       - "scripts/ssotest.sh"
       - ".github/workflows/sign-in.yml"
   # A new version of a library that speaks to them can come without a change here.
