@@ -137,7 +137,8 @@ func (s *Store) AddTicket(ctx context.Context, tx *sql.Tx, t *model.Ticket, issu
 // LinkTicket notes that a ticket is about more issues.
 func (s *Store) LinkTicket(ctx context.Context, tx *sql.Tx, ticket int64, issues ...int64) error {
 	about := func() (n int64, err error) {
-		return n, tx.QueryRowContext(ctx, "SELECT count(*) FROM ticket_issues WHERE ticket_id = ?", ticket).Scan(&n)
+		err = tx.QueryRowContext(ctx, "SELECT count(*) FROM ticket_issues WHERE ticket_id = ?", ticket).Scan(&n)
+		return n, err
 	}
 	before, err := about()
 	if err != nil {
