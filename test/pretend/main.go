@@ -38,8 +38,11 @@ type machine struct {
 
 	// Directory are the entries of an LDAP directory, and Person are the claims of who signs in
 	// with an OpenID Connect provider, whose client is "dcimsum" with the secret "client-secret".
-	Directory []ssotest.Entry `json:"directory"`
-	Person    map[string]any  `json:"person"`
+	// SAML is who signs in with a SAML provider; its metadata is at the address said, and it is called
+	// localhost there, which for a browser is another site than 127.0.0.1.
+	Directory []ssotest.Entry    `json:"directory"`
+	Person    map[string]any     `json:"person"`
+	SAML      *ssotest.Assertion `json:"saml"`
 }
 
 // place is what a made-up place to sign in with asks of its test, for this program.
@@ -75,6 +78,13 @@ func run() error {
 			p := ssotest.NewProvider(place{})
 			p.Person(m.Person, nil)
 			places = append(places, p.URL)
+			continue
+		}
+		if m.SAML != nil {
+			p := ssotest.NewSAMLProvider(place{})
+			p.URL = strings.Replace(p.URL, "127.0.0.1", "localhost", 1)
+			p.Person(*m.SAML)
+			places = append(places, p.EntityID())
 			continue
 		}
 		who := pretend.Machine{

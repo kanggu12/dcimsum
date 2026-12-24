@@ -1,8 +1,8 @@
-// A provider's sheet: how it is reached, which groups have which role, and, for a directory, a
-// look at what it says of someone. The secret never comes back from the server: it is sent only
-// when it is typed.
+// A provider's sheet: how it is reached, which groups have which role, and a look at what it says of
+// someone: asked of a directory, and with SAML by a try (Saml.tsx). The secret never comes back from the
+// server: it is sent only when it is typed.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, Copy, Trash2 } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { useInfo } from "../../api/queries";
@@ -12,30 +12,35 @@ import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
 import { SecretField } from "../../components/SecretField";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
-import { copyText } from "../../lib/copy";
 import { adGroups, adUser, bodyOf, ready, sameSecret, shape, variants, type Form, type Variant } from "./provider";
+import { CopyRow, Metadata, OwnKeys, ToProvider, Try } from "./Saml";
 import { useProviderTest } from "./Providers";
 import { base } from "../../lib/base";
 
-export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProvider"]; onClose: () => void }) {
+// tried is a try that the browser came back from, whose answer is shown.
+export function ProviderForm({ provider, tried, onClose }: { provider?: S["IdentityProvider"]; tried?: string; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const test = useProviderTest();
   const start = useMemo(() => shape(provider), [provider]);
   const [f, setF] = useState<Form>(start);
+  const [about, setAbout] = useState(provider?.saml);
   const [deleting, setDeleting] = useState(false);
   // The rest is open when something in it is not what it usually is.
   const [more, setMore] = useState(
     !!provider &&
       (provider.kind === "oidc"
         ? !!(provider.scopes || provider.username_claim || provider.groups_claim)
-        : start.variant === "ad"
-          ? provider.user_filter !== adUser || provider.group_filter !== adGroups || provider.group_base_dn !== provider.base_dn
-          : !!(provider.user_filter || provider.username_attr || provider.group_base_dn || provider.group_filter)),
+        : provider.kind === "saml"
+          ? !!(provider.allow_unsolicited || provider.ca)
+          : start.variant === "ad"
+            ? provider.user_filter !== adUser || provider.group_filter !== adGroups || provider.group_base_dn !== provider.base_dn
+            : !!(provider.user_filter || provider.username_attr || provider.group_base_dn || provider.group_filter)),
   );
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
   const oidc = f.variant === "oidc";
+  const saml = f.variant === "saml";
   const ad = f.variant === "ad";
   const dirty = JSON.stringify(f) !== JSON.stringify(start);
   const state = useSave({
@@ -53,6 +58,7 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
     },
     words: (field, code) => {
       if (field === "name" && code === "taken") return t("idp.error.name");
+      if (field === "issuer" && code === "taken") return t("idp.error.entity");
       if (field === "secret") return t(f.variant === "oidc" ? "idp.error.client_secret" : "idp.error.password");
       const key = `idp.error.${field}`;
       const text = t(key);
@@ -62,7 +68,7 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
   const fe = state.fe;
   const kept = sameSecret(f, provider);
   const mono =
-    (field: "issuer" | "client_id" | "scopes" | "username_claim" | "groups_claim" | "bind_dn" | "base_dn" | "user_filter" | "username_attr" | "group_base_dn" | "group_filter", placeholder?: string) =>
+    (field: "issuer" | "client_id" | "scopes" | "username_claim" | "groups_claim" | "sign_in_url" | "name_claim" | "email_claim" | "bind_dn" | "base_dn" | "user_filter" | "username_attr" | "group_base_dn" | "group_filter", placeholder?: string) =>
     (id: string) => (
       <input
         id={id}
@@ -99,13 +105,14 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
               <Combo<Variant>
                 id={id}
                 value={f.variant}
-                onChange={(v) => set({ variant: v, secret: "" })}
+                // The issuer is an address in one kind and an entity ID in another.
+                onChange={(v) => set({ variant: v, secret: "", issuer: "" })}
                 options={variants.map((k) => ({ value: k, label: t(`idp.kind.${k}`), hint: t(`idp.kind.${k}.hint`) }))}
               />
             )}
           </Field>
         )}
-        <Field label={t("idp.col.name")} hint={oidc ? t("idp.hint.name") : undefined} error={fe("name")} className="col-span-2">
+        <Field label={t("idp.col.name")} hint={oidc || saml ? t("idp.hint.name") : undefined} error={fe("name")} className="col-span-2">
           {(id) => (
             <input id={id} className="field" autoFocus={!provider} autoComplete="off" maxLength={100} value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />
           )}
@@ -133,6 +140,12 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
               )}
             </Field>
             <BackAddress />
+          </>
+        ) : saml ? (
+          <>
+            {/* What was read has fields of its own only under Advanced: what is wrong with it is said here while that is closed. */}
+            <Metadata f={f} set={set} about={about} onAbout={setAbout} error={fe("metadata_url") ?? (more ? undefined : (fe("issuer") ?? fe("sign_in_url") ?? fe("certificates")))} />
+            <ToProvider />
           </>
         ) : (
           <>
@@ -176,10 +189,28 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
         </div>
       </FormSection>
 
+      {saml && (
+        <FormSection title={t("idp.saml.section.names")}>
+          <Field label={t("idp.saml.field.username")} className="max-sm:col-span-2">
+            {mono("username_claim", about?.names.username ?? "username")}
+          </Field>
+          <Field label={t("idp.saml.field.name")} className="max-sm:col-span-2">
+            {mono("name_claim", about?.names.name ?? "displayName")}
+          </Field>
+          <Field label={t("idp.saml.field.email")} className="max-sm:col-span-2">
+            {mono("email_claim", about?.names.email ?? "email")}
+          </Field>
+          <Field label={t("idp.saml.field.groups")} className="max-sm:col-span-2">
+            {mono("groups_claim", about?.names.groups ?? "groups")}
+          </Field>
+          <p className="hint col-span-2 -mt-3">{t(about?.maker ? "idp.saml.names.of" : "idp.saml.names", { maker: t(`idp.saml.maker.${about?.maker || "other"}`) })}</p>
+        </FormSection>
+      )}
+
       <FormSection title={t("idp.section.roles")}>
         {(["admin", "operator", "viewer"] as const).map((r) => (
-          <Field key={r} label={t("idp.field.groups", { role: t(`role.${r}`) })} hint={r === "viewer" ? t(oidc ? "idp.hint.groups" : "idp.hint.groups_ldap") : undefined} className="col-span-2">
-            {(id) => <TagInput whole id={id} value={f[`${r}_groups`]} onChange={(v) => set({ [`${r}_groups`]: v })} placeholder={oidc || !ad ? `dcim-${r}s` : "DCIM Admins"} />}
+          <Field key={r} label={t("idp.field.groups", { role: t(`role.${r}`) })} hint={r === "viewer" ? t(oidc || saml ? "idp.hint.groups" : "idp.hint.groups_ldap") : undefined} className="col-span-2">
+            {(id) => <TagInput whole id={id} value={f[`${r}_groups`]} onChange={(v) => set({ [`${r}_groups`]: v })} placeholder={ad ? "DCIM Admins" : `dcim-${r}s`} />}
           </Field>
         ))}
         <Field label={t("idp.field.default_role")} className="col-span-2">
@@ -211,6 +242,38 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
                   {mono("scopes", "openid profile email")}
                 </Field>
               </>
+            ) : saml ? (
+              <>
+                <div className="col-span-2">
+                  <Toggle checked={f.allow_unsolicited} onChange={(v) => set({ allow_unsolicited: v })} label={t("idp.saml.unsolicited")} />
+                  <div className="hint">{t("idp.saml.unsolicited.hint")}</div>
+                </div>
+                <Field label={t("idp.saml.entity")} error={fe("issuer")} className="col-span-2">
+                  {mono("issuer", "https://sso.example.com/idp")}
+                </Field>
+                <Field label={t("idp.saml.sign_in")} error={fe("sign_in_url")} className="col-span-2">
+                  {mono("sign_in_url", "https://sso.example.com/sso")}
+                </Field>
+                <Field label={t("idp.saml.certificates.pem")} error={fe("certificates")} className="col-span-2">
+                  {(id) => (
+                    <textarea
+                      id={id}
+                      className="field mono text-xs"
+                      rows={4}
+                      spellCheck={false}
+                      placeholder="-----BEGIN CERTIFICATE-----"
+                      value={f.certificates}
+                      onChange={(e) => {
+                        set({ certificates: e.target.value });
+                        // What is known of the certificates is of those that were read.
+                        setAbout(about && { ...about, certificates: [] });
+                      }}
+                      aria-invalid={!!fe("certificates")}
+                    />
+                  )}
+                </Field>
+                <OwnKeys />
+              </>
             ) : (
               <>
                 <Field label={t("idp.field.username_attr")} className="col-span-2">
@@ -227,7 +290,7 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
                 </Field>
               </>
             )}
-            <Field label={t("idp.field.ca")} hint={t(oidc ? "idp.hint.ca" : "idp.hint.ca_ldap")} error={fe("ca")} className="col-span-2">
+            <Field label={t("idp.field.ca")} hint={t(oidc ? "idp.hint.ca" : saml ? "idp.saml.ca.hint" : "idp.hint.ca_ldap")} error={fe("ca")} className="col-span-2">
               {(id) => (
                 <textarea
                   id={id}
@@ -245,6 +308,7 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
         )}
       </FormSection>
       {provider?.kind === "ldap" && <LookUp provider={provider} dirty={dirty} />}
+      {provider?.kind === "saml" && <Try provider={provider} tried={tried} dirty={dirty} />}
       {deleting && provider && (
         <Confirm
           title={t("idp.delete.title", { name: provider.name })}
@@ -268,26 +332,7 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
 function BackAddress() {
   const { t } = useT();
   const info = useInfo().data;
-  const [copied, setCopied] = useState(false);
-  const address = `${(info?.public_url || location.origin + base).replace(/\/+$/, "")}/api/v1/auth/oidc/callback`;
-  return (
-    <Field label={t("idp.field.redirect")} hint={t("idp.hint.redirect")} className="col-span-2">
-      {(id) => (
-        <span className="flex items-center gap-2">
-          <input id={id} className="field mono text-ink-2" readOnly value={address} onFocus={(e) => e.target.select()} />
-          <button
-            type="button"
-            className="btn btn-icon flex-none"
-            aria-label={t(copied ? "action.copied" : "action.copy")}
-            title={t(copied ? "action.copied" : "action.copy")}
-            onClick={async () => setCopied(await copyText(address))}
-          >
-            {copied ? <Check size={16} /> : <Copy size={16} />}
-          </button>
-        </span>
-      )}
-    </Field>
-  );
+  return <CopyRow label={t("idp.field.redirect")} hint={t("idp.hint.redirect")} text={`${(info?.public_url || location.origin + base).replace(/\/+$/, "")}/api/v1/auth/oidc/callback`} />;
 }
 
 // LookUp asks a directory about someone, with the settings as they are stored: whom a name finds,
