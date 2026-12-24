@@ -47,3 +47,6 @@ export function useMeAt(me: S["Me"], at: Thing | null | undefined): S["Me"] {
   const [known, room, site, team] = [!!at, at?.room_id, at?.site_id, at?.team?.id];
   return useMemo(() => meAt(me, known ? { room_id: room, site_id: site, team: team ? { id: team } : null } : null), [me, known, room, site, team]);
 }
+
+// noneFor is what an empty list says: to somebody of some places not that there is none, which they are not told.
+export const noneFor = (me: S["Me"], key: string): string => (narrow(me) ? "where.none" : key);

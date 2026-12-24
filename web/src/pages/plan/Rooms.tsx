@@ -14,7 +14,7 @@ import { RoomForm, SiteForm, metres } from "./forms";
 import { rackTrouble } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
 import { FirstRoom, Floor } from "./FirstRoom";
-import { everywhere, mayAt } from "../../lib/where";
+import { everywhere, mayAt, noneFor } from "../../lib/where";
 
 export function Rooms({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -78,7 +78,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
           <FirstRoom sites={sites.data.items} onMade={(id) => nav(`/plan/${id}?edit=1`)} />
         ) : (
           <div className="panel">
-            <Empty title={t("plan.rooms.none_viewer")} />
+            <Empty title={t(noneFor(me, "plan.rooms.none_viewer"))} />
           </div>
         )}
       </>

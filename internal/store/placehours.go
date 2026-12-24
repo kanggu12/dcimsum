@@ -676,12 +676,27 @@ func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64, fre
 	if err != nil {
 		return err
 	}
-	if fresh {
+	// The weeks before the example were made up with it, and what its teams have now they had in them.
+	var always map[int64]bool
+	if !fresh && to >= from {
+		made, err := ids(ctx, s.Read(), "SELECT id FROM example_items WHERE entity = 'team'")
+		if err != nil {
+			return err
+		}
+		always = make(map[int64]bool, len(made))
+		for _, id := range made {
+			always[id] = true
+		}
+	}
+	if fresh || len(always) > 0 {
 		units, _, devices, err := teamUnits(ctx, s.Read(), "", nil)
 		if err != nil {
 			return err
 		}
 		for team, n := range devices {
+			if !fresh && !always[team] {
+				continue
+			}
 			for h := from; h <= to; h++ {
 				k := hourOf{area{"team", team}, h}
 				if places[k] == nil {

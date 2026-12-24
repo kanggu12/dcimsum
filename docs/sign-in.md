@@ -52,6 +52,24 @@ Someone in several of the groups has the highest of their roles. The role and th
 so a person who changed teams has the new role the next time. Someone who is in none of the groups any more is not let
 in, and the sessions, the API tokens and the [calendar address](connections.md#alerts) they had end at that moment.
 
+### Groups that see some places
+
+A provider also has a list of groups whose people see a part of the installation. Each has a role, viewer or operator, and
+the sites and server rooms it is for:
+
+| Group | Role | Sees |
+|---|---|---|
+| `seoul-ops` | Operator | the site Seoul |
+| `lab-guests` | Viewer | the room Lab in the site Busan |
+| `ml-platform` | Operator | what is of their teams |
+
+Somebody in several of them has all their places. A group of the first table counts for every place, so whoever is in one
+of those as well sees everything, and the places of the second table add to it: a viewer of everything can be an operator in
+Seoul. A change of the places holds at once, also for people who are signed in.
+
+A team takes its people from a group in the same way, on the page **Teams**: whoever is in the group sees the racks and
+devices of the team. [Teams and places](features.md#teams-and-places) says what that comes to.
+
 In a directory a group is written by its own name or by its whole DN. Keycloak's groups are written with or without the
 slash in front. With SAML a group is written as the provider sends it, which a [try](#saml-20) shows.
 

@@ -5,10 +5,10 @@ const at = {};
 
 export async function seed({ api, ids }) {
   const user = async (username, display_name, role, more) => (at[username] = await api("POST", "/users", { username, display_name, password: "made-up-password-9", role, ...more }));
-  await user("mina", "Mina Operator", "operator", { everywhere: false });
+  await user("mina", "Mina Park", "operator", { everywhere: false });
   await user("theo", "Theo Viewer", "viewer", { everywhere: false });
   await user("lena", "Lena Viewer", "viewer", { places: [{ room_id: ids.hall, role: "operator" }] });
-  await user("noor", "Noor Newcomer", "viewer", { everywhere: false });
+  await user("noor", "Noor Aziz", "viewer", { everywhere: false });
   const ai = await api("POST", "/teams", { name: "AI research", mark: "AI", description: "The GPU racks", members: [at.mina.id, at.theo.id], places: [] });
   const plt = await api("POST", "/teams", { name: "Platform", mark: "PLT", description: "The compute racks and what runs on them", members: [at.lena.id] });
   const net = await api("POST", "/teams", { name: "Network", mark: "NET", description: "The switches in every rack" });
@@ -43,7 +43,7 @@ export async function run({ page, base, ids, width, theme, locale, ko, shot }) {
   await page.locator("main tbody tr").first().waitFor();
   await shot("teams-users", true);
   await page.goto(base + "/users");
-  await page.getByText("Mina Operator").first().click();
+  await page.getByText("Mina Park").first().click();
   await page.getByRole("dialog").waitFor();
   await shot("teams-user");
   await page.goto(base + "/racks");

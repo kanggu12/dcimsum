@@ -6,13 +6,14 @@ import type { S } from "../api/client";
 import { useT } from "../i18n";
 import { Empty } from "./Bits";
 import { can } from "./Header";
+import { noneFor } from "../lib/where";
 
 export function NothingYet({ me, devices, words }: { me: S["Me"]; devices: number; words: string }) {
   const { t } = useT();
   if (devices === 0)
     return (
       <Empty
-        title={t("devices.none")}
+        title={t(noneFor(me, "devices.none"))}
         action={
           <Link to="/devices" className="btn">
             {t("jobs.to_devices")}

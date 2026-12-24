@@ -20,7 +20,7 @@ import { ClusterForm } from "./clusters/ClusterForm";
 import { NodeSheet } from "./clusters/NodeSheet";
 import { useWhy } from "./clusters/words";
 import { Since } from "./device/parts";
-import { everywhere } from "../lib/where";
+import { everywhere, noneFor } from "../lib/where";
 
 const PAGE = 50;
 
@@ -65,7 +65,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
           <Empty
             title={
               <span className="flex flex-col items-center gap-1.5">
-                <span className="text-ink">{t("clusters.none")}</span>
+                <span className="text-ink">{t(noneFor(me, "clusters.none"))}</span>
                 {admin && <span className="max-w-[560px] text-balance">{t("clusters.none.body")}</span>}
               </span>
             }

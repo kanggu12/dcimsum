@@ -36,7 +36,7 @@ type RackOfOthers struct {
 	// NameOnly is a rack of somebody else that some device of theirs stands in.
 	NameOnly bool `db:"-" json:"name_only,omitempty" doc:"The rack is of others, and is shown for the devices in it that you see: nothing but its name, its place and its units is said of it."`
 	// Taken are the units of the devices in it that they do not see.
-	Taken []TakenUnits `db:"-" json:"taken,omitempty" doc:"The units that are taken by devices of others, which you do not see. They count in used_u."`
+	Taken []TakenUnits `db:"-" json:"taken,omitempty" doc:"The units that are taken by devices of others, which you do not see, those side by side in one. They count in used_u."`
 }
 
 // TakenUnits are units of a rack that are taken by something that the person does not see.

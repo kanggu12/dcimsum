@@ -70,7 +70,7 @@ export function Usage({ teams, only }: { teams: S["Team"][]; only?: number }) {
                 <th className="w-[36%]">{t("teams.use.kwh")}</th>
                 <th className="num hidden sm:table-cell">{t("teams.use.average")}</th>
                 <th className="num hidden sm:table-cell">{t("teams.use.peak")}</th>
-                <th className="num">{t("teams.use.units")}</th>
+                <th className="num max-md:!pr-5">{t("teams.use.units")}</th>
                 <th className="num hidden md:table-cell">{t("teams.use.devices")}</th>
               </tr>
             </thead>
@@ -86,12 +86,12 @@ export function Usage({ teams, only }: { teams: S["Team"][]; only?: number }) {
                         <span className="block h-full rounded-xs bg-[var(--watt)]" style={{ width: `${(100 * x.kwh) / most}%`, minWidth: x.kwh > 0 ? 2 : 0 }} />
                       </span>
                       <span className="mono w-[76px] flex-none text-right">{x.hours > 0 ? numberText(locale, x.kwh, x.kwh < 100 ? 1 : 0) : dash}</span>
-                      <span className="mono hidden w-9 flex-none text-right text-ink-3 lg:inline">{all > 0 && items.length > 1 ? `${Math.round((100 * x.kwh) / all)}%` : ""}</span>
+                      <span className="mono hidden w-9 flex-none text-right text-ink-3 lg:inline">{all > 0 && x.hours > 0 && items.length > 1 ? `${Math.round((100 * x.kwh) / all)}%` : ""}</span>
                     </span>
                   </td>
                   <td className="num mono hidden sm:table-cell">{x.average_w != null ? kwText(locale, x.average_w) : dash}</td>
                   <td className="num mono hidden sm:table-cell">{x.peak_w != null ? kwText(locale, x.peak_w) : dash}</td>
-                  <td className="num mono">{x.units_average != null ? numberText(locale, x.units_average, 1) : dash}</td>
+                  <td className="num mono max-md:!pr-5">{x.units_average != null ? numberText(locale, x.units_average, 1) : dash}</td>
                   <td className="num mono hidden md:table-cell">{x.devices_average != null ? numberText(locale, x.devices_average, 1) : dash}</td>
                 </tr>
               ))}

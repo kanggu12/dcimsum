@@ -291,7 +291,8 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
   const free = p.state === "free";
   const action = t(c ? "detail.net.edit_cable" : free ? "cables.add" : "detail.net.record_cable");
   // Of a free port it is shown on the row under the pointer or with the key focus, as in a panel's pairs.
-  const button = (className = "") => onCable && (
+  // A cable whose other end is of others takes somebody who sees both.
+  const button = (className = "") => onCable && !c?.elsewhere && (
     <button className={`btn btn-sm btn-quiet ${className} ${free ? "text-ink-3 opacity-0 transition-opacity duration-100 group-hover/port:opacity-100 focus-visible:opacity-100" : p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable} aria-label={free ? `${action} ${p.port}` : action}>
       {/* In full it ran past the edge of the table on a phone and on a narrow tablet. */}
       {c || free ? (

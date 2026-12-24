@@ -586,3 +586,59 @@ func TestPlacesOfWhatSystemsSay(t *testing.T) {
 		t.Errorf("%d of %d parts of three days have a value", have, g.Count)
 	}
 }
+
+// What a team drew and took stays its own when a rack goes to another, and each hour counts for the team it was of then.
+func TestWhatTeamsUsed(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	teams := make([]int64, 2)
+	write(t, s, func(tx *sql.Tx) (err error) {
+		for i, name := range []string{"Blue", "Red"} {
+			if teams[i], err = s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: name}}); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec("UPDATE racks SET team_id = ? WHERE id = ?", teams[0], rack)
+		return err
+	})
+	a, own := placed(t, s, "a", "server", rack, 1), placed(t, s, "own", "server", rack, 3)
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE devices SET team_id = ?, height_u = 2 WHERE id = ?", teams[1], own)
+		return err
+	})
+	now := model.Now()/hourMS*hourMS + 30*60_000
+	// An hour before anybody counted, then two that are counted as they end.
+	for h := model.Millis(3); h >= 1; h-- {
+		at := now - h*hourMS
+		drew(t, s, a, "bmc", at, 100*float64(h), 20)
+		drew(t, s, own, "bmc", at, 1000, 20)
+		if h == 1 {
+			// The rack is given to the other team, before the last hour is over.
+			write(t, s, func(tx *sql.Tx) error {
+				_, err := tx.Exec("UPDATE racks SET team_id = ? WHERE id = ?", teams[1], rack)
+				return err
+			})
+		}
+		roll(t, s, at+hourMS)
+	}
+	use, err := s.TeamsUsage(ctx, s.Read(), now-24*hourMS, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := func(name string) string {
+		for _, x := range use {
+			if x.Name == name {
+				x.TeamRef = model.TeamRef{}
+				return text(t, x)
+			}
+		}
+		return ""
+	}
+	if got := of("Blue"); got != `{"id":0,"name":"","mark":"","kwh":0.5,"average_w":250,"peak_w":300,"hours":2,"units_average":1,"devices_average":1}` {
+		t.Errorf("Blue: %s", got)
+	}
+	if got := of("Red"); got != `{"id":0,"name":"","mark":"","kwh":3.1,"average_w":1033.333,"peak_w":1100,"hours":3,"units_average":2.5,"devices_average":1.5}` {
+		t.Errorf("Red: %s", got)
+	}
+}

@@ -460,7 +460,7 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
             <Segmented<Measure> value={by} onChange={setBy} label={t("wall.by")} options={measures.map((m) => ({ value: m, label: t(`wall.${m}`) }))} />
             {/* In half the width it has a line of its own, from the left as the name over it. */}
             <span className={small ? "" : "sm:ml-auto"}>
-              <WallKey by={by} devices={devices} room={room || undefined} />
+              <WallKey by={by} devices={devices} room={room || undefined} others={racks.some((r) => r.taken?.length && (!room || r.room_id === room))} />
             </span>
           </>
         )}
@@ -929,7 +929,14 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
   if (narrow(me) && !room)
     return (
       <div className="panel">
-        <Empty title={t("where.empty")} action={<p className="text-ink-2">{t("where.empty.body")}</p>} />
+        <Empty
+          title={
+            <>
+              <p className="mb-1.5 font-medium text-ink">{t("where.empty")}</p>
+              <p>{t("where.empty.body")}</p>
+            </>
+          }
+        />
       </div>
     );
   if (!everywhere(me, "operator"))

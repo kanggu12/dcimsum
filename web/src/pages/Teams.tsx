@@ -130,11 +130,11 @@ function List({ me }: { me: S["Me"] }) {
 // others.
 export function Units({ team: x }: { team: Pick<S["Team"], "units_used" | "units_own"> }) {
   const { t } = useT();
-  if (!x.units_own) return <span className="mono text-ink-2">{x.units_used > 0 ? `${x.units_used} U` : <span className="text-ink-3">-</span>}</span>;
+  if (!x.units_own) return <span className="mono block text-right text-ink-2">{x.units_used > 0 ? `${x.units_used} U` : <span className="text-ink-3">-</span>}</span>;
   return (
     <span className="flex items-center gap-3" title={t("teams.units.title", { used: x.units_used, own: x.units_own })}>
-      <span className="min-w-[60px] flex-1">
-        <Level pct={Math.min(100, (100 * x.units_used) / x.units_own)} />
+      <span data-drawing className="track h-2.5 min-w-[60px] flex-1" aria-hidden="true">
+        <Level pct={Math.min(100, (100 * x.units_used) / x.units_own)} grow={false} />
       </span>
       <span className="mono w-[86px] flex-none text-right text-ink-2">
         {x.units_used} / {x.units_own} U

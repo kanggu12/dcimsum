@@ -18320,7 +18320,7 @@
             "type": "array"
           },
           "taken": {
-            "description": "The units that are taken by devices of others, which you do not see. They count in used_u.",
+            "description": "The units that are taken by devices of others, which you do not see, those side by side in one. They count in used_u.",
             "items": {
               "$ref": "#/components/schemas/TakenUnits"
             },

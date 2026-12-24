@@ -42,7 +42,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 import { Tickets } from "../components/Tickets";
-import { everywhere } from "../lib/where";
+import { everywhere, noneFor } from "../lib/where";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
@@ -740,7 +740,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && past === null && (
               <Empty
-                title={filtered ? t("devices.none_match") : t("devices.none")}
+                title={filtered ? t("devices.none_match") : t(noneFor(me, "devices.none"))}
                 action={
                   filtered ? undefined : operator ? (
                     <span className="flex flex-wrap justify-center gap-2">

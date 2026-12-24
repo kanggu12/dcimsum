@@ -8,7 +8,7 @@ import type { S } from "../../api/client";
 import { nodeState, nodeStates, type NodeState } from "../../lib/cluster";
 import { toneOf, usualHeat, type Heat } from "../../lib/heat";
 import { heatOf, shadeOf } from "../../lib/hues";
-import { plateOf } from "../../lib/rackfit";
+import { othersIn, plateOf } from "../../lib/rackfit";
 import { kilos } from "../../lib/weight";
 
 export const paints = ["health", "status", "role", "team", "power", "weight", "temp", "drift", "fill", "cluster"] as const;
@@ -480,9 +480,15 @@ function ownShare(paint: Paint, d: S["Device"], heat: Heat): string | undefined 
 }
 
 // slatsOf is the devices of a rack on its front and on its rear. most is the most watts that a
-// device of the room draws for each of its units, or the most kilograms it has for each.
-export function slatsOf(paint: Paint, height: number, devices: S["Device"][], roles: Kind[], most: number, heat: Heat = usualHeat): { front: Slat[]; rear: Slat[] } {
+// device of the room draws for each of its units, or the most kilograms it has for each. taken are the units of
+// devices of others, which who is signed in does not see: not free, and of no colour that says something.
+export function slatsOf(paint: Paint, height: number, devices: S["Device"][], roles: Kind[], most: number, heat: Heat = usualHeat, taken: S["Rack"]["taken"] = []): { front: Slat[]; rear: Slat[] } {
   const out: { front: Slat[]; rear: Slat[] } = { front: [], rear: [] };
+  for (const d of othersIn(taken))
+    for (const face of ["front", "rear"] as const) {
+      const p = plateOf(d, face, height);
+      if (p) out[face].push({ id: d.id, name: d.name, lo: (p.bottom - 1) / height, hi: Math.min(1, p.top / height), x: p.x, w: p.w, css: "var(--line-2)", behind: !p.mounted });
+    }
   for (const d of devices) {
     if (d.position_u == null || d.height_u < 1) continue;
     const css = deviceTint(paint, d, roles, most, heat);

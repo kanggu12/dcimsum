@@ -87,14 +87,15 @@ export function TeamPage({ me }: { me: S["Me"] }) {
       {x && theirs && (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <Trend id={id} />
-          <section className="panel overflow-hidden lg:col-span-2" aria-label={t("teams.racks")}>
+          <section className="panel overflow-hidden pb-2 lg:col-span-2" aria-label={t("teams.racks")}>
             <div className="pane-head">
               <h2>{t("teams.racks")}</h2>
               {x.racks_in > x.racks && <span className="text-ink-3">{t("teams.racks_in", { n: x.racks_in - x.racks })}</span>}
             </div>
             <ListBox>
               {list.length > 0 ? (
-                <table className="table">
+                // Its rows are as high as those of the people beside it, and the last of both ends without a rule.
+                <table className="table [&_tr:last-child>td]:border-b-0">
                   <tbody>
                     {list.map((r) => (
                       <tr key={r.id} className="cursor-pointer" onClick={() => go(`/racks/${r.id}`)}>
@@ -143,11 +144,11 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               <h2>{t("teams.people")}</h2>
               <span className="text-ink-3">{x.members.length > 0 ? t("teams.people.n", { n: x.members.length }) : ""}</span>
             </div>
-            <div className="px-4 pb-4 sm:px-5">
+            <div className="px-4 pb-2 sm:px-5">
               {x.members.length === 0 && <p className="text-ink-3">{t("teams.people.none")}</p>}
               <ul className="flex flex-col">
                 {x.members.map((m) => (
-                  <li key={m.user_id} className="flex min-h-8 items-center gap-3 border-b border-line-soft last:border-b-0">
+                  <li key={m.user_id} className="flex min-h-9 items-center gap-3 border-b border-line-soft last:border-b-0">
                     <span className="min-w-0 flex-1 truncate">
                       {m.display_name || m.username}
                       {m.display_name && <span className="mono ml-2 text-ink-3">{m.username}</span>}

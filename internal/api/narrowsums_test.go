@@ -112,6 +112,18 @@ func TestNarrowNumbers(t *testing.T) {
 	if taken := rack["taken"].([]any); len(taken) != 1 || taken[0].(map[string]any)["position_u"] != 10.0 || rack["used_u"] != 2.0 {
 		t.Errorf("the rack of Red: %v", rack)
 	}
+	// The front page counts the units as the list of racks does, and says of everything no more than they see.
+	for _, p := range []*client{w.a, hall.c, red.c} {
+		units, total, devices := 0.0, 0.0, 0.0
+		for _, r := range p.do("GET", "/racks", nil).want(t, 200).body["items"].([]any) {
+			m := r.(map[string]any)
+			units, total, devices = units+m["used_u"].(float64), total+m["height_u"].(float64), devices+m["devices"].(float64)
+		}
+		o := p.do("GET", "/overview", nil).want(t, 200).body
+		if o["units_used"] != units || o["units_total"] != total || o["devices"].(float64) != devices+o["unplaced"].(float64) {
+			t.Errorf("the front page: %v of %v units and %v devices, where the racks have %v of %v and %v", o["units_used"], o["units_total"], o["devices"], units, total, devices)
+		}
+	}
 	space := red.c.do("GET", fmt.Sprintf("/space?height_u=1&count=40&rack=%d", w.id["red"]), nil).want(t, 200)
 	if n := byField(space, "refused", "rack_id")[float64(w.id["red"])]; len(space.body["racks"].([]any)) != 0 || n["takes"] != 39.0 {
 		t.Errorf("40 devices for a rack of 42 units with two devices, one of them of others, and a reserved unit: %s", space.raw)

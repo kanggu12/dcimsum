@@ -21,7 +21,7 @@ import { Failure } from "./chain/Failure";
 import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
 import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
 import { below, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row } from "./chain/tree";
-import { everywhere, mayNear } from "../lib/where";
+import { everywhere, mayNear, narrow, noneFor } from "../lib/where";
 
 // What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
 type Open =
@@ -153,8 +153,8 @@ export default function Chain({ me }: { me: S["Me"] }) {
           <Empty
             title={
               <span className="flex flex-col items-center gap-1.5">
-                <span className="text-ink">{t("chain.none")}</span>
-                <span className="max-w-[560px] text-balance">{t(everywhere(me, "operator") ? "chain.none.body" : "chain.none.viewer")}</span>
+                <span className="text-ink">{t(noneFor(me, "chain.none"))}</span>
+                <span className="max-w-[560px] text-balance">{t(everywhere(me, "operator") ? "chain.none.body" : narrow(me) ? "where.none.rooms" : "chain.none.viewer")}</span>
               </span>
             }
             action={everywhere(me, "operator") ? add("source") : undefined}

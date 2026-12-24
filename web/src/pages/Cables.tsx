@@ -19,7 +19,7 @@ import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { nearestName } from "../lib/colour";
 import { pastEnd } from "../lib/route";
-import { mayCable } from "../lib/where";
+import { mayCable, noneFor } from "../lib/where";
 import { CableMap } from "./cables/CableMap";
 import { CableTabs } from "./cables/Tabs";
 
@@ -220,7 +220,7 @@ function CableList({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && past === null && (
               <Empty
-                title={filtered ? t("cables.none_match") : t("cables.none")}
+                title={filtered ? t("cables.none_match") : t(noneFor(me, "cables.none"))}
                 action={
                   !filtered && operator ? (
                     <div className="flex flex-wrap justify-center gap-3">

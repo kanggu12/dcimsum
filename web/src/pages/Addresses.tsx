@@ -24,7 +24,7 @@ import { useListQuery } from "../lib/listquery";
 import { useMatch } from "../lib/match";
 import { idOf, notThere, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
-import { everywhere, mayAt } from "../lib/where";
+import { everywhere, mayAt, noneFor } from "../lib/where";
 
 export default function Addresses({ me }: { me: S["Me"] }) {
   const { prefix } = useParams();
@@ -166,7 +166,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && (
               <Empty
-                title={t("ip.none")}
+                title={t(noneFor(me, "ip.none"))}
                 action={
                   operator && (
                     <button className="btn btn-primary" onClick={() => setAdding(true)}>

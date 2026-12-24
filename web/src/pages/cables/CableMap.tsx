@@ -97,6 +97,8 @@ export function CableMap({ me }: { me: S["Me"] }) {
   const planned = cables.filter((c) => c.status === "planned").length;
   const kinds = cableKinds.map((k) => [k, cables.filter((c) => c.kind === k).length] as const).filter(([, n]) => n > 0);
   const loose = cables.filter((c) => !c.b && !c.elsewhere).length;
+  // With the other end at a device that who is signed in does not see: there is nothing to draw the line to.
+  const away = cables.filter((c) => c.elsewhere).length;
   const waiting = !map.data && (map.isLoading || rooms.isLoading);
   const arrive = useArrive(!!map.data);
   const error = map.data ? null : (map.error ?? rooms.error);
@@ -110,6 +112,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
           ) : (
             <>
               <span>{t("cables.map.count", { n: cables.length, devices: devices.length })}</span>
+              {away > 0 && <span>{t("teams.elsewhere.n", { n: away })}</span>}
               {loose > 0 && <span>{t("cables.map.loose", { n: loose })}</span>}
               {differ > 0 && (
                 <span className="inline-flex items-center gap-2 text-warn">

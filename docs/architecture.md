@@ -166,6 +166,11 @@ rack stays in the graph of that rack when a device moves on or is deleted.
 - **Host keys and BMC certificates** are pinned the first time they are seen.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.
+- **Somebody who sees some places** is held to them in one place, under all the code that asks: each statement that reads for
+  them gets a view of every table with the rows that are theirs in front, so that a new list or a new number is held to it
+  without knowing of it. A table without such a rule fails a test. Of what they do not see they are told neither a name nor an
+  id, and an address of it answers as one that never was. An operation is closed to them until it is on the list of those
+  that are for a place, and a change is looked at once more in the transaction that makes it.
 - **The secrets of clusters, secret stores, NetBoxes and openDCIMs** are sealed in the same way, and go only to the
   address, certificate authority and check of the certificate they were given for: with another one they have to be
   given again.
@@ -311,4 +316,5 @@ both for each change, and the [release](../.github/CONTRIBUTING.md#release) publ
 | The script only reads | It can run on a production server without a change window. | dcimsum configures nothing on a server. Through the BMC it turns power on and off, sets the next boot device and switches the identify light; over SNMP it switches PDU outlets, with a credential of its own; in a cluster that allows it, it takes nodes out of work before a power order and puts them back after. |
 | Seen and recorded kept apart | A record that follows the device silently hides the very mistakes it is there to find. | Someone has to accept a difference, or many at once. |
 | Pinning on first use | Most BMCs have certificates they signed themselves, and SSH host keys are rarely in a directory. | The first connection is taken on trust. The fingerprints are on the page to compare. |
+| Places are held to in the database's answers, not in the pages | What a person may see is decided once, for the pages, the API, exports, events and agents alike, and nothing that is written later can forget it. Whoever sees everything gets the statement as it was, at no cost. | The questions of people of some places are longer, and the database works a little more on them. |
 | The pages use only the public API | What a person can do, a script and an MCP client can do, with the same checks. | Every feature needs its operation described first. |

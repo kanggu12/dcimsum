@@ -35,6 +35,7 @@ import { toneOf, useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { inOrder } from "../lib/text";
 import { tooHeavy, weightText } from "../lib/weight";
+import { noneFor } from "../lib/where";
 
 type RackRow = S["Rack"];
 
@@ -492,7 +493,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             </table>
             {all && rows.length === 0 && (
               <Empty
-                title={filtered ? t("racks.none_match") : t("racks.none")}
+                title={filtered ? t("racks.none_match") : t(noneFor(me, "racks.none"))}
                 action={
                   filtered ? (
                     <button className="btn" onClick={clear}>

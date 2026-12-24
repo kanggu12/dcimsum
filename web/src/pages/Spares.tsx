@@ -17,7 +17,7 @@ import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { SpareMoves } from "../components/SpareMoves";
 import { useT } from "../i18n";
-import { mayAt } from "../lib/where";
+import { mayAt, noneFor } from "../lib/where";
 
 type Spare = S["Spare"];
 type In = S["SpareInput"];
@@ -224,7 +224,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && (
               <Empty
-                title={filtered ? t("spares.none_match") : t("spares.none")}
+                title={filtered ? t("spares.none_match") : t(noneFor(me, "spares.none"))}
                 action={
                   // A list the filters left empty is cleared from here, as the other lists are.
                   filtered ? (

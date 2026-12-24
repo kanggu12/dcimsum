@@ -124,7 +124,7 @@ export default async function (t) {
     await sheet.getByLabel("Password", { exact: true }).fill(password);
     await sheet.getByRole("radio", { name: "Operator" }).or(sheet.getByRole("button", { name: "Operator" })).first().click();
     await sheet.getByRole("radio", { name: "Only some places" }).or(sheet.getByRole("button", { name: "Only some places" })).first().click();
-    await sheet.getByRole("combobox", { name: "Add site or server room" }).click();
+    await sheet.getByLabel("Add site or server room").first().click();
     await page.getByRole("option", { name: "Hall A" }).click();
     await sheet.getByRole("button", { name: "Create", exact: true }).click();
     const u = await waitFor(async () => (await api.get("/users")).items.find((x) => x.username === "rhea"));

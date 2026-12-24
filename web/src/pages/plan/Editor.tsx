@@ -886,7 +886,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const slatsFor = useMemo(() => {
     const had = new WeakMap<S["Rack"], ReturnType<typeof slatsOf>>();
     return (r: S["Rack"]) => {
-      const all = had.get(r) ?? slatsOf(paint, r.height_u, stats.get(r.id)?.devices ?? [], roles, dense, heat);
+      const all = had.get(r) ?? slatsOf(paint, r.height_u, stats.get(r.id)?.devices ?? [], roles, dense, heat, r.taken);
       had.set(r, all);
       return all;
     };

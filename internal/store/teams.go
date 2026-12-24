@@ -716,7 +716,7 @@ func fillRackOwners(ctx context.Context, q querier, racks []model.Rack) error {
 				return err
 			}
 			if !see[id] {
-				at[rack].Taken = append(at[rack].Taken, t)
+				at[rack].Taken = takeUnits(at[rack].Taken, t)
 			}
 		}
 		if err := closeRows(rows); err != nil {
@@ -724,4 +724,16 @@ func fillRackOwners(ctx context.Context, q querier, racks []model.Rack) error {
 		}
 	}
 	return nil
+}
+
+// takeUnits adds units to those that others take in a rack, in one with those right under them: how many devices there are
+// is not said.
+func takeUnits(all []model.TakenUnits, t model.TakenUnits) []model.TakenUnits {
+	for i := range all {
+		if x := &all[i]; x.Bays <= 1 && t.Bays <= 1 && x.Face == t.Face && x.FullDepth == t.FullDepth && x.PositionU+x.HeightU == t.PositionU {
+			x.HeightU += t.HeightU
+			return all
+		}
+	}
+	return append(all, t)
 }
