@@ -21,7 +21,7 @@ type Explorer interface {
 
 // StandinAnswers is a Standin that has what the devices of the example would answer.
 type StandinAnswers interface {
-	Answers(d *model.Device, at time.Time) []SNMPAnswer
+	SNMPAnswers(d *model.Device, at time.Time) []SNMPAnswer
 }
 
 // exploreRest is the least time between the end of one look at a device and the next.
@@ -111,7 +111,7 @@ func (m *Manager) explore(ctx context.Context, device int64, f func(ctx context.
 		if !ok {
 			return Errorf(Unsupported, "%s is a device of the example, which answers nothing here", d.Name)
 		}
-		t = SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind, Answers: a.Answers(d, time.Now())}
+		t = SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind, Answers: a.SNMPAnswers(d, time.Now())}
 	}
 	release, ok := m.claim(ctx, runKey{d.ID, SourceSNMP}, false)
 	if !ok {
