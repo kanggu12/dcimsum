@@ -26,6 +26,7 @@ import { allCodes, faultLine, faultName, groups, issueLink, ofIssue, placePath }
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
 import { pastEnd } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
+import { mayNear } from "../lib/where";
 
 const PAGE = 50;
 type State = "open" | "closed" | "all";
@@ -246,7 +247,8 @@ export default function Issues({ me }: { me: S["Me"] }) {
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
-                  const can = !i.closed_at && !i.acked_at;
+                  const mine = operator && mayNear(me, "operator", i.room_id);
+                  const can = mine && !i.closed_at && !i.acked_at;
                   return (
                     <tr key={i.id} aria-selected={picked.has(i.id)}>
                       {operator && (
@@ -311,7 +313,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden max-w-[190px] truncate lg:table-cell 2xl:max-w-[240px]">
                         <AckedBy issue={i} />
                       </td>
-                      {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>}
+                      {operator && <td className="text-right">{mine && !i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>}
                     </tr>
                   );
                 })}

@@ -39,6 +39,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 import { Tickets } from "../components/Tickets";
+import { everywhere } from "../lib/where";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
@@ -442,7 +443,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 <Download size={14} /> {t("devices.file.open")}
               </button>
             )}
-            {operator && !(list.data && total === 0 && !filtered) && (
+            {everywhere(me, "operator") && !(list.data && total === 0 && !filtered) && (
               // On a phone it keeps only its icon, so that the three stand in one line.
               <Link to="/devices/find" className="btn btn-icon-phone" aria-label={t("find.title")} title={t("find.title")}>
                 <Radar size={14} /> <span className="max-sm:hidden">{t("find.title")}</span>
@@ -753,9 +754,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Plus size={14} /> {t("devices.add")}
                       </button>
                       {/* A list kept in a spreadsheet so far is the usual way in. */}
-                      <Link to="/import" className="btn">
-                        {t("overview.empty.import")}
-                      </Link>
+                      {everywhere(me, "operator") && (
+                        <Link to="/import" className="btn">
+                          {t("overview.empty.import")}
+                        </Link>
+                      )}
                     </span>
                   ) : undefined
                 }
@@ -841,7 +844,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}
-      {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={operator} onClose={() => setTaking(false)} />}
+      {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={everywhere(me, "operator")} onClose={() => setTaking(false)} />}
       {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
     </>
   );

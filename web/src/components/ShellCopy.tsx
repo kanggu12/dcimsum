@@ -3,13 +3,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { SquareTerminal } from "lucide-react";
 import { api, call, type S } from "../api/client";
+import { useMe } from "../api/queries";
 import { useT } from "../i18n";
 import { copyText } from "../lib/copy";
 import { sshCommand } from "../lib/ssh";
+import { everywhere } from "../lib/where";
 import { useToast } from "./Layer";
 
-export function ShellCopy({ device: d, operator }: { device: S["Device"]; operator: boolean }) {
+export function ShellCopy({ device: d, operator: asks }: { device: S["Device"]; operator: boolean }) {
   const { t } = useT();
+  // The accounts and the hosts on the way are of no place.
+  const operator = asks && everywhere(useMe().data, "operator");
   const toast = useToast();
   const own = useQuery({ queryKey: ["device-credentials", d.id], queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: d.id } } })), enabled: operator });
   const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")), enabled: operator });

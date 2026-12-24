@@ -26,6 +26,8 @@ type MapCable struct {
 	Status string  `json:"status" enum:"planned,connected,decommissioning"`
 	A      MapEnd  `json:"a"`
 	B      *MapEnd `json:"b,omitempty" doc:"Left out when the other end is not on record."`
+	// Elsewhere is as in model.Cable.
+	Elsewhere bool `json:"elsewhere,omitempty" doc:"Its other end is at a device that you do not see."`
 	// Differs is what LLDP sees at one of its ports, where that is not the other end on record.
 	Differs string `json:"differs,omitempty" doc:"What LLDP sees at one of its ports, where that is not the end on record."`
 }
@@ -43,6 +45,16 @@ type CableMapFilter struct {
 	Kind     string
 }
 
+// twoEnded are the cables with both of their ends on record.
+func (s *Store) twoEnded(ctx context.Context, q querier) (map[int64]bool, error) {
+	list, err := ids(ctx, q, "SELECT cable_id FROM cable_ends GROUP BY cable_id HAVING count(*) > 1")
+	out := make(map[int64]bool, len(list))
+	for _, id := range list {
+		out[id] = true
+	}
+	return out, err
+}
+
 // CableMap reads the cables of a device, or those with an end in a room, with every device at
 // their ends, also those that stand in another room.
 func (s *Store) CableMap(ctx context.Context, q querier, f CableMapFilter) (*CableMap, error) {
@@ -51,7 +63,7 @@ func (s *Store) CableMap(ctx context.Context, q querier, f CableMapFilter) (*Cab
 		scope, args = `SELECT e.cable_id FROM racks r JOIN devices d ON d.rack_id = r.id JOIN cable_ends e ON e.device_id = d.id WHERE r.room_id = ?`, []any{f.RoomID}
 	}
 	query := `SELECT c.id, c.kind, c.status, a.device_id, a.port, b.device_id, b.port, coalesce(da.observed, db.observed, '')
-		FROM cables c JOIN cable_ends a ON a.cable_id = c.id AND a.side = 'a' LEFT JOIN cable_ends b ON b.cable_id = c.id AND b.side = 'b'
+		FROM cables c LEFT JOIN cable_ends a ON a.cable_id = c.id AND a.side = 'a' LEFT JOIN cable_ends b ON b.cable_id = c.id AND b.side = 'b'
 		LEFT JOIN drift_items da ON da.device_id = a.device_id AND da.kind = 'cable' AND da.field = a.port
 		LEFT JOIN drift_items db ON db.device_id = b.device_id AND db.kind = 'cable' AND db.field = b.port
 		WHERE c.id IN (` + scope + `)`
@@ -66,21 +78,38 @@ func (s *Store) CableMap(ctx context.Context, q querier, f CableMapFilter) (*Cab
 	seen := map[int64]bool{}
 	for rows.Next() {
 		var c MapCable
-		var device *int64
-		var port *string
-		if err := rows.Scan(&c.ID, &c.Kind, &c.Status, &c.A.DeviceID, &c.A.Port, &device, &port, &c.Differs); err != nil {
+		var first, device *int64
+		var at, port *string
+		if err := rows.Scan(&c.ID, &c.Kind, &c.Status, &first, &at, &device, &port, &c.Differs); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		seen[c.A.DeviceID] = true
 		if device != nil && port != nil {
 			c.B = &MapEnd{*device, *port}
 			seen[*device] = true
+		}
+		if first != nil && at != nil {
+			c.A = MapEnd{*first, *at}
+			seen[*first] = true
+		} else if c.B != nil {
+			// The end that the person does not see is the first one: theirs stands in its place.
+			c.A, c.B = *c.B, nil
+		} else {
+			continue
 		}
 		out.Cables = append(out.Cables, c)
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
+	}
+	if a := AccessOf(ctx); a != nil && a.Narrow() {
+		joined, err := (*Store)(nil).twoEnded(Everything(ctx), q)
+		if err != nil {
+			return nil, err
+		}
+		for i := range out.Cables {
+			out.Cables[i].Elsewhere = out.Cables[i].B == nil && joined[out.Cables[i].ID]
+		}
 	}
 	// A device alone is in its own map, also with no cable.
 	if f.DeviceID != 0 {

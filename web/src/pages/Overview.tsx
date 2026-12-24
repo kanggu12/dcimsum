@@ -34,6 +34,7 @@ import { tooHeavy, weightText } from "../lib/weight";
 import { Guide } from "./Guide";
 import { FirstRoom, Floor } from "./plan/FirstRoom";
 import { rackTrouble } from "./plan/paint";
+import { everywhere, mayAt, narrow } from "../lib/where";
 
 // The kinds of issue that have a line of their own among what needs a look, and are not counted twice.
 const counted = new Set(["rack.power_over", "rack.weight_over", "cluster.unreachable", "netbox.failed", "alert.failed", "spare.low"]);
@@ -119,7 +120,7 @@ export function Overview({ me }: { me: S["Me"] }) {
       [d.clusters_failing, "overview.clusters_failing", "/clusters"],
       [admin ? d.netboxes_failing : 0, "overview.netboxes_failing", "/import"],
       // Whoever relies on being told has to know that nothing arrives.
-      [can(me, "operator") ? d.channels_failing : 0, "overview.channels_failing", "/alerts"],
+      [everywhere(me, "operator") ? d.channels_failing : 0, "overview.channels_failing", "/alerts"],
       // Collection sends these devices nothing until an admin confirms how they are reached.
       [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
       [d.never_collected, "overview.never", "/devices?never=1"],
@@ -924,10 +925,26 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
   const nav = useNavigateHere();
   const sites = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) });
   const room = rooms[0];
-  if (!can(me, "operator"))
+  // Somebody who is given places and has none yet, or none with anything in it.
+  if (narrow(me) && !room)
     return (
       <div className="panel">
-        <Empty title={t("overview.empty.title")} />
+        <Empty title={t("where.empty")} action={<p className="text-ink-2">{t("where.empty.body")}</p>} />
+      </div>
+    );
+  if (!everywhere(me, "operator"))
+    return (
+      <div className="panel">
+        <Empty
+          title={t("overview.empty.title")}
+          action={
+            room && mayAt(me, "operator", { room_id: room.id }) ? (
+              <Link to={`/plan/${room.id}?edit=1`} className="btn">
+                {t("racks.to_plan")}
+              </Link>
+            ) : undefined
+          }
+        />
       </div>
     );
   const ways = (

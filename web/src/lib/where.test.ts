@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { S } from "../api/client";
-import { everywhere, mayAt, narrow, placesFor } from "./where";
+import { everywhere, mayAt, mayCable, narrow, placesFor } from "./where";
 
 const me = (where: Partial<S["Where"]>, role: S["Me"]["role"] = "operator") => ({ role, where: { everywhere: "", sites: [], rooms: [], teams: [], ...where } }) as unknown as S["Me"];
 
@@ -36,4 +36,15 @@ test("a viewer of everything who is an operator in one room", () => {
   expect(mayAt(both, "viewer", { room_id: 3 })).toBe(true);
   expect(mayAt(both, "operator", { room_id: 3 })).toBe(false);
   expect(mayAt(both, "operator", { room_id: 1 })).toBe(true);
+});
+
+test("a cable is changed by who has the role at both of its ends", () => {
+  const some = me({ rooms: [{ id: 1, role: "operator" }] });
+  const end = (room?: number) => ({ device_id: 1, port: "eth0", room_id: room });
+  expect(mayCable(some, { a: end(1), b: end(1) })).toBe(true);
+  expect(mayCable(some, { a: end(1), b: end(2) })).toBe(false);
+  expect(mayCable(some, { a: end(1), elsewhere: true })).toBe(false);
+  expect(mayCable(some, { a: end(1) })).toBe(true);
+  expect(mayCable(me({ teams: [{ id: 5, role: "operator" }] }), { a: end(1), b: end(2) })).toBe(true);
+  expect(mayCable(me({ everywhere: "viewer" }), { a: end(1), b: end(2) })).toBe(false);
 });

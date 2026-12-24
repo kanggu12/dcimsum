@@ -9,12 +9,12 @@ import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
 import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
-import { can } from "../../components/Header";
 import { useT } from "../../i18n";
 import { RoomForm, SiteForm, metres } from "./forms";
 import { rackTrouble } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
 import { FirstRoom, Floor } from "./FirstRoom";
+import { everywhere, mayAt } from "../../lib/where";
 
 export function Rooms({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -28,7 +28,9 @@ export function Rooms({ me }: { me: S["Me"] }) {
   const [roomForm, setRoomForm] = useState<{ room?: S["Room"]; siteId?: number } | null>(null);
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
-  const operator = can(me, "operator");
+  // A site is of nobody's place, and a room of a site.
+  const operator = everywhere(me, "operator");
+  const adds = operator || me.where.sites.some((x) => x.role === "operator");
   // The rooms fade in where their skeleton stood, when the page had to wait for them.
   const arrive = useArrive(!!(sites.data && rooms.data && racks.data));
 
@@ -49,9 +51,9 @@ export function Rooms({ me }: { me: S["Me"] }) {
           title={t("nav.plan")}
           facts={<SkText w={240} />}
           actions={
-            operator && (
+            adds && (
               <>
-                <SkButton w={84} />
+                {operator && <SkButton w={84} />}
                 <SkButton w={112} />
               </>
             )
@@ -95,11 +97,13 @@ export function Rooms({ me }: { me: S["Me"] }) {
           </>
         }
         actions={
-          operator && (
+          adds && (
             <>
-              <button className="btn" onClick={() => setSiteForm({})}>
-                {t("plan.site.add")}
-              </button>
+              {operator && (
+                <button className="btn" onClick={() => setSiteForm({})}>
+                  {t("plan.site.add")}
+                </button>
+              )}
               <button className="btn btn-primary" onClick={() => setRoomForm({})}>
                 <Plus size={14} /> {t("plan.room.add")}
               </button>
@@ -117,7 +121,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
                 <h2 id={`site-${site.id}`}>{site.name}</h2>
                 <span className="text-ink-3">{t("plan.rooms.count", { n: list.length })}</span>
                 <span className="flex-1" />
-                {operator && (
+                {mayAt(me, "operator", { site_id: site.id }) && (
                   // Out by the padding of a button without edges, so that its words end where the
                   // cards and the buttons over them do.
                   <div className="-mr-[9px] flex gap-1">
@@ -146,7 +150,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
                         objects={objectsOf.get(room.id) ?? []}
                         floor={floorHeight(list.length)}
                         told={list.some((r) => r.description?.trim())}
-                        onEdit={operator ? () => setRoomForm({ room }) : undefined}
+                        onEdit={mayAt(me, "operator", { room_id: room.id }) ? () => setRoomForm({ room }) : undefined}
                       />
                     </li>
                   ))}

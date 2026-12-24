@@ -10,6 +10,7 @@ import { kwText, kwTenths } from "../../lib/facts";
 import type { Found } from "../../lib/reserve";
 import { feedsShown } from "../../lib/space";
 import { kgText } from "../../lib/weight";
+import { partName } from "../chain/parts";
 
 type Level = S["SpaceLevel"];
 
@@ -112,7 +113,7 @@ function Feed({ f }: { f: S["SpaceFeed"] }) {
           {f.panel && <span className="ml-1.5 text-ink-3">{f.panel}</span>}
         </>
       }
-      title={f.if_fails ? `${t("space.key.fails")}: ${f.if_fails.name}` : undefined}
+      title={f.if_fails ? `${t("space.key.fails")}: ${partName(t, f.if_fails)}` : undefined}
       tone={f.holds ? "" : "text-bad"}
       value={`${kwTenths(locale, f.fails_w)} / ${kwTenths(locale, f.rated_w)} kW`}
     >

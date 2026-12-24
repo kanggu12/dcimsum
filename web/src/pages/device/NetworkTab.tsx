@@ -220,7 +220,7 @@ function PairTable({ pairs, list, onCable, onFollow }: { pairs: number; list: S[
             <span className="mono text-ink-2">{p.peer.port}</span>
           </>
         ) : (
-          <span className="text-ink-2">{t("detail.net.open_end")}</span>
+          <span className="text-ink-2">{t(p.cable?.elsewhere ? "teams.elsewhere.device" : "detail.net.open_end")}</span>
         )}
       </span>
     ) : p && onCable ? (
@@ -325,7 +325,7 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
                   <span className="mono text-ink-2">{p.peer.port}</span>
                 </>
               ) : (
-                <span className="text-ink-2">{t("detail.net.open_end")}</span>
+                <span className="text-ink-2">{t(p.cable?.elsewhere ? "teams.elsewhere.device" : "detail.net.open_end")}</span>
               )}
               {c.status !== "connected" && <span className="tag">{t(`detail.cable.status.${c.status}`)}</span>}
               {/* Its 26 px stand in the 20 px of the line, as the button of the last column does. */}

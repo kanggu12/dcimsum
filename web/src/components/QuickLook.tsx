@@ -25,15 +25,17 @@ import { Sheet } from "./Layer";
 import { NodeReason, NodeWord } from "./NodeState";
 import { ShellCopy } from "./ShellCopy";
 import { Tickets } from "./Tickets";
+import { useMeAt } from "../lib/where";
 
 // more is another action for its foot, beside Edit.
-export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void; more?: ReactNode }) {
+export function QuickLook({ device, me: anywhere, onClose, onOpen, more }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void; more?: ReactNode }) {
   const ctx = useT();
   const { t, locale } = ctx;
   const [editing, setEditing] = useState(false);
   // The list's row may be older than the device; the sheet shows the newest.
   const fresh = useQuery({ queryKey: ["device", device.id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: device.id } } })) });
   const d = fresh.data ?? device;
+  const me = useMeAt(anywhere, d);
   const o = d.observed;
   const live = !o.reading_stale;
   const heat = useHeat();

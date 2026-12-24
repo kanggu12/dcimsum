@@ -53,6 +53,8 @@ type TracedCable struct {
 	Label   string   `json:"label"`
 	Color   string   `json:"color"`
 	LengthM *float64 `json:"length_m"`
+	// Elsewhere is as in Cable.
+	Elsewhere bool `json:"elsewhere,omitempty" doc:"Its other end is at a device that you do not see."`
 }
 
 // Label is one label to print: a cable's end, a rack or a device, drawn to size.

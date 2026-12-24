@@ -19,6 +19,7 @@ import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { nearestName } from "../lib/colour";
 import { pastEnd } from "../lib/route";
+import { mayCable } from "../lib/where";
 import { CableMap } from "./cables/CableMap";
 import { CableTabs } from "./cables/Tabs";
 
@@ -185,18 +186,18 @@ function CableList({ me }: { me: S["Me"] }) {
                 {items.map((c) => (
                   <tr
                     key={c.id}
-                    className={operator ? "cursor-default" : ""}
-                    onClick={operator ? () => setEditing(c) : undefined}
-                    tabIndex={operator ? 0 : undefined}
+                    className={mayCable(me, c) ? "cursor-default" : ""}
+                    onClick={mayCable(me, c) ? () => setEditing(c) : undefined}
+                    tabIndex={mayCable(me, c) ? 0 : undefined}
                     // Only the row's own Enter: one on a button in it (the way's) bubbled here and
                     // opened the cable's form under the sheet of its way.
-                    onKeyDown={operator ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c) : undefined}
+                    onKeyDown={mayCable(me, c) ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c) : undefined}
                   >
                     <td>
                       <End end={c.a} differs={differs.get(`${c.a.device_id}|${c.a.port}`)} />
                     </td>
                     <td>
-                      {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t("cables.open_end")}</span>}
+                      {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t(c.elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>}
                       {/* On a phone the state goes under the second end, and the way stays in sight. */}
                       <span className="mt-0.5 flex sm:hidden">
                         <CableStatus status={c.status} />

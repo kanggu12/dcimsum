@@ -10,7 +10,6 @@ import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { FileList, fileHref } from "../components/DevicesFile";
 import { Combo, useDebounced } from "../components/Fields";
-import { can } from "../components/Header";
 import { KindIcon } from "../components/KindIcon";
 import { ListBox } from "../components/ListBox";
 import { ModelFill } from "../components/ModelFill";
@@ -22,12 +21,14 @@ import { numberText } from "../lib/facts";
 import { kinds } from "../lib/kinds";
 import { nameOf, sorted, stands, toFill, wattText, type Col, type ModelRow } from "../lib/models";
 import { kgText } from "../lib/weight";
+import { everywhere } from "../lib/where";
 
 const shows = ["gaps", "unsupported", "unused"] as const;
 
 export default function Models({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
-  const operator = can(me, "operator");
+  // A model is of every place.
+  const operator = everywhere(me, "operator");
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(k) ?? "";
   const q = get("q");

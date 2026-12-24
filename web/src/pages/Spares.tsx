@@ -17,6 +17,7 @@ import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { SpareMoves } from "../components/SpareMoves";
 import { useT } from "../i18n";
+import { mayAt } from "../lib/where";
 
 type Spare = S["Spare"];
 type In = S["SpareInput"];
@@ -65,8 +66,8 @@ export default function Spares({ me }: { me: S["Me"] }) {
   const one = useQuery({ queryKey: ["spares", "one", part], queryFn: () => call(api.GET("/spares/{id}", { params: { path: { id: part } } })), enabled: part > 0, retry: false });
   useEffect(() => {
     if (!part || one.isFetching || (!one.data && !one.error)) return;
-    if (one.data && operator) setEditing(one.data);
-    update({ part: null, ...(one.data && !operator ? { q: one.data.name } : {}) });
+    if (one.data && mayAt(me, "operator", one.data)) setEditing(one.data);
+    update({ part: null, ...(one.data && !mayAt(me, "operator", one.data) ? { q: one.data.name } : {}) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part, one.isFetching, one.data, one.error]);
   const filtered = !!(room || low || q);
@@ -162,13 +163,15 @@ export default function Spares({ me }: { me: S["Me"] }) {
                         {manyRooms && <span className="ml-2 font-normal text-ink-3">{g.site}</span>}
                       </th>
                     </tr>
-                    {g.parts.map((p) => (
+                    {g.parts.map((p) => {
+                      const may = mayAt(me, "operator", p);
+                      return (
                       <tr
                         key={p.id}
-                        className={operator ? "cursor-default" : ""}
-                        onClick={operator ? () => setEditing(p) : undefined}
-                        tabIndex={operator ? 0 : undefined}
-                        onKeyDown={operator ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(p) : undefined}
+                        className={may ? "cursor-default" : ""}
+                        onClick={may ? () => setEditing(p) : undefined}
+                        tabIndex={may ? 0 : undefined}
+                        onKeyDown={may ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(p) : undefined}
                       >
                         {/* On a narrow window the maker and the number go under the name, and the
                             row grows to hold the two lines; on a wide one each has its column. The
@@ -198,7 +201,8 @@ export default function Spares({ me }: { me: S["Me"] }) {
                         </td>
                         <td className="num mono hidden text-ink-2 sm:table-cell">{p.minimum || <span className="text-ink-3">-</span>}</td>
                         <td className="hidden break-words text-ink-2 lg:table-cell">{p.location}</td>
-                        {operator && (
+                        {operator && !may && <td />}
+                        {may && (
                           <td onClick={(e) => e.stopPropagation()}>
                             {/* At least 10 px between the two buttons' edges; on a phone each is its sign alone. */}
                             <span className="flex justify-end gap-2.5">
@@ -212,7 +216,8 @@ export default function Spares({ me }: { me: S["Me"] }) {
                           </td>
                         )}
                       </tr>
-                    ))}
+                      );
+                    })}
                   </Fragment>
                 ))}
               </tbody>

@@ -15,6 +15,7 @@ import { Field, Toggle } from "./Fields";
 import { can } from "./Header";
 import { Confirm, Dialog, useToast } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
+import { everywhere } from "../lib/where";
 
 // useViews is every view the person has: their own and the shared ones, of all lists.
 export const useViews = () => useQuery({ queryKey: ["views"], queryFn: () => call(api.GET("/views")) });
@@ -213,7 +214,7 @@ function ViewDialog({ page, me, view, query, onClose }: { page: ViewPage; me: S[
           {(id) => <input id={id} className="field" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />}
         </Field>
         {/* Putting one in everybody's list is for operators; who shared one can take it back. */}
-        {(can(me, "operator") || view?.shared) && <Toggle checked={shared} onChange={setShared} label={t("views.share")} />}
+        {(everywhere(me, "operator") || view?.shared) && <Toggle checked={shared} onChange={setShared} label={t("views.share")} />}
         {err && !own && <ProblemLine error={err} />}
       </div>
     </Dialog>

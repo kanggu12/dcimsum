@@ -54,6 +54,7 @@ import { Uplinks } from "./rack/Uplinks";
 import { RackVitals } from "./rack/Vitals";
 import { WeightDialog } from "./rack/WeightDialog";
 import { useMover, useMoves, type Over } from "./rack/move";
+import { useMeAt } from "../lib/where";
 
 const none: S["Device"][] = [];
 
@@ -105,7 +106,9 @@ export default function Rack({ me }: { me: S["Me"] }) {
   // Another rack (a copy opened from its note) is another page: what was picked or typed in this
   // one is not carried over to it.
   const { id } = useParams();
-  return <RackView key={id} me={me} />;
+  const n = idOf(id);
+  const at = useQuery({ queryKey: ["rack", n], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id: n } } })), enabled: n > 0 }).data;
+  return <RackView key={id} me={useMeAt(me, at)} />;
 }
 
 function RackView({ me }: { me: S["Me"] }) {

@@ -10707,6 +10707,10 @@
             "description": "What LLDP sees at one of its ports, where that is not the end on record.",
             "type": "string"
           },
+          "elsewhere": {
+            "description": "Its other end is at a device that you do not see.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -24745,6 +24749,10 @@
         "properties": {
           "color": {
             "type": "string"
+          },
+          "elsewhere": {
+            "description": "Its other end is at a device that you do not see.",
+            "type": "boolean"
           },
           "id": {
             "format": "int64",

@@ -67,6 +67,9 @@ export function useLoadText() {
   };
 }
 
+// partName is the name of a part, or that it is elsewhere for one that who is signed in does not see.
+export const partName = (t: (key: string) => string, p: { name: string }) => p.name || t("teams.elsewhere.part");
+
 // loadOf is what a part carries, or null while nothing says so.
 export const loadOf = (n: Node) => (n.known ? n.load_w : null);
 
@@ -119,7 +122,7 @@ export function WorstWords({ node: n }: { node: Node }) {
   const pct = share(n.worst_w, n.rated_w);
   return (
     <span className={tone(pct) || "text-ink-2"}>
-      {pct != null ? t("chain.worst", { pct, part: n.worst_if.name }) : t("chain.worst.kw", { kw: kwTenths(locale, n.worst_w), part: n.worst_if.name })}
+      {pct != null ? t("chain.worst", { pct, part: partName(t, n.worst_if) }) : t("chain.worst.kw", { kw: kwTenths(locale, n.worst_w), part: partName(t, n.worst_if) })}
     </span>
   );
 }
@@ -271,7 +274,7 @@ export function Feeds({ device }: { device: S["Device"] }) {
             </dl>
           )}
           {/* With a dead power supply its other cables go elsewhere, and give nothing: the words say so. */}
-          {q.data?.shared && <p className="flex items-center gap-2.5 px-4 pb-3 text-warn sm:px-5"><span className="dot dot-warn" />{t(`chain.feeds.${cords.some((c) => c.supply_out) ? "left" : "shared"}.${q.data.shared.level}`, { name: q.data.shared.name })}</p>}
+          {q.data?.shared && <p className="flex items-center gap-2.5 px-4 pb-3 text-warn sm:px-5"><span className="dot dot-warn" />{t(`chain.feeds.${cords.some((c) => c.supply_out) ? "left" : "shared"}.${q.data.shared.level}`, { name: partName(t, q.data.shared) })}</p>}
           {cords.length > 0 ? (
             <div className="overflow-x-auto border-t border-line">
               <table className="table table-in">
@@ -294,16 +297,20 @@ export function Feeds({ device }: { device: S["Device"] }) {
                       <td>
                         {c.pdu ? (
                           <span className="flex items-baseline gap-2">
-                            <Link to={`/devices/${c.pdu.id}`} className="hover:underline">
-                              {c.pdu.name}
-                            </Link>
+                            {c.pdu.id ? (
+                              <Link to={`/devices/${c.pdu.id}`} className="hover:underline">
+                                {c.pdu.name}
+                              </Link>
+                            ) : (
+                              <span className="text-ink-2">{t("teams.elsewhere.device")}</span>
+                            )}
                             {c.outlet && <span className="mono text-ink-3">{c.outlet}</span>}
                           </span>
                         ) : (
                           <span className="text-ink-3">{t("chain.feeds.not_pdu")}</span>
                         )}
                       </td>
-                      <td>{c.circuit ? [c.circuit.name, c.panel?.name, c.source?.name].filter(Boolean).join(", ") : c.pdu ? <span className="text-ink-3">{t("chain.feeds.no_circuit")}</span> : c.source ? c.source.name : null}</td>
+                      <td>{c.circuit ? [c.circuit.name, c.panel?.name, c.source?.name].filter(Boolean).join(", ") || t("teams.elsewhere") : c.pdu ? <span className="text-ink-3">{t("chain.feeds.no_circuit")}</span> : c.source ? c.source.name : null}</td>
                       <td className="hidden sm:table-cell">{c.side}</td>
                     </tr>
                   ))}

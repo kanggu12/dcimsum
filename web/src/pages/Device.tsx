@@ -42,6 +42,7 @@ import { useMoves } from "./rack/move";
 import { SendSheet } from "./rack/Place";
 import { useNavigateHere } from "../components/Leave";
 import { SkeletonDevice, useArrive } from "../components/Skeleton";
+import { useMeAt } from "../lib/where";
 
 const tabs = ["overview", "trends", "hardware", "software", "network", "bmc", "history", "raw"] as const;
 type Tab = (typeof tabs)[number];
@@ -56,7 +57,9 @@ export default function DevicePage({ me }: { me: S["Me"] }) {
   const { id } = useParams();
   // The time chosen in the graphs goes along to the next device, and is there again after another tab.
   const chosen = useRef("");
-  return <DeviceView key={id} me={me} chosen={chosen} />;
+  const n = idOf(id);
+  const at = useQuery({ queryKey: ["device", n], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: n } } })), enabled: n > 0 }).data;
+  return <DeviceView key={id} me={useMeAt(me, at)} chosen={chosen} />;
 }
 
 function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) {

@@ -20,6 +20,7 @@ import { ClusterForm } from "./clusters/ClusterForm";
 import { NodeSheet } from "./clusters/NodeSheet";
 import { useWhy } from "./clusters/words";
 import { Since } from "./device/parts";
+import { everywhere } from "../lib/where";
 
 const PAGE = 50;
 
@@ -172,7 +173,7 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
       </div>
       {/* Beside the two lines of the name on a narrow window: in their middle. */}
       <div className="flex items-center gap-2.5">
-        {can(me, "operator") && (
+        {everywhere(me, "operator") && (
           <button className="btn btn-sm btn-icon" disabled={read.isPending} onClick={() => read.mutate()} aria-label={`${t("clusters.read")}: ${c.name}`} title={t("clusters.read")}>
             <RefreshCw size={14} />
           </button>
@@ -222,7 +223,8 @@ function Slat({ state }: { state: NodeState }) {
 // Nodes is the list of them, the worst first, as the server puts them.
 function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; clusters: S["Cluster"][]; waiting: boolean; params: URLSearchParams; update: (v: Record<string, string | null>) => void; clear: () => void }) {
   const { t } = useT();
-  const operator = can(me, "operator");
+  // Which device a node is belongs to the cluster, and no place has one of its own.
+  const operator = everywhere(me, "operator");
   const [open, setOpen] = useState<{ node: S["ClusterNode"]; pick: boolean } | null>(null);
   const q = params.get("q") ?? "";
   const cluster = Number(params.get("cluster")) || 0;

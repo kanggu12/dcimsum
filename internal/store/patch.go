@@ -332,7 +332,7 @@ func (t *tracer) follow(at model.CableEnd) ([]model.TraceHop, string, error) {
 
 // traced is what a way says of a cable.
 func traced(c *model.Cable) model.TracedCable {
-	return model.TracedCable{ID: c.ID, Kind: c.Kind, Status: c.Status, Label: c.Label, Color: c.Color, LengthM: c.LengthM}
+	return model.TracedCable{ID: c.ID, Kind: c.Kind, Status: c.Status, Label: c.Label, Color: c.Color, LengthM: c.LengthM, Elsewhere: c.Elsewhere}
 }
 
 // TraceCable is the whole way a cable is part of, from one end to the other: the cable itself,

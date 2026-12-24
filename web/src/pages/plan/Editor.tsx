@@ -130,6 +130,7 @@ import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
 import { useReservations } from "../../components/kept";
 import type { Band } from "./RackTop";
+import { useMeAt } from "../../lib/where";
 
 // A conflict of a save: something drawn over here was changed by someone else meanwhile.
 type Conflict = { entity: "rack" | "room_object"; id: number; current: S["Rack"] | S["RoomObject"] };
@@ -162,7 +163,8 @@ const stepOf = ({ clientX, clientY, pointerId, pointerType, buttons, altKey, shi
 // What was copied last, kept over the rooms: a row of one hall can be put down in another.
 let clip: Added[] = [];
 
-export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
+export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }) {
+  const me = useMeAt(anywhere, { room_id: roomId });
   const ctx = useT();
   const { t } = ctx;
   const toast = useToast();
