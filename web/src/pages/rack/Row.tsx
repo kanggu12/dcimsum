@@ -90,13 +90,33 @@ export const overIn =
     return { rack: Number(best.el.dataset.rack), bay: d.bays > 1 ? bayAt(units.getBoundingClientRect(), x, d.bays, face) : undefined };
   };
 
-// into scrolls a strip to one of its racks: to its middle, or no further than it has to.
+// into scrolls a strip to one of its racks: to its middle, or no further than it has to. It stops where a rack begins, so
+// that none is cut at either side.
 function into(strip: HTMLElement, rack: number, middle: boolean) {
   const mine = strip.querySelector<HTMLElement>(`[data-rack="${rack}"]`);
   if (!mine) return;
   const [left, right] = [mine.offsetLeft, mine.offsetLeft + mine.offsetWidth];
-  if (middle) strip.scrollLeft = (left + right - strip.clientWidth) / 2;
-  else strip.scrollLeft = Math.min(left, Math.max(strip.scrollLeft, right - strip.clientWidth));
+  const step = mine.offsetWidth + GAP;
+  if (middle) strip.scrollLeft = Math.round((left + right - strip.clientWidth) / 2 / step) * step;
+  else if (left < strip.scrollLeft) strip.scrollLeft = left;
+  else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = Math.ceil((right - strip.clientWidth) / step) * step;
+}
+
+// useWhole is how wide a rack is where they do not all go into the strip: as many whole ones as it holds share its width.
+// Null where they all go in, and on a phone, which holds one: there the edge of the next says that there is more.
+function useWhole(strip: React.RefObject<HTMLElement | null>, count: number, least: number): number | null {
+  const [wide, setWide] = useState(0);
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const measure = () => setWide(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [strip]);
+  const fit = Math.floor((wide + GAP) / (least + GAP));
+  return fit > 1 && count > fit ? Math.max(least, Math.floor((wide - (fit - 1) * GAP) / fit)) : null;
 }
 
 // useBleed is how far a box in the page's column has to reach over it on either side to be so many
@@ -178,9 +198,11 @@ export function RackRow({
   // The row opens with the rack the page is about in its middle, and goes to it again when the
   // page goes to another rack; not when the row itself changes.
   const known = beside.length;
+  const least = slim ? SLIM : LEAST;
+  const whole = useWhole(ref, beside.length, least);
   useLayoutEffect(() => {
     if (ref.current) into(ref.current, current, true);
-  }, [ref, current, known]);
+  }, [ref, current, known, whole]);
   // What was looked for may be in a rack that is out of sight: the row goes to the first of them,
   // unless one is seen.
   const found = hits ? beside.filter((b) => b.devices?.some((d) => hits.has(d.id))).map((b) => b.rack.id) : [];
@@ -215,7 +237,6 @@ export function RackRow({
   });
 
   const all = useRef<HTMLDivElement>(null);
-  const least = slim ? SLIM : LEAST;
   const bleed = useBleed(all, SCALE + beside.length * ((slim ? SLIM_MOST : EASY) + GAP) - GAP);
   return (
     <div ref={all} className="flex" style={{ marginLeft: -bleed.left, marginRight: -bleed.right }} role="group" aria-label={label}>
@@ -232,7 +253,7 @@ export function RackRow({
       </div>
       <div ref={ref} data-strip="" className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-3">
         {/* The floor they all stand on. */}
-        <div className="grid grid-flow-col border-b-2 border-line-2" style={{ gridAutoColumns: `minmax(${least}px, ${slim ? SLIM_MOST : MOST}px)`, columnGap: GAP, minWidth: beside.length * (least + GAP) - GAP }}>
+        <div className="grid grid-flow-col border-b-2 border-line-2" style={{ gridAutoColumns: whole ? `${whole}px` : `minmax(${least}px, ${slim ? SLIM_MOST : MOST}px)`, columnGap: GAP, minWidth: beside.length * ((whole ?? least) + GAP) - GAP }}>
           {beside.map(({ rack, devices }) => {
             const { moving, ghosts } = drawn(rack.id);
             return (

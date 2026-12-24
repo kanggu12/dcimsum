@@ -172,7 +172,8 @@ checked and sorts by it, and a setting makes a rack that was not checked in so m
 A move, an install or a removal is planned as a work order in steps: move a device, put in a new one, take one out,
 connect or disconnect a cable, or a note. Several new servers are planned at once, their names and units counting on,
 and a cable can be planned to one of them before it is on record. A move to another rack says which cables the device
-has plugged in, and plans the steps that disconnect them before it and connect them again after it. A work order has an
+has plugged in, and plans the steps that disconnect them before it and connect them again after it. A power cable whose
+outlet was left open asks for it at the rack, where it is known. A work order has an
 assignee, a time and a link to the ticket, and the racks are drawn as it will leave them. Where an alert channel goes to
 a Jira or a ServiceNow, a press opens the ticket there, or its key is typed, and its state is shown. A phone goes
 through the steps one at a time, and each step changes the record when it is marked done, after saying what changed
@@ -416,6 +417,10 @@ turns them off. The audit log has who opened which, who watched and who took ove
 cables by their label, power circuits and panels, work orders, spare parts, reservations, what was looked at last, every
 page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are copied with a
 press. The filters of a list are saved under a name, for yourself or for everyone, and are found here too.
+
+Devices that are ticked in a list or in a rack are read, switched, compared, labeled or deleted together, and **Change**
+gives all of them a role, a team, a warranty, tags or a custom field in one go. What is left alone stays as it is on
+each.
 
 ### Import and export
 

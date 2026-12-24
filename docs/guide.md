@@ -168,7 +168,8 @@ dcimsum events --bad --since 7d
    that dcimsum knows, its name is enough.
 2. The racks that take them are there as you type, the best first. When none takes all of them, **Several racks**
    spreads them.
-3. **Reserve** keeps the units: say what for, and until when. **Add devices** puts them on record there at once, and
+3. **Reserve** keeps the units: say what for, and until when. **Add devices** puts them on record there at once,
+   with addresses counted on from the first, and
    **Plan work** makes a work order with a step for each.
 4. When they come, **Racks**, **Reservations**, **Add the devices**. The names, the units and the model are filled in,
    and the reservation ends with the last of them.
@@ -203,8 +204,8 @@ dcimsum work step 1 install cn101 A05 1 --count 10
 
 In the same rack, drag it, or press the arrow keys. To another rack, plan it: a move step shows which cables hang on the
 device and offers steps that disconnect them before and connect them after, a power cable to a free outlet of the new
-rack's PDUs, or left open where there is none. A move made straight on the page leaves the cables where they were on
-record.
+rack's PDUs, or left open where there is none: marked done, that step asks which outlet it went into. A move made
+straight on the page leaves the cables where they were on record.
 
 ## Turn a server off for work on it
 
