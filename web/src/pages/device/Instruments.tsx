@@ -106,7 +106,7 @@ export function Instruments({ value, catalog }: { value: (key: string) => unknow
 }
 
 // marked is the ground of the row an issue led to: that of a table's.
-const marked = "bg-[var(--accent-soft)] shadow-[inset_2px_0_0_var(--accent)]";
+const marked = "row-marked bg-[var(--accent-soft)] shadow-[inset_2px_0_0_var(--accent)]";
 
 // Temperatures are on one scale all together: a processor at 70 degrees and the air at 24 are what they are beside each
 // other, and each has its own limits marked. What is left to the limit is in words at the end.
@@ -272,7 +272,7 @@ function Slots({ fact, rows }: { fact: "bmc.dimms" | "bmc.gpus" | "bmc.drives"; 
             const gone = r.state === "absent" || (fact === "bmc.dimms" && !num(r.size_bytes));
             const is = r === open;
             return (
-              <li key={text(r.name)} ref={mark.ref(r === ledTo)}>
+              <li key={text(r.name)} ref={mark.ref(r === ledTo)} className={r === ledTo ? "row-marked" : undefined}>
                 <button
                   type="button"
                   role="radio"

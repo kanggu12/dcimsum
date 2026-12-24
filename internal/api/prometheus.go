@@ -148,9 +148,17 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	systems, err := s.store.Systems(ctx, s.store.Read(), 0)
+	if err != nil {
+		return nil, err
+	}
+	bmcs, err := s.store.BMCs(ctx, s.store.Read(), 0)
+	if err != nil {
+		return nil, err
+	}
 	// About 600 bytes a device and 250 a rack, so that a large site does not grow the buffer a
 	// dozen times.
-	e := &exposition{b: make([]byte, 0, 4096+700*len(devices)+300*len(racks))}
+	e := &exposition{b: make([]byte, 0, 4096+700*len(devices)+300*len(racks)+400*len(systems)+600*len(bmcs))}
 
 	// Where a device is stands in one metric of its own: in the labels of every other, a device
 	// moved to another rack would end all of its series and begin new ones. A query joins them:
@@ -206,6 +214,8 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 			}
 		}
 	}
+
+	watched(e, systems, bmcs)
 
 	// What a PDU, a UPS and a cooling unit say, each under the name of what it is.
 	for _, g := range []struct {
@@ -425,3 +435,75 @@ func (s *Server) serverMetrics(ctx context.Context, e *exposition) ([]byte, erro
 
 // pairs orders labels, so that two answers about the same things have the same lines.
 func pairs(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) }
+
+// watched is what only the operating system of a machine and what only its BMC says, of those that answer.
+func watched(e *exposition, systems []store.SystemRow, bmcs []store.BMCRow) {
+	systems = slices.DeleteFunc(systems, func(r store.SystemRow) bool { return !r.Answers })
+	bmcs = slices.DeleteFunc(bmcs, func(r store.BMCRow) bool { return !r.Answers })
+	e.family("dcimsum_device_waiting_ratio", "gauge", "Share of the time in which something on a device waited for a processor, for memory or for a disk, from 0 to 1.")
+	for i := range systems {
+		r := &systems[i]
+		for _, w := range []struct {
+			what string
+			v    *float64
+		}{{"cpu", r.StallCPU}, {"memory", r.StallMemory}, {"io", r.StallIO}} {
+			if w.v != nil {
+				e.sample("dcimsum_device_waiting_ratio", *w.v/100, "device", r.Name, "resource", w.what)
+			}
+		}
+	}
+	e.family("dcimsum_device_network_bytes_per_second", "gauge", "What all ports of a device carry together, by direction.")
+	for i := range systems {
+		r := &systems[i]
+		if r.Rx != nil {
+			e.sample("dcimsum_device_network_bytes_per_second", *r.Rx, "device", r.Name, "direction", "receive")
+		}
+		if r.Tx != nil {
+			e.sample("dcimsum_device_network_bytes_per_second", *r.Tx, "device", r.Name, "direction", "transmit")
+		}
+	}
+	e.family("dcimsum_device_boot_timestamp_seconds", "gauge", "When the operating system of a device started.")
+	for i := range systems {
+		if r := &systems[i]; r.BootedAt != nil {
+			e.sample("dcimsum_device_boot_timestamp_seconds", float64(*r.BootedAt)/1000, "device", r.Name)
+		}
+	}
+	e.family("dcimsum_device_powered_on", "gauge", "Whether a device is on, as its BMC says: 1 or 0.")
+	for i := range bmcs {
+		if r := &bmcs[i]; r.Power != "" {
+			on := 0.0
+			if r.Power == "on" {
+				on = 1
+			}
+			e.sample("dcimsum_device_powered_on", on, "device", r.Name)
+		}
+	}
+	e.family("dcimsum_device_temperature_margin_celsius", "gauge", "Degrees that the sensor of a device nearest to the limit of its maker has left to it.")
+	for i := range bmcs {
+		if r := &bmcs[i]; r.MarginC != nil {
+			e.sample("dcimsum_device_temperature_margin_celsius", *r.MarginC, "device", r.Name)
+		}
+	}
+	for _, g := range []struct {
+		name, help string
+		all, ok    func(r *store.BMCRow) int64
+	}{
+		{"power_supplies", "Power supplies of a device, by whether they work.", func(r *store.BMCRow) int64 { return r.PSUs }, func(r *store.BMCRow) int64 { return r.PSUsOK }},
+		{"fans", "Fans of a device, by whether they turn as they should.", func(r *store.BMCRow) int64 { return r.Fans }, func(r *store.BMCRow) int64 { return r.FansOK }},
+	} {
+		name := "dcimsum_device_" + g.name
+		e.family(name, "gauge", g.help)
+		for i := range bmcs {
+			if r := &bmcs[i]; g.all(r) > 0 {
+				e.sample(name, float64(g.ok(r)), "device", r.Name, "state", "ok")
+				e.sample(name, float64(g.all(r)-g.ok(r)), "device", r.Name, "state", "failed")
+			}
+		}
+	}
+	e.family("dcimsum_device_bmc_info", "gauge", "The BMC of a device, with the versions of its firmware and of the BIOS. Always 1.")
+	for i := range bmcs {
+		if r := &bmcs[i]; r.Firmware != "" || r.BIOS != "" {
+			e.sample("dcimsum_device_bmc_info", 1, "device", r.Name, "model", r.Model, "firmware", r.Firmware, "bios", r.BIOS)
+		}
+	}
+}

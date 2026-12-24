@@ -1,7 +1,7 @@
 {
   "uid": "dcimsum",
   "title": "dcimsum",
-  "description": "Server rooms as dcimsum sees them: what is wrong, power and space, air, GPUs and collection.",
+  "description": "Server rooms as dcimsum sees them: what is wrong, power and space, air, GPUs, operating systems and BMCs, and collection.",
   "tags": [
     "dcimsum"
   ],
@@ -2477,13 +2477,263 @@
       }
     },
     {
+      "id": 29,
+      "type": "row",
+      "title": "Operating systems and BMCs",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 86,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 30,
+      "type": "bargauge",
+      "title": "Waiting the longest",
+      "description": "The share of the last minutes in which something waited for a processor, for memory or for a disk, for the ten that waited the most.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 87,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(10, max by (device, resource) (dcimsum_device_waiting_ratio * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}))",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "time_series",
+          "legendFormat": "{{device}} {{resource}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "displayName": "${__series.name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "text",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizWidth": 8,
+        "minVizHeight": 12,
+        "maxVizHeight": 24,
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 31,
+      "type": "bargauge",
+      "title": "Nearest to a temperature limit",
+      "description": "How many degrees the sensor of a device that is nearest to the limit of its maker has left, for the ten with the fewest.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 87,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "bottomk(10, min by (device) (dcimsum_device_temperature_margin_celsius * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}))",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "time_series",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 0,
+          "min": 0,
+          "max": 60,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "blue",
+                "value": 10
+              }
+            ]
+          },
+          "displayName": "${__series.name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "text",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizWidth": 8,
+        "minVizHeight": 12,
+        "maxVizHeight": 24,
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Supplies and fans that failed",
+      "description": "Power supplies and fans that the BMCs report a fault of.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 87,
+        "w": 8,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(dcimsum_device_power_supplies{state=\"failed\"} * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "Power supplies"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(dcimsum_device_fans{state=\"failed\"} * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "Fans"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 18,
       "type": "row",
       "title": "Collection",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 86,
+        "y": 96,
         "w": 24,
         "h": 1
       },
@@ -2500,7 +2750,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 87,
+        "y": 97,
         "w": 8,
         "h": 9
       },
@@ -2645,7 +2895,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 87,
+        "y": 97,
         "w": 8,
         "h": 9
       },
@@ -2811,7 +3061,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 87,
+        "y": 97,
         "w": 8,
         "h": 9
       },

@@ -465,7 +465,8 @@ docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless
 
 ## Prometheus
 
-`/metrics` has the health, the open issues and the last readings of every device, what the PDUs, UPSes and cooling units
+`/metrics` has the health, the open issues and the last readings of every device, what its operating system waits for
+and what its BMC says of its supplies, fans and temperatures, what the PDUs, UPSes and cooling units
 say, the height, the units in use, the power, the power limit, the weight and the weight limit of every rack, the state
 of the clusters and their nodes, and the state of the server itself, with what its database takes and how full its disk
 is, in Prometheus' text format. It takes an API token with the role viewer, made on the Account page:
@@ -503,6 +504,16 @@ sum by (site, room) (dcimsum_device_power_watts * on (device) group_left (site, 
 dcimsum_pdu_power_watts / dcimsum_pdu_rated_watts
 dcimsum_ups_on_battery == 1
 
+# The machines whose work waits for a disk more than a fifth of the time.
+dcimsum_device_waiting_ratio{resource="io"} > 0.2
+
+# Those that run on a supply less, and those with a sensor within 10 degrees of the limit of its maker.
+dcimsum_device_power_supplies{state="failed"} > 0
+dcimsum_device_temperature_margin_celsius < 10
+
+# How many machines of each model run which firmware of the BMC.
+count by (model, firmware) (dcimsum_device_bmc_info)
+
 # How much warmer the air comes back to each cooling unit than it leaves.
 dcimsum_cooling_return_temperature_celsius - dcimsum_cooling_supply_temperature_celsius
 
@@ -518,5 +529,6 @@ dcimsum_rack_units - dcimsum_rack_units_used
 ```
 
 [deploy/grafana/dcimsum.json](../deploy/grafana/dcimsum.json) is a Grafana dashboard of them: the state of the devices,
-the power and the space of each rack, the UPSes, PDUs and cooling units, temperatures, GPUs and collection. Import it
+the power and the space of each rack, the UPSes, PDUs and cooling units, temperatures, GPUs, the operating systems and
+BMCs, and collection. Import it
 under Dashboards, New, Import.

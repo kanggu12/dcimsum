@@ -2,11 +2,12 @@
 // they are, and under it the entries themselves, the newest first. A BMC writes of the hardware and the kernel of what
 // it met while it ran; each has a log of its own, on the page where that side is looked at.
 import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
-import { logKindAt } from "../lib/health";
+import { logAt } from "../lib/health";
 import { olderThan, shownOf } from "../lib/pages";
 import { ErrorNote } from "./Bits";
 import { usePointer } from "./Chart";
@@ -45,22 +46,23 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   const [span, setSpan] = useState<Span>(first);
   // An issue of this log leads here, to the entries it was found from.
   const { hash } = useLocation();
-  const led = device ? kindsOf[source].find((k) => k === logKindAt(hash, source)) : undefined;
-  const [kind, setKind] = useState<Event["kind"] | "">(led ?? "");
+  const led = device ? logAt(hash, source) : null;
+  const [kind, setKind] = useState<Event["kind"] | "">(kindsOf[source].find((k) => k === led) ?? "");
+  const [part, setPart] = useState(led && !kind ? led : "");
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (led) box.current?.scrollIntoView({ block: "start" });
   }, [led]);
   // Of all machines most entries are of no matter: a start, somebody who signed in. Of one they tell its story.
   const [bad, setBad] = useState(!device);
-  const what = { source, device, room: room || undefined, kind: kind || undefined, bad: bad || undefined };
+  const what = { source, device, room: room || undefined, kind: kind || undefined, q: part || undefined, bad: bad || undefined };
   const graph = useQuery({
     queryKey: ["device-events", "graph", what, span],
     queryFn: () => call(api.GET("/device-events/graph", { params: { query: { ...what, hours: Number(span) } } })),
     placeholderData: keepPreviousData,
   });
   const g = graph.data;
-  const [at, setAt] = usePointer(`${span}${kind}${bad}`);
+  const [at, setAt] = usePointer(`${span}${kind}${part}${bad}`);
   const list = useInfiniteQuery({
     queryKey: ["device-events", "list", what, span, page],
     queryFn: ({ pageParam }) => call(api.GET("/device-events", { params: { query: { ...what, from: Math.floor(Date.now() / 60_000) * 60_000 - Number(span) * 3_600_000, before: pageParam || undefined, limit: page + 1 } } })),
@@ -73,9 +75,17 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
     ? ([["critical", g.critical], ["warning", g.warning], ...(bad ? [] : [["info", g.info]])] as [keyof typeof colourOf, number[]][]).map(([key, values]) => ({ key, label: t(`event.level.${key}`), values, colour: colourOf[key] }))
     : [];
   return (
-    <section ref={box} className={`panel flex min-w-0 scroll-mt-16 flex-col ${className}`} aria-label={title}>
+    <section ref={box} className={`panel flex min-w-0 scroll-mt-16 flex-col ${led ? "row-marked" : ""} ${className}`} aria-label={title}>
       <div className="pane-head flex-wrap gap-x-7 gap-y-2 py-2.5">
-        <h2 className="mr-auto">{title}</h2>
+        <h2>{title}</h2>
+        <span className="mr-auto">
+          {part && (
+            <button type="button" className="tag gap-1.5" onClick={() => setPart("")} aria-label={t("event.part.clear", { part })}>
+              {part}
+              <X size={12} aria-hidden="true" />
+            </button>
+          )}
+        </span>
         {aside}
         <div className="w-[148px]">
           <Combo<Event["kind"] | ""> value={kind} onChange={(v) => setKind(v)} options={[{ value: "", label: t("event.kind.all") }, ...kindsOf[source].map((k) => ({ value: k, label: t(`event.kind.${k}`) }))]} label={t("event.kind")} />

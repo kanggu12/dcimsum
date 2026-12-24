@@ -44,8 +44,10 @@ func TestMetricsForPrometheus(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run("redfish", "ok", "", map[string]any{"bmc.power_watts": 412.5, "bmc.inlet_temp_c": 34.0, "bmc.power_state": "on"})
-	run("ssh", "ok", "", map[string]any{"load.avg_1m": 2.5, "cpu.busy_percent": 31.0})
+	run("redfish", "ok", "", map[string]any{"bmc.power_watts": 412.5, "bmc.inlet_temp_c": 34.0, "bmc.power_state": "on", "bmc.firmware": "1.21.4", "bmc.system.model": "EX-1", "bmc.bios.version": "2.4.1",
+		"bmc.psus":    []any{map[string]any{"name": "PSU1", "state": "ok", "capacity_watts": 1600.0}, map[string]any{"name": "PSU2", "state": "critical", "capacity_watts": 1600.0}},
+		"bmc.sensors": []any{map[string]any{"name": "CPU1", "kind": "temperature", "value": 80.0, "unit": "celsius", "status": "ok", "upper_critical": 95.0}, map[string]any{"name": "FAN1", "kind": "fan", "value": 9000.0, "unit": "rpm", "status": "ok"}}})
+	run("ssh", "ok", "", map[string]any{"load.avg_1m": 2.5, "cpu.busy_percent": 31.0, "pressure.cpu_percent": 12.0, "pressure.io_percent": 3.5})
 	dev = int64(a.do("POST", "/devices", map[string]any{"name": "leaf-1", "kind": "switch", "host_ip": "192.0.2.3", "snmp_enabled": true}).want(t, 201).body["id"].(float64))
 	run("snmp", "ok", "", map[string]any{"uptime.seconds": 5})
 	// A UPS that runs on its battery, a cooling unit, and a PDU that measures what a rack draws.
@@ -119,9 +121,13 @@ func TestMetricsForPrometheus(t *testing.T) {
 		`dcimsum_rack_units{site="Annex",room="Hall \"A\"",rack="A01"} 24`, `dcimsum_rack_units_used{site="Annex",room="Hall \"A\"",rack="A01"} 3`,
 		`dcimsum_rack_weight_limit_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 900.5`, `dcimsum_rack_weight_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 21.5`,
 		`dcimsum_rack_devices_without_weight{site="Annex",room="Hall \"A\"",rack="A01"} 1`, `dcimsum_rack_devices_without_weight{site="Main",room="Hall \"A\"",rack="A01"} 2`,
-		`dcimsum_device_health{device="node-1"} 1`, `dcimsum_device_health{device="never-read"} -1`, `dcimsum_device_issues{device="node-1"} 1`,
+		`dcimsum_device_health{device="node-1"} 2`, `dcimsum_device_health{device="never-read"} -1`, `dcimsum_device_issues{device="node-1"} 2`,
 		`dcimsum_device_power_watts{device="node-1"} 412.5`, `dcimsum_device_inlet_temperature_celsius{device="node-1"} 34`,
 		`dcimsum_device_cpu_usage_ratio{device="node-1"} 0.31`, `dcimsum_device_load1{device="node-1"} 2.5`,
+		`dcimsum_device_waiting_ratio{device="node-1",resource="cpu"} 0.12`, `dcimsum_device_waiting_ratio{device="node-1",resource="io"} 0.035`,
+		`dcimsum_device_powered_on{device="node-1"} 1`, `dcimsum_device_temperature_margin_celsius{device="node-1"} 15`,
+		`dcimsum_device_power_supplies{device="node-1",state="ok"} 1`, `dcimsum_device_power_supplies{device="node-1",state="failed"} 1`, `dcimsum_device_fans{device="node-1",state="ok"} 1`, `dcimsum_device_fans{device="node-1",state="failed"} 0`,
+		`dcimsum_device_bmc_info{device="node-1",model="EX-1",firmware="1.21.4",bios="2.4.1"} 1`,
 		`dcimsum_ups_battery_charge_ratio{device="ups-1"} 0.91`, `dcimsum_ups_load_ratio{device="ups-1"} 0.42`, `dcimsum_ups_on_battery{device="ups-1"} 1`, `dcimsum_ups_battery_runtime_seconds{device="ups-1"} 1500`,
 		`dcimsum_cooling_supply_temperature_celsius{device="crah-1"} 18.5`, `dcimsum_cooling_return_temperature_celsius{device="crah-1"} 29`, `dcimsum_cooling_fan_ratio{device="crah-1"} 0.65`, `dcimsum_cooling_leak{device="crah-1"} 0`,
 		`dcimsum_pdu_power_watts{device="pdu-1"} 903.5`, `dcimsum_pdu_rated_watts{device="pdu-1"} 7360`, `dcimsum_rack_power_watts{site="Main",room="Hall \"A\"",rack="A01"} 903.5`,
@@ -160,6 +166,9 @@ func TestMetricsForPrometheus(t *testing.T) {
 	run("redfish", "failed", "unreachable", nil)
 	e.srv.metrics = kept[[]byte]{}
 	_, body, _ = ask("GET", token)
+	if strings.Contains(body, `powered_on{device="node-1"}`) || !strings.Contains(body, `waiting_ratio{device="node-1",resource="cpu"}`) {
+		t.Errorf("what each side says after the BMC is gone:\n%s", body)
+	}
 	if strings.Contains(body, `power_watts{device="node-1"}`) || !strings.Contains(body, `load1{device="node-1"} 2.5`) || !strings.Contains(body, `read_timestamp_seconds{device="node-1",source="bmc"}`) {
 		t.Errorf("after the BMC is gone:\n%s", body)
 	}
