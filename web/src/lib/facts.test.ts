@@ -40,6 +40,9 @@ describe("fact values", () => {
   });
   it("writes booleans and lists in words", () => {
     expect(valueText(true, "bool", "", "en", en)).toBe("Yes");
+    // The clock of a BMC that nobody set, and one that is a little off.
+    expect(valueText(-1797433921, "number", "seconds", "en", en, "bmc.clock_offset_seconds")).toBe("Never set");
+    expect(valueText(-75, "number", "seconds", "ko", ko, "bmc.clock_offset_seconds")).toBe("-1분 15초");
     expect(valueText(false, "bool", "", "ko", ko)).toBe("아니요");
     expect(valueText(["apparmor", "yama"], "list", "", "en", en)).toBe("apparmor, yama");
     expect(valueText(null, "string", "", "en", en)).toBe("");

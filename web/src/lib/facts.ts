@@ -179,6 +179,9 @@ export const isTime = (v: unknown): v is string => typeof v === "string" && isoT
 // [the word for yes, for no]. A cooling unit's leak is said as the plan says it.
 const boolWords: Record<string, [string, string]> = { "cooling.leak": ["unit.leak", "unit.dry"] };
 
+// So many seconds behind, five years of them, is no clock that runs badly.
+const YEARS = 5 * 365 * 86400;
+
 // valueText writes a fact's value. Tables are drawn by the page, not written here. key is the
 // fact's, for the yes or no facts with words of their own.
 export function valueText(v: unknown, type: string, unit: string | undefined, locale: Locale, t: Translate, key?: string): string {
@@ -187,6 +190,8 @@ export function valueText(v: unknown, type: string, unit: string | undefined, lo
     const words = key ? boolWords[key] : undefined;
     return t(words ? words[v ? 0 : 1] : v ? "yes" : "no");
   }
+  // A BMC whose clock nobody set begins at 1970 with every start.
+  if (key === "bmc.clock_offset_seconds" && typeof v === "number" && v < -YEARS) return t("factval.clock_unset");
   if (typeof v === "number") return withUnit(locale, v, unit);
   if (Array.isArray(v)) return v.map((x) => (typeof x === "object" && x !== null ? JSON.stringify(x) : String(x))).join(", ");
   if (typeof v === "object") return JSON.stringify(v);

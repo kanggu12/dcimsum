@@ -296,7 +296,7 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	}
 	// Every kind that came with this release is left out, and none that there was. What came later and says that
 	// the hardware is broken is not: who wants to hear of everything wants to hear of that.
-	broken := []string{"bmc.log", "kernel.hardware", "dimm", "gpu_fault", "bmc.other_machine", "tool.stuck", "pci_link"}
+	broken := []string{"bmc.log", "kernel.hardware", "dimm", "gpu_fault", "bmc.other_machine", "filesystem.hung", "tool.stuck", "pci_link"}
 	fresh := []string{}
 	for _, code := range health.Kinds() {
 		if slices.Contains(broken, code) {
