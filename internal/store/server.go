@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -148,7 +149,11 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 	if err := s.nameHere(ctx, raw); err != nil {
 		return nil, err
 	}
-	open := func(conns int, writes bool, met func(context.Context, driver.Conn) error) *sql.DB {
+	reads := start
+	if limit := s.readLimit(longestRead); limit != "" {
+		reads = append(slices.Clone(start), limit)
+	}
+	open := func(conns int, writes bool, start []string, met func(context.Context, driver.Conn) error) *sql.DB {
 		db := sql.OpenDB(&connector{Connector: raw, d: s.d, start: start, met: met, age: &s.age, scoping: s.scoping, writes: writes})
 		db.SetMaxOpenConns(conns)
 		db.SetMaxIdleConns(conns)
@@ -159,7 +164,7 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 	}
 	// One writer, as with SQLite. What says that this server is there goes beside it and beside the
 	// reads: a large write must not make it look gone.
-	s.w, s.r, s.side = open(1, true, s.noteSession), open(min(16, max(4, runtime.NumCPU())), false, nil), open(2, true, nil)
+	s.w, s.r, s.side = open(1, true, start, s.noteSession), open(min(16, max(4, runtime.NumCPU())), false, reads, nil), open(2, true, start, nil)
 	if migrate {
 		if err := s.Migrate(ctx); err != nil {
 			s.Close()
@@ -167,6 +172,22 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 		}
 	}
 	return s, nil
+}
+
+// longestRead is how long a MySQL or a MariaDB goes on with one question. Those do not notice that whoever asked has gone,
+// as PostgreSQL is told, and would go on to the end for nobody.
+const longestRead = 5 * time.Minute
+
+// readLimit is the SQL that has a connection which reads give up on a question after a time, 0 for never; empty where
+// there is no need of it.
+func (s *Store) readLimit(after time.Duration) string {
+	switch s.kind {
+	case MySQL:
+		return fmt.Sprintf("SET SESSION max_execution_time = %d", after.Milliseconds())
+	case MariaDB:
+		return fmt.Sprintf("SET SESSION max_statement_time = %d", int(after.Seconds()))
+	}
+	return ""
 }
 
 // The oldest releases the tests run on.

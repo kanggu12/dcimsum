@@ -147,7 +147,8 @@ func (s *Server) registerSystem(api huma.API) {
 	la.Description += adminsOnlyAudit
 	huma.Register(api, la,
 		func(ctx context.Context, in *AuditInput) (*List[model.AuditEntry], error) {
-			v, err := s.store.ListAudit(ctx, s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Q: in.Q, Action: in.Action, Before: in.Before,
+			// The log is for operators, and of somebody who is one of some places it is that of these.
+			v, err := s.store.ListAudit(store.Operating(ctx), s.store.Read(), store.AuditFilter{Entity: in.Entity, EntityID: in.EntityID, UserID: in.UserID, Q: in.Q, Action: in.Action, Before: in.Before,
 				Since: millisOf(in.Since), Until: millisOf(in.Until), Limit: in.Limit, Hidden: hiddenAudit(ctx)})
 			return listOf(s, ctx, v, err)
 		})
@@ -155,7 +156,7 @@ func (s *Server) registerSystem(api huma.API) {
 	ga.Description += adminsOnlyAudit
 	huma.Register(api, ga,
 		func(ctx context.Context, in *IDInput) (*struct{ Body *model.AuditEntry }, error) {
-			v, err := s.store.GetAudit(ctx, s.store.Read(), in.ID)
+			v, err := s.store.GetAudit(store.Operating(ctx), s.store.Read(), in.ID)
 			if err == nil && slices.Contains(hiddenAudit(ctx), v.Entity) {
 				// Not found, as an entry that does not exist: a refusal would say there is one.
 				err = store.ErrNotFound

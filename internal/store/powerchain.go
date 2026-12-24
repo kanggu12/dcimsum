@@ -391,6 +391,20 @@ func (s *Store) SetPDUCircuit(ctx context.Context, tx *sql.Tx, deviceID int64, c
 	if err != nil {
 		return err
 	}
+	// Out of a circuit as into one: it takes the role where the panel hangs, as a cable takes it at both ends.
+	was, err := s.PDUCircuit(ctx, tx, deviceID)
+	if err != nil {
+		return err
+	}
+	if was != nil && !sameID(was, circuitID) {
+		err := mayChange(ctx, tx, "power_circuits", *was)
+		if errors.Is(err, ErrNotFound) {
+			err = &PlaceError{Detail: refusedFor("power_circuits")}
+		}
+		if err != nil {
+			return err
+		}
+	}
 	if circuitID == nil {
 		_, err = tx.ExecContext(ctx, "DELETE FROM pdu_circuits WHERE device_id = ?", deviceID)
 		return err

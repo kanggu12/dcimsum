@@ -163,8 +163,9 @@ func panelCables(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInpu
 			taken[name] = a.cable
 		}
 		if err != nil {
+			// By the ends that the person sees: the other one can be at a device of others.
 			var names string
-			if err := tx.QueryRowContext(ctx, "SELECT group_concat(d.name || ' ' || e.port, ' - ' ORDER BY e.side) FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ?", a.cable).Scan(&names); err != nil {
+			if err := (seen{tx}).QueryRowContext(ctx, "SELECT coalesce(group_concat(d.name || ' ' || e.port, ' - ' ORDER BY e.side), '') FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ?", a.cable).Scan(&names); err != nil {
 				return nil, err
 			}
 			return nil, &FieldError{Code: "invalid", Field: "panel_ports", Detail: fmt.Sprintf("a cable is in port %s: %v", a.port, err),

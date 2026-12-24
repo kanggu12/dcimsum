@@ -61,7 +61,7 @@ func TestSignInToSomePlaces(t *testing.T) {
 	edit := func(c *client, rack any, want int) {
 		t.Helper()
 		r := c.do("GET", fmt.Sprintf("/racks/%v", rack), nil)
-		b := map[string]any{"room_id": south, "name": "S1", "x_mm": 0, "y_mm": 600, "team_id": ml}
+		b := map[string]any{"room_id": south, "name": "S1", "x_mm": 0, "y_mm": 0, "description": "changed", "team_id": ml}
 		if got := c.do("PUT", fmt.Sprintf("/racks/%v", rack), b, "If-Match", r.header.Get("ETag")); got.status != want {
 			t.Errorf("a change of the rack: %d %s, want %d", got.status, got.raw, want)
 		}

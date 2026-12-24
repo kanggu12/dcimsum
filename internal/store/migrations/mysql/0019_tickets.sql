@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   phase VARCHAR(32) NOT NULL DEFAULT '' CHECK (phase IN ('', 'new', 'doing', 'done')),
   back_to VARCHAR(64) NOT NULL DEFAULT '',
   gone BIGINT NOT NULL DEFAULT 0 CHECK (gone IN (0, 1)),
+  linked BIGINT NOT NULL DEFAULT 0,
   created_by LONGTEXT NOT NULL DEFAULT (''),
   created_at BIGINT NOT NULL,
   changed_at BIGINT,

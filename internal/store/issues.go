@@ -140,6 +140,8 @@ type openIssue struct {
 	limit  sql.NullFloat64
 	unit   string
 	detail string
+	part   health.Part
+	other  health.Part
 	// acked is whether someone has said they know of it.
 	acked bool
 	// What it is and since when: filled in by openPlaced.
@@ -152,7 +154,7 @@ func (o *openIssue) same(i *health.Issue) bool {
 	as := func(was sql.NullFloat64, is *float64) bool {
 		return was.Valid == (is != nil) && (is == nil || was.Float64 == *is)
 	}
-	return o.level == i.Level && o.unit == i.Unit && o.detail == i.Detail && as(o.value, i.Value) && as(o.limit, i.Limit)
+	return o.level == i.Level && o.unit == i.Unit && o.detail == i.Detail && o.part == i.Part && o.other == i.Other && as(o.value, i.Value) && as(o.limit, i.Limit)
 }
 
 // recomputeIssues finds a device's faults again, opens the new ones and closes those that are
@@ -344,7 +346,8 @@ func saveIssues(ctx context.Context, tx *sql.Tx, at place, open map[string]openI
 			if o.level == health.Warning && i.Level == health.Critical {
 				worse = ", acked_at = NULL, acked_by = '', ack_note = ''"
 			}
-			if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, limit_value = ?, unit = ?, detail = ?"+worse+" WHERE id = ?", i.Level, i.Value, i.Limit, i.Unit, i.Detail, o.id); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, limit_value = ?, unit = ?, detail = ?, part_level = ?, part_id = ?, other_level = ?, other_id = ?"+worse+" WHERE id = ?",
+				i.Level, i.Value, i.Limit, i.Unit, i.Detail, i.Part.Level, placeID(i.Part.ID), i.Other.Level, placeID(i.Other.ID), o.id); err != nil {
 				return err
 			}
 			if worse != "" && o.acked {
@@ -356,8 +359,8 @@ func saveIssues(ctx context.Context, tx *sql.Tx, at place, open map[string]openI
 			}
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, rack_id, room_id, code, subject, level, value, limit_value, unit, detail, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			placeID(at.device), placeID(at.rack), placeID(at.room), i.Code, i.Subject, i.Level, i.Value, i.Limit, i.Unit, i.Detail, now); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, rack_id, room_id, code, subject, level, value, limit_value, unit, detail, part_level, part_id, other_level, other_id, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			placeID(at.device), placeID(at.rack), placeID(at.room), i.Code, i.Subject, i.Level, i.Value, i.Limit, i.Unit, i.Detail, i.Part.Level, placeID(i.Part.ID), i.Other.Level, placeID(i.Other.ID), now); err != nil {
 			return err
 		}
 	}

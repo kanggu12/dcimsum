@@ -335,6 +335,10 @@ func checkReservation(ctx context.Context, tx *sql.Tx, id int64, in *model.RackR
 	if err != nil {
 		return err
 	}
+	// Before anything is said of what the rack has.
+	if err := mayPutInto(ctx, tx, &in.RackID); err != nil {
+		return err
+	}
 	if in.PositionU < 1 || in.PositionU > height {
 		return &FieldError{Code: "out_of_rack", Field: "position_u", Detail: fmt.Sprintf("the rack has units 1 to %d; %d is not one of them", height, in.PositionU)}
 	}
@@ -352,7 +356,7 @@ func checkReservation(ctx context.Context, tx *sql.Tx, id int64, in *model.RackR
 		return err
 	}
 	if len(others) > 0 {
-		return reservedError(others)
+		return reservedError(ctx, tx, others)
 	}
 	if force {
 		return nil
@@ -379,14 +383,25 @@ func reservationsAt(ctx context.Context, q querier, rack int64, p Placement, not
 	return slices.DeleteFunc(list, func(r model.RackReservation) bool { return !Overlaps(p, holds(&r.RackReservationInput)) }), nil
 }
 
-// reservedError is the refusal of units that others reserved: whose they are, what for and until when.
-func reservedError(list []model.RackReservation) *FieldError {
+// reservedError is the refusal of units that others reserved: whose they are, what for and until when. Of a reservation
+// that the person does not see it says the units.
+func reservedError(ctx context.Context, q querier, list []model.RackReservation) error {
 	refs := make([]Ref, len(list))
 	words := make([]string, len(list))
 	for i := range list {
 		r := &list[i]
 		refs[i] = Ref{Entity: "rack_reservation", ID: r.ID, Name: r.Name, By: r.KeptBy}
-		words[i] = unitsOf(&r.RackReservationInput) + " for " + r.Name
+	}
+	refs, err := unseen(ctx, q, refs)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		r := &list[i]
+		if words[i] = unitsOf(&r.RackReservationInput); refs[i].Unseen {
+			continue
+		}
+		words[i] += " for " + r.Name
 		if r.KeptBy != "" {
 			words[i] += " by " + r.KeptBy
 		}
@@ -450,7 +465,7 @@ func (s *Store) CreateRackReservations(ctx context.Context, tx *sql.Tx, in []mod
 
 // UpdateRackReservation replaces a reservation if it is still at version. It stays its maker's, whoever changes it.
 func (s *Store) UpdateRackReservation(ctx context.Context, tx *sql.Tx, id, version int64, in *model.RackReservationInput) error {
-	was, err := s.GetRackReservation(ctx, tx, id)
+	was, err := s.GetRackReservation(ctx, seen{tx}, id)
 	if err != nil {
 		return err
 	}
@@ -476,20 +491,25 @@ func (s *Store) DeleteRackReservation(ctx context.Context, tx *sql.Tx, id, versi
 // StoreFor stores devices that come for the reservations named, with store, and ends each reservation for which as
 // many came as it is for: came is how many of the devices stored are in a rack. Those that take its units leave it
 // one by one as they are stored; one whose devices went to other units of its rack ends here. A reservation that is
-// gone by now is passed over: its units are free, or somebody else's.
+// gone by now is passed over: its units are free, or somebody else's. So is one that the person does not see.
 func (s *Store) StoreFor(ctx context.Context, tx *sql.Tx, ids []int64, store func(ctx context.Context) error, came func(rack int64) int64) error {
 	var named []*model.RackReservation
+	var theirs []int64
 	for _, id := range ids {
-		r, err := s.GetRackReservation(ctx, tx, id)
+		r, err := s.GetRackReservation(ctx, seen{tx}, id)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		named = append(named, r)
+		// To come for one is to change it.
+		if err := mayChange(ctx, tx, "rack_reservations", id); err != nil {
+			return err
+		}
+		named, theirs = append(named, r), append(theirs, id)
 	}
-	if err := store(ForReservations(ctx, ids)); err != nil {
+	if err := store(ForReservations(ctx, theirs)); err != nil {
 		return err
 	}
 	ended := false

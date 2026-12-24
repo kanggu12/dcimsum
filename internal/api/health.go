@@ -200,7 +200,19 @@ func (s *Server) registerHealth(api huma.API) {
 					}
 					edits, out.Body.Changed = append(edits, e), out.Body.Changed+1
 				}
-				return nil
+				if len(edits) > 0 {
+					return nil
+				}
+				// They are as was asked for already. Whether the person may say so is asked of them all the same.
+				list, _, err = s.store.ListIssues(ctx, store.Seen(tx), store.IssueFilter{IDs: in.Body.IDs, Told: in.Body.Told, Limit: store.MaxPage})
+				if err != nil || len(list) == 0 {
+					return err
+				}
+				known := make([]int64, len(list))
+				for i := range list {
+					known[i] = list[i].ID
+				}
+				return s.store.MayChange(ctx, tx, "issues", known...)
 			})
 			if err != nil {
 				return nil, s.fail(ctx, err)

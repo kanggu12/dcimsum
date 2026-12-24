@@ -23,8 +23,9 @@ var plantKeys = []string{"ups.on_battery", "ups.output_source", "ups.charge_pct"
 // stand for: a sensor on the plan is a device of its own, or one that is plugged into another.
 var objectKinds = map[string][]string{"cooling": {"cooling"}, "ups": {"ups"}, "sensor": {"sensor", "pdu", "ups", "cooling"}}
 
-// checkObjectDevice holds the device of a room object to one that is there, of the object's kind.
-func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput) error {
+// checkObjectDevice holds the device of a room object to one that is there, of the object's kind. was is the device that
+// the object stands for already, nil for none.
+func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput, was *int64) error {
 	if in.Probe != "" && (in.DeviceID == nil || in.Kind != "sensor") {
 		return &FieldError{Code: "invalid", Field: "probe", Detail: "a probe is one of the sensors of a device that a sensor on the plan stands for"}
 	}
@@ -35,12 +36,17 @@ func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput
 	if len(kinds) == 0 {
 		return &FieldError{Code: "invalid", Field: "device_id", Detail: "only a cooling unit, a UPS or a sensor on the plan stands for a device; a " + in.Kind + " does not"}
 	}
-	var kind string
-	err := q.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", *in.DeviceID).Scan(&kind)
-	if err == sql.ErrNoRows {
-		return &FieldError{Code: "not_found", Field: "device_id", Detail: fmt.Sprintf("there is no device with id %d", *in.DeviceID)}
+	if err := mustExist(ctx, q, "devices", in.DeviceID, "device_id"); err != nil {
+		return err
 	}
-	if err != nil {
+	// It stands on the floor of the room then, and is of who has the room: that is for who may take it there.
+	if !sameID(in.DeviceID, was) {
+		if err := mayChange(ctx, q, "devices", *in.DeviceID); err != nil {
+			return err
+		}
+	}
+	var kind string
+	if err := (seen{q}).QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", *in.DeviceID).Scan(&kind); err != nil {
 		return err
 	}
 	if !slices.Contains(kinds, kind) {

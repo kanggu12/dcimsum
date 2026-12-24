@@ -76,8 +76,12 @@ type hourOf struct {
 	hour int64
 }
 
-// Which devices a graph is of: those of a rack, of a room, of a team, or all.
-type placeScope struct{ room, rack, team int64 }
+// Which devices a graph is of: those of a rack, of a room, of a team, or all. only is a condition for those of them that are
+// added up here, for what is not kept of the others by itself.
+type placeScope struct {
+	room, rack, team int64
+	only             string
+}
 
 // where is the SQL for the devices, as d with its rack as r.
 func (p placeScope) where() (string, []any) {
@@ -88,6 +92,8 @@ func (p placeScope) where() (string, []any) {
 		return " AND r.room_id = ?", []any{p.room}
 	case p.team != 0:
 		return " AND " + ofTeam + " = ?", []any{p.team}
+	case p.only != "":
+		return " AND " + p.only, nil
 	}
 	return "", nil
 }
@@ -571,12 +577,15 @@ func (s *Store) hoursOfPlaces(ctx context.Context, q querier, kind string, scope
 	if err != nil {
 		return nil, err
 	}
-	if sc := scopeOf(ctx); kind == "all" && sc != nil && !sc.noTeams() && !sc.noPlaces() {
-		// Their rooms and their teams overlap, and what is kept of each does not say by how much.
-		first, last = 1, 0
-	}
 	out := map[hourOf]*placeHour{}
-	if lo, hi := max(from, first), min(to, last); lo <= hi {
+	lo, hi := max(from, first), min(to, last)
+	if sc := scopeOf(ctx); kind == "all" && sc != nil && !sc.noTeams() && !sc.noPlaces() {
+		if lo <= hi {
+			if out, err = s.hoursOfBoth(ctx, q, lo, hi); err != nil {
+				return nil, err
+			}
+		}
+	} else if lo <= hi {
 		which, args := "place_id = ?", []any{kind, scope.area().id, lo, hi}
 		if kind != scope.area().kind {
 			which, args = "place_id IN (SELECT id FROM racks)", []any{kind, lo, hi}
@@ -621,6 +630,76 @@ func (s *Store) hoursOfPlaces(ctx context.Context, q querier, kind string, scope
 		}
 	}
 	return out, nil
+}
+
+// hoursOfBoth are the kept hours, all together, of somebody who has places and teams. What is kept of the two overlaps
+// where a team has something in their rooms: so it is their rooms, the racks elsewhere that are all of their teams, and
+// the devices of the teams in the racks of others or in none, which alone are added up here.
+func (s *Store) hoursOfBoth(ctx context.Context, q querier, from, to int64) (map[hourOf]*placeHour, error) {
+	rooms, err := ids(ctx, q, "SELECT id FROM my_rooms")
+	if err != nil {
+		return nil, err
+	}
+	there, err := ids(ctx, q, "SELECT DISTINCT d.rack_id FROM devices d WHERE d.rack_id IS NOT NULL AND d.rack_id NOT IN (SELECT id FROM room_racks)")
+	if err != nil {
+		return nil, err
+	}
+	whole := map[int64]int64{}
+	for _, rack := range there {
+		// Seen without its room, one of its devices is of a team of theirs: they all are when they are of one team.
+		whole[rack] = 1
+	}
+	if whole, err = s.soleOwners(ctx, q, placeScope{}, whole); err != nil {
+		return nil, err
+	}
+	var racks, mixed []int64
+	for _, rack := range there {
+		if whole[rack] != 0 {
+			racks = append(racks, rack)
+		} else {
+			mixed = append(mixed, rack)
+		}
+	}
+	out, err := s.addUpPlaces(ctx, q, placeScope{only: "(d.rack_id IS NULL OR d.rack_id IN (" + inList(mixed) + "))"}, from, to, true, mostPeakHours)
+	if err != nil {
+		return nil, err
+	}
+	all := area{"all", 0}
+	for k, v := range out {
+		if k.area != all {
+			delete(out, k)
+		} else if v.peak == nil {
+			// Too many to look for it: no lower than what they draw on average.
+			v.peak = v.watts
+		}
+	}
+	add := func(a, b *float64) *float64 {
+		if a == nil || b == nil {
+			return cmp.Or(a, b)
+		}
+		v := *a + *b
+		return &v
+	}
+	// By the ids of what is theirs, as the hours of a place are found by them in the index.
+	rows, err := q.QueryContext(Everything(ctx), "SELECT hour, sum(watts), sum(peak), CAST(sum(devices) AS INTEGER), CAST(sum(metered) AS INTEGER), max(inlet) FROM place_hours"+
+		" WHERE (kind = 'room' AND place_id IN ("+inList(rooms)+") OR kind = 'rack' AND place_id IN ("+inList(racks)+")) AND hour >= ? AND hour <= ? GROUP BY hour", from, to)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		k := hourOf{area: all}
+		var v placeHour
+		if err := rows.Scan(&k.hour, &v.watts, &v.peak, &v.devices, &v.metered, &v.inlet); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if more := out[k]; more != nil {
+			v.watts, v.peak, v.inlet = add(v.watts, more.watts), add(v.peak, more.peak), higher(v.inlet, more.inlet)
+			v.devices, v.metered = v.devices+more.devices, v.metered+more.metered
+		}
+		out[k] = &v
+	}
+	return out, closeRows(rows)
 }
 
 // settled is how long after the end of an hour nothing is stored in it any more: a run that ended with

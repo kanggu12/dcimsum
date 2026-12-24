@@ -662,9 +662,13 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 		return 0, nil, err
 	}
 	for i, c := range devices {
-		d, err := s.GetStoredDevice(ctx, tx, c.ID)
+		// As the one who copies sees it: what stands elsewhere and is not theirs is not there.
+		d, err := s.GetStoredDevice(ctx, seen{tx}, c.ID)
+		if errors.Is(err, ErrNotFound) {
+			err = &FieldError{Code: "not_found", Field: "id", Detail: fmt.Sprintf("there is no device with id %d", c.ID)}
+		}
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, inDevice(i, err)
 		}
 		if d.RackID == nil || *d.RackID != id {
 			return 0, nil, inDevice(i, &FieldError{Code: "invalid", Field: "id", Detail: d.Name + " is not in the rack"})

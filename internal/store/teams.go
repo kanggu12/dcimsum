@@ -671,8 +671,23 @@ func (s *Store) UpdateTeam(ctx context.Context, tx *sql.Tx, id, version int64, i
 	return writeTeam(ctx, tx, id, in)
 }
 
-// DeleteTeam deletes a team. Its racks and devices stay and are nobody's, which is a change of each of them.
+// DeleteTeam deletes a team that no alert channel picks by. Its racks and devices stay and are nobody's, which is a change
+// of each of them.
 func (s *Store) DeleteTeam(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	// A channel for this team alone would tell nobody of anything from then on, and look as if it did.
+	channels, err := s.ListAlertChannels(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var blockers []Ref
+	for _, c := range channels {
+		if slices.Contains(c.Only.TeamIDs, id) || slices.Contains(c.Except.TeamIDs, id) {
+			blockers = append(blockers, Ref{Entity: "alert_channel", ID: c.ID, Name: c.Name})
+		}
+	}
+	if len(blockers) > 0 {
+		return &InUseError{Detail: "alert channels pick by this team", Blockers: blockers}
+	}
 	for _, t := range []string{"racks", "devices"} {
 		if _, err := tx.ExecContext(ctx, "UPDATE "+t+" SET team_id = NULL, version = version + 1, updated_at = ? WHERE team_id = ?", model.Now(), id); err != nil {
 			return err

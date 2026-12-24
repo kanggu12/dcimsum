@@ -943,6 +943,11 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 	}
 	items := drift.Compute(r, o)
+	// Which device what is on record names, for who is told of it.
+	peers := map[string]int64{}
+	for i := range r.Cables {
+		peers[r.Cables[i].LocalPort] = r.Cables[i].PeerID
+	}
 	// Keep when each disagreement was first seen: an item that stays keeps its since.
 	since := map[[2]string]model.Millis{}
 	rows, err = tx.QueryContext(ctx, "SELECT kind, field, since FROM drift_items WHERE device_id = ?", deviceID)
@@ -965,13 +970,17 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		return err
 	}
 	now := model.Now()
-	b := batch{tx: tx, into: "INSERT INTO drift_items (device_id, kind, field, recorded, observed, since)", after: " ON CONFLICT DO NOTHING"}
+	b := batch{tx: tx, into: "INSERT INTO drift_items (device_id, kind, field, recorded, observed, peer_id, since)", after: " ON CONFLICT DO NOTHING"}
 	for _, it := range items {
 		at, ok := since[[2]string{it.Kind, it.Field}]
 		if !ok {
 			at = now
 		}
-		if err := b.add(ctx, deviceID, it.Kind, it.Field, it.Recorded, it.Observed, at); err != nil {
+		var peer any
+		if it.Kind == "cable" {
+			peer = placeID(peers[it.Field])
+		}
+		if err := b.add(ctx, deviceID, it.Kind, it.Field, it.Recorded, it.Observed, peer, at); err != nil {
 			return err
 		}
 	}

@@ -70,7 +70,9 @@ everything who is an operator in Seoul. A change of the places asks the people o
 every change of a provider does, and their API tokens have the new places at once.
 
 A team takes its people from a group in the same way, on the page **Teams**: whoever is in the group sees the racks and
-devices of the team. [Teams and places](features.md#teams-and-places) says what that comes to.
+devices of the team. [Teams and places](features.md#teams-and-places) says what that comes to. Of the way that leads to
+a device through jump hosts they see the name; the address of a jump host stands in the check of a connection, and in
+why a console did not open.
 
 In a directory a group is written by its own name or by its whole DN. Keycloak's groups are written with or without the
 slash in front. With SAML a group is written as the provider sends it, which a [try](#saml-20) shows.

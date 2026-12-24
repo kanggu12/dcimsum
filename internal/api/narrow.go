@@ -53,7 +53,7 @@ var placed = map[string]string{
 	"listIssues": "", "getIssuesGraph": "", "ackIssue": "issues", "ackIssues": "", "listEvents": "", "getEventsGraph": "",
 	"listSystems": "", "listBMCs": "", "listDrift": "", "listDuplicates": "", "listOutliers": "", "acceptDrift": "",
 	"listJobs": "", "getJob": "jobs", "listJobRuns": "jobs", "cancelJob": "jobs",
-	"listAudit": "", "listAuditActors": "", "getAudit": "audit",
+	"listAudit": "", "listAuditActors": "", "getAudit": "",
 
 	"listCables": "", "getCable": "cables", "traceCable": "cables", "createCable": "", "updateCable": "cables", "deleteCable": "cables", "connectPorts": "",
 	"listCableLinks": "", "getCableMap": "",

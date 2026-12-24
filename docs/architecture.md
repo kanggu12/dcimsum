@@ -270,7 +270,8 @@ code that asks:
 
 - **Reading.** Each statement that reads for such a person gets a view in front of every table that it names, under the
   table's own name, with the rows that are theirs. So a new list or a new number is held to it without knowing of it. A
-  table without such a rule fails a test. For whoever sees everything the statement stays as it was.
+  table without such a rule is refused to them, and fails a test. For whoever sees everything the statement stays as it
+  was.
 - **Changing.** A change is looked at once more in the transaction that makes it, before it and after it, as a move can
   take a thing out of a place. What they do not see answers 404, and what they see and may not change 403.
 - **Asking at all.** An operation is closed to them until it is on the list of those that are for a place. That leaves

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -1344,7 +1345,7 @@ func undoBlock(ctx context.Context, q querier, st *model.WorkStep, w stepWas, d 
 			}
 			for _, r := range way {
 				if !slices.Contains(w.Over, r.ID) {
-					return changed("the place %s stood in, %s, holds %s now", d.Name, placeWords(w.From.RackName, w.From.PositionU), r.Name)
+					return changed("the place %s stood in, %s, holds %s now", d.Name, placeWords(w.From.RackName, w.From.PositionU), cmp.Or(r.Name, "another device"))
 				}
 			}
 		}

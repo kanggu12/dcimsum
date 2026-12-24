@@ -103,6 +103,10 @@ func (s *Store) PlanMoveCables(ctx context.Context, tx *sql.Tx, order, id int64)
 		if p.StepID != nil {
 			continue
 		}
+		// One that goes to a device of others is not theirs to take out, and they do not see where it goes.
+		if err := mayChange(ctx, tx, "cables", p.CableID); err != nil {
+			return 0, err
+		}
 		c, err := s.GetCable(ctx, tx, p.CableID)
 		if err != nil {
 			return 0, err
@@ -192,7 +196,8 @@ func (s *Store) beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, order,
 		side    string
 		outlets sql.NullInt64
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT d.id, d.rack_id, d.kind, d.name, coalesce(u.side, ''), d.pdu_outlets FROM devices d
+	// Those that the person sees: a PDU of others in the new rack is not one to plug into.
+	rows, err := (seen{tx}).QueryContext(ctx, `SELECT d.id, d.rack_id, d.kind, d.name, coalesce(u.side, ''), d.pdu_outlets FROM devices d
 		LEFT JOIN pdu_circuits l ON l.device_id = d.id LEFT JOIN power_circuits c ON c.id = l.circuit_id
 		LEFT JOIN power_panels p ON p.id = c.panel_id LEFT JOIN power_sources u ON u.id = p.source_id
 		WHERE d.kind IN ('pdu', 'ups') AND d.rack_id IN (?, ?)`, from, to)

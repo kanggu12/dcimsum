@@ -899,6 +899,8 @@ type rackPlace struct {
 	// height and down are the rack's units and whether NetBox numbers them from the top.
 	height int64
 	down   bool
+	// tenant is whose the rack is, 0 for nobody.
+	tenant int64
 }
 
 // converter turns what was read into a document, noting what it cannot carry over.
@@ -1135,7 +1137,7 @@ func (c *converter) racks() {
 			case start != 1:
 				c.note(key, "units_from", Values{"start": start, "lower": start - 1}, fmt.Sprintf("NetBox numbers its units from %d and dcimsum from 1: unit %d is unit 1, and every device is %d lower in the numbering", start, start, start-1))
 			}
-			c.rackAt[k.ID] = rackPlace{site: room.Site, room: room.Name, name: k.Name, start: start, height: k.UHeight, down: k.DescUnits}
+			c.rackAt[k.ID] = rackPlace{site: room.Site, room: room.Name, name: k.Name, start: start, height: k.UHeight, down: k.DescUnits, tenant: tenantID(k.Tenant)}
 		}
 		c.doc.Rooms = append(c.doc.Rooms, room)
 	}
@@ -1205,6 +1207,14 @@ func (c *converter) teamOf(t *nbTenant) *string {
 	}
 	name := c.tenantName[t.ID]
 	return &name
+}
+
+// tenantID is the id of a tenant, 0 for none.
+func tenantID(t *nbTenant) int64 {
+	if t == nil {
+		return 0
+	}
+	return t.ID
 }
 
 // roles carries the device roles over, and keeps the device types for the devices' heights.
@@ -1418,6 +1428,10 @@ func (c *converter) devices() {
 				continue
 			}
 			out.Site, out.Room, out.Rack = at.site, at.room, at.name
+			if out.Has["team"] && at.tenant == tenantID(v.Tenant) {
+				// It is of the team of its rack then, and goes with the rack to another.
+				out.Team = ""
+			}
 			out.Has["site"], out.Has["room"], out.Has["rack"], out.Has["position_u"] = true, true, true, true
 			// In a rack with no unit (a child in a bay, or one not placed yet) the position is left
 			// empty, which an update also writes.

@@ -139,6 +139,22 @@ func (s *Store) UpdateRoom(ctx context.Context, tx *sql.Tx, id, version int64, i
 	if err := mustExist(ctx, tx, "sites", &in.SiteID, "site_id"); err != nil {
 		return err
 	}
+	// A room that goes to another site goes out of what the operators of the one have and into that of the other, with all
+	// that is in it: it takes both.
+	if limited(ctx) {
+		if err := mayChange(ctx, tx, "rooms", id); err != nil {
+			return err
+		}
+		var now int64
+		if err := tx.QueryRowContext(ctx, "SELECT site_id FROM rooms WHERE id = ?", id).Scan(&now); err != nil {
+			return err
+		}
+		if now != in.SiteID {
+			if err := mayTakeFrom(ctx, tx, now, in.SiteID); err != nil {
+				return err
+			}
+		}
+	}
 	return updateRow(ctx, tx, "rooms", id, version, in, func() (any, error) { return s.GetRoom(ctx, seen{tx}, id) })
 }
 
@@ -199,7 +215,7 @@ func (s *Store) CreateRoomObject(ctx context.Context, tx *sql.Tx, in *model.Room
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return 0, err
 	}
-	if err := checkObjectDevice(ctx, tx, in); err != nil {
+	if err := checkObjectDevice(ctx, tx, in, nil); err != nil {
 		return 0, err
 	}
 	sizeWords(in)
@@ -219,7 +235,14 @@ func (s *Store) UpdateRoomObject(ctx context.Context, tx *sql.Tx, id, version in
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return err
 	}
-	if err := checkObjectDevice(ctx, tx, in); err != nil {
+	if err := mayChange(ctx, tx, "room_objects", id); err != nil {
+		return err
+	}
+	var was *int64
+	if err := tx.QueryRowContext(ctx, "SELECT device_id FROM room_objects WHERE id = ?", id).Scan(&was); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err := checkObjectDevice(ctx, tx, in, was); err != nil {
 		return err
 	}
 	sizeWords(in)
@@ -575,6 +598,9 @@ func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, i
 		return err
 	}
 	if err := mayStandIn(ctx, tx, id, in.RoomID); err != nil {
+		return err
+	}
+	if err := mayReshape(ctx, tx, id, in); err != nil {
 		return err
 	}
 	if err := mustExist(ctx, tx, "teams", in.TeamID, "team_id"); err != nil {

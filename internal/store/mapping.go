@@ -183,6 +183,15 @@ func insertID(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64
 // version. It counts the version up and sets updated_at. A row at another version is a
 // *VersionError with the row as it is now (got by current); no row is ErrNotFound.
 func updateRow(ctx context.Context, tx *sql.Tx, table string, id, version int64, in any, current func() (any, error)) error {
+	if err := mayChange(ctx, tx, table, id); err != nil {
+		return err
+	}
+	return updateAsked(ctx, tx, table, id, version, in, current)
+}
+
+// updateAsked is updateRow for a thing that is of a place by the rows of another table as well: the caller has asked for
+// it (mayChange) before those were written.
+func updateAsked(ctx context.Context, tx *sql.Tx, table string, id, version int64, in any, current func() (any, error)) error {
 	cols, args := values(in)
 	if err := tidyName(cols, args); err != nil {
 		return err
@@ -190,9 +199,6 @@ func updateRow(ctx context.Context, tx *sql.Tx, table string, id, version int64,
 	set := make([]string, len(cols))
 	for i, c := range cols {
 		set[i] = c.name + " = ?"
-	}
-	if err := mayChange(ctx, tx, table, id); err != nil {
-		return err
 	}
 	args = append(args, model.Now(), id, version)
 	q := "UPDATE " + table + " SET " + strings.Join(set, ", ") + ", version = version + 1, updated_at = ? WHERE id = ? AND version = ?"

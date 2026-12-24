@@ -616,7 +616,7 @@ func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[s
 			ids = append(ids, k.id)
 		}
 		if len(ids) == 0 {
-			of := map[string]string{"getRole": "device_roles", "getDeviceModel": "device_models"}[o.OperationID]
+			of := map[string]string{"getRole": "device_roles", "getDeviceModel": "device_models", "getAudit": "audit"}[o.OperationID]
 			if of == "" {
 				of = table
 			}

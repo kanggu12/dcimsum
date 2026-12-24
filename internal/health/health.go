@@ -213,6 +213,15 @@ type Issue struct {
 	Unit  string
 	// Detail is what else there is to say: the class of a failure, a service's description.
 	Detail string
+	// Part is the part of the chain of power that Subject names, and Other the one that Detail names. Who does not see
+	// one of them is told of the fault without its name.
+	Part, Other Part
+}
+
+// Part is a part of the chain of power: its level (source, panel, circuit or pdu) and its id there.
+type Part struct {
+	Level string
+	ID    int64
 }
 
 // Short is what a fault is about in as much text as an index of every database takes. A file system can have a

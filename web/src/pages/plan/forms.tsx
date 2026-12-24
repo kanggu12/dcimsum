@@ -22,6 +22,7 @@ import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
 import { footprint, freeSpot, leftOut, overlaps, type Box } from "../../lib/floor";
 import { mergeMine } from "../../lib/merge";
+import { mayAt } from "../../lib/where";
 import { solid } from "./tools";
 
 export const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
@@ -539,8 +540,11 @@ export function RackForm({
   const limit = (k: "width_mm" | "depth_mm" | "height_u", min: number, max: number) => fe(k) ?? (f[k] < min || f[k] > max ? t("field.range", { min, max }) : undefined);
   const out = { width: limit("width_mm", 100, 3000), depth: limit("depth_mm", 100, 3000), height: limit("height_u", 1, 100) };
   const ok = !!f.name.trim() && [f.width_mm, f.depth_mm].every((v) => v >= 100 && v <= 3000) && f.height_u >= 1 && f.height_u <= 100;
+  // Where a rack stands and how large it is are for who has the room: a team has what it is called and what is in it.
+  const floor = !rack || mayAt(me, "operator", { room_id: rack.room_id });
   // The rooms a stored rack can be taken to, by their sites when there are several.
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")), enabled: !!rack }).data?.items ?? [];
+  const all = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")), enabled: !!rack }).data?.items ?? [];
+  const rooms = all.filter((r) => r.id === rack?.room_id || mayAt(me, "operator", { room_id: r.id }));
   const manySites = new Set(rooms.map((r) => r.site_id)).size > 1;
   // The place on the floor is not in the form: moves are saved with the plan, all at once, so
   // over a newer version the place is the stored one, as for any field not changed here.
@@ -598,30 +602,36 @@ export function RackForm({
         onClose={onClose}
         onDelete={rack && can(me, "operator") ? () => setDeleting(true) : undefined}
       >
-        <Field label={t("plan.rack.name")} error={fe("name")}>
+        <Field label={t("plan.rack.name")} error={fe("name")} className={floor ? undefined : "col-span-2"}>
           {(id) => <input id={id} className="field mono" maxLength={100} value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!fe("name")} />}
         </Field>
-        <Field label={t("plan.rack.row")} optional error={fe("row_label")}>
-          {(id) => <input id={id} className="field mono" maxLength={100} value={f.row_label ?? ""} onChange={(e) => set("row_label", e.target.value)} />}
-        </Field>
-        {rack && rooms.length > 1 && (
+        {floor && (
+          <Field label={t("plan.rack.row")} optional error={fe("row_label")}>
+            {(id) => <input id={id} className="field mono" maxLength={100} value={f.row_label ?? ""} onChange={(e) => set("row_label", e.target.value)} />}
+          </Field>
+        )}
+        {rack && floor && rooms.length > 1 && (
           <Field label={t("plan.room.name")} error={fe("room_id")} className="col-span-2">
             {(id) => <Combo id={id} value={f.room_id} onChange={(v) => set("room_id", v)} options={rooms.map((r) => ({ value: r.id, label: manySites ? `${r.site_name} / ${r.name}` : r.name }))} />}
           </Field>
         )}
         <TeamField value={f.team_id} onChange={(v) => set("team_id", v)} error={fe("team_id")} className="col-span-2" />
-        <Field label={t("plan.rack.status")}>
+        <Field label={t("plan.rack.status")} className={floor ? undefined : "col-span-2"}>
           {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statusOptions} />}
         </Field>
-        <Field label={t("plan.rack.height")} error={out.height}>
-          {(id) => <NumberIn id={id} unit="U" min={1} max={100} value={f.height_u} onChange={(v) => set("height_u", v ?? 0)} invalid={!!out.height} />}
-        </Field>
-        <Field label={t("plan.rack.width")} error={out.width}>
-          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.width_mm} onChange={(v) => set("width_mm", v ?? 0)} invalid={!!out.width} />}
-        </Field>
-        <Field label={t("plan.rack.depth")} error={out.depth}>
-          {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.depth_mm} onChange={(v) => set("depth_mm", v ?? 0)} invalid={!!out.depth} />}
-        </Field>
+        {floor && (
+          <>
+            <Field label={t("plan.rack.height")} error={out.height}>
+              {(id) => <NumberIn id={id} unit="U" min={1} max={100} value={f.height_u} onChange={(v) => set("height_u", v ?? 0)} invalid={!!out.height} />}
+            </Field>
+            <Field label={t("plan.rack.width")} error={out.width}>
+              {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.width_mm} onChange={(v) => set("width_mm", v ?? 0)} invalid={!!out.width} />}
+            </Field>
+            <Field label={t("plan.rack.depth")} error={out.depth}>
+              {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.depth_mm} onChange={(v) => set("depth_mm", v ?? 0)} invalid={!!out.depth} />}
+            </Field>
+          </>
+        )}
         <Field label={t("plan.rack.budget")} optional hint={t("plan.rack.budget.hint")} error={fe("power_budget_w")}>
           {(id) => <NumberIn id={id} unit="W" min={0} step={100} value={f.power_budget_w ?? null} onChange={(v) => set("power_budget_w", v)} invalid={!!fe("power_budget_w")} />}
         </Field>
