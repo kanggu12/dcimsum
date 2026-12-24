@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -44,6 +45,10 @@ type Reader struct {
 	// Times are the waits of switching outlets; nil is those of real PDUs. Tests of the whole
 	// server make them shorter.
 	Times *OutletTimes
+	// known is what the last full reading found of each device that is read lightly (light.go), by the
+	// device's id.
+	mu    sync.Mutex
+	known map[int64]*memory
 }
 
 // New makes a reader.
@@ -68,6 +73,19 @@ type run struct {
 	parts map[uint32]*part
 	// readings are the sensors, the standard ones and the maker's own.
 	readings []reading
+	// probes are the readings of the sensors in the room, those in a PDU and those of units of their own.
+	probes []probe
+	// memory is what is known of a device that is read lightly, and what this reading adds to it; nil for the
+	// others. recalling is a short reading that goes by it, with the answers it asked for by name.
+	memory    *memory
+	recalling bool
+	answers   map[string]gosnmp.SnmpPDU
+	// passing is that a part is being read which no short reading has, so that nothing of it is remembered.
+	passing bool
+	// found is that a list of its maker or a definition said how it is doing.
+	found bool
+	// none are the places that the device has nothing under.
+	none map[string]bool
 	// trouble is the first table that could not be read, for the run's error.
 	trouble error
 }
@@ -84,7 +102,17 @@ func (rd *Reader) Read(ctx context.Context, t collect.SNMPTarget) (*collect.Resu
 	if err := r.system(); err != nil {
 		return nil, failure(err, c.conn)
 	}
+	if r.light() {
+		c.gentle()
+		if err := r.known(rd); err != nil {
+			r.trouble = err
+		}
+	}
 	for _, step := range r.steps() {
+		if r.memory != nil && r.trouble != nil && r.t.Scope == collect.Status && !r.recalling {
+			// What is known of it could not be asked for, and the rest is not tried either.
+			break
+		}
 		if err := step(); err != nil {
 			// A table that could not be read leaves the run partial. Only a device that no longer
 			// answers, or no time left, ends it.
@@ -94,7 +122,15 @@ func (rd *Reader) Read(ctx context.Context, t collect.SNMPTarget) (*collect.Resu
 			}
 		}
 	}
+	// What sensors of the room said is stored in the end, wherever they were found.
+	r.setProbes()
 	r.res.Raw = c.raw.Bytes()
+	// What was found is kept even when some of it could not be read: the next short reading asks for the rest,
+	// and a device that loses answers is not asked for everything again.
+	if r.recalling && r.trouble == nil {
+		r.memory.settle()
+	}
+	rd.remember(t, r.memory)
 	if r.trouble == nil {
 		return r.res, nil
 	}
@@ -126,14 +162,54 @@ func (rd *Reader) Knock(ctx context.Context, t collect.SNMPTarget) error {
 	return nil
 }
 
+// light tells whether the device is one that is read lightly.
+func (r *run) light() bool {
+	return slices.Contains(lightKinds, r.t.Kind) || slices.Contains(lightMakers, r.enterprise) && !slices.Contains([]string{"switch", "server", "storage"}, r.t.Kind)
+}
+
+// known gets what is known of the device for a short reading, and asks for what moves of it. A full
+// reading, and a short one of a device that nothing is known of, finds it out.
+func (r *run) known(rd *Reader) error {
+	r.memory = rd.remembered(r.t, r.now)
+	if r.t.Scope == collect.Status {
+		ok, err := r.recall()
+		if err != nil {
+			// It is still known for the next time: finding all of it out anew is no help to a device in trouble.
+			return err
+		}
+		if ok {
+			r.recalling = true
+			for _, list := range []map[string]*recalled{r.memory.columns, r.memory.values} {
+				for _, c := range list {
+					c.used = false
+				}
+			}
+			r.memory.uptime = r.uptime
+			return nil
+		}
+	}
+	r.memory = newMemory(targetOf(r.t), r.now)
+	r.memory.uptime = r.uptime
+	return nil
+}
+
 // steps are the parts of a reading in their order: how the device is doing first, then what it is,
 // and the largest tables last, so that a device cut short has told the most.
 func (r *run) steps() []func() error {
+	if r.memory != nil {
+		plant := []func() error{r.pdu, r.ups, r.cooling, r.room, r.defined, r.others}
+		if r.t.Scope == collect.Status {
+			return plant
+		}
+		// Its one port and what is on the other end of it are read with what it is, and what only a switch has
+		// is not asked.
+		return append(plant, r.once(r.interfaces), r.once(r.neighbors))
+	}
 	often := []func() error{r.interfaces, r.traffic}
 	if r.t.Scope == collect.Status {
-		return append(often, r.sensors, r.pdu, r.ups, r.cooling)
+		return append(often, r.sensors, r.pdu, r.ups, r.cooling, r.room, r.defined)
 	}
-	return append(often, r.inventory, r.sensors, r.pdu, r.ups, r.cooling, r.neighbors, r.vlans, r.poe, r.macs)
+	return append(often, r.inventory, r.sensors, r.pdu, r.ups, r.cooling, r.room, r.defined, r.neighbors, r.vlans, r.poe, r.macs)
 }
 
 // miss notes why a fact is not there. A table the device does not have is no trouble.
@@ -188,10 +264,11 @@ func (r *run) system() error {
 // not write their name into a list of parts.
 var makers = map[uint32]string{
 	2: "IBM", 9: "Cisco", 11: "HP", 171: "D-Link", 259: "Accton", 318: "APC", 534: "Eaton", 674: "Dell", 789: "NetApp", 890: "Zyxel",
-	1588: "Brocade", 1718: "Server Technology", 1916: "Extreme Networks", 2011: "Huawei", 2636: "Juniper Networks", 3375: "F5",
+	476: "Vertiv", 850: "Tripp Lite", 1588: "Brocade", 1718: "Server Technology", 1916: "Extreme Networks", 2011: "Huawei", 2606: "Rittal", 2636: "Juniper Networks", 3375: "F5",
+	3808: "CyberPower", 3854: "AKCP",
 	4526: "Netgear", 6027: "Dell", 6574: "Synology", 11863: "TP-Link", 12356: "Fortinet", 13742: "Raritan", 14988: "MikroTik",
 	21239: "Vertiv", 24681: "QNAP", 25461: "Palo Alto Networks", 25506: "H3C", 30065: "Arista Networks", 33049: "Mellanox",
-	41112: "Ubiquiti", 47196: "HPE Aruba",
+	41112: "Ubiquiti", 47196: "HPE Aruba", 5528: "APC", 19536: "Panduit", 29462: "Stulz", 38446: "Enlogic", 52674: "APC",
 }
 
 // number reads any of the number types SNMP has. Those that do not fit are cut to the largest.

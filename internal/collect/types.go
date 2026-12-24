@@ -216,6 +216,18 @@ type SNMPTarget struct {
 	Community string
 	User      *SNMPUser
 	Scope     Scope
+	// Definitions are those that people wrote for devices that no maker's list fits, and Picked the id of
+	// the one that this device was picked for by hand, 0 for none.
+	Definitions []model.SNMPDefinition
+	Picked      int64
+	// Answers are given in place of a device's, for one of the example, whose address leads nowhere.
+	Answers []SNMPAnswer
+}
+
+// SNMPAnswer is a value of a device of the example: a string or an int.
+type SNMPAnswer struct {
+	OID   string
+	Value any
 }
 
 // SNMPUser is a user of SNMP version 3. A message is signed when AuthProtocol is set, and

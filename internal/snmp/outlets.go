@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +26,7 @@ import (
 //   - Raritan, PDU2-MIB 202410070000Z: switchingOperation (1.3.6.1.4.1.13742.6.4.1.2.1.2) with off(0),
 //     on(1) and cycle(2), whose wait off is outletPowerCyclingPowerOffPeriod (6.3.5.3.1.12); the
 //     state is outletSwitchingState (6.4.1.2.1.3), on(7) and off(8).
+//   - The other makers are in switches.go, with the objects of each.
 //
 // The off and on of a cycle is left to the PDU, which waits as long as it was set to for each outlet:
 // were dcimsum to send the two halves itself, a server stopped in between would leave the outlet off.
@@ -75,38 +75,6 @@ var DefaultOutletTimes = OutletTimes{Look: 500 * time.Millisecond, Settle: 15 * 
 // maxCycleWait is the longest wait off that is waited for, which PDU2-MIB allows.
 const maxCycleWait = 3600
 
-// switchList is one maker's objects for switching an outlet.
-type switchList struct {
-	maker                 string
-	command, state, delay string
-	on, off, cycle        int64
-	isOn, isOff           int64
-}
-
-var (
-	apcSwitch    = switchList{"APC", apc + "26.9.2.4.1.5.", apcSwitched + "5.", apc + "26.9.2.1.1.7.", 1, 2, 3, 2, 1}
-	apcOldSwitch = switchList{"APC", apc + "12.3.3.1.1.4.", apcOldOutlets + "4.", apc + "12.3.4.1.1.6.", 1, 2, 3, 1, 2}
-	raritanSet   = switchList{"Raritan", raritan + "4.1.2.1.2.", raritanSwitch + ".", raritan + "3.5.3.1.12.", 1, 0, 2, 7, 8}
-)
-
-// switchable is a PDU's outlets that can be switched: the row of each by its name, in the spelling
-// that compares (outletKey).
-type switchable struct {
-	list switchList
-	rows map[string]string
-}
-
-// stateOf is the word for a state, empty for one that is neither.
-func (s *switchable) stateOf(v gosnmp.SnmpPDU) string {
-	switch number0(v) {
-	case s.list.isOn:
-		return OutletOn
-	case s.list.isOff:
-		return OutletOff
-	}
-	return ""
-}
-
 // outletKey is an outlet's name in the one spelling that compares: 7, outlet 7 and Outlet-07 are one,
 // as the store has it for the cables in them.
 func outletKey(s string) string {
@@ -120,82 +88,6 @@ func unitName(units int, unit uint32, name string) string {
 		return name
 	}
 	return fmt.Sprintf("Unit %d %s", unit, name)
-}
-
-// findSwitchable reads which outlets a PDU switches, in the list of its maker.
-func findSwitchable(c *client, enterprise uint32) (*switchable, error) {
-	tries := []func(*client) (*switchable, error){apcSwitchable, raritanSwitchable}
-	if enterprise == enterpriseRaritan {
-		tries[0], tries[1] = tries[1], tries[0]
-	}
-	for _, try := range tries {
-		s, err := try(c)
-		if err != nil || s != nil {
-			return s, err
-		}
-	}
-	return nil, collect.Errorf(collect.Unsupported, "the PDU switches no outlets in the lists dcimsum knows: APC's PowerNet-MIB and Raritan's PDU2-MIB")
-}
-
-// apcSwitchable is an APC PDU's outlets, rPDU2's or those from before.
-func apcSwitchable(c *client) (*switchable, error) {
-	units := 0
-	if err := c.column(apcStatus+"2", maxOutlets, func([]uint32, gosnmp.SnmpPDU) { units++ }); err != nil {
-		return nil, err
-	}
-	s := &switchable{list: apcSwitch, rows: map[string]string{}}
-	modules := map[uint32]uint32{}
-	if err := c.column(apcSwitched+"2", maxOutlets, func(ix []uint32, v gosnmp.SnmpPDU) { modules[ix[0]] = uint32(number0(v)) }); err != nil {
-		return nil, err
-	}
-	if err := c.column(apcSwitched+"4", maxOutlets, func(ix []uint32, v gosnmp.SnmpPDU) {
-		s.rows[outletKey(unitName(units, modules[ix[0]], strconv.FormatInt(number0(v), 10)))] = strconv.FormatUint(uint64(ix[0]), 10)
-	}); err != nil {
-		return nil, err
-	}
-	if len(s.rows) > 0 {
-		return s, nil
-	}
-	// The units from before rPDU2 number their outlets by the row.
-	s.list = apcOldSwitch
-	if err := c.column(apcOldOutlets+"4", maxOutlets, func(ix []uint32, _ gosnmp.SnmpPDU) {
-		s.rows[strconv.FormatUint(uint64(ix[0]), 10)] = strconv.FormatUint(uint64(ix[0]), 10)
-	}); err != nil || len(s.rows) == 0 {
-		return nil, err
-	}
-	return s, nil
-}
-
-// raritanSwitchable is a Raritan PDU's outlets: those with a switching state, by their label.
-func raritanSwitchable(c *client) (*switchable, error) {
-	tags := map[raritanPart]string{}
-	units := map[uint32]bool{}
-	if err := c.column(raritanOutletTag, maxOutlets, func(ix []uint32, v gosnmp.SnmpPDU) {
-		if len(ix) == 2 {
-			tags[raritanPart{ix[0], ix[1]}] = text(v)
-			units[ix[0]] = true
-		}
-	}); err != nil || len(tags) == 0 {
-		return nil, err
-	}
-	s := &switchable{list: raritanSet, rows: map[string]string{}}
-	if err := c.column(raritanSwitch, maxOutlets, func(ix []uint32, _ gosnmp.SnmpPDU) {
-		if len(ix) != 2 {
-			return
-		}
-		p := raritanPart{ix[0], ix[1]}
-		name := tags[p]
-		if name == "" {
-			name = strconv.FormatUint(uint64(ix[1]), 10)
-		}
-		s.rows[outletKey(unitName(len(units), ix[0], name))] = fmt.Sprintf("%d.%d", ix[0], ix[1])
-	}); err != nil {
-		return nil, err
-	}
-	if len(s.rows) == 0 {
-		return nil, collect.Errorf(collect.Unsupported, "the PDU measures its outlets and does not switch them")
-	}
-	return s, nil
 }
 
 // setStatus is a refusal of a SET in words, with its class.
@@ -219,9 +111,9 @@ type Prepared struct {
 	// rows are the outlets' rows, in the order of results; empty for one the PDU does not switch.
 	rows    []string
 	results []OutletResult
-	// order is on, off or cycle; want the state it leaves the outlets in, value what is set.
+	// order is on, off or cycle; want the state it leaves the outlets in, told what is set.
 	order, want string
-	value       int64
+	told        told
 	// waitOff is the longest wait off of the outlets in a cycle, which reading back waits out.
 	waitOff time.Duration
 	times   OutletTimes
@@ -252,14 +144,9 @@ func PrepareOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets
 	if err != nil {
 		return nil, refusedOrSilent(ctx, err, c, read)
 	}
-	// The maker, from where the PDU's own object sits under the enterprises.
-	var enterprise uint32
-	if id, _ := got[sysObjectID].Value.(string); id != "" {
-		if ix, ok := under(".1.3.6.1.4.1", id); ok {
-			enterprise = ix[0]
-		}
-	}
-	s, err := findSwitchable(c, enterprise)
+	// Whose list to look in first, from the PDU's own object.
+	id, _ := got[sysObjectID].Value.(string)
+	s, err := findSwitchable(c, strings.TrimPrefix(id, "."))
 	if err != nil {
 		return nil, failure(err, c.conn)
 	}
@@ -275,7 +162,10 @@ func PrepareOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets
 		}
 		p.rows = append(p.rows, row)
 		if ok {
-			states, delays = append(states, s.list.state+row), append(delays, s.list.delay+row)
+			states = append(states, s.list.state+row)
+			if s.list.delay != "" {
+				delays = append(delays, s.list.delayOf(row))
+			}
 		}
 	}
 	// The states before, and the waits off of a cycle, in one question.
@@ -284,14 +174,14 @@ func PrepareOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets
 		return nil, failure(err, c.conn)
 	}
 	p.want = map[string]string{OutletOn: OutletOn, OutletOff: OutletOff, OutletCycle: OutletOn}[order]
-	p.value = map[string]int64{OutletOn: s.list.on, OutletOff: s.list.off, OutletCycle: s.list.cycle}[order]
+	p.told = map[string]told{OutletOn: s.list.on, OutletOff: s.list.off, OutletCycle: s.list.cycle}[order]
 	for i, r := range p.results {
 		if r.Err != nil {
 			continue
 		}
 		p.results[i].Before = s.stateOf(now["."+strings.TrimPrefix(s.list.state+p.rows[i], ".")])
 		if order == OutletCycle {
-			wait := number0(now["."+strings.TrimPrefix(s.list.delay+p.rows[i], ".")])
+			wait := number0(now["."+strings.TrimPrefix(s.list.delayOf(p.rows[i]), ".")])
 			if wait <= 0 || wait > maxCycleWait {
 				// Not said: APC's least, which is also Raritan's usual.
 				wait = 5
@@ -343,7 +233,7 @@ func (p *Prepared) Switch(ctx context.Context) ([]OutletResult, error) {
 			continue
 		}
 		res, err := c.ask(func() (*gosnmp.SnmpPacket, error) {
-			return c.g.Set([]gosnmp.SnmpPDU{{Name: s.list.command + rows[i], Type: gosnmp.Integer, Value: int(p.value)}})
+			return c.g.Set([]gosnmp.SnmpPDU{{Name: p.told.command + rows[i], Type: gosnmp.Integer, Value: int(p.told.value)}})
 		})
 		switch {
 		case err != nil && lost(err):

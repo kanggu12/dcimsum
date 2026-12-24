@@ -209,6 +209,8 @@ func APC(name, serial string, watts, tenthAmps int64) *Values {
 	a := func(s string, col, i int) string { return fmt.Sprintf("1.3.6.1.4.1.318.1.1.26.%s.%d.%d", s, col, i) }
 	v.Int(a("2.2.1", 2, 1), 1).Text(a("2.2.1", 3, 1), name).Text(a("2.2.1", 6, 1), "v7.1.2").Text(a("2.2.1", 8, 1), "AP8853").Text(a("2.2.1", 9, 1), serial)
 	v.Int(a("4.3.1", 2, 1), 1).Int(a("4.3.1", 4, 1), 2).Int(a("4.3.1", 5, 1), watts/10)
+	// What it may carry: 16 A a phase and 8.6 kW, and 10 A a bank.
+	v.Int(a("4.2.1", 2, 1), 1).Int(a("4.2.1", 12, 1), 16).Int(a("4.2.1", 13, 1), 86)
 	for p := 1; p <= 3; p++ {
 		state := int64(2)
 		if p == 3 {
@@ -218,6 +220,7 @@ func APC(name, serial string, watts, tenthAmps int64) *Values {
 	}
 	for b := 1; b <= 2; b++ {
 		v.Int(a("8.3.1", 2, b), 1).Int(a("8.3.1", 3, b), int64(b)).Int(a("8.3.1", 4, b), 1).Int(a("8.3.1", 5, b), tenthAmps/2)
+		v.Int(a("8.2.1", 2, b), 1).Int(a("8.2.1", 3, b), int64(b)).Int(a("8.2.1", 5, b), 10)
 	}
 	for o := 1; o <= 8; o++ {
 		state := int64(2)
@@ -263,6 +266,7 @@ func Raritan(name, serial string) *Values {
 		i := fmt.Sprintf(".%s.%d", at, kind)
 		v.Gauge(r+settings+".7"+i, uint64(digits)).Int(r+measured+".2"+i, 1).Int(r+measured+".3"+i, state).Gauge(r+measured+".4"+i, uint64(value))
 	}
+	v.Text(r+"3.3.3.1.7.1.1", "32A")
 	read("3.3.4.1", "5.2.3.1", "1.1", 5, 0, 4, 4310)
 	read("3.3.4.1", "5.2.3.1", "1.1", 1, 3, 4, 7402)
 	// The energy is there too, and is not read.
@@ -273,7 +277,7 @@ func Raritan(name, serial string) *Values {
 		read("3.3.6.1", "5.2.4.1", at, 4, 0, 4, 231)
 	}
 	for b := int64(1); b <= 2; b++ {
-		v.Text(fmt.Sprintf("%s3.4.3.1.2.1.%d", r, b), fmt.Sprintf("C%d", b))
+		v.Text(fmt.Sprintf("%s3.4.3.1.2.1.%d", r, b), fmt.Sprintf("C%d", b)).Text(fmt.Sprintf("%s3.4.3.1.5.1.%d", r, b), "20A")
 		read("3.4.4.1", "5.3.3.1", fmt.Sprintf("1.%d", b), 1, 3, 3+b, 7000+b*6000)
 	}
 	for o := int64(1); o <= 4; o++ {
