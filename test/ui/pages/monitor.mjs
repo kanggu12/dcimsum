@@ -61,7 +61,7 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   };
   await go("/monitor/os");
   await take("monitor-os");
-  await page.getByRole("radio", { name: ko ? /^대기 시간/ : /^Waiting/ }).click();
+  await page.getByRole("radio", { name: ko ? /^대기 비율/ : /^Waiting/ }).click();
   await page.locator("main section button[title]").first().hover();
   await take("monitor-os-wait", false);
   await go("/monitor/bmc");

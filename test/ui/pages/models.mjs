@@ -48,6 +48,7 @@ export async function run({ page, base, width, ko, shot }) {
   // One with ports of its own.
   await page.locator("table tbody tr", { hasText: "EN-32Q" }).first().click();
   await sheet.getByRole("button", { name: L("Add ports", "포트 추가") }).scrollIntoViewIfNeeded();
+  await page.mouse.move(2, 2);
   await shot("models-own-ports");
   await page.keyboard.press("Escape");
   await gone();
