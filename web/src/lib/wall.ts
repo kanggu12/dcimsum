@@ -93,10 +93,30 @@ export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number
     row = Math.max(2, ...rooms.flatMap((r) => linesOf(r.racks, row).map((l) => l.length)));
     w = Math.min(WIDEST, Math.floor((width + gap) / row - gap));
     if (w < WIDEST) gap = (width - row * w) / (row - 1);
+  } else if (rooms.length > 1 && linesAt(width, rooms, w, gap) > 1) {
+    // The rooms do not go beside each other in one line. As wide as leaves them in as many lines as they take anyway: the
+    // largest ended far before the pane, with nothing beside it.
+    const lines = linesAt(width, rooms, w, gap);
+    while (w < WIDEST && most * (w + 1 + gap) - gap <= width && linesAt(width, rooms, w + 1, gap) === lines) w++;
+    const all = (width - most * w) / Math.max(1, most - 1);
+    if (w < WIDEST && all - gap < 1 && linesAt(width, rooms, w, all) === lines) gap = all;
+    row = most;
   }
   return { w, u: n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6, gap, row };
 }
 export const ROOM_GAP = 36;
+
+// linesAt is in how many lines the rooms stand, one beside the other as far as they go.
+function linesAt(width: number, rooms: WallRoom[], w: number, gap: number): number {
+  let [lines, x] = [1, 0];
+  for (const r of rooms) {
+    const wide = r.racks.length * (w + gap) - gap;
+    // What rounding makes of a line that is as long as the pane is not over it.
+    if (x > 0 && x + ROOM_GAP + wide > width + 0.5) [lines, x] = [lines + 1, wide];
+    else x += (x > 0 ? ROOM_GAP : 0) + wide;
+  }
+  return lines;
+}
 // How wide a letter of a rack's name is under it.
 export const LETTER = 6.8;
 export const WIDEST = 96;

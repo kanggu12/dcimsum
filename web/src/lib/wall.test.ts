@@ -46,6 +46,20 @@ describe("the wall", () => {
     const s = sizeOf(1350, [{ room: { id: 1 } as S["Room"], racks: hall.map((r, id) => ({ id, ...r })) as S["Rack"][] }]);
     expect(s.row * s.w + (s.row - 1) * s.gap).toBeCloseTo(1350);
   });
+  it("fills the pane with the largest of several rooms, in no more lines than they take", () => {
+    const hall = (id: number, n: number): WallRoom => ({ room: { id } as S["Room"], racks: Array.from({ length: n }, (_, i) => ({ id: i, name: `A${10 + i}` }) as S["Rack"]) });
+    // 48 and 8: the second goes under the first, which is as wide as the pane.
+    const s = sizeOf(1390, [hall(1, 48), hall(2, 8)]);
+    expect(48 * s.w + 47 * s.gap).toBeCloseTo(1390);
+    expect(s.row).toBe(48);
+    // Three of 20: two beside each other and one under them, as before, and wider for it.
+    const three = sizeOf(1390, [hall(1, 20), hall(2, 20), hall(3, 20)]);
+    expect(2 * (20 * (three.w + three.gap) - three.gap) + 36).toBeLessThanOrEqual(1391);
+    expect(three.w).toBeGreaterThan(24);
+    // All in one line stay there.
+    const one = sizeOf(1390, [hall(1, 12), hall(2, 8)]);
+    expect(20 * one.w + 18 * one.gap + 36).toBeLessThanOrEqual(1390);
+  });
   it("is wide enough for the names under its racks", () => {
     // Cut to its last two letters A12 is B12; a name as long as a sentence does not stretch it.
     expect(sizeOf(1350, rooms(126, (i) => `A${100 + i}`)).w).toBeGreaterThanOrEqual(4 * LETTER);

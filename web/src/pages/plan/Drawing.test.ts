@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Item } from "../../lib/draft";
-import { fansOf, rowsOf } from "./Drawing";
+import { alongOf, fansOf, rowsOf } from "./Drawing";
 
 const rack = (name: string, x: number, y: number) => ({ key: name, pos: { x, y, rotation: 0 }, size: { w: 600, d: 1200 }, rack: { name } }) as unknown as Item;
 const rows = (items: Item[]) => rowsOf(items, (i) => i.pos);
@@ -23,4 +23,15 @@ test("the fans of a cooling unit leave its name free", () => {
   expect(at.every((v) => Math.abs(v - 60) >= r + 10)).toBe(true);
   // Too small to be seen, there are none.
   expect(fansOf(20, 10, 0).at).toEqual([]);
+});
+
+test("the fans of a cooling unit leave free what it says under its name as well", () => {
+  const name = alongOf("CRAH 1", 120, 60);
+  const says = (short: string, level = "ok") => ({ text: `${short}, and more than there is room for in the box`, short, level }) as Parameters<typeof alongOf>[3];
+  // Shorter than the name it changes nothing; longer, and with a light before it, it is what counts.
+  expect(alongOf("CRAH 1", 120, 60, says("19 °C"))).toBe(name);
+  expect(alongOf("CRAH 1", 120, 60, says("Supply 19 °C"))).toBeGreaterThan(name + 15);
+  expect(alongOf("CRAH 1", 120, 60, says("Supply 19 °C", "warning"))).toBe(alongOf("CRAH 1", 120, 60, says("Supply 19 °C")) + 10);
+  // Two lines do not go into a low one: there is the name alone.
+  expect(alongOf("CRAH 1", 120, 30, says("Supply 19 °C"))).toBe(name);
 });

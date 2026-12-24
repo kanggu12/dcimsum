@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, clearAlong } from "./floor";
+import { atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, besideOf, clearAlong } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -173,4 +173,20 @@ it("the name of a tray keeps off the racks under it", () => {
   expect(clearAlong(tray, 40, 14, row, floor)).toBe(228);
   expect(clearAlong(tray, 40, 14, row, { ...floor, w: 400 })).toBe(null);
   expect(clearAlong({ x: 0, y: 0, w: 20, d: 400 }, 40, 14, [{ x: 0, y: 0, w: 60, d: 300 }], floor)).toBe(172);
+});
+
+// The picture of the plan has the same cases (plandraw_test.go).
+it("the words of a probe stand where there is no rack", () => {
+  const floor = { x: 0, y: 0, w: 600, d: 400 };
+  const probe = { x: 290, y: 190, w: 20, d: 20 };
+  const right = { x: 320, y: 0, w: 40, d: 400 };
+  const left = { x: 230, y: 0, w: 40, d: 400 };
+  expect(besideOf(probe, 50, 26, [], floor)).toEqual({ x: 314, y: 187, w: 50, d: 26 });
+  expect(besideOf(probe, 50, 26, [right], floor).x).toBe(236);
+  // In an aisle that is narrower than they are they go under it, and with something there over it.
+  expect(besideOf(probe, 40, 26, [right, left], floor)).toEqual({ x: 280, y: 212, w: 40, d: 26 });
+  expect(besideOf(probe, 40, 26, [right, left, { x: 280, y: 214, w: 40, d: 20 }], floor)).toEqual({ x: 280, y: 162, w: 40, d: 26 });
+  // Racks on every side: where they always were. So it is at the wall.
+  expect(besideOf(probe, 90, 26, [right, left], floor).x).toBe(314);
+  expect(besideOf({ x: 575, y: 190, w: 20, d: 20 }, 50, 26, [], floor).x).toBe(521);
 });

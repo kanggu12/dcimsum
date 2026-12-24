@@ -517,7 +517,9 @@ func (p *page) objectName(o *model.RoomObject) {
 		}
 		p.text(b.x+6, b.y+4+size*0.87, size, ink3, "start", "", s)
 	case "sensor":
-		p.text(b.x+b.w+4, cy+4, 11, ink2, "start", halo(paper), s)
+		long := width(s, 11)
+		at := besideOf(b, long, 13, p.racks, p.floor)
+		p.text(at.x+long/2, at.y+11, 11, ink2, "middle", halo(paper), s)
 	case "door":
 		// In the floor its leaf sweeps, off the middle towards the hinge.
 		dx, dy := -0.08*float64(o.WMM)*p.s, 0.2*float64(o.DMM)*p.s
@@ -643,6 +645,20 @@ func clearAlong(run box, long, high float64, racks []box, floor box) (float64, b
 		}
 	}
 	return 0, false
+}
+
+// besideOf is where the words of a small thing go: to its right, or else to the side of it, under it or over it, where there
+// is no rack. As the page has them (lib/floor.ts).
+func besideOf(of box, long, high float64, racks []box, floor box) box {
+	cx, cy := of.x+of.w/2, of.y+of.d/2
+	sides := []box{{of.x + of.w + 4, cy - high/2, long, high}, {of.x - 4 - long, cy - high/2, long, high}, {cx - long/2, of.y + of.d + 2, long, high}, {cx - long/2, of.y - 2 - high, long, high}}
+	for _, at := range sides {
+		inside := at.x >= floor.x && at.y >= floor.y && at.x+at.w <= floor.x+floor.w && at.y+at.d <= floor.y+floor.d
+		if inside && !slices.ContainsFunc(racks, at.over) {
+			return at
+		}
+	}
+	return sides[0]
 }
 
 // over tells whether two boxes cover any of the same ground.

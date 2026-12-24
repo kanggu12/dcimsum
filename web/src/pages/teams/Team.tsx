@@ -7,7 +7,6 @@ import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
 import { can } from "../../components/Header";
 import { RackDot } from "../../components/Health";
-import { ListBox } from "../../components/ListBox";
 import { PlaceTrend, peakOf, usePlaceGraph } from "../../components/PlaceTrend";
 import { SkText } from "../../components/Skeleton";
 import { TimeBar, useRange } from "../../components/TimeBar";
@@ -19,7 +18,7 @@ import { queryOf } from "../../lib/range";
 import { inOrder } from "../../lib/text";
 import { rackTrouble } from "../plan/paint";
 import { TeamForm } from "./TeamForm";
-import { Usage } from "./Usage";
+import { UsageOf } from "./Usage";
 
 export function TeamPage({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
@@ -85,14 +84,15 @@ export function TeamPage({ me }: { me: S["Me"] }) {
       />
       {x && !theirs && <Empty title={t("teams.not_yours")} />}
       {x && theirs && (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr]">
           <Trend id={id} />
-          <section className="panel overflow-hidden pb-2 lg:col-span-2" aria-label={t("teams.racks")}>
+          <section className="panel overflow-hidden pb-2 lg:col-span-2 lg:row-span-2" aria-label={t("teams.racks")}>
             <div className="pane-head">
               <h2>{t("teams.racks")}</h2>
               {x.racks_in > x.racks && <span className="text-ink-3">{t("teams.racks_in", { n: x.racks_in - x.racks })}</span>}
             </div>
-            <ListBox>
+            {/* Fifteen racks, and the rest by scrolling in it: what is beside it is about as high. */}
+            <div className="max-h-[540px] overflow-auto">
               {list.length > 0 ? (
                 // Its rows are as high as those of the people beside it, and the last of both ends without a rule.
                 <table className="table [&_tr:last-child>td]:border-b-0">
@@ -137,7 +137,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
                   />
                 )
               )}
-            </ListBox>
+            </div>
           </section>
           <section className="panel" aria-label={t("teams.people")}>
             <div className="pane-head">
@@ -184,9 +184,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               )}
             </div>
           </section>
-          <div className="lg:col-span-3">
-            <Usage teams={[x]} only={id} />
-          </div>
+          <UsageOf id={id} />
         </div>
       )}
       {editing && x && (

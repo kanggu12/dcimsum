@@ -284,3 +284,14 @@ export function clearAlong(run: Box, long: number, high: number, racks: Box[], f
   };
   return [0, ...(end > 0 ? [end, -end] : []), past, -past].find(clear) ?? null;
 }
+
+// besideOf is where the words of a small thing go, long and high as they are: to its right, or else to the side of it, under
+// it or over it, where there is no rack: with the plan turned, the words of a probe in an aisle lay on the rack beside it.
+// Where every side has one they stand to its right.
+export function besideOf(of: Box, long: number, high: number, racks: Box[], floor: Box): Box {
+  const [cx, cy] = [of.x + of.w / 2, of.y + of.d / 2];
+  const at = (x: number, y: number): Box => ({ x, y, w: long, d: high });
+  const sides = [at(of.x + of.w + 4, cy - high / 2), at(of.x - 4 - long, cy - high / 2), at(cx - long / 2, of.y + of.d + 2), at(cx - long / 2, of.y - 2 - high)];
+  const inside = (b: Box) => b.x >= floor.x && b.y >= floor.y && b.x + b.w <= floor.x + floor.w && b.y + b.d <= floor.y + floor.d;
+  return sides.find((b) => inside(b) && !racks.some((r) => overlaps(b, r))) ?? sides[0]!;
+}

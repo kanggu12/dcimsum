@@ -7,7 +7,7 @@ import { memo, useMemo, type ReactNode } from "react";
 import { useT, type Locale } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { gapsIn } from "../../lib/draw";
-import { bounds, clearAlong, footprint, gridLines, overlaps, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { bounds, besideOf, clearAlong, footprint, gridLines, overlaps, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { nameOfTile, spanOf, tilesOf, type Axis, type Frame } from "../../lib/frame";
 import { textWidth } from "../../lib/text";
 import type { Look, Slat } from "./paint";
@@ -624,7 +624,7 @@ const Shapes = memo(function Shapes({ list, posOf, s, looks, slats, kept, units,
 const Names = memo(function Names({ list, posOf, s, floor, looks, slats, units, close, standing }: OfAll & { floor: Box; close: ReadonlySet<number>; standing: Box[] }) {
   return list.map((i) => {
     if (i.rack) return <RackName key={i.key} item={i} pos={posOf(i)} s={s} look={looks.get(i.id)} slats={close.has(i.id) ? slats.get(i.id)?.front : undefined} />;
-    return <ThingName key={i.key} item={i} pos={posOf(i)} s={s} floor={floor} unit={units?.get(i.id)} standing={i.obj!.kind === "tray" ? standing : undefined} />;
+    return <ThingName key={i.key} item={i} pos={posOf(i)} s={s} floor={floor} unit={units?.get(i.id)} standing={i.obj!.kind === "tray" || i.obj!.kind === "sensor" ? standing : undefined} />;
   });
 });
 
@@ -658,7 +658,7 @@ const ThingShape = memo(function ThingShape({ item: i, pos: p, s, up, editing, u
   const { t, locale } = useT();
   const [rx, ry, rw, rh] = [p.x * s, p.y * s, i.size.w * s, i.size.d * s];
   const turn = p.rotation ? `rotate(${p.rotation} ${rx + rw / 2} ${ry + rh / 2})` : undefined;
-  const thing = <FloorObject item={i} cls={classOf(i, up)} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} sideways={p.rotation % 180 !== 0} editing={editing} reads={batteryReading(t, locale, i, p.rotation, unit, rw, rh)?.at} />;
+  const thing = <FloorObject item={i} cls={classOf(i, up)} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} sideways={p.rotation % 180 !== 0} editing={editing} reads={batteryReading(t, locale, i, p.rotation, unit, rw, rh)?.at} says={unit && unitLine(t, locale, unit)} />;
   const gaps = doors ? gapsIn(footprint(p, i.size), doors) : [];
   if (!gaps.length) return thing;
   return (
@@ -727,16 +727,20 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
     const [cx, cy] = [bx + bw / 2, by + bh / 2];
     const near = s * 600 >= 24;
     if (!near && !light) return null;
+    const wide = Math.max(textWidth(text, 6.8) * (11 / 12), textWidth(said?.short ?? "", 6.8) * (UNIT_PX / 12));
+    const at = besideOf({ x: bx, y: by, w: bw, d: bh }, wide, said?.short ? 26 : 13, standing ?? [], { x: 0, y: 0, w: floor.w * s, d: floor.d * s });
+    // Beside it they begin at it, and to its left they end there; under and over it they are about its middle.
+    const [tx, anchor] = at.x >= bx + bw ? [at.x, "start" as const] : at.x + at.w <= bx ? [at.x + at.w, "end" as const] : [cx, "middle" as const];
     return (
       <g data-probe={said?.level}>
         {light && <circle data-lit={said!.level} cx={cx} cy={cy} r={Math.max(3, Math.min(bw, bh) * 0.24)} style={{ fill: light, stroke: "var(--panel)", strokeWidth: 1.5, paintOrder: "stroke" }} />}
         {near && (
-          <text x={bx + bw + 4} y={cy + (said?.short ? -2 : 4)} style={{ fill: "var(--ink-2)", fontSize: 11, ...HALO }}>
+          <text x={tx} y={at.y + 11} textAnchor={anchor} style={{ fill: "var(--ink-2)", fontSize: 11, ...HALO }}>
             {text}
           </text>
         )}
         {near && said?.short && (
-          <text x={bx + bw + 4} y={cy + 11} className="tabular-nums" style={{ fill: "var(--ink)", fontSize: UNIT_PX, ...HALO }}>
+          <text x={tx} y={at.y + 24} textAnchor={anchor} className="tabular-nums" style={{ fill: "var(--ink)", fontSize: UNIT_PX, ...HALO }}>
             {said.short}
           </text>
         )}
@@ -798,8 +802,7 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
   // or as the reading alone, where either fits across the box and two lines fit along it.
   const unit = kept && !low ? unitLine(t, locale, kept) : null;
   const [across, along] = upright ? [bw, bh] : [bh, bw];
-  const fits = (words: string) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (unit!.level === "ok" ? 0 : 10) + 8 <= along;
-  const reading = unit && across >= px + UNIT_PX + 14 ? (fits(unit.text) ? unit.text : fits(unit.short) ? unit.short : "") : "";
+  const reading = unit ? readingIn(unit, across, along, px) : "";
   if (reading) {
     const wide = textWidth(reading, 6.8) * (UNIT_PX / 12);
     const dot = unitDot[unit!.level];
@@ -855,17 +858,29 @@ export function fansOf(far: number, near: number, long: number): { at: number[];
   return { at: long > 0 ? [...half, ...half.map((v) => far - v).reverse()] : half, r };
 }
 // alongOf is how much of the longer side of a unit its name takes: nothing when it is not drawn,
-// the height of its plate or, running the same way as the unit, its length.
-function alongOf(text: string, w: number, h: number): number {
+// the height of its plate or, running the same way as the unit, its length. says is the unit's own line under its name,
+// which can be the longer one.
+export function alongOf(text: string, w: number, h: number, says?: UnitLine): number {
   const long = textWidth(text, 6.8);
   const upright = w < long + 8 && h >= long + 12 && w >= 16;
   if (!upright && (w < long + 8 || h < 14)) return 0;
-  return upright || w > h ? long + 10 : 20;
+  const line = says ? readingIn(says, upright ? w : h, upright ? h : w) : "";
+  const under = line ? textWidth(line, 6.8) * (UNIT_PX / 12) + (says!.level === "ok" ? 0 : 10) : 0;
+  return upright || w > h ? Math.max(long, under) + 10 : line ? 34 : 20;
+}
+
+type UnitLine = ReturnType<typeof unitLine>;
+
+// readingIn is what of a unit's own line goes under its name: all of it or the reading alone, where that fits along the box
+// and two lines fit across it.
+function readingIn(line: UnitLine, across: number, along: number, px = 12): string {
+  const fits = (words: string) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (line.level === "ok" ? 0 : 10) + 8 <= along;
+  return across >= px + UNIT_PX + 14 ? (fits(line.text) ? line.text : fits(line.short) ? line.short : "") : "";
 }
 
 // FloorObject draws one thing on the floor that is not a rack, each kind by its silhouette, all
 // in the grey of the paper: colour is kept for what the racks mean.
-function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing, reads }: { item: Item; cls: string; rx: number; ry: number; rw: number; rh: number; turn?: string; sideways: boolean; editing: boolean; reads?: "foot" | "middle" }) {
+function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing, reads, says }: { item: Item; cls: string; rx: number; ry: number; rw: number; rh: number; turn?: string; sideways: boolean; editing: boolean; reads?: "foot" | "middle"; says?: UnitLine }) {
   const { t } = useT();
   const o = item.obj!;
   const name = nameOf(item, t);
@@ -903,7 +918,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing, reads
       const long = rh >= rw;
       const [far, near] = long ? [rh, rw] : [rw, rh];
       // As it stands on the screen, on which its name is written level or up whatever way it is turned.
-      const { at, r } = fansOf(far, near, sideways ? alongOf(name, rh, rw) : alongOf(name, rw, rh));
+      const { at, r } = fansOf(far, near, sideways ? alongOf(name, rh, rw, says) : alongOf(name, rw, rh, says));
       at.forEach((v, k) => {
         const [x, y] = long ? [rx + rw / 2, ry + v] : [rx + v, ry + rh / 2];
         inner.push(

@@ -335,3 +335,26 @@ func TestFans(t *testing.T) {
 		}
 	}
 }
+
+// The words of a probe stand where there is no rack. The page has the same cases (floor.test.ts).
+func TestWordsOfAProbeAreClearOfRacks(t *testing.T) {
+	floor, probe := box{0, 0, 600, 400}, box{290, 190, 20, 20}
+	right, left := box{320, 0, 40, 400}, box{230, 0, 40, 400}
+	for i, c := range []struct {
+		of    box
+		long  float64
+		racks []box
+		want  box
+	}{
+		{probe, 50, nil, box{314, 187, 50, 26}},
+		{probe, 50, []box{right}, box{236, 187, 50, 26}},
+		{probe, 40, []box{right, left}, box{280, 212, 40, 26}},
+		{probe, 40, []box{right, left, {280, 214, 40, 20}}, box{280, 162, 40, 26}},
+		{probe, 90, []box{right, left}, box{314, 187, 90, 26}},
+		{box{575, 190, 20, 20}, 50, nil, box{521, 187, 50, 26}},
+	} {
+		if got := besideOf(c.of, c.long, 26, c.racks, floor); got != c.want {
+			t.Errorf("%d: %v, want %v", i, got, c.want)
+		}
+	}
+}
