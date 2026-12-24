@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -249,4 +250,25 @@ func TestSwitchOutletsOfEveryMaker(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Some of CyberPower's PDUs do not say of a load whether it is the phase or a bank under it. The list has the phases
+// before the banks, so the first is the phase, and its watts are not counted once more for the bank that they go through.
+func TestLoadsThatDoNotSayWhatTheyAre(t *testing.T) {
+	const l = "1.3.6.1.4.1.3808.1.1.3."
+	v := agent.NewValues().Text("1.3.6.1.2.1.1.1.0", "Rack PDU").OID("1.3.6.1.2.1.1.2.0", "1.3.6.1.4.1.3808.1.1.3").Ticks("1.3.6.1.2.1.1.3.0", 6000).Text("1.3.6.1.2.1.1.5.0", "pdu")
+	v.Text(l+"1.5.0", "EX-PDU 8").Text(l+"1.6.0", "LSX24000440")
+	for i, w := range []int64{310, 310} {
+		row := fmt.Sprint(i + 1)
+		v.Int(l+"2.3.1.1.2."+row, 14).Int(l+"2.3.1.1.6."+row, 2300).Int(l+"2.3.1.1.7."+row, w)
+	}
+	target := serve(t, &agent.Agent{Community: "c", Values: v})
+	target.Kind = "pdu"
+	res, err := read(t, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	has(t, res.Facts, map[string]any{"pdu.power_watts": 310.0, "pdu.current_amps": 1.4})
+	has(t, at(t, res, "pdu.loads", "Phase 1"), map[string]any{"kind": "phase", "power_watts": 310.0})
+	has(t, at(t, res, "pdu.loads", "Bank 1"), map[string]any{"kind": "breaker", "power_watts": 310.0})
 }
