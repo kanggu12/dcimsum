@@ -11,7 +11,7 @@ same example.
 - [Data and access](#data-and-access)
 
 <p>
-  <img alt="The overview of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health. Below, what needs a look and the open issues with the device, rack and unit of each." src="assets/screen-overview-dark.png" width="100%">
+  <img alt="The overview of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health. Below, what needs a look and the open issues with the device, rack and unit of each." src="assets/screen-overview-dark.webp" width="100%">
 </p>
 
 ## Rooms and racks
@@ -24,7 +24,7 @@ each rack, or in 3D, and colored by health, power, inlet temperature or space. A
 rack on it, with the device marked. A deep room is turned to lie across a wide window, and is drawn on as it lies.
 
 <p>
-  <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-dark.png" width="100%">
+  <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-dark.webp" width="100%">
 </p>
 
 ### Drawing the plan
@@ -56,7 +56,7 @@ Racks of different rows and rooms are picked on the plan or in the list of racks
 are drawn along the rear, on the side on record or the one their names say.
 
 <p>
-  <img alt="Racks A03 to A07 of row A side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.png" width="100%">
+  <img alt="Racks A03 to A07 of row A side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.webp" width="100%">
 </p>
 
 ### A place for new devices
@@ -71,7 +71,7 @@ only planned is named as such and comes after those that stand there. Devices th
 way, and one that is in a rack takes its units, its weight and its power along.
 
 <p>
-  <img alt="Eight servers of the model EX-2200 looked for: the fields at the left with the power, the height and the weight filled in from the model, and at the right the racks that take them, each drawn with the units they would take and with bars of its units, power, weight and circuits." src="assets/screen-find-dark.png" width="100%">
+  <img alt="Eight servers of the model EX-2200 looked for: the fields at the left with the power, the height and the weight filled in from the model, and at the right the racks that take them, each drawn with the units they would take and with bars of its units, power, weight and circuits." src="assets/screen-find-dark.webp" width="100%">
 </p>
 
 The units found are reserved, with what for, for whom and until which day, or the devices are added there, or the work
@@ -103,7 +103,7 @@ own values and ports. Devices recorded without a weight or a number of inlets, o
 together after a look at the list of them.
 
 <p>
-  <img alt="The models in use: 13 of them with the number of devices, height, weight, maximum power, the highest of the last 30 days, end of support, and a button that fills in the devices that lack a weight." src="assets/screen-models-dark.png" width="100%">
+  <img alt="The models in use: 13 of them with the number of devices, height, weight, maximum power, the highest of the last 30 days, end of support, and a button that fills in the devices that lack a weight." src="assets/screen-models-dark.webp" width="100%">
 </p>
 
 The ports of a switch, a PDU or a patch panel that nothing is read from are those of its model, and a cable is recorded
@@ -187,7 +187,7 @@ Two to eight devices stand beside each other, line by line, in what is recorded 
 memory module, disk, GPU and port. What differs is marked, and what is the same can be left out.
 
 <p>
-  <img alt="Three GPU servers beside each other, only their differences shown: one has 7 of its 8 GPUs, and one lacks a container that runs on the others." src="assets/screen-compare-dark.png" width="100%">
+  <img alt="Three GPU servers beside each other, only their differences shown: one has 7 of its 8 GPUs, and one lacks a container that runs on the others." src="assets/screen-compare-dark.webp" width="100%">
 </p>
 
 ### Cables
@@ -246,7 +246,7 @@ device, in the list, on the plan and in the overview. A node that is down and an
 other, and the nodes that no device was found for are listed.
 
 <p>
-  <img alt="A Kubernetes and a Slurm cluster, each a strip of its nodes by state, and under them the list of nodes: three down and three drained, with the reason and the device of each." src="assets/screen-clusters-dark.png" width="100%">
+  <img alt="A Kubernetes and a Slurm cluster, each a strip of its nodes by state, and under them the list of nodes: three down and three drained, with the reason and the device of each." src="assets/screen-clusters-dark.webp" width="100%">
 </p>
 
 ## Monitoring and power
@@ -261,7 +261,7 @@ the limits in Settings have the colours of a warning and of trouble, as in the l
 in the address: whoever opens one machine after the other comes back to the same list, and a link shows it to others.
 
 <p>
-  <img alt="The operating systems of 86 machines: a histogram each of CPU, memory, fullest disk, GPU and waiting, under them every machine as a cell in the row of its rack, shaded by its CPU, and beside that the busiest." src="assets/screen-monitor-os-dark.png" width="100%">
+  <img alt="The operating systems of 86 machines: a histogram each of CPU, memory, fullest disk, GPU and waiting, under them every machine as a cell in the row of its rack, shaded by its CPU, and beside that the busiest." src="assets/screen-monitor-os-dark.webp" width="100%">
 </p>
 
 The BMC says how the hardware is, also of a machine that is off or whose system hangs. Its page has the power that all
@@ -270,11 +270,11 @@ supplies and fans that failed, the logs of the BMCs, and which firmware the mach
 out of an update is seen.
 
 <p>
-  <img alt="The BMCs of 74 machines: 79.5 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the log of the BMCs over seven days." src="assets/screen-monitor-bmc-dark.png" width="100%">
+  <img alt="The BMCs of 74 machines: 79.5 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the log of the BMCs over seven days." src="assets/screen-monitor-bmc-dark.webp" width="100%">
 </p>
 
 <p>
-  <img alt="The BMC of the GPU server gpu03: its temperatures on one scale with their limits, six fans, four power supplies by their load, the voltages in their bands, and its memory modules, GPUs and drives as slots, of which the sixth GPU is critical." src="assets/screen-device-bmc-dark.png" width="100%">
+  <img alt="The BMC of the GPU server gpu03: its temperatures on one scale with their limits, six fans, four power supplies by their load, the voltages in their bands, and its memory modules, GPUs and drives as slots, of which the sixth GPU is critical." src="assets/screen-device-bmc-dark.webp" width="100%">
 </p>
 
 A device has the same two as tabs. **BMC** draws its temperatures on one scale with their limits, its fans, power
@@ -309,7 +309,7 @@ air of each rack and the new issues of everything or of one room over any time, 
 health, load, power or inlet temperature.
 
 <p>
-  <img alt="The last 24 hours of the GPU server gpu01: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.png" width="100%">
+  <img alt="The last 24 hours of the GPU server gpu01: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
 </p>
 
 ### The power chain
@@ -323,7 +323,7 @@ a panel are added many at a time, on the page or with `dcimsum power-chain add c
 large chain opens with its panels folded, each with its load and what is over its rating in it.
 
 <p>
-  <img alt="The Power page of the example: UPS-A and UPS-B on mains with about 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 83 percent for circuit A1-02, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with about 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 83 percent for circuit A1-02, and how many devices it feeds." src="assets/screen-power-dark.webp" width="100%">
 </p>
 
 UPSes and cooling units are devices, read over SNMP: UPSes by UPS-MIB and the lists of APC, Eaton, Vertiv and
@@ -353,7 +353,7 @@ acknowledged or is over, and is moved to a state of your choice then. Wherever a
 beside it with a link and its state, which is read back every few minutes.
 
 <p>
-  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 38 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.png" width="100%">
+  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 38 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
 </p>
 
 ### Power control
@@ -404,7 +404,7 @@ host](connections.md#the-serial-port-behind-a-jump-host)). Admins have them; a s
 turns them off. The audit log has who opened which, who watched and who took over, and not what was typed.
 
 <p>
-  <img alt="A shell on a GPU server at the foot of its page: the uptime, the file systems and a line for each of its 8 GPUs." src="assets/screen-console-dark.png" width="100%">
+  <img alt="A shell on a GPU server at the foot of its page: the uptime, the file systems and a line for each of its 8 GPUs." src="assets/screen-console-dark.webp" width="100%">
 </p>
 
 ## Data and access
@@ -489,7 +489,7 @@ many racks or devices are given to one at once, the plan can be painted by team,
 team's.
 
 <p>
-  <img alt="The page of the team AI research. Along the top its power and its warmest inlet over a week. Under them its racks with the units used in each and what they draw, its people with their roles, and its energy, average and peak power and units in December." src="assets/screen-team-dark.png" width="100%">
+  <img alt="The page of the team AI research. Along the top its power and its warmest inlet over a week. Under them its racks with the units used in each and what they draw, its people with their roles, and its energy, average and peak power and units in December." src="assets/screen-team-dark.webp" width="100%">
 </p>
 
 The page **Teams** has for each team its people, racks, devices, units, power and health, and for each month the energy
