@@ -537,7 +537,7 @@ func (s *ServiceNow) serve(w http.ResponseWriter, r *http.Request) {
 		say(w, 200, obj{"result": out})
 	case "POST":
 		n := len(s.issues) + 1
-		i := &Issue{ID: fmt.Sprintf("%032x", 0xc537bae64f41+n), Key: fmt.Sprintf("INC%07d", 10000+n), Fields: obj{}, Status: "1"}
+		i := &Issue{ID: fmt.Sprintf("%032x", int64(0xc537bae64f41)+int64(n)), Key: fmt.Sprintf("INC%07d", 10000+n), Fields: obj{}, Status: "1"}
 		s.issues = append(s.issues, i)
 		s.put(i, body)
 		if s.lost(w) {
