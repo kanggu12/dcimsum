@@ -160,7 +160,7 @@ dcimsum events --bad --since 7d
    spreads them.
 3. **Reserve** keeps the units: say what for, and until when. **Add devices** puts them on record there at once, and
    **Plan work** makes a work order with a step for each.
-4. When they come, **Racks**, **Reservations**, **Mount the devices**. The names, the units and the model are filled in,
+4. When they come, **Racks**, **Reservations**, **Add the devices**. The names, the units and the model are filled in,
    and the reservation ends with the last of them.
 
 ```sh
@@ -170,7 +170,7 @@ dcimsum reserve fill "Order 1182" --first web01
 
 ## Put new servers in
 
-Servers whose units are reserved go in with **Mount the devices**, as above. A work order is for when somebody else does
+Servers whose units are reserved go in with **Add the devices**, as above. A work order is for when somebody else does
 the work at the rack, a step at a time.
 
 1. **Work orders**, **New work order**. Give it a title, a time and who does it.

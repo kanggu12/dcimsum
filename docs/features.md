@@ -65,7 +65,9 @@ weight are known and whose draw is the highest of the last 30 days here, or else
 draw. The racks that take it are listed, the best first, each drawn with the units it would take and with what is left
 after it: units, power, weight, and what each circuit would carry if the other side failed. The devices go into one rack
 or over several, in one room, with two power feeds or in racks below their inlet limit, and the racks that do not take
-them say why, in numbers. Devices that are on record and in no rack yet are placed the same way.
+them say why, in numbers. A rack that is over its budget or its weight limit already takes nothing more, and one that is
+only planned is named as such and comes after those that stand there. Devices that are on record are placed the same
+way, and one that is in a rack takes its units, its weight and its power along.
 
 <p>
   <img alt="Eight servers of the model EX-2200 looked for: the fields at the left with the power, the height and the weight filled in from the model, and at the right the racks that take them, each drawn with the units they would take and with bars of its units, power, weight and circuits." src="assets/screen-find-dark.png" width="100%">
@@ -74,10 +76,11 @@ them say why, in numbers. Devices that are on record and in no rack yet are plac
 The units found are reserved, with what for, for whom and until which day, or the devices are added there, or the work
 is planned with a step for each. Reserved units are hatched in the rack, in its row and on the plan, and count as taken
 with the power and the weight of what is to come. The devices of whoever reserved them go in by themselves, a numbered
-row of them in one step with the names filled in, and the last one ends the reservation. A device of someone else is
-refused there with whose the units are, and goes in all the same when it is said so. Reservations are listed beside the
-racks, are moved, extended or released together, and one whose day has passed is a warning of its rack. All of it is in
-the API, on the command line (`dcimsum space`, `dcimsum reserve`) and over [MCP](mcp.md) too.
+row of them in one step with the names filled in, and the last one ends the reservation; one that says no number of
+devices ends with its last unit. A device of someone else is refused there with whose the units are, and goes in all the
+same when it is said so. Reservations are listed beside the racks, are moved, extended or released together, and one
+whose day has passed is a warning of its rack. All of it is in the API, on the command line (`dcimsum space`, `dcimsum
+reserve`) and over [MCP](mcp.md) too.
 
 ### Weight
 
@@ -240,7 +243,9 @@ other, and the nodes that no device was found for are listed.
 A machine is watched from two sides, and each has a page of its own under **Monitoring**. The operating system says
 where the work is: processors, memory, the fullest disk, GPUs, and how long work waited for a processor, for memory or
 for a disk. The page shows how all machines are spread over each of these, every machine in its rack in the shade of it,
-the ten with the most or the least, and what the kernels wrote of memory, disks, GPUs and PCI.
+the ten with the most or the least, and what the kernels wrote of memory, disks, GPUs and PCI. Memory and disks past
+the limits in Settings have the colours of a warning and of trouble, as in the list of devices. What is picked stands
+in the address: whoever opens one machine after the other comes back to the same list, and a link shows it to others.
 
 <p>
   <img alt="The operating systems of 86 machines: a histogram each of CPU, memory, fullest disk, GPU and waiting, under them every machine as a cell in the row of its rack, shaded by its CPU, beside that the ten that are the busiest, and the kernel log of the last seven days." src="assets/screen-monitor-os-dark.png" width="100%">

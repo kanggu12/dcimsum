@@ -105,8 +105,8 @@ machine is read with half the work and one sign-in an hour.
   questions.
 - The phases of a PDU and the sensors plugged into it are tables of their own, `pdu.loads` and `env.sensors`. They were
   in `snmp.sensors`.
-- The end of sale and support of a model are entered with everything else of it: on the page Models, or by Model details
-  on the page of a device.
+- The end of sale and support of a model are entered with everything else of it: on the page Models, or by the name of
+  the model on the page of a device.
 - dcimsum's own file has all that was entered of a model, and the device types of a NetBox that are in use come in as
   models with their height, weight and ports.
 - `dcimsum add` takes the height, weight and power inlets of a known model where they are not given.
