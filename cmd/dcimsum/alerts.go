@@ -80,6 +80,7 @@ type alertChannel struct {
 	AddressHint string   `json:"address_hint"`
 	Server      string   `json:"server"`
 	Target      string   `json:"target"`
+	TargetName  string   `json:"target_name"`
 	MailTo      []string `json:"mail_to"`
 	LastSentAt  string   `json:"last_sent_at"`
 	LastError   string   `json:"last_error"`
@@ -101,7 +102,7 @@ func (a alertChannel) to() string {
 	case a.AddressHint != "":
 		return a.AddressHint
 	}
-	return strings.TrimSpace(a.Server + " " + a.Target + a.Ticket.Project)
+	return strings.TrimSpace(a.Server + " " + or(a.TargetName, a.Target) + a.Ticket.Project)
 }
 
 // wrong is what does not work with it: its last message, or else the reading of its tickets.
