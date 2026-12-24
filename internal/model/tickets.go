@@ -93,6 +93,16 @@ type Ticket struct {
 	CheckAt   *Millis `db:"check_at" json:"-"`
 }
 
+// RefusedTicket is a ticket that takes nothing from dcimsum any more, while its service takes everything else.
+type RefusedTicket struct {
+	Key    string `json:"key"`
+	URL    string `json:"url"`
+	Error  string `json:"error" doc:"Why, as the error of a message."`
+	Status int64  `json:"status" doc:"What the service answered."`
+	Detail string `json:"detail" doc:"And in which words."`
+	At     Millis `json:"at" doc:"When it was last tried."`
+}
+
 // WorkTicketInput asks for a ticket about a work order.
 type WorkTicketInput struct {
 	ChannelID int64 `json:"channel_id" minimum:"1" doc:"The channel whose Jira or ServiceNow it is opened in."`

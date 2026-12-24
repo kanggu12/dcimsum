@@ -80,9 +80,13 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
                       <span className="flex gap-x-2.5 pb-1 text-xs text-ink-3 sm:hidden">
                         <span className="mono">{formatTime(ctx, s.created_at)}</span>
                         <span className="truncate">{s.channel_name}</span>
+                        {s.ticket?.key && <span className="mono">{s.ticket.key}</span>}
                       </span>
                     </td>
-                    <td className="hidden max-w-[200px] truncate text-ink-2 md:table-cell">{s.channel_name}</td>
+                    <td className="hidden max-w-[260px] truncate text-ink-2 md:table-cell">
+                      {s.channel_name}
+                      {s.ticket?.key && <span className="mono ml-2 text-ink-3">{s.ticket.key}</span>}
+                    </td>
                     <td>
                       <Result send={s} />
                     </td>

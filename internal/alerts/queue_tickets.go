@@ -226,6 +226,10 @@ func (e *Engine) queueTickets(ctx context.Context, tx *sql.Tx, c *model.AlertCha
 	if err != nil {
 		return false, err
 	}
+	refuses, err := e.store.RefusingTickets(ctx, tx, c.ID)
+	if err != nil {
+		return false, err
+	}
 	// part is what one ticket is told.
 	type part struct {
 		ticket  *model.Ticket
@@ -250,6 +254,14 @@ func (e *Engine) queueTickets(ctx context.Context, tx *sql.Tx, c *model.AlertCha
 				quiet = append(quiet, i)
 				continue
 			}
+			if was, ok := told[i.ID]; refuses[t.ID] && t.Key != "" && ok && was.Lost {
+				// It was to be added to one that takes nothing any more, where nobody would read of it.
+				if err := e.store.UnlinkTicket(ctx, tx, t.ID, i.ID); err != nil {
+					return false, err
+				}
+				fresh = append(fresh, i)
+				continue
+			}
 			p := of(t)
 			p.news.Opened = append(p.news.Opened, i)
 			if was, ok := told[i.ID]; t.Key != "" && ok && !was.Lost {
@@ -260,7 +272,7 @@ func (e *Engine) queueTickets(ctx context.Context, tx *sql.Tx, c *model.AlertCha
 			continue
 		}
 		b := before[i.ID]
-		if b == nil || b.Ticket.Gone {
+		if b == nil || b.Ticket.Gone || refuses[b.Ticket.ID] {
 			fresh = append(fresh, i)
 			continue
 		}

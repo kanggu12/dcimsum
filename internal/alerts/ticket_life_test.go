@@ -25,6 +25,10 @@ type pager struct {
 	mu   sync.Mutex
 	did  map[string][]string
 	deny bool
+	// off is one that is not there for a while, and poison a text whose events it refuses; no counts those.
+	off    bool
+	poison string
+	no     int
 }
 
 func newPager(t *testing.T) *pager {
@@ -37,7 +41,17 @@ func newPager(t *testing.T) *pager {
 			_, _ = io.WriteString(w, `{"status":"invalid event","message":"Event object is invalid","errors":["'routing_key' is invalid"]}`)
 			return
 		}
+		if p.off {
+			w.WriteHeader(503)
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
+		if p.poison != "" && strings.Contains(string(body), p.poison) {
+			p.no++
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"status":"invalid event","message":"Event object is invalid","errors":["'payload.summary' is invalid"]}`)
+			return
+		}
 		_, key, _ := strings.Cut(string(body), `"dedup_key":"`)
 		key, _, _ = strings.Cut(key, `"`)
 		for _, a := range []string{"trigger", "acknowledge", "resolve"} {
@@ -65,6 +79,8 @@ func (p *pager) all() string {
 }
 
 func (p *pager) refuses(v bool) { p.mu.Lock(); defer p.mu.Unlock(); p.deny = v }
+func (p *pager) away(v bool)    { p.mu.Lock(); defer p.mu.Unlock(); p.off = v }
+func (p *pager) refused() int   { p.mu.Lock(); defer p.mu.Unlock(); return p.no }
 
 // edit changes a channel's fields, as saving its form does.
 func (b *bench) edit(id int64, existing bool, change func(f *model.AlertChannelFields)) {

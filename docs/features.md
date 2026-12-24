@@ -351,7 +351,7 @@ type, priority, assignee, labels or group that are picked from what the service 
 one ticket, and an issue that comes and goes stays the same one. It gets a comment when the issue gets worse, is
 acknowledged or is over, and is moved to a state of your choice then. The list of
 issues and the page of a device have the ticket of each with a link and its state, which is read back every few minutes,
-and the overview and the list of devices have its number.
+the overview has its number, and the list of devices a mark that leads to it.
 
 <p>
   <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 38 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">

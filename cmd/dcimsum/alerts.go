@@ -88,6 +88,13 @@ type alertChannel struct {
 	Waiting     int64    `json:"waiting"`
 	ReadError   string   `json:"read_error"`
 	ReadDetail  string   `json:"read_detail"`
+	// Refused are single tickets that take nothing more.
+	Refused []struct {
+		Key    string `json:"key"`
+		Error  string `json:"error"`
+		Status int64  `json:"status"`
+		Detail string `json:"detail"`
+	} `json:"refused"`
 	// Ticket is what the tickets it opens are like.
 	Ticket struct {
 		Project string `json:"project"`
@@ -105,7 +112,7 @@ func (a alertChannel) to() string {
 	return strings.TrimSpace(a.Server + " " + or(a.TargetName, a.Target) + a.Ticket.Project)
 }
 
-// wrong is what does not work with it: its last message, or else the reading of its tickets.
+// wrong is what does not work with it: its last message, or else the reading of its tickets, or single ones of them.
 func (a alertChannel) wrong() string {
 	if s := why(nil, a.LastError, a.LastDetail); s != "" {
 		return s
@@ -113,7 +120,12 @@ func (a alertChannel) wrong() string {
 	if a.ReadError != "" {
 		return "states of tickets: " + why(nil, a.ReadError, a.ReadDetail)
 	}
-	return ""
+	var tickets []string
+	for i := range a.Refused {
+		r := &a.Refused[i]
+		tickets = append(tickets, r.Key+" takes nothing: "+why(&r.Status, r.Error, r.Detail))
+	}
+	return strings.Join(tickets, "; ")
 }
 
 // alertSend is the part of a message of the log the command line shows.

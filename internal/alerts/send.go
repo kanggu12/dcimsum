@@ -72,6 +72,10 @@ type Delivery struct {
 	Ticket *model.Ticket
 	Step   int64
 	Tried  bool
+	// Last is for a ticket that is not tried again soon whatever its service says, and Said what the tries before had to
+	// say of this message.
+	Last bool
+	Said string
 	// Made is for a channel of the example: nothing leaves this server.
 	Made bool
 }

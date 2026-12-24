@@ -651,11 +651,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                             <LifeDay day={/support/.test(show || sort) ? d.end_of_support : d.warranty_ends} warn={false} />
                           </span>
                         )}
-                        <Wrong d={d} first={issue} tight={teamed} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
+                        <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
                       {/* All that the other columns leave: what is wrong is read before anything else here. */}
                       <td className="hidden w-full max-w-0 min-w-[130px] md:table-cell">
-                        <Wrong d={d} first={issue} tight={teamed} />
+                        <Wrong d={d} first={issue} />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
@@ -865,7 +865,7 @@ function LifeDay({ day, warn }: { day?: string | null; warn: boolean }) {
 
 // Wrong is what is wrong with a device in a line, the worst of it or the kind the list is of, and
 // how much more there is. What someone has said they know of is told in grey.
-function Wrong({ d, first, tight, className = "" }: { d: S["Device"]; first?: string; tight?: boolean; className?: string }) {
+function Wrong({ d, first, className = "" }: { d: S["Device"]; first?: string; className?: string }) {
   const { t, locale } = useT();
   const i = d.issues.find((x) => x.code === first) ?? d.issues[0];
   // Red for what its record says alone.
@@ -880,7 +880,7 @@ function Wrong({ d, first, tight, className = "" }: { d: S["Device"]; first?: st
       {/* A phone has room for the mark of the ticket or for how many more there are, and the words come before both. */}
       {d.issues.length > 1 && <span className={`flex-none text-ink-3 ${i.tickets[0] ? "max-sm:hidden" : ""}`}>+{d.issues.length - 1}</span>}
       {/* What is wrong comes first: the key of the ticket would leave it two letters. */}
-      {i.tickets[0] && <TicketMark ticket={i.tickets[0]} tight={tight} />}
+      {i.tickets[0] && <TicketMark ticket={i.tickets[0]} />}
     </span>
   );
 }

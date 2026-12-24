@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -37,6 +38,8 @@ const (
 	atOnce = 4
 	// spacing is the pause between two messages to one channel: Slack takes about one a second.
 	spacing = time.Second
+	// brokenTries is how often a message to a ticket is tried in a row that its service answers with an error of its own.
+	brokenTries = 4
 	// unheard is how long a service is left alone after a ticket that it did not say it opened: it may still be at it,
 	// and what it opened takes a while to be found.
 	unheard = time.Minute
@@ -575,10 +578,20 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 		}
 	}
 	if d != nil {
-		d.Step = m.Step
+		d.Step, d.Said = m.Step, m.Detail
+		// What one ticket breaks its service with is not tried many times in a row: the others wait behind it.
+		if d.Ticket != nil && d.Ticket.Key != "" {
+			if d.Last = m.Attempts+1 >= brokenTries; !d.Last {
+				refuses, err := e.store.RefusingTickets(ctx, e.store.Read(), m.ChannelID)
+				d.Last = err == nil && refuses[d.Ticket.ID]
+			}
+		}
 		// A ticket that is older than its message was to be opened by another one, which was given up.
 		d.Tried = m.Attempts > 0 || d.Ticket != nil && d.Ticket.CreatedAt < m.CreatedAt
 		out = e.sender.Send(ctx, d)
+		if out.Status == http.StatusInternalServerError && d.Last {
+			out.Again = false
+		}
 	}
 	if ctx.Err() != nil && out.Error != "" {
 		// Stopped on the way, which says nothing of the receiver.

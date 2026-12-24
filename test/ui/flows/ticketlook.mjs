@@ -16,7 +16,7 @@ export default async function (t) {
   await api.post("/setup/finish", { start: "example" });
 
   await t.step("the list of devices", async () => {
-    for (const width of [1280, 1440, 1920, 360]) {
+    for (const width of [1280, 1440, 1920, 2560, 360]) {
       const { page } = await t.open("admin", "/devices?sort=-health", { ctx: { viewport: { width, height: 900 } } });
       await page.getByRole("link", { name: /^Open (OPS|INC)/ }).first().waitFor();
       await sleep(400);
@@ -42,7 +42,7 @@ export default async function (t) {
         await t.check("360: the list is no wider for its tickets", wide === without, `${wide} px, ${without} px without them`);
       }
       const key = page.getByRole("link", { name: /^Open OPS/ }).first();
-      await t.check(`${width}: the key is in the hint`, /^OPS-\d+ /.test(await key.getAttribute("title")), await key.getAttribute("title"));
+      await t.check(`${width}: the key is in the hint of the mark`, /^OPS-\d+ /.test(await key.getAttribute("title")), await key.getAttribute("title"));
       if (width === 1280) {
         const [popup] = await Promise.all([page.waitForEvent("popup"), key.click()]);
         await t.check("the mark leads to the ticket", /^https:\/\/jira\.example\.com\/browse\/OPS-/.test(popup.url()) || popup.url() === "about:blank" || popup.url().startsWith("chrome-error"), popup.url());

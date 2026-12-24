@@ -205,6 +205,8 @@ type AlertChannel struct {
 	ReadAt     *Millis `db:"read_at" json:"read_at" doc:"When the states of its tickets were last read, for jira and servicenow."`
 	ReadError  string  `db:"read_error" json:"read_error" doc:"Why the last reading of them failed, as last_error; empty when it did not."`
 	ReadDetail string  `db:"read_detail" json:"read_detail"`
+	// Refused are single tickets that take nothing more, which says nothing of the channel.
+	Refused []RefusedTicket `db:"-" json:"refused" nullable:"false" doc:"Tickets of a jira or a servicenow that took nothing the last time, as an archived one, while others do: each is tried again by itself from hour to hour."`
 }
 
 // AlertSend is one message to one channel, in the log of what was sent.
