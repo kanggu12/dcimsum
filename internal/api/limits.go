@@ -20,7 +20,8 @@ import (
 // placeLimits are the limits that a room or a device can have of its own, by the names of their settings without
 // "health.": those of its readings. How long before a day something is said, and how far back a reading has to come, are
 // the installation's.
-var placeLimits = []string{"disk_warning_percent", "disk_critical_percent", "memory_warning_percent", "inlet_warning_c", "inlet_critical_c", "gpu_warning_c", "gpu_critical_c", "ups_warning_percent", "ups_critical_percent"}
+var placeLimits = []string{"disk_warning_percent", "disk_critical_percent", "memory_warning_percent", "inlet_warning_c", "inlet_critical_c", "gpu_warning_c", "gpu_critical_c", "ups_warning_percent", "ups_critical_percent",
+	"bank_warning_percent", "bank_critical_percent"}
 
 // registerLimits declares the limits of rooms and devices that are not those of the settings.
 func registerLimits(s *Server, api huma.API) {
@@ -45,7 +46,7 @@ func registerLimits(s *Server, api huma.API) {
 		ID      int64  `path:"id" minimum:"1"`
 		IfMatch string `header:"If-Match" doc:"The version of the limits the change is made from, 1 for a place that had none of its own. Left out, they are changed whatever they are."`
 		Body    struct {
-			Limits map[string]float64 `json:"limits" doc:"All of its limits, by the settings' names without \"health.\": disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent and ups_critical_percent. 0 is no limit; what is left out is as the room or the settings have it, and an empty object takes them all away."`
+			Limits map[string]float64 `json:"limits" doc:"All of its limits, by the settings' names without \"health.\": disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent, ups_critical_percent, bank_warning_percent and bank_critical_percent. 0 is no limit; what is left out is as the room or the settings have it, and an empty object takes them all away."`
 		}
 	}
 	sl := op("setLimits", http.MethodPut, "/limits/{scope}/{id}", operator, "Give a room or a device limits of its own, or take them away", "Health")

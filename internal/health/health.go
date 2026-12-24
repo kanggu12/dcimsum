@@ -82,7 +82,7 @@ const (
 
 // Codes is every kind that a device can have, in the order a list shows faults of the same level. Those of a
 // rack, of a room and of the installation are in own.go.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, Smoke, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, BankOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, BatteryReplace, SelfTest, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
 
 // ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
 // it, and not from what was read of one device: a device's own check leaves them as they are.
@@ -106,6 +106,9 @@ type Limits struct {
 	WarrantyDays float64
 	// UPSWarning and UPSCritical are for the load of a UPS, in percent.
 	UPSWarning, UPSCritical float64
+	// BankWarning and BankCritical are for the load of a phase or a breaker of a PDU, in percent of its
+	// rating.
+	BankWarning, BankCritical float64
 	// RecoverPercent and RecoverC are how far under its limit a reading has to be before the fault is over: one
 	// that goes up and down at the limit was a new fault every few minutes.
 	RecoverPercent, RecoverC float64
@@ -114,7 +117,7 @@ type Limits struct {
 // DefaultLimits are the limits of an installation that set none. 32 degrees is the top of
 // ASHRAE's allowable range for class A1 equipment, 40 that of class A3.
 var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, DiskFullDays: 7, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14, WarrantyDays: 90,
-	UPSWarning: 80, UPSCritical: 100, RecoverPercent: 2, RecoverC: 2}
+	UPSWarning: 80, UPSCritical: 100, BankWarning: 80, BankCritical: 100, RecoverPercent: 2, RecoverC: 2}
 
 // Run is how the last run by one way ended.
 type Run struct {

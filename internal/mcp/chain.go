@@ -56,13 +56,31 @@ func getPlant(ctx context.Context, c *call, in *getPlantInput) (any, error) {
 			k := u.Cooling
 			row["cooling"] = map[string]any{"mode": k.Mode, "supply_c": rounded(k.SupplyC), "return_c": rounded(k.ReturnC), "inlet_c": rounded(k.InletC), "fan_pct": rounded(k.FanPct),
 				"output_w": rounded(k.OutputW), "leak": k.Leak, "alarms": k.Alarms}
+		case len(u.Sensors) > 0:
 		default:
 			// What it said before it went silent is not how it is doing now.
 			row["answering"] = false
 		}
+		if len(u.Sensors) > 0 {
+			row["sensors"] = readingRows(u.Sensors)
+		}
 		out[i] = row
 	}
 	return map[string]any{"units": out}, nil
+}
+
+// readingRows are the readings of sensors of the room, short.
+func readingRows(list []model.RoomReading) []map[string]any {
+	out := make([]map[string]any, len(list))
+	for i, r := range list {
+		out[i] = map[string]any{"name": r.Name, "kind": r.Kind, "status": r.Status}
+		if r.Value != nil {
+			out[i]["value"], out[i]["unit"] = rounded(r.Value), r.Unit
+		} else {
+			out[i]["state"] = r.State
+		}
+	}
+	return out
 }
 
 type getPowerChainInput struct {

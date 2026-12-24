@@ -270,6 +270,7 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 			"INSERT INTO devices (name, kind, created_at, updated_at) VALUES ('cn1', 'server', 1, 1), ('cn2', 'server', 1, 1)",
 			"INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES ('all', 'slack', 1, 1)",
 			"INSERT INTO alert_channels (name, kind, level, codes, after_minutes, created_at, updated_at) VALUES ('some', 'webhook', 'critical', '[\"drive\",\"ssh\"]', 5, 1, 1)",
+			"INSERT INTO alert_channels (name, kind, codes, created_at, updated_at) VALUES ('sensors', 'webhook', '[\"sensor\"]', 1, 1)",
 			"INSERT INTO issues (device_id, code, level, opened_at) VALUES (1, 'drive', 'critical', 1), (2, 'psu', 'warning', 1)",
 			"INSERT INTO alert_told (channel_id, issue_id, level, told) VALUES (1, 1, 'critical', 1)",
 			"INSERT INTO alert_sends (channel_id, kind, key, title, content, state, next_at, created_at) VALUES (1, 'issues', 'k', 't', '{}', 'waiting', 1, 1)",
@@ -294,11 +295,12 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	if err != nil || c.RepeatHours != 0 || c.TellAcked || c.AliveMinutes != 0 || c.PassTo != nil || c.PassedOnly || len(c.Hours.Days) != 0 || c.Waiting != 2 {
 		t.Fatalf("%+v %v", c, err)
 	}
-	// Every kind that came with this release is left out, and none that there was.
+	// Every kind that came with this release is left out, and none that there was: a phase that carries too much
+	// and smoke at a PDU's probe were told of as sensors before they had kinds of their own.
 	fresh := []string{}
 	for _, code := range health.Kinds() {
 		if !slices.Contains([]string{"ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.on_battery", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor",
-			"bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source", "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support", "check.overdue"}, code) {
+			"snmp.bank_over", "snmp.smoke", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source", "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support", "check.overdue"}, code) {
 			fresh = append(fresh, code)
 		}
 	}
@@ -307,6 +309,9 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	slices.Sort(left)
 	if !slices.Equal(fresh, left) {
 		t.Errorf("left out %q, want %q", left, fresh)
+	}
+	if c, err := s.GetAlertChannel(ctx, s.Read(), 3); err != nil || !slices.Equal(c.Codes, []string{"sensor", "snmp.bank_over", "snmp.smoke"}) {
+		t.Errorf("a channel of sensors tells of %q, %v", c.Codes, err)
 	}
 	// A channel of some kinds tells of those, and has nothing to leave out.
 	if c, err := s.GetAlertChannel(ctx, s.Read(), 2); err != nil || len(c.Except.Codes) != 0 {

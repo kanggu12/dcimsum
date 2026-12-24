@@ -21,6 +21,7 @@ func limitFields(l *health.Limits) map[string]*float64 {
 		"disk_warning_percent": &l.DiskWarning, "disk_critical_percent": &l.DiskCritical, "disk_full_days": &l.DiskFullDays,
 		"memory_warning_percent": &l.MemoryWarning, "inlet_warning_c": &l.InletWarning, "inlet_critical_c": &l.InletCritical,
 		"gpu_warning_c": &l.GPUWarning, "gpu_critical_c": &l.GPUCritical, "ups_warning_percent": &l.UPSWarning, "ups_critical_percent": &l.UPSCritical,
+		"bank_warning_percent": &l.BankWarning, "bank_critical_percent": &l.BankCritical,
 		"certificate_days": &l.CertificateDays, "warranty_days": &l.WarrantyDays,
 		"recover_percent": &l.RecoverPercent, "recover_c": &l.RecoverC,
 	}

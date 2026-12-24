@@ -93,7 +93,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	for _, st := range []string{"active", "planned", "staged", "offline", "decommissioning", "failed"} {
 		o.ByStatus[st] = 0
 	}
-	for _, k := range []string{"server", "switch", "storage", "pdu", "patch_panel", "ups", "cooling", "other"} {
+	for _, k := range []string{"server", "switch", "storage", "pdu", "patch_panel", "ups", "cooling", "sensor", "other"} {
 		o.ByKind[k] = 0
 	}
 	if err := q.QueryRowContext(ctx, "SELECT "+anyExample).Scan(&o.Example); err != nil {

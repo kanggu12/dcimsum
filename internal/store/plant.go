@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -16,18 +17,23 @@ import (
 
 // plantKeys are the facts read of them.
 var plantKeys = []string{"ups.on_battery", "ups.output_source", "ups.charge_pct", "ups.runtime_seconds", "ups.load_pct",
-	"cooling.mode", "cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.fan_pct", "cooling.output_watts", "cooling.leak", "cooling.alarms"}
+	"cooling.mode", "cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.fan_pct", "cooling.output_watts", "cooling.humidity_pct", "cooling.leak", "cooling.alarms", "env.sensors"}
 
-// objectKinds are the kinds of room object that may stand for a device, which is of the same kind.
-var objectKinds = []string{"cooling", "ups"}
+// objectKinds are the kinds of room object that may stand for a device, with the kinds of device each may
+// stand for: a sensor on the plan is a device of its own, or one that is plugged into another.
+var objectKinds = map[string][]string{"cooling": {"cooling"}, "ups": {"ups"}, "sensor": {"sensor", "pdu", "ups", "cooling"}}
 
 // checkObjectDevice holds the device of a room object to one that is there, of the object's kind.
 func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput) error {
+	if in.Probe != "" && (in.DeviceID == nil || in.Kind != "sensor") {
+		return &FieldError{Code: "invalid", Field: "probe", Detail: "a probe is one of the sensors of a device that a sensor on the plan stands for"}
+	}
 	if in.DeviceID == nil {
 		return nil
 	}
-	if !slices.Contains(objectKinds, in.Kind) {
-		return &FieldError{Code: "invalid", Field: "device_id", Detail: "only a cooling unit or a UPS on the plan stands for a device; a " + in.Kind + " does not"}
+	kinds := objectKinds[in.Kind]
+	if len(kinds) == 0 {
+		return &FieldError{Code: "invalid", Field: "device_id", Detail: "only a cooling unit, a UPS or a sensor on the plan stands for a device; a " + in.Kind + " does not"}
 	}
 	var kind string
 	err := q.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", *in.DeviceID).Scan(&kind)
@@ -37,8 +43,8 @@ func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput
 	if err != nil {
 		return err
 	}
-	if kind != in.Kind {
-		return &FieldError{Code: "invalid", Field: "device_id", Detail: fmt.Sprintf("a %s on the plan stands for a device of the kind %s, and this one is a %s", in.Kind, in.Kind, kind)}
+	if !slices.Contains(kinds, kind) {
+		return &FieldError{Code: "invalid", Field: "device_id", Detail: fmt.Sprintf("a %s on the plan stands for a device of the kind %s, and this one is a %s", in.Kind, strings.Join(kinds, " or "), kind)}
 	}
 	return nil
 }
@@ -62,17 +68,20 @@ func (s *Store) TiesLost(ctx context.Context, q querier, id int64, kind string) 
 			return nil, err
 		}
 	}
-	rows, err := q.QueryContext(ctx, "SELECT id, label FROM room_objects WHERE device_id = ? AND kind <> ? ORDER BY id", id, kind)
+	rows, err := q.QueryContext(ctx, "SELECT id, label, kind FROM room_objects WHERE device_id = ? ORDER BY id", id)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		r := Ref{Entity: "room_object"}
-		if err := rows.Scan(&r.ID, &r.Name); err != nil {
+		var object string
+		if err := rows.Scan(&r.ID, &r.Name, &object); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		out.Objects = append(out.Objects, r)
+		if !slices.Contains(objectKinds[object], kind) {
+			out.Objects = append(out.Objects, r)
+		}
 	}
 	return out, closeRows(rows)
 }
@@ -89,7 +98,7 @@ func (s *Store) loosen(ctx context.Context, tx *sql.Tx, id int64, kind string) e
 		}
 	}
 	for _, o := range lost.Objects {
-		if _, err := tx.ExecContext(ctx, "UPDATE room_objects SET device_id = NULL, version = version + 1, updated_at = ? WHERE id = ?", model.Now(), o.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE room_objects SET device_id = NULL, probe = '', version = version + 1, updated_at = ? WHERE id = ?", model.Now(), o.ID); err != nil {
 			return err
 		}
 	}
@@ -232,11 +241,21 @@ func sourceUPS(ctx context.Context, q querier, nodes []model.PowerNode, at map[i
 // cover it.
 const roomOf = "coalesce(r.room_id, (SELECT o.room_id FROM room_objects o WHERE o.device_id = d.id ORDER BY o.id LIMIT 1))"
 
-// Plant is every UPS and cooling unit with what it says, of one room when roomID is not 0: those of
-// the kinds, and the devices of power sources.
+// readingsOf are what the sensors of the room say that a device has.
+func readingsOf(f map[string]json.RawMessage) []model.RoomReading {
+	out := []model.RoomReading{}
+	if v, ok := f["env.sensors"]; ok {
+		_ = json.Unmarshal(v, &out)
+	}
+	return out
+}
+
+// Plant is every UPS, cooling unit and sensor with what it says, of one room when roomID is not 0: those of
+// the kinds, the devices of power sources, and those that a sensor on a plan is plugged into.
 func (s *Store) Plant(ctx context.Context, q querier, roomID int64) (*model.PlantList, error) {
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, r.room_id FROM devices d LEFT JOIN racks r ON r.id = d.rack_id
-		WHERE d.kind IN ('ups', 'cooling') OR d.id IN (SELECT device_id FROM power_sources WHERE device_id IS NOT NULL) ORDER BY d.name, d.id`)
+		WHERE d.kind IN ('ups', 'cooling', 'sensor') OR d.id IN (SELECT device_id FROM power_sources WHERE device_id IS NOT NULL)
+		OR d.id IN (SELECT device_id FROM room_objects WHERE device_id IS NOT NULL) ORDER BY d.name, d.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +268,7 @@ func (s *Store) Plant(ctx context.Context, q querier, roomID int64) (*model.Plan
 			return nil, err
 		}
 		// The UPS of a source that was recorded as another kind is a UPS here.
-		if u.Kind != "cooling" {
+		if !slices.Contains([]string{"cooling", "sensor", "pdu"}, u.Kind) {
 			u.Kind = "ups"
 		}
 		units, by[u.DeviceID] = append(units, u), u
@@ -314,11 +333,13 @@ func (s *Store) Plant(ctx context.Context, q querier, roomID int64) (*model.Plan
 	}
 	out := &model.PlantList{Items: make([]model.PlantUnit, 0, len(units))}
 	for _, u := range units {
-		if u.Kind == "ups" {
+		switch u.Kind {
+		case "ups":
 			u.UPS = upsOf(u.DeviceID, u.Name, facts[u.DeviceID], at[u.DeviceID])
-		} else {
+		case "cooling":
 			u.Cooling = coolingOf(facts[u.DeviceID], at[u.DeviceID])
 		}
+		u.Sensors = readingsOf(facts[u.DeviceID])
 		u.Health = health.Worst(levels[u.DeviceID], seen[u.DeviceID], u.Status == "failed")
 		out.Items = append(out.Items, *u)
 	}

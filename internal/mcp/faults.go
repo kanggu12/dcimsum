@@ -566,7 +566,7 @@ type setLimitsInput struct {
 	Device string `json:"device,omitempty" doc:"The device, by name or id."`
 	Room   string `json:"room,omitempty" doc:"Or the room, by name, SITE/ROOM or id."`
 	// Limits are all of them: what is not here is as the room or the settings have it.
-	Limits map[string]float64 `json:"limits" doc:"All of its limits, by name: disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent, ups_critical_percent. 0 is no limit. An empty object takes them away."`
+	Limits map[string]float64 `json:"limits" doc:"All of its limits, by name: disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent, ups_critical_percent, bank_warning_percent and bank_critical_percent. 0 is no limit. An empty object takes them away."`
 }
 
 func setLimits(ctx context.Context, c *call, in *setLimitsInput) (any, error) {

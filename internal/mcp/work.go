@@ -173,7 +173,7 @@ type StepFields struct {
 	Name      string  `json:"name,omitempty" maxLength:"100" doc:"install: the new device's name; the first one's with count."`
 	Count     int64   `json:"count,omitempty" minimum:"1" maximum:"500" doc:"install: how many devices, a step each: their names count on from the first and each goes over the one before it. 1 when left out."`
 	HeightU   int64   `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"install: how many units it takes; 1 when left out."`
-	Is        string  `json:"device_kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" doc:"install: what it is; a server when left out."`
+	Is        string  `json:"device_kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other" doc:"install: what it is; a server when left out."`
 	Status    string  `json:"device_status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"install: the status it gets when it is put in; active when left out."`
 	Model     string  `json:"model,omitempty" maxLength:"255" doc:"install: its model."`
 	Serial    string  `json:"serial,omitempty" maxLength:"255" doc:"install: its serial number."`

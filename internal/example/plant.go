@@ -11,7 +11,7 @@ import (
 // in-row unit would: they carry and take away what the racks draw.
 
 // plantKinds are the kinds that, like a PDU, answer over SNMP only.
-var plantKinds = []string{"pdu", "ups", "cooling"}
+var plantKinds = []string{"pdu", "ups", "cooling", "sensor"}
 
 // snmpOnly tells whether a machine of a kind answers over SNMP only.
 func snmpOnly(kind string) bool { return slices.Contains(plantKinds, kind) }

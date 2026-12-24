@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 
 	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -93,27 +94,52 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 
 // plantMetrics are the facts of PDUs, UPSes and cooling units that /metrics gives.
 var plantMetrics = []string{"pdu.power_watts", "pdu.current_amps", "ups.charge_pct", "ups.load_pct", "ups.runtime_seconds", "ups.on_battery", "ups.output_watts",
-	"cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.fan_pct", "cooling.output_watts", "cooling.leak"}
+	"cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.fan_pct", "cooling.output_watts", "cooling.leak", "cooling.humidity_pct", "ups.battery_replace", "ups.temperature_c"}
 
-// PlantMetrics is a PDU, a UPS or a cooling unit as /metrics gives it: what it said the last time, by the
+// partMetrics are the tables of their parts that it gives as well: the phases and breakers of a PDU, and the
+// sensors of the room.
+var partMetrics = []string{"pdu.loads", "env.sensors"}
+
+// PlantLoad is a phase or a breaker of a PDU for /metrics, and RoomSensor a sensor of the room.
+type (
+	PlantLoad struct {
+		Name    string   `json:"name"`
+		Kind    string   `json:"kind"`
+		Amps    *float64 `json:"current_amps"`
+		Rated   *float64 `json:"rated_amps"`
+		Percent *float64 `json:"load_percent"`
+	}
+	RoomSensor struct {
+		Name   string   `json:"name"`
+		Kind   string   `json:"kind"`
+		Value  *float64 `json:"value"`
+		State  string   `json:"state"`
+		Status string   `json:"status"`
+	}
+)
+
+// PlantMetrics is a PDU, a UPS, a cooling unit or a sensor as /metrics gives it: what it said the last time, by the
 // key of the fact, a yes as 1 and a no as 0. Of one that does not answer there is nothing.
 type PlantMetrics struct {
 	Name, Kind string
 	Values     map[string]float64
 	// RatedW is what a PDU can give, nil when its label is not recorded.
 	RatedW *float64
+	Loads  []PlantLoad
+	Room   []RoomSensor
 }
 
-// AllPlantMetrics is every PDU, UPS and cooling unit for /metrics, by name.
+// AllPlantMetrics is every PDU, UPS, cooling unit and sensor for /metrics, by name.
 func (s *Store) AllPlantMetrics(ctx context.Context, q querier) ([]PlantMetrics, error) {
 	args := []any{seenSince()}
-	for _, k := range plantMetrics {
+	keys := slices.Concat(plantMetrics, partMetrics)
+	for _, k := range keys {
 		args = append(args, k)
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.pdu_volts, d.pdu_amps, d.pdu_phases, meter.key, meter.value FROM devices d
 		LEFT JOIN device_now n ON n.device_id = d.id AND n.snmp_ok = 1 AND n.snmp_seen_at >= ?
-		LEFT JOIN facts meter ON meter.device_id = n.device_id AND meter.observed_at >= n.snmp_seen_at AND meter.key IN (`+marks(len(plantMetrics))+`)
-		WHERE d.kind IN ('pdu', 'ups', 'cooling') ORDER BY d.name, d.id`, args...)
+		LEFT JOIN facts meter ON meter.device_id = n.device_id AND meter.observed_at >= n.snmp_seen_at AND meter.key IN (`+marks(len(keys))+`)
+		WHERE d.kind IN ('pdu', 'ups', 'cooling', 'sensor') ORDER BY d.name, d.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -131,6 +157,14 @@ func (s *Store) AllPlantMetrics(ctx context.Context, q querier) ([]PlantMetrics,
 		if id != last {
 			p.Values, p.RatedW = map[string]float64{}, ratedWatts(&in)
 			out, last = append(out, p), id
+		}
+		switch key.String {
+		case "pdu.loads":
+			_ = json.Unmarshal([]byte(value.String), &out[len(out)-1].Loads)
+			continue
+		case "env.sensors":
+			_ = json.Unmarshal([]byte(value.String), &out[len(out)-1].Room)
+			continue
 		}
 		var v any
 		if !key.Valid || json.Unmarshal([]byte(value.String), &v) != nil {

@@ -224,6 +224,9 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		{"cooling_inlet_temperature_celsius", "Temperature of the air in front of the racks beside a cooling unit.", "cooling.inlet_c", 1},
 		{"cooling_fan_ratio", "Speed of the fans of a cooling unit, from 0 to 1.", "cooling.fan_pct", 100},
 		{"cooling_heat_watts", "Heat a cooling unit takes away.", "cooling.output_watts", 1},
+		{"ups_battery_replace", "Whether a UPS says that its battery is to be replaced: 1 or 0.", "ups.battery_replace", 1},
+		{"ups_temperature_celsius", "Temperature inside a UPS.", "ups.temperature_c", 1},
+		{"cooling_humidity_ratio", "Relative humidity of the air a cooling unit takes back, from 0 to 1.", "cooling.humidity_pct", 100},
 		{"cooling_leak", "Whether a cooling unit has water under it: 1 or 0.", "cooling.leak", 1},
 	} {
 		e.family("dcimsum_"+g.name, "gauge", g.help)
@@ -237,6 +240,56 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	for i := range plant {
 		if p := &plant[i]; p.Kind == "pdu" && p.RatedW != nil {
 			e.sample("dcimsum_pdu_rated_watts", *p.RatedW, "device", p.Name)
+		}
+	}
+
+	// The phases and breakers of a PDU, and the sensors of the room, each by its name on its device.
+	for _, g := range []struct {
+		name, help string
+		scale      float64
+		of         func(l *store.PlantLoad) *float64
+	}{
+		{"pdu_part_current_amperes", "Current of a phase or a breaker of a PDU.", 1, func(l *store.PlantLoad) *float64 { return l.Amps }},
+		{"pdu_part_rated_amperes", "Current that a phase or a breaker of a PDU may carry.", 1, func(l *store.PlantLoad) *float64 { return l.Rated }},
+		{"pdu_part_load_ratio", "Load of a part of a PDU as a share of what it may carry.", 100, func(l *store.PlantLoad) *float64 { return l.Percent }},
+	} {
+		e.family("dcimsum_"+g.name, "gauge", g.help)
+		for i := range plant {
+			for j := range plant[i].Loads {
+				if l := &plant[i].Loads[j]; g.of(l) != nil {
+					e.sample("dcimsum_"+g.name, *g.of(l)/g.scale, "device", plant[i].Name, "part", l.Name, "kind", l.Kind)
+				}
+			}
+		}
+	}
+	for _, g := range []struct {
+		name, help, kind string
+		scale            float64
+	}{
+		{"sensor_temperature_celsius", "Temperature at a sensor of the room.", "temperature", 1},
+		{"sensor_humidity_ratio", "Relative humidity at a sensor of the room, from 0 to 1.", "humidity", 100},
+	} {
+		e.family("dcimsum_"+g.name, "gauge", g.help)
+		for i := range plant {
+			for _, r := range plant[i].Room {
+				if r.Kind == g.kind && r.Value != nil {
+					e.sample("dcimsum_"+g.name, *r.Value/g.scale, "device", plant[i].Name, "sensor", r.Name)
+				}
+			}
+		}
+	}
+	e.family("dcimsum_sensor_found", "gauge", "Whether a sensor of the room has found what it is there to find: water, smoke, an open door, motion. 1 or 0.")
+	for i := range plant {
+		for _, r := range plant[i].Room {
+			if r.State == "" {
+				continue
+			}
+			found := 1.0
+			switch r.State {
+			case "dry", "clear", "closed", "quiet", "normal":
+				found = 0
+			}
+			e.sample("dcimsum_sensor_found", found, "device", plant[i].Name, "sensor", r.Name, "kind", r.Kind)
 		}
 	}
 

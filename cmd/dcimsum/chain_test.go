@@ -137,7 +137,7 @@ func TestPlantCommands(t *testing.T) {
 	}
 	ok("power-chain", "tie", "--room", "Hall A", "ups-b", "ups-b")
 	refused("of the kind cooling", "power-chain", "tie", "--room", "Hall A", "CRAH 1", "ups-a")
-	refused("there is no UPS or cooling unit", "power-chain", "tie", "--room", "Hall A", "Door", "ups-a")
+	refused("there is no UPS, cooling unit or sensor", "power-chain", "tie", "--room", "Hall A", "Door", "ups-a")
 	refused("say which object", "power-chain", "tie", "UPS-B", "ups-b")
 
 }

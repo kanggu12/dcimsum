@@ -69,6 +69,8 @@ var Catalog = []Setting{
 	{Key: "health.gpu_critical_c", Type: "integer", Default: int64(92), Min: 30, Max: 120, Doc: "The temperature of a GPU, in degrees Celsius, from which it is critical."},
 	{Key: "health.ups_warning_percent", Type: "integer", Default: int64(80), Min: 1, Max: 200, Doc: "The load of a UPS, in percent, from which it is a warning."},
 	{Key: "health.ups_critical_percent", Type: "integer", Default: int64(100), Min: 1, Max: 200, Doc: "The load of a UPS, in percent, from which it is critical."},
+	{Key: "health.bank_warning_percent", Type: "integer", Default: int64(80), Min: 1, Max: 200, Doc: "The load of a phase or a breaker of a PDU, in percent of its rating, from which it is a warning."},
+	{Key: "health.bank_critical_percent", Type: "integer", Default: int64(100), Min: 1, Max: 200, Doc: "The load of a phase or a breaker of a PDU, in percent of its rating, from which it is critical."},
 	{Key: "health.recover_percent", Type: "integer", Default: int64(2), Min: 0, Max: 50, Doc: "How far back under its limit a reading in percent has to be before the issue is over, in percentage points; for power against a rating or a budget, in percent of that. With 0 a reading that goes up and down at its limit is a new issue each time."},
 	{Key: "health.recover_c", Type: "integer", Default: int64(2), Min: 0, Max: 20, Doc: "How far back under its limit a temperature has to be before the issue is over, in degrees Celsius."},
 	{Key: "health.certificate_days", Type: "integer", Default: int64(14), Min: 1, Max: 365, Doc: "Days before a certificate of a service runs out from which it is a warning."},
@@ -97,6 +99,7 @@ var pairs = [][2]string{
 	{"health.inlet_warning_c", "health.inlet_critical_c"},
 	{"health.gpu_warning_c", "health.gpu_critical_c"},
 	{"health.ups_warning_percent", "health.ups_critical_percent"},
+	{"health.bank_warning_percent", "health.bank_critical_percent"},
 }
 
 // CheckTogether says which of the settings do not go with each other, by key, once changed (the
