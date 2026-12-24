@@ -12,6 +12,7 @@ import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { forgetSeen } from "../lib/recent";
+import { useComing } from "./DemoWait";
 import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
@@ -211,21 +212,11 @@ function NavBlock({ pathname }: { pathname: string }) {
   );
 }
 
-// How far the server of the demo in the browser is, as the demo's own script says it (web/demo/page.ts).
-type Coming = { at: "waiting" | "loading" | "starting" | "ready" | "whole" | "failed"; loaded: number; total: number };
-
 // DemoMark says that this is the demo and leads to an installation of one's own. While the demo's server is on its
 // way it says how far that is, as a change waits for it.
 function DemoMark() {
   const { t } = useT();
-  const [server, setServer] = useState<Coming>(() => (window as { dcimsumDemo?: { state(): Coming } }).dcimsumDemo?.state() ?? { at: "waiting", loaded: 0, total: 0 });
-  useEffect(() => {
-    const told = (e: Event) => setServer((e as CustomEvent<Coming>).detail);
-    window.addEventListener("dcimsum:demo", told);
-    return () => window.removeEventListener("dcimsum:demo", told);
-  }, []);
-  const share = server.total ? Math.floor((100 * server.loaded) / server.total) : 0;
-  const here = server.at === "ready" || server.at === "whole";
+  const server = useComing();
   return (
     <MenuSheet
       label={t("demo.mark")}
@@ -234,14 +225,14 @@ function DemoMark() {
         <button className={`btn btn-sm relative !h-7 flex-none overflow-hidden pointer-coarse:!h-10 ${open ? "bg-[var(--hover)]" : ""}`} onClick={toggle} aria-expanded={open} data-toast-hide="">
           {t("demo.mark")}
           {/* How much of the server is here, along the button's foot. */}
-          {!here && server.at !== "failed" && <span className="absolute bottom-0 left-0 h-0.5 bg-[var(--accent)] transition-[width] duration-200" style={{ width: `${server.at === "starting" ? 100 : share}%` }} aria-hidden="true" />}
+          {!server.here && server.at !== "failed" && <span className="absolute bottom-0 left-0 h-0.5 bg-[var(--accent)] transition-[width] duration-200" style={{ width: `${server.share}%` }} aria-hidden="true" />}
         </button>
       )}
     >
       {() => (
         <div className="flex flex-col gap-3 p-2.5">
           <p>{t("demo.about")}</p>
-          {!here && <p className="text-ink-2">{server.at === "failed" ? t("demo.failed") : server.at === "starting" ? t("demo.starting") : t("demo.coming", { n: share })}</p>}
+          {!server.here && <p className="text-ink-2">{server.at === "failed" ? t("demo.failed") : server.at === "starting" ? t("demo.starting") : t("demo.coming", { n: server.share })}</p>}
           <a className="btn btn-primary justify-center" href="https://github.com/kanggu12/dcimsum#quick-start">
             {t("demo.install")}
           </a>
@@ -393,9 +384,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         )}
 
         {/* Search looks as the field it opens: cut into the glass. Beside the full menu it gives its room up first, down to
-            its glass and its key: the twelve words in English took that of the installation's name. */}
+            its glass and its key: the twelve words in English took that of the installation's name. At a thousand times
+            the name's share the name still gave a 25th of a pixel, and ended in "...". */}
         <button
-          className="field @container/search !hidden !h-7 !w-[200px] flex-none xl:!min-w-[60px] xl:shrink-[1000] xl:max-[1440px]:!w-[130px] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex"
+          className={`field @container/search !hidden !h-7 !w-[200px] flex-none ${info?.demo ? "xl:!min-w-9" : "xl:!min-w-[60px]"} xl:shrink-[99999] xl:max-[1440px]:!w-[130px] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex`}
           onClick={onSearch}
           aria-label={t("nav.search")}
           data-toast-hide=""
@@ -404,7 +396,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           <span className="flex-1 truncate pt-px xl:max-[1440px]:hidden @max-[84px]/search:!hidden">{t("nav.search")}</span>
           <span className="hidden flex-1 truncate pt-px xl:max-[1440px]:inline @max-[84px]/search:!hidden">{t("nav.search.short")}</span>
           {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
-          <span className="mono ml-auto pt-px" aria-hidden="true">
+          <span className={`mono ml-auto pt-px ${info?.demo ? "@max-[40px]/search:!hidden" : ""}`} aria-hidden="true">
             /
           </span>
         </button>

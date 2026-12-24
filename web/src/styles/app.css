@@ -1933,6 +1933,16 @@
     border-bottom: 1px solid var(--glass-line);
     animation: toast-in 420ms var(--spring);
   }
+  /* A note that stands over the page and what is open on it, until it is over (DemoWait.tsx). */
+  .demo-wait {
+    border: 1px solid var(--glass-line);
+    border-radius: var(--r-sm);
+    background: var(--glass-toast);
+    -webkit-backdrop-filter: blur(16px) saturate(1.7);
+    backdrop-filter: blur(16px) saturate(1.7);
+    box-shadow: var(--shadow);
+    animation: toast-in 420ms var(--spring);
+  }
   .toast-text {
     overflow: hidden;
     white-space: nowrap;
