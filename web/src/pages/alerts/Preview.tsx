@@ -74,17 +74,41 @@ export function Preview({ f, q }: { f: Form; q: ReturnType<typeof usePreview> })
             <h2>{t("alerts.preview.title")}</h2>
             {!m.real && <span className="text-ink-3">{t("alerts.preview.example")}</span>}
             <span className="ml-auto">
-              <Segmented label={t("alerts.preview.title")} value={raw} onChange={setRaw} options={(["message", "raw"] as const).map((v) => ({ value: v, label: t(`alerts.preview.${v}`) }))} />
+              <Segmented label={t("alerts.preview.title")} value={raw} onChange={setRaw} options={(["message", "raw"] as const).map((v) => ({ value: v, label: t(v === "message" && opensTickets(f.kind) ? "alerts.preview.ticket" : v === "message" && f.kind === "pagerduty" ? "alerts.preview.alerts" : `alerts.preview.${v}`) }))} />
             </span>
           </div>
           {raw === "raw" ? (
             <pre className="mono max-h-[420px] overflow-auto bg-panel-2 p-4 text-[12px] leading-[18px] whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]">{f.kind === "email" ? m.plain : JSON.stringify(m.payload, null, 2)}</pre>
+          ) : f.kind === "pagerduty" ? (
+            <Alerts events={m.payload as Event[]} />
           ) : (
             <Message m={m} mail={f.kind === "email"} ticket={opensTickets(f.kind) ? f : undefined} />
           )}
         </section>
       )}
     </div>
+  );
+}
+
+// Event is what a PagerDuty is sent for one issue, as far as it shows it.
+type Event = { event_action: string; payload?: { summary: string; severity: string; group?: string } };
+
+// Alerts are the alerts that a PagerDuty makes of it: one for each issue, and each calls somebody.
+function Alerts({ events }: { events: Event[] }) {
+  const { t } = useT();
+  return (
+    <ul className="flex flex-col gap-2.5">
+      {events.map(
+        ({ event_action, payload: p }, n) =>
+          event_action === "trigger" &&
+          p && (
+            <li key={n} className="border-l-[3px] bg-panel-2 px-4 py-3" style={{ borderColor: strips[p.severity] ?? strips.plain }}>
+              <p className="font-medium [overflow-wrap:anywhere]">{p.summary}</p>
+              <p className="mt-1 text-xs text-ink-3">{[t(`health.${p.severity === "critical" ? "critical" : "warning"}`), p.group].filter(Boolean).join(", ")}</p>
+            </li>
+          ),
+      )}
+    </ul>
   );
 }
 

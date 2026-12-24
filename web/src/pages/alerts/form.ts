@@ -31,6 +31,21 @@ export type Hours = { always: boolean; days: number[]; from: string; to: string;
 
 // What a ticket is like, with nothing left out: an empty one is what the service does by itself.
 export type Ticket = Required<Omit<S["AlertTicket"], "fields">> & { fields: string };
+// withScheme is an address as it was meant: somebody who types jira.example.com means https.
+export const withScheme = (server: string) => (server.trim() && !server.includes("://") ? `https://${server.trim()}` : server);
+// samePlace is whether two channels that open tickets go to the same server, however its address is written, and for a
+// ServiceNow to the same table: the server's own check (model.SamePlace), for what the form says before it is saved.
+export function samePlace(a: Pick<Form, "kind" | "server" | "ticket">, b: Pick<Form, "kind" | "server" | "ticket">): boolean {
+  const at = (f: typeof a) => {
+    try {
+      const u = new URL(f.server.trim());
+      return u.host.replace(/:(80|443)$/, "") + u.pathname.replace(/\/+$/, "") + (f.kind === "servicenow" ? ` ${f.ticket.type.trim() || "incident"}` : "");
+    } catch {
+      return f.server.trim();
+    }
+  };
+  return at(a) === at(b);
+}
 export const isCloud = (server: string) => /^https?:\/\/[^/]*\.atlassian\.net(\/|$)/i.test(server.trim());
 
 export type Form = {
@@ -40,7 +55,7 @@ export type Form = {
   where: Cond[]; hours: Hours; after_minutes: number;
   tell_ended: boolean; tell_acked: boolean; repeat_hours: number; pass_to: number; pass_after_minutes: number; alive_minutes: number;
   language: Locale; title_template: string; line_template: string;
-  server: string; account: string; target: string; ticket: Ticket; existing: boolean;
+  server: string; account: string; target: string; target_name: string; ticket: Ticket; existing: boolean;
 };
 
 const noTicket: Ticket = { edition: "cloud", project: "", type: "", priority_critical: "", priority_warning: "", assignee: "", assignee_name: "", group: "", group_name: "", labels: [], over_state: "", resolution: "", same_hours: 24, fields: "" };
@@ -80,7 +95,7 @@ export function shape(c: S["AlertChannel"] | undefined, locale: Locale): Form {
   const but = !!(except.codes?.length || except.groups?.length);
   const h = c?.hours;
   return {
-    name: c?.name ?? "", kind: (c?.kind as Kind) ?? "webhook", enabled: c?.enabled ?? true, address: "", secret: "", unsigned: false,
+    name: c?.name ?? "", kind: (c?.kind as Kind) ?? kinds[0]!, enabled: c?.enabled ?? true, address: "", secret: "", unsigned: false,
     mail_host: c?.mail_host ?? "", mail_port: String(c?.mail_port || 587), mail_security: (c?.mail_security as Security) || "starttls", mail_user: c?.mail_user ?? "", mail_from: c?.mail_from ?? "", mail_to: c?.mail_to ?? [],
     level: (c?.level as Form["level"]) ?? "warning", tells: c?.passed_only ? "passed" : some ? "some" : but ? "but" : "all",
     groups: c?.groups ?? [], codes: c?.codes ?? [], butGroups: except.groups ?? [], butCodes: except.codes ?? [],
@@ -89,7 +104,7 @@ export function shape(c: S["AlertChannel"] | undefined, locale: Locale): Form {
     // A new channel says who has seen an issue; one from before that was possible goes on as it was.
     tell_acked: c ? !!c.tell_acked : true, repeat_hours: c?.repeat_hours ?? 0, pass_to: c?.pass_to ?? 0, pass_after_minutes: c?.pass_after_minutes || 30, alive_minutes: c?.alive_minutes ?? 0,
     language: (c?.language as Locale) ?? locale, title_template: c?.title_template ?? "", line_template: c?.line_template ?? "",
-    server: c?.server ?? "", account: c?.account ?? "", target: c?.target ?? "", ticket: ticketOf(c?.ticket), existing: false,
+    server: c?.server ?? "", account: c?.account ?? "", target: c?.target ?? "", target_name: c?.target_name ?? "", ticket: ticketOf(c?.ticket), existing: false,
   };
 }
 
@@ -118,7 +133,7 @@ export function bodyOf(f: Form, made: boolean): S["AlertChannelInput"] {
       ? { mail_host: f.mail_host.trim(), mail_port: Number(f.mail_port), mail_user: f.mail_user.trim(), mail_from: f.mail_from.trim(), mail_to: f.mail_to }
       : !hook
         ? {
-            server: f.server.trim(), account: f.account.trim(), target: f.target.trim(),
+            server: f.server.trim(), account: f.account.trim(), target: f.target.trim(), ...(f.kind === "telegram" ? { target_name: f.target_name } : {}),
             ...(opensTickets(f.kind) ? { ticket: { ...ticket, project: ticket.project.trim(), type: ticket.type.trim(), ...(f.kind === "servicenow" ? { edition: undefined } : {}), fields: fieldsOf(fields) ?? {} } } : {}),
             ...(ofEach(f.kind) && f.existing ? { existing: true } : {}),
           }

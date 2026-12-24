@@ -122,6 +122,18 @@ export default async function (t) {
     await s.waitFor();
     await s.getByLabel("Name").fill("Hardware tickets");
     await pick(page, "Type", "Jira");
+    const locked = async () => (await s.getByLabel("When all issues are resolved").isDisabled()) && (await s.getByLabel("Project").isDisabled());
+    await t.check("jira: before it is signed in, what there is to pick is locked and says why", (await locked()) && (await said(s, "These can be picked once it is signed in above.")));
+    // An address as people type it, of a server that is not there.
+    await s.getByLabel("Server address").fill("jira.nowhere.example");
+    await s.getByLabel("Email of the account").fill("ops@example.com");
+    await s.getByLabel("API token").fill("anything");
+    await s.getByLabel("Name").click();
+    await t.check("jira: an address without its scheme is completed, and that nobody answers there is said", (await s.getByLabel("Server address").inputValue()) === "https://jira.nowhere.example" && (await said(s, "Connection failed")) && !(await locked()));
+    // One that the server refuses to ask at all is said under its field.
+    await s.getByLabel("Server address").fill("http://169.254.169.254");
+    await s.getByLabel("Name").click();
+    await t.check("jira: an address that is not asked is said under its field", await said(s, "This address cannot be used."));
     await s.getByLabel("Server address").fill(base);
     await s.getByLabel("Email of the account").fill("ops@example.com");
     await s.getByLabel("API token").fill("wrong");
@@ -204,12 +216,58 @@ export default async function (t) {
     await t.check("work: a ticket there is, is linked by its key, with its state", await page.getByText("Done", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 40_000 }).then(() => true, () => false));
   });
 
+  await t.step("a device is deleted, and its ticket is done", async () => {
+    const e = await api.post("/devices", device("cn02", { rack_id: rack.id, position_u: 12 }));
+    write("INSERT INTO issues (device_id, code, subject, level, detail, opened_at) VALUES (?, 'psu', 'PSU 1', 'critical', '', ?)", e.id, Date.now() - 60_000);
+    // Two minutes at least after the last message.
+    await waitFor(() => fake.issues.length > 3, 200_000);
+    const { page } = await t.open("admin", `/devices/${e.id}`);
+    await page.getByRole("link", { name: "Open OPS-4" }).first().waitFor();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const box = page.getByRole("alertdialog");
+    await box.waitFor();
+    if (await box.getByRole("textbox").count()) await box.getByRole("textbox").fill("cn02");
+    await box.getByRole("button", { name: "Delete" }).click();
+    await waitFor(() => fake.issues[3]?.state === "Done", 60_000);
+    const k = fake.issues[3];
+    await t.check("deleted: the ticket of a deleted device says so and is done", k?.state === "Done" && k.comments.length === 1 && k.comments[0].includes("Deleted in dcimsum"), `${k?.state} ${k?.comments}`);
+  });
+
+  await t.step("the channel goes to another Jira", async () => {
+    // That one has tickets by the same keys and numbers, and they are somebody else's.
+    const other = jira();
+    await new Promise((r) => other.server.listen(0, "127.0.0.1", r));
+    for (let n = 1; n < 6; n++) other.issues.push({ id: String(20000 + n), key: `OPS-${n}`, state: "To Do", fields: { summary: "Payroll is late" }, comments: [] });
+    const there = `http://127.0.0.1:${other.server.address().port}`;
+    const left = (await api.get("/issues?state=all")).items.find((i) => i.tickets.some((k) => k.key === "OPS-2"));
+    const { page } = await t.open("admin", "/alerts");
+    await page.locator("main tbody tr", { hasText: "Hardware tickets" }).click();
+    const s = sheet(page);
+    await t.check("moved: what is there already is not asked about while it goes where it went", (await said(s, "Signed in as dcimsum bot")) && (await s.getByText("are no longer followed").count()) === 0);
+    await s.getByLabel("Server address").fill(there);
+    await s.getByLabel("API token").fill(TOKEN);
+    await s.getByLabel("Name").click();
+    await t.check("moved: it says what becomes of the tickets it opened, and asks about what is there", (await said(s, "The tickets it opened so far stay as they are and are no longer followed.")) && (await said(s, "Also open a ticket for the issue there is now")));
+    await s.getByRole("button", { name: "Save", exact: true }).click();
+    await s.waitFor({ state: "detached" });
+    write("UPDATE tickets SET check_at = 1 WHERE channel_id IS NOT NULL");
+    await sleep(20_000);
+    const now = (await api.get("/issues?state=all")).items.find((i) => i.id === left.id).tickets[0];
+    await t.check("moved: an issue keeps the ticket it had, where that is", now.key === "OPS-2" && now.url === `${base}/browse/OPS-2` && now.channel_id === null, JSON.stringify(now));
+    await t.check("moved: nobody's tickets over there were touched", other.issues.length === 5 && other.issues.every((k) => k.state === "To Do" && k.comments.length === 0), JSON.stringify(other.issues.map((k) => k.state)));
+    other.server.close();
+  });
+
   await t.step("a Telegram bot finds its chat", async () => {
     await page.goto(`${t.base}/alerts`);
     await page.getByRole("button", { name: "Add channel" }).click();
     const s = sheet(page);
     await s.getByLabel("Name").fill("Night watch");
     await pick(page, "Type", "Telegram");
+    await s.getByLabel("Bot token").fill("not a token");
+    await s.getByLabel("Name").click();
+    await t.check("telegram: a token that is none is said under its field", await waitFor(async () => (await s.locator("input[aria-invalid=true]").count()) === 1, 8000));
     // The address of a Bot API server of one's own is set through the API alone; the form keeps it.
     const id = (await api.post("/alert-channels", { name: "Night bot", kind: "telegram", enabled: true, tell_ended: true, server: `http://127.0.0.1:${telegram.address().port}`, secret: "123456789:made-up-token-of-a-telegram-bot", target: "-42" })).id;
     await page.keyboard.press("Escape");
@@ -222,7 +280,8 @@ export default async function (t) {
     await t.check("telegram: a test arrives in the chat that was picked", (await said(page, "Test alert sent.")) && sent.at(-1)?.chat_id === "-1001234567890" && sent.at(-1).text.includes("Test alert"), JSON.stringify(sent.at(-1)));
     await s.getByRole("button", { name: "Save", exact: true }).click();
     await s.waitFor({ state: "detached" });
-    await t.check("telegram: the chat is kept", (await api.get(`/alert-channels/${id}`)).target === "-1001234567890");
+    const kept = await api.get(`/alert-channels/${id}`);
+    await t.check("telegram: the chat is kept with its name, by which the list knows it", kept.target === "-1001234567890" && kept.target_name === "Night watch" && (await said(page.locator("main tbody tr", { hasText: "Night bot" }), /Night watch/)), JSON.stringify([kept.target, kept.target_name]));
   });
 
   await t.step("narrow windows", async () => {
