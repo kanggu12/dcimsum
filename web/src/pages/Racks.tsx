@@ -93,7 +93,7 @@ export function matching(racks: RackRow[], text: string): RackRow[] {
 }
 
 // ownWords is an issue of the rack itself in as few words as its column has room for.
-const short: Record<string, string> = { "check.overdue": "check.overdue", "space.reservation_over": "racks.reservation_over" };
+const short: Record<string, string> = { "check.overdue": "check.overdue", "space.reservation_over": "racks.reservation_over", "rack.power_over": "racks.power_over", "rack.weight_over": "racks.weight_over" };
 const ownWords = (t: (k: string) => string, code: string) => (short[code] ? t(short[code]) : faultName(t, code));
 
 // What the list can be cut down to, and whether a rack is of it.

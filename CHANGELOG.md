@@ -33,6 +33,10 @@ date when the release is tagged.
   released.
 - Racks with free units, in the list of racks and on the command line, are those with units that are not reserved.
 
+### Fixed
+
+- A rack over its power budget or its weight limit was listed as one whose check is due.
+
 ## [0.7.4] - 2026-12-24
 
 Fixes from a cluster of seven virtual machines, each with a BMC of its own, that ran a real Slurm and a real Kubernetes
