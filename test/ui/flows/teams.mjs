@@ -122,12 +122,13 @@ export default async function (t) {
     const sheet = page.locator("aside[role=dialog]");
     await sheet.getByLabel("User name").fill("rhea");
     await sheet.getByLabel("Password", { exact: true }).fill(password);
+    await sheet.getByLabel("Confirm password").fill(password);
     await sheet.getByRole("radio", { name: "Operator" }).or(sheet.getByRole("button", { name: "Operator" })).first().click();
     await sheet.getByRole("radio", { name: "Only some places" }).or(sheet.getByRole("button", { name: "Only some places" })).first().click();
     await sheet.getByLabel("Add site or server room").first().click();
     await page.getByRole("option", { name: "Hall A" }).click();
     await sheet.getByRole("button", { name: "Create", exact: true }).click();
     const u = await waitFor(async () => (await api.get("/users")).items.find((x) => x.username === "rhea"));
-    await t.check("users: one is given a room", u && !u.everywhere && u.places.length === 1 && u.places[0].room_name === "Hall A", JSON.stringify(u ?? null).slice(0, 200));
+    await t.check("users: one is given a room", u && !u.everywhere && u.places.length === 1 && u.places[0].room_name === "Hall A" && u.places[0].role === "operator", JSON.stringify(u ?? null).slice(0, 200));
   });
 }

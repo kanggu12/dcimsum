@@ -356,7 +356,7 @@ function PlaceGroups({ value, onChange, placeholder, error }: { value: Form["pla
               {() => <Segmented value={g.role} onChange={(role) => put(i, { role })} options={(["viewer", "operator"] as const).map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
             </Field>
             <div className="col-span-2">
-              <Places label={t("where.places")} value={g.places ?? []} onChange={(places) => put(i, { places })} />
+              <Places label={t("where.places")} first={g.role} value={g.places ?? []} onChange={(places) => put(i, { places })} />
             </div>
           </div>
         ))}

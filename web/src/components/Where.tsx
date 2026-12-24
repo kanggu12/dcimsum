@@ -20,8 +20,9 @@ export const inOf = (p: S["Place"]): PlaceIn => (p.room_id ? { room_id: p.room_i
 // placeName is a place in words: the site alone for all of it.
 export const placeName = (p: Pick<S["Place"], "site_name" | "room_name">) => (p.room_name ? `${p.site_name} / ${p.room_name}` : p.site_name);
 
-// Places are the sites and rooms with a role in each. With only, all of them have that role, and it is not asked.
-export function Places({ value, onChange, label, only, error }: { value: PlaceIn[]; onChange: (v: PlaceIn[]) => void; label: string; only?: PlaceIn["role"]; error?: string }) {
+// Places are the sites and rooms with a role in each. With only, all of them have that role, and it is not asked. first is
+// what one that is added begins with.
+export function Places({ value, onChange, label, only, first = "viewer", error }: { value: PlaceIn[]; onChange: (v: PlaceIn[]) => void; label: string; only?: PlaceIn["role"]; first?: PlaceIn["role"]; error?: string }) {
   const { t } = useT();
   const sites = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) }).data?.items ?? [];
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }).data?.items ?? [];
@@ -51,7 +52,7 @@ export function Places({ value, onChange, label, only, error }: { value: PlaceIn
         );
       })}
       {all.some((o) => !taken.has(o.value)) && (
-        <Combo<string | null> label={t("where.add")} value={null} placeholder={t("where.add")} onChange={(k) => k && onChange([...value, { ...of(k), role: only ?? "viewer" }])} options={all.filter((o) => !taken.has(o.value))} />
+        <Combo<string | null> label={t("where.add")} value={null} placeholder={t("where.add")} onChange={(k) => k && onChange([...value, { ...of(k), role: only ?? first }])} options={all.filter((o) => !taken.has(o.value))} />
       )}
       {error && <div className="error-text">{error}</div>}
     </div>
@@ -70,7 +71,7 @@ export function Where({ role, everywhere, places, onChange, error }: { role: S["
       </Field>
       {!admin && (!everywhere || role === "viewer") && (
         <Field label={t(everywhere ? "where.more" : "where.places")} optional={everywhere} className="col-span-2">
-          {() => <Places label={t(everywhere ? "where.more" : "where.places")} only={everywhere ? "operator" : undefined} value={places} onChange={(p) => onChange({ everywhere, places: p })} error={error} />}
+          {() => <Places label={t(everywhere ? "where.more" : "where.places")} only={everywhere ? "operator" : undefined} first={role === "operator" ? "operator" : "viewer"} value={places} onChange={(p) => onChange({ everywhere, places: p })} error={error} />}
         </Field>
       )}
     </>
