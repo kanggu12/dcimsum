@@ -182,3 +182,64 @@ func TestATableWithoutARuleIsClosed(t *testing.T) {
 		t.Errorf("%d %v", n, err)
 	}
 }
+
+// What LLDP saw is held against the names of all devices by an index of them, which each database makes in its own way and
+// for some texts alone. Without one a page took half a minute with 20,000 devices.
+func TestNeighborsAreJoinedByAnIndex(t *testing.T) {
+	s := open(t)
+	if s.Kind() == Postgres {
+		t.Skip("it makes a hash of them")
+	}
+	if err := s.Write(context.Background(), func(tx *sql.Tx) error {
+		for i := range 300 {
+			var id int64
+			if err := tx.QueryRow("INSERT INTO devices (name, kind, recorded_hostname, created_at, updated_at) VALUES (?, 'server', ?, 1, 1)"+returning, fmt.Sprintf("cn%d.example.com", i), fmt.Sprintf("host%d", i)).Scan(&id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec("INSERT INTO observed_neighbors (device_id, local_port, chassis_id, system_name, port_id, mgmt_address, source) VALUES (?, 'eth0', '', ?, 'e1', '', 'ssh')", id, fmt.Sprintf("cn%d", 299-i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithAccess(context.Background(), everyScope()["all"])
+	query, err := s.scoping.sql(ctx, "SELECT count(*) FROM observed_neighbors", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	how := "EXPLAIN "
+	if s.Kind() == SQLite {
+		how = "EXPLAIN QUERY PLAN "
+	}
+	rows, err := s.Read().Query(how + query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan strings.Builder
+	found := false
+	for rows.Next() {
+		row, to := make([]sql.NullString, len(cols)), make([]any, len(cols))
+		for i := range row {
+			to[i] = &row[i]
+		}
+		if err := rows.Scan(to...); err != nil {
+			t.Fatal(err)
+		}
+		line := ""
+		for _, v := range row {
+			line += v.String + " "
+		}
+		plan.WriteString(line + "\n")
+		found = found || strings.Contains(line, "x USING AUTOMATIC") || strings.Contains(line, "<derived") && (strings.Contains(line, " ref ") || strings.Contains(line, "hash join"))
+	}
+	if !found {
+		t.Errorf("the names of the devices are gone through for every neighbor:\n%s", plan.String())
+	}
+}
