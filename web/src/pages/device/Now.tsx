@@ -81,25 +81,30 @@ function Issues() {
     // Each row draws the line at its foot, and the last one's falls outside the pane and is cut
     // where nothing comes under the list: a pane of issues alone ends at its last row, as one of
     // rows of a table does.
-    <ul className="-mb-px border-t border-line-soft" aria-label={t("issues.here", { n: d.issues.length })}>
+    // From a tablet on they are columns, so that keys and times begin under each other.
+    <ul className="-mb-px border-t border-line-soft sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,auto)_auto_auto]" aria-label={t("issues.here", { n: d.issues.length })}>
       {d.issues.map((i) => {
         const said = i.acked ? seen?.find((x) => x.id === i.id) : undefined;
         return (
-          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 sm:min-h-12 sm:flex-nowrap sm:px-5">
+          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 sm:col-span-full sm:grid sm:min-h-12 sm:grid-cols-subgrid sm:px-5">
             <HealthDot state={i.level} />
             {/* On a phone the fault has the line for itself, and who can do what stands under it. */}
             <Link to={issuePath(d.id, i, d)} className={`group flex min-w-0 flex-1 items-center gap-1 max-sm:basis-[calc(100%-20px)] ${i.acked ? "text-ink-2" : ""}`}>
               <FaultText fault={i} />
               <ChevronRight size={14} className="flex-none text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
             </Link>
-            <Tickets list={i.tickets} className="max-sm:order-last max-sm:ml-5 max-sm:basis-full sm:flex-none" />
+            <Tickets list={i.tickets} className="max-sm:order-last max-sm:ml-5 max-sm:basis-full sm:col-start-3" />
             {said && (
-              <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:max-w-[40%] sm:truncate">
+              <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:col-start-4 sm:max-w-[320px] sm:truncate">
                 <AckedBy issue={said} />
               </span>
             )}
-            <Since at={i.opened_at} className="flex-none text-ink-3 max-sm:mr-auto max-sm:ml-5" />
-            {operator && <AckButton id={i.id} acked={i.acked} what={`${d.name}, ${faultLine(t, locale, i)}`} />}
+            <Since at={i.opened_at} className="flex-none text-ink-3 max-sm:mr-auto max-sm:ml-5 sm:col-start-5" />
+            {operator && (
+              <span className="sm:col-start-6 sm:justify-self-end">
+                <AckButton id={i.id} acked={i.acked} what={`${d.name}, ${faultLine(t, locale, i)}`} />
+              </span>
+            )}
           </li>
         );
       })}

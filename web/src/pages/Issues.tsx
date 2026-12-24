@@ -230,7 +230,8 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
                   {ticketed && <th className="hidden lg:table-cell">{t("issues.col.ticket")}</th>}
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
-                  <th className="hidden w-[17%] xl:table-cell 2xl:w-[24%]">
+                  {/* With the tickets beside them, the words of an issue need its room on a small window. */}
+                  <th className={`hidden w-[17%] 2xl:w-[24%] ${ticketed ? "min-[1440px]:table-cell" : "xl:table-cell"}`}>
                     <span className="flex justify-between font-normal text-ink-3">
                       <span>{t("issues.axis.ago", { span: duration(locale, axis / 1000) })}</span>
                       <span>{t("issues.axis.now")}</span>
@@ -300,7 +301,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden text-ink-2 sm:table-cell" title={formatTime(ctx, i.opened_at, "long")}>
                         {ago(ctx, i.opened_at)}
                       </td>
-                      <td className="hidden xl:table-cell">
+                      <td className={`hidden ${ticketed ? "min-[1440px]:table-cell" : "xl:table-cell"}`}>
                         <SpanBar issue={i} now={now} axis={axis} />
                       </td>
                       {ended && (

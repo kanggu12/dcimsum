@@ -40,7 +40,7 @@ import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
-import { Tickets } from "../components/Tickets";
+import { TicketMark } from "../components/Tickets";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
@@ -529,7 +529,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   </th>
                   <Th col="name">{t("devices.col.name")}</Th>
                   {/* Why its light is what it is: without it each one had to be opened to see. */}
-                  <Th col="health" high className="hidden md:table-cell">
+                  <Th col="health" high className="hidden w-full md:table-cell">
                     {t("devices.col.issue")}
                   </Th>
                   <Th col="status" className="hidden md:table-cell">
@@ -638,8 +638,9 @@ export function Devices({ me }: { me: S["Me"] }) {
                         )}
                         <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
-                      <td className="hidden md:table-cell">
-                        <Wrong d={d} first={issue} className="max-w-[112px] min-[1440px]:max-w-[120px] min-[1640px]:max-w-[160px] min-[2000px]:max-w-[200px]" />
+                      {/* All that the other columns leave: what is wrong is read before anything else here. */}
+                      <td className="hidden w-full max-w-0 min-w-[130px] md:table-cell">
+                        <Wrong d={d} first={issue} />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
@@ -856,8 +857,10 @@ function Wrong({ d, first, className = "" }: { d: S["Device"]; first?: string; c
         <span className={i.acked ? "text-ink-3" : ""}>{faultName(t, i.code)}</span>
         {(about.subject || about.text) && <span className="text-ink-3"> {about.subject || about.text}</span>}
       </span>
-      {d.issues.length > 1 && <span className="flex-none text-ink-3">+{d.issues.length - 1}</span>}
-      <Tickets list={i.tickets.slice(0, 1)} short className="flex-none" />
+      {/* A phone has room for the mark of the ticket or for how many more there are, and the words come before both. */}
+      {d.issues.length > 1 && <span className={`flex-none text-ink-3 ${i.tickets[0] ? "max-sm:hidden" : ""}`}>+{d.issues.length - 1}</span>}
+      {/* What is wrong comes first: the key of the ticket would leave it two letters. */}
+      {i.tickets[0] && <TicketMark ticket={i.tickets[0]} />}
     </span>
   );
 }
