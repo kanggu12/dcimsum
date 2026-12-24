@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"slices"
 )
@@ -45,33 +46,72 @@ type CableMapFilter struct {
 	Kind     string
 }
 
-// twoEnded are the cables with both of their ends on record.
-func (s *Store) twoEnded(ctx context.Context, q querier) (map[int64]bool, error) {
-	list, err := ids(ctx, q, "SELECT cable_id FROM cable_ends GROUP BY cable_id HAVING count(*) > 1")
-	out := make(map[int64]bool, len(list))
+// mapSight is what somebody who does not see everything sees of the devices: those there are for them, and those of them
+// that a map is of.
+type mapSight struct{ devices, within map[int64]bool }
+
+// seenOnly is what the person of a context sees for a map, nil for everything.
+func (s *Store) seenOnly(ctx context.Context, q querier, f CableMapFilter) (*mapSight, error) {
+	if a := AccessOf(ctx); a == nil || !a.Narrow() {
+		return nil, nil
+	}
+	devices, err := s.AllIDs(ctx, q, "devices")
+	if err != nil {
+		return nil, err
+	}
+	out := &mapSight{devices: devices, within: map[int64]bool{f.DeviceID: devices[f.DeviceID]}}
+	if f.DeviceID != 0 {
+		return out, nil
+	}
+	list, err := ids(ctx, q, "SELECT d.id FROM devices d JOIN racks r ON r.id = d.rack_id WHERE r.room_id = ?", f.RoomID)
 	for _, id := range list {
-		out[id] = true
+		out.within[id] = true
 	}
 	return out, err
+}
+
+// differing is what LLDP sees at the ports of whose cable something else is on record.
+func differing(ctx context.Context, q querier) (map[MapEnd]string, error) {
+	rows, err := q.QueryContext(ctx, "SELECT device_id, field, observed FROM drift_items WHERE kind = 'cable'")
+	if err != nil {
+		return nil, err
+	}
+	out := map[MapEnd]string{}
+	for rows.Next() {
+		var e MapEnd
+		var observed string
+		if err := rows.Scan(&e.DeviceID, &e.Port, &observed); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[e] = observed
+	}
+	return out, closeRows(rows)
 }
 
 // CableMap reads the cables of a device, or those with an end in a room, with every device at
 // their ends, also those that stand in another room.
 func (s *Store) CableMap(ctx context.Context, q querier, f CableMapFilter) (*CableMap, error) {
+	// The cables are read as they are for everybody, and what somebody does not see of them is left out below: with the views
+	// of what a person sees in the statement, MySQL took seconds for it.
 	scope, args := "SELECT DISTINCT cable_id FROM cable_ends WHERE device_id = ?", []any{f.DeviceID}
 	if f.DeviceID == 0 {
 		scope, args = `SELECT DISTINCT e.cable_id FROM racks r JOIN devices d ON d.rack_id = r.id JOIN cable_ends e ON e.device_id = d.id WHERE r.room_id = ?`, []any{f.RoomID}
 	}
-	// Which cables those are is worked out first and once. Within an IN, MySQL did it for every cable of somebody who sees a
-	// part of the places, for 12 s with 20,000 devices, once its statistics were new.
-	query := `SELECT c.id, c.kind, c.status, a.device_id, a.port, b.device_id, b.port, coalesce(da.observed, db.observed, '')
-		FROM (` + scope + `) n JOIN cables c ON c.id = n.cable_id LEFT JOIN cable_ends a ON a.cable_id = c.id AND a.side = 'a' LEFT JOIN cable_ends b ON b.cable_id = c.id AND b.side = 'b'
-		LEFT JOIN drift_items da ON da.device_id = a.device_id AND da.kind = 'cable' AND da.field = a.port
-		LEFT JOIN drift_items db ON db.device_id = b.device_id AND db.kind = 'cable' AND db.field = b.port`
+	query := `SELECT c.id, c.kind, c.status, a.device_id, a.port, b.device_id, b.port
+		FROM (` + scope + `) n JOIN cables c ON c.id = n.cable_id LEFT JOIN cable_ends a ON a.cable_id = c.id AND a.side = 'a' LEFT JOIN cable_ends b ON b.cable_id = c.id AND b.side = 'b'`
 	if f.Kind != "" {
 		query, args = query+" WHERE c.kind = ?", append(args, f.Kind)
 	}
-	rows, err := q.QueryContext(ctx, query+" ORDER BY c.id", args...)
+	sight, err := s.seenOnly(ctx, q, f)
+	if err != nil {
+		return nil, err
+	}
+	differs, err := differing(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(Everything(ctx), query+" ORDER BY c.id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -81,36 +121,40 @@ func (s *Store) CableMap(ctx context.Context, q querier, f CableMapFilter) (*Cab
 		var c MapCable
 		var first, device *int64
 		var at, port *string
-		if err := rows.Scan(&c.ID, &c.Kind, &c.Status, &first, &at, &device, &port, &c.Differs); err != nil {
+		if err := rows.Scan(&c.ID, &c.Kind, &c.Status, &first, &at, &device, &port); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if device != nil && port != nil {
-			c.B = &MapEnd{*device, *port}
-			seen[*device] = true
+		ends := make([]MapEnd, 0, 2)
+		// One of those the map is of has to be theirs: a cable that only passes them is not in it.
+		within := sight == nil
+		for _, e := range []struct {
+			id   *int64
+			port *string
+		}{{first, at}, {device, port}} {
+			switch {
+			case e.id == nil || e.port == nil:
+			case sight != nil && !sight.devices[*e.id]:
+				c.Elsewhere = true
+			default:
+				ends, within = append(ends, MapEnd{*e.id, *e.port}), within || sight.within[*e.id]
+			}
 		}
-		if first != nil && at != nil {
-			c.A = MapEnd{*first, *at}
-			seen[*first] = true
-		} else if c.B != nil {
-			// The end that the person does not see is the first one: theirs stands in its place.
-			c.A, c.B = *c.B, nil
-		} else {
+		if len(ends) == 0 || !within {
 			continue
+		}
+		// An end that the person does not see can be the first one: theirs stands in its place.
+		if c.A = ends[0]; len(ends) > 1 {
+			c.B = &ends[1]
+		}
+		for _, e := range ends {
+			seen[e.DeviceID] = true
+			c.Differs = cmp.Or(c.Differs, differs[e])
 		}
 		out.Cables = append(out.Cables, c)
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
-	}
-	if a := AccessOf(ctx); a != nil && a.Narrow() {
-		joined, err := (*Store)(nil).twoEnded(Everything(ctx), q)
-		if err != nil {
-			return nil, err
-		}
-		for i := range out.Cables {
-			out.Cables[i].Elsewhere = out.Cables[i].B == nil && joined[out.Cables[i].ID]
-		}
 	}
 	// A device alone is in its own map, also with no cable.
 	if f.DeviceID != 0 {

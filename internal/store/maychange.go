@@ -184,6 +184,21 @@ func refusedFor(table string) string {
 	return "This takes the operator role for the place it is in, which you do not have there."
 }
 
+// mayKeep is whether a device would still be the person's to change out of its rack: when it is of a team of theirs by
+// itself, or drawn on the plan of a room of theirs. Of one that is not theirs now it says nothing.
+func mayKeep(ctx context.Context, q querier, device int64) error {
+	if !limited(ctx) || mayChange(ctx, q, "devices", device) != nil {
+		return nil
+	}
+	n := 0
+	err := (seen{q}).QueryRowContext(Changing(ctx), `SELECT count(*) FROM devices d WHERE d.id = ? AND (d.team_id IN (SELECT id FROM teams)
+		OR EXISTS (SELECT 1 FROM room_objects o WHERE o.device_id = d.id))`, device).Scan(&n)
+	if err != nil || n > 0 {
+		return err
+	}
+	return &PlaceError{Homeless: true, Detail: "Out of its rack the device would be in no place of yours: it is of no team of yours, and would be seen by those alone who see everything. Its record can be deleted with it, or it is given to a team first."}
+}
+
 // stays is that a row is still the person's to change after a change of it.
 func stays(ctx context.Context, q querier, table string, id int64) error {
 	err := mayChange(ctx, q, table, id)

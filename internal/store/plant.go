@@ -24,8 +24,8 @@ var plantKeys = []string{"ups.on_battery", "ups.output_source", "ups.charge_pct"
 var objectKinds = map[string][]string{"cooling": {"cooling"}, "ups": {"ups"}, "sensor": {"sensor", "pdu", "ups", "cooling"}}
 
 // checkObjectDevice holds the device of a room object to one that is there, of the object's kind. was is the device that
-// the object stands for already, nil for none.
-func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput, was *int64) error {
+// the object is now, nil for a new one: one that stays what it is keeps its device, also where that is somebody else's.
+func checkObjectDevice(ctx context.Context, q querier, in, was *model.RoomObjectInput) error {
 	if in.Probe != "" && (in.DeviceID == nil || in.Kind != "sensor") {
 		return &FieldError{Code: "invalid", Field: "probe", Detail: "a probe is one of the sensors of a device that a sensor on the plan stands for"}
 	}
@@ -36,11 +36,15 @@ func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput
 	if len(kinds) == 0 {
 		return &FieldError{Code: "invalid", Field: "device_id", Detail: "only a cooling unit, a UPS or a sensor on the plan stands for a device; a " + in.Kind + " does not"}
 	}
+	same := was != nil && sameID(in.DeviceID, was.DeviceID)
+	if same && in.Kind == was.Kind {
+		return nil
+	}
 	if err := mustExist(ctx, q, "devices", in.DeviceID, "device_id"); err != nil {
 		return err
 	}
 	// It stands on the floor of the room then, and is of who has the room: that is for who may take it there.
-	if !sameID(in.DeviceID, was) {
+	if !same {
 		if err := mayChange(ctx, q, "devices", *in.DeviceID); err != nil {
 			return err
 		}

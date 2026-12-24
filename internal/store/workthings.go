@@ -10,7 +10,8 @@ import (
 
 // What the steps of work orders name. A step keeps what it is planned with and planned against as JSON, in which there
 // are the names of devices and racks: whoever sees the work order sees them. So each step notes the devices and the racks
-// it names, and a work order is there for those who see all of them (scope.go).
+// it names, and a work order is there for those who see all of them (scope.go). What is deleted then leaves behind where it
+// stood and whose it was.
 
 // noteThings notes what a step names. What it named before stays noted while it is not planned anew: a step that is done
 // says where a device came from.
@@ -68,13 +69,17 @@ func noteThings(ctx context.Context, tx *sql.Tx, step int64) error {
 		}
 		add(racks, at)
 	}
-	b := batch{tx: tx, into: "INSERT INTO work_step_things (step_id, kind, thing_id)", after: " ON CONFLICT DO NOTHING"}
+	b := batch{tx: tx, into: "INSERT INTO work_step_things (step_id, kind, thing_id, room_id, team_id)", after: " ON CONFLICT DO NOTHING"}
 	for _, t := range []struct {
 		kind string
 		ids  map[int64]bool
 	}{{"device", devices}, {"rack", racks}} {
 		for _, id := range sortedKeys(t.ids) {
-			if err := b.add(ctx, step, t.kind, id); err != nil {
+			room, team, err := lastPlace(ctx, tx, t.kind, id)
+			if err != nil {
+				return err
+			}
+			if err := b.add(ctx, step, t.kind, id, room, team); err != nil {
 				return err
 			}
 		}
@@ -83,6 +88,51 @@ func noteThings(ctx context.Context, tx *sql.Tx, step int64) error {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE work_steps SET things_known = 1 WHERE id = ?", step)
+	return err
+}
+
+// lastPlace is where a device or a rack stood and whose it was that is deleted, by what the audit log has of its end, and
+// nothing for one that is there: that is asked where it stands. So the steps from before this was noted have it too.
+func lastPlace(ctx context.Context, tx *sql.Tx, kind string, id int64) (room, team *int64, err error) {
+	there, err := exists(ctx, tx, entityTables[kind], id)
+	if err != nil || there {
+		return nil, nil, err
+	}
+	var before []byte
+	err = tx.QueryRowContext(ctx, "SELECT before FROM audit WHERE entity = ? AND entity_id = ? AND verb = 'delete' AND before IS NOT NULL ORDER BY id DESC LIMIT 1", kind, id).Scan(&before)
+	if err == sql.ErrNoRows {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var was struct {
+		Room *int64 `json:"room_id"`
+		Team *int64 `json:"team_id"`
+	}
+	// One that says something else has nothing to tell.
+	if json.Unmarshal(before, &was) != nil {
+		return nil, nil, nil
+	}
+	return was.Room, was.Team, nil
+}
+
+// leavePlace notes with the steps that name a device or a rack where it stands and whose it is, for when it is deleted,
+// which it is about to be. A device in no rack is in the room whose plan it is drawn on.
+func leavePlace(ctx context.Context, tx *sql.Tx, kind string, id int64) error {
+	query := "SELECT room_id, team_id FROM racks WHERE id = ?"
+	if kind == "device" {
+		query = `SELECT coalesce(r.room_id, (SELECT min(o.room_id) FROM room_objects o WHERE o.device_id = d.id)), coalesce(d.team_id, r.team_id)
+			FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE d.id = ?`
+	}
+	var room, team *int64
+	if err := tx.QueryRowContext(ctx, query, id).Scan(&room, &team); err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE work_step_things SET room_id = ?, team_id = ? WHERE kind = ? AND thing_id = ?", room, team, kind, id)
 	return err
 }
 

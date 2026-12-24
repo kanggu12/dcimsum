@@ -66,12 +66,15 @@ CREATE TABLE work_step_things (
   step_id BIGINT NOT NULL REFERENCES work_steps (id) ON DELETE CASCADE,
   kind TEXT COLLATE "C" NOT NULL CHECK (kind IN ('device', 'rack')),
   thing_id BIGINT NOT NULL,
+  room_id BIGINT,
+  team_id BIGINT,
   PRIMARY KEY (step_id, kind, thing_id)
 );
+CREATE INDEX work_step_things_thing ON work_step_things (kind, thing_id);
 ALTER TABLE work_steps ADD COLUMN things_known BIGINT NOT NULL DEFAULT 0 CHECK (things_known IN (0, 1));
 
 ALTER TABLE place_hours DROP CONSTRAINT place_hours_kind_check,
-  ADD CONSTRAINT place_hours_kind_check CHECK (kind IN ('all', 'room', 'rack', 'team'));
+  ADD CONSTRAINT place_hours_kind_check CHECK (kind IN ('all', 'room', 'rack', 'team', 'part'));
 ALTER TABLE place_hours ADD COLUMN units BIGINT;
 ALTER TABLE place_hours ADD COLUMN present BIGINT;
 
@@ -80,3 +83,4 @@ ALTER TABLE issues ADD COLUMN part_id BIGINT;
 ALTER TABLE issues ADD COLUMN other_level TEXT COLLATE "C" NOT NULL DEFAULT '';
 ALTER TABLE issues ADD COLUMN other_id BIGINT;
 ALTER TABLE drift_items ADD COLUMN peer_id BIGINT;
+ALTER TABLE prefixes ADD COLUMN by_some BIGINT NOT NULL DEFAULT 0 CHECK (by_some IN (0, 1));

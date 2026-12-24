@@ -515,6 +515,12 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 		if d == nil {
 			return "", "", &FieldError{Code: "not_found", Field: "device_id", Detail: fmt.Sprintf("there is no device with id %d", *in.DeviceID)}
 		}
+		if in.Kind == "remove" && !in.DeleteRecord {
+			// Said when it is planned, and not at the rack by whoever is to do it.
+			if err := mayKeep(ctx, tx, d.ID); err != nil {
+				return "", "", err
+			}
+		}
 		w.Device, w.Rack, w.Unit, w.Face, w.Bay, w.Where = d.Name, d.RackID, d.PositionU, d.Face, d.Bay, placeWords(d.RackName, d.PositionU)
 		if in.Kind == "move" {
 			if in.RackID == nil {

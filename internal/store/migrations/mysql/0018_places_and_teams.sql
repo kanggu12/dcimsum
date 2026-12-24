@@ -103,8 +103,11 @@ CREATE TABLE IF NOT EXISTS work_step_things (
   step_id BIGINT NOT NULL,
   kind VARCHAR(32) NOT NULL CHECK (kind IN ('device', 'rack')),
   thing_id BIGINT NOT NULL,
+  room_id BIGINT,
+  team_id BIGINT,
   FOREIGN KEY (step_id) REFERENCES work_steps (id) ON DELETE CASCADE,
-  PRIMARY KEY (step_id, kind, thing_id)
+  PRIMARY KEY (step_id, kind, thing_id),
+  INDEX work_step_things_thing (kind, thing_id)
 ) CHARACTER SET utf8mb4 COLLATE {text};
 
 SET @add_column = (SELECT if(count(*) = 0,
@@ -126,7 +129,7 @@ EXECUTE drop_check;
 DEALLOCATE PREPARE drop_check;
 
 SET @add_check = (SELECT if(count(*) = 0,
-  'ALTER TABLE place_hours ADD CONSTRAINT place_hours__kind CHECK (kind IN (''all'', ''room'', ''rack'', ''team''))',
+  'ALTER TABLE place_hours ADD CONSTRAINT place_hours__kind CHECK (kind IN (''all'', ''room'', ''rack'', ''team'', ''part''))',
   'DO 0') FROM information_schema.check_constraints WHERE constraint_schema = database() AND constraint_name = 'place_hours__kind');
 PREPARE add_check FROM @add_check;
 EXECUTE add_check;
@@ -177,6 +180,13 @@ DEALLOCATE PREPARE add_column;
 SET @add_column = (SELECT if(count(*) = 0,
   'ALTER TABLE drift_items ADD COLUMN peer_id BIGINT',
   'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'drift_items' AND column_name = 'peer_id');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE prefixes ADD COLUMN by_some BIGINT NOT NULL DEFAULT 0 CHECK (by_some IN (0, 1))',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'prefixes' AND column_name = 'by_some');
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;

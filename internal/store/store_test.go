@@ -160,7 +160,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"audit.items": "a saved plan's moves, counted by ListAudit and GetAudit",
 	}
 	// Columns that only statements use.
-	keys := []string{"observed_neighbors.id", "observed_addresses.id", "netbox_runs.report", "work_steps.things_known", "drift_items.peer_id", "tickets.linked"}
+	keys := []string{"observed_neighbors.id", "observed_addresses.id", "netbox_runs.report", "work_steps.things_known", "drift_items.peer_id", "tickets.linked", "prefixes.by_some"}
 	for table, columns := range schemaOf(t, s) {
 		typ, ok := tables[table]
 		if !ok {

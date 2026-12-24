@@ -147,7 +147,7 @@ func TestNarrowWorkOfWhatIsGone(t *testing.T) {
 			stranger.c.do("DELETE", path, nil, "If-Match", `"2"`).want(t, 404)
 			w.a.do("GET", path, nil).want(t, 200)
 		}
-		for _, path := range []string{"/work-orders", "/work-orders?state=all", "/audit?entity=work_order", "/search?q=zq&kind=work_order"} {
+		for _, path := range []string{"/work-orders", "/work-orders?limit=100", "/audit?entity=work_order", "/search?q=zq&kind=work_order"} {
 			w.look(stranger, path+" "+when, stranger.c.do("GET", path, nil))
 		}
 		blue.c.do("GET", at1, nil).want(t, 200)
@@ -169,26 +169,53 @@ func TestNarrowWideNetworks(t *testing.T) {
 	w.make("/devices", map[string]any{"name": "bmc of the far room", "kind": "server", "rack_id": w.id["distant"], "position_u": 30, "host_ip": "10.200.5.5", "bmc_address": "10.201.6.6"})
 	w.make("/reservations", map[string]any{"address": "172.20.1.9", "name": "vip", "device_id": w.id["far away"]})
 	w.make("/reservations", map[string]any{"address": "10.72.4.4", "name": "nobody's in the network of the far site"})
-	// One that takes in a network of another site is for who sees both, made so or changed to it.
-	for _, cidr := range []string{"10.0.0.0/8", "0.0.0.0/0", "10.72.0.0/15"} {
-		r := p.c.do("POST", "/prefixes", map[string]any{"cidr": cidr, "site_id": w.id["near"], "name": "wide"}).want(t, 403)
+	// They write down what they want for their site, and whether a network of another one is in it is not said: one could
+	// halve the ranges until it is found.
+	made := map[string]float64{}
+	for _, cidr := range []string{"10.0.0.0/8", "0.0.0.0/0", "10.72.0.0/15", "10.72.4.0/24", "10.200.0.0/15", "10.200.5.5/32", "172.16.0.0/12"} {
+		r := p.c.do("POST", "/prefixes", map[string]any{"cidr": cidr, "site_id": w.id["near"], "name": "of their making"}).want(t, 201)
 		w.look(p, "a network "+cidr, r)
+		made[cidr] = r.body["id"].(float64)
 	}
-	own := p.c.do("POST", "/prefixes", map[string]any{"cidr": "10.200.0.0/15", "site_id": w.id["near"], "name": "no network of others is in it"}).want(t, 201)
-	p.c.do("PUT", fmt.Sprintf("/prefixes/%v", own.body["id"]), map[string]any{"cidr": "10.0.0.0/8", "site_id": w.id["near"], "name": "wide"}, "If-Match", own.header.Get("ETag")).want(t, 403)
-	// One in a part of a network of the far site, and one from before that takes it in, say nothing of what is in there.
-	inside := p.c.do("POST", "/prefixes", map[string]any{"cidr": "10.72.4.0/24", "site_id": w.id["near"], "name": "a part of the far one"}).want(t, 201)
-	before := w.make("/prefixes", map[string]any{"cidr": "10.0.0.0/8", "site_id": w.id["near"], "name": "all of the company"})
 	addresses := func(id any) string {
 		return string(p.c.do("GET", fmt.Sprintf("/prefixes/%v/addresses?limit=1000", id), nil).want(t, 200).raw)
 	}
-	if n := p.c.do("GET", fmt.Sprintf("/prefixes/%v", inside.body["id"]), nil).want(t, 200).body["used"]; n != 0.0 || strings.Contains(addresses(inside.body["id"])+addresses(before), "10.72.4.4") {
-		t.Errorf("the far network tells of what is in it: %v in use", n)
+	// None of them says which addresses others have, but for those in a network that was given to their site.
+	hidden := []string{"10.200.5.5", "10.201.6.6", "172.20.1.9", "10.72.4.4"}
+	for cidr, id := range made {
+		text := addresses(id)
+		for _, a := range hidden {
+			if strings.Contains(text, `"address":"`+a+`"`) {
+				t.Errorf("%s tells of %s", cidr, a)
+			}
+		}
 	}
-	p.c.do("PUT", fmt.Sprintf("/prefixes/%d", before), map[string]any{"cidr": "10.0.0.0/8", "site_id": w.id["near"], "name": "renamed"}, "If-Match", `"1"`).want(t, 200)
-	// In a network that is theirs alone an address is in use for them too, by what is not said.
-	if text := addresses(own.body["id"]); !strings.Contains(text, `"address":"10.200.5.5","uses":[{"kind":"elsewhere"}]`) {
-		t.Errorf("an address in a network of their own that something elsewhere has: %s", text)
+	for _, cidr := range []string{"10.72.4.0/24", "10.200.0.0/15", "172.16.0.0/12"} {
+		if n := p.c.do("GET", fmt.Sprintf("/prefixes/%v", made[cidr]), nil).want(t, 200).body["used"]; n != 0.0 {
+			t.Errorf("%s has %v addresses in use", cidr, n)
+		}
+	}
+	// The first free address is one that nobody has all the same, as it would be refused for a device.
+	if r := p.c.do("GET", fmt.Sprintf("/prefixes/%v/addresses", made["10.200.5.5/32"]), nil).want(t, 200); r.body["first_free"] != "" {
+		t.Errorf("an address that something has is offered: %s", r.raw)
+	}
+	// One that an admin gave to their site says it, by what is not said; also a smaller one that they make in it. Given
+	// another range by them, it is of their making.
+	given := w.make("/prefixes", map[string]any{"cidr": "10.201.0.0/16", "site_id": w.id["near"], "name": "given to them"})
+	within := p.c.do("POST", "/prefixes", map[string]any{"cidr": "10.201.6.0/24", "site_id": w.id["near"], "name": "a part of it"}).want(t, 201)
+	for _, id := range []any{given, within.body["id"]} {
+		if text := addresses(id); !strings.Contains(text, `"address":"10.201.6.6","uses":[{"kind":"elsewhere"}]`) {
+			t.Errorf("an address in a network that was given to their site: %s", text)
+		}
+	}
+	at := fmt.Sprintf("/prefixes/%d", given)
+	p.c.do("PUT", at, map[string]any{"cidr": "10.201.0.0/16", "site_id": w.id["near"], "name": "renamed"}, "If-Match", `"1"`).want(t, 200)
+	if !strings.Contains(addresses(given), "10.201.6.6") {
+		t.Error("another name made it another network")
+	}
+	p.c.do("PUT", at, map[string]any{"cidr": "10.200.0.0/14", "site_id": w.id["near"], "name": "wider"}, "If-Match", `"2"`).want(t, 200)
+	if text := addresses(given); strings.Contains(text, "10.201.6.6") || strings.Contains(text, "10.200.5.5") {
+		t.Errorf("a range of their own making tells of what others have: %s", text)
 	}
 	// What is in use in their own site is, by whomever: in the cage stands a device that who has the hall alone does not see.
 	q := w.who(operator)["one room"]
@@ -632,5 +659,128 @@ func TestNarrowWhatGoesWithTheirs(t *testing.T) {
 		if r := p.c.do("POST", "/issues/ack", map[string]any{"ids": ids, "acked": true}).want(t, 200); r.body["changed"] != n {
 			t.Errorf("faults that are known: %s, want %v", r.raw, n)
 		}
+	}
+}
+
+// The people of a room work through an order together: a step of it that takes a device away for good, and the order stays
+// theirs, whoever of them made it and whoever does the step.
+func TestNarrowWorkOfTheRoom(t *testing.T) {
+	w := newWorld(t)
+	of := w.who(operator)
+	first, site := of["one room"], of["one site"]
+	second := &person{name: "second of the room", rooms: []string{"hall"}}
+	w.sign(second, operator, false, []map[string]any{{"room_id": w.id["hall"], "role": operator}})
+	add := func(name string, unit int) int64 {
+		return w.make("/devices", map[string]any{"name": name, "kind": "server", "rack_id": w.id["open"], "position_u": unit})
+	}
+	for _, by := range []*client{first.c, w.a} {
+		tag := fmt.Sprintf("%p", by)
+		order := by.do("POST", "/work-orders", map[string]any{"title": "out with the old", "kind": "remove"}).want(t, 201)
+		at := fmt.Sprintf("/work-orders/%v", order.body["id"])
+		var steps []reply
+		for i := range 2 {
+			id := add(fmt.Sprintf("old %d %s", i, tag), 20+i)
+			steps = append(steps, by.do("POST", at+"/steps", map[string]any{"kind": "remove", "device_id": id, "delete_record": true}).want(t, 201))
+		}
+		for i, who := range []*person{second, first} {
+			done := who.c.do("POST", fmt.Sprintf("%s/steps/%v/done", at, steps[i].body["id"]), map[string]any{}, "If-Match", steps[i].header.Get("ETag")).want(t, 200)
+			w.look(who, "a step that is done", done)
+			for _, p := range []*person{first, second, site} {
+				p.c.do("GET", at, nil).want(t, 200)
+				if l := p.c.do("GET", "/work-orders?limit=100", nil).want(t, 200); !strings.Contains(string(l.raw), fmt.Sprintf(`"id":%v,`, order.body["id"])) {
+					t.Errorf("%s: the order is not among theirs once %s did a step", p.name, who.name)
+				}
+			}
+			// Whoever has nothing in the room has nothing of it, before and after.
+			of["a team"].c.do("GET", at, nil).want(t, 404)
+		}
+	}
+	// A device that has gone to another room, and is deleted there, takes the order with it.
+	moved := add("moved away", 28)
+	order := w.make("/work-orders", map[string]any{"title": "a move", "kind": "move"})
+	at := fmt.Sprintf("/work-orders/%d", order)
+	w.a.do("POST", at+"/steps", map[string]any{"kind": "note", "text": "x"}).want(t, 201)
+	w.a.do("POST", at+"/steps", map[string]any{"kind": "move", "device_id": moved, "rack_id": w.id["distant"], "position_u": 30}).want(t, 201)
+	d := w.a.do("GET", fmt.Sprintf("/devices/%d", moved), nil).fine(t)
+	w.a.do("POST", "/devices/move", map[string]any{"items": []any{map[string]any{"id": moved, "version": d.body["version"], "rack_id": w.id["distant"], "position_u": 30}}}).want(t, 200)
+	w.id["moved"] = moved
+	w.gone("devices", "moved")
+	for _, p := range []*person{first, site} {
+		p.c.do("GET", at, nil).want(t, 404)
+	}
+}
+
+// What an object of their plan stands for is somebody else's now and then: the object is theirs to change as it is.
+func TestNarrowObjectOfSomethingElsewhere(t *testing.T) {
+	w := newWorld(t)
+	p := w.who(operator)["one room"]
+	body := map[string]any{"room_id": w.id["hall"], "kind": "sensor", "device_id": w.id["pdu of blue"], "label": "north", "x_mm": 1, "y_mm": 1, "w_mm": 100, "d_mm": 100}
+	drawn := w.a.do("POST", "/room-objects", body).want(t, 201)
+	at := fmt.Sprintf("/room-objects/%v", drawn.body["id"])
+	body["x_mm"], body["label"] = 700, "south"
+	r := p.c.do("PUT", at, body, "If-Match", drawn.header.Get("ETag")).want(t, 200)
+	// Of another kind, or for another device, it is asked for as a new one is.
+	body["kind"] = "cooling"
+	p.c.do("PUT", at, body, "If-Match", r.header.Get("ETag")).want(t, 422, "not_found")
+	body["kind"], body["device_id"] = "sensor", w.id["far pdu"]
+	p.c.do("PUT", at, body, "If-Match", r.header.Get("ETag")).want(t, 422, "not_found")
+	delete(body, "device_id")
+	p.c.do("PUT", at, body, "If-Match", r.header.Get("ETag")).want(t, 200)
+}
+
+// A unit on the floor is theirs by the plan alone: what would take it off the plan is refused with why, and goes through
+// once it has another place.
+func TestNarrowUnitOnTheFloor(t *testing.T) {
+	w := newWorld(t)
+	p := w.who(operator)["one room"]
+	unit := w.make("/devices", map[string]any{"name": "CRAC 2", "kind": "cooling"})
+	object := map[string]any{"room_id": w.id["hall"], "kind": "cooling", "device_id": unit, "x_mm": 1, "y_mm": 1, "w_mm": 100, "d_mm": 100}
+	drawn := w.a.do("POST", "/room-objects", object).want(t, 201)
+	at, on := fmt.Sprintf("/devices/%d", unit), fmt.Sprintf("/room-objects/%v", drawn.body["id"])
+	bare := map[string]any{"room_id": w.id["hall"], "kind": "cooling", "x_mm": 1, "y_mm": 1, "w_mm": 100, "d_mm": 100}
+	save := func(more map[string]any) reply {
+		body := map[string]any{"name": "CRAC 2", "kind": "cooling"}
+		for k, v := range more {
+			body[k] = v
+		}
+		return p.c.do("PUT", at, body, "If-Match", p.c.do("GET", at, nil).fine(t).header.Get("ETag"))
+	}
+	for what, r := range map[string]reply{
+		"the object is deleted":        p.c.do("DELETE", on, nil, "If-Match", drawn.header.Get("ETag")),
+		"it stands for nothing":        p.c.do("PUT", on, bare, "If-Match", drawn.header.Get("ETag")),
+		"the plan is saved without it": p.c.do("POST", fmt.Sprintf("/rooms/%d/layout", w.id["hall"]), map[string]any{"remove": []any{map[string]any{"entity": "room_object", "id": drawn.body["id"], "version": drawn.body["version"]}}}),
+		"it is another kind":           save(map[string]any{"kind": "server"}),
+	} {
+		if r.status != 403 || r.body["code"] != "no_place_of_yours" || !strings.Contains(fmt.Sprint(r.body["detail"]), "plan") {
+			t.Errorf("%s: %d %s", what, r.status, r.raw)
+		}
+	}
+	p.c.do("GET", at, nil).want(t, 200)
+	save(map[string]any{"rack_id": w.id["open"], "position_u": 30}).want(t, 200)
+	p.c.do("DELETE", on, nil, "If-Match", drawn.header.Get("ETag")).want(t, 204)
+	p.c.do("GET", at, nil).want(t, 200)
+}
+
+// Whoever plans to take a device out of its rack is told then that it would be in no place of theirs.
+func TestNarrowPlannedOutOfItsRack(t *testing.T) {
+	w := newWorld(t)
+	of := w.who(operator)
+	plan := func(p *person, device int64, more bool) reply {
+		order := p.c.do("POST", "/work-orders", map[string]any{"title": "out", "kind": "remove"}).want(t, 201)
+		body := map[string]any{"kind": "remove", "device_id": device}
+		if more {
+			body["delete_record"] = true
+		}
+		return p.c.do("POST", fmt.Sprintf("/work-orders/%v/steps", order.body["id"]), body)
+	}
+	if r := plan(of["one room"], w.id["in the hall"], false).want(t, 403); r.body["code"] != "no_place_of_yours" {
+		t.Errorf("a step that would lose the device: %s", r.raw)
+	}
+	plan(of["one room"], w.id["in the hall"], true).want(t, 201)
+	// One of their team by itself stays theirs, in a rack or in none.
+	plan(of["red"], w.id["red at blue"], false).want(t, 201)
+	// What is not theirs to change is refused for that.
+	if r := plan(of["one room"], w.id["far away"], false); r.status != 422 && r.status != 404 {
+		t.Errorf("a device of others: %d %s", r.status, r.raw)
 	}
 }

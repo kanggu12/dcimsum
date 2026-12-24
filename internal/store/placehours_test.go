@@ -708,3 +708,69 @@ func TestPlacesOfARoomAndATeam(t *testing.T) {
 		t.Error("two people with the same places do not share what is kept")
 	}
 }
+
+// What stood beside a device of the team in a rack elsewhere, and is gone since, is in no hour of somebody with a room and
+// that team: neither what drew it then nor how much.
+func TestPlacesOfWhatOthersTookAway(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	site, room, rack := fixture(t, s)
+	var team, other, shared int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if team, err = s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: "ours"}}); err != nil {
+			return err
+		}
+		if other, err = s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: "others"}}); err != nil {
+			return err
+		}
+		next, err := s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "next", WidthMM: 9000, DepthMM: 9000, TileMM: 600})
+		if err != nil {
+			return err
+		}
+		shared, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: next, Name: "shared", WidthMM: 600, DepthMM: 1000, HeightU: 42, Status: "active"})
+		return err
+	})
+	now := model.Now()/hourMS*hourMS + 30*60_000
+	var last int64
+	for i, d := range []struct {
+		rack, u, team int64
+		watts         float64
+	}{{rack, 1, 0, 1}, {rack, 3, team, 5}, {shared, 1, team, 10}, {shared, 3, other, 50000}} {
+		last = placed(t, s, "d"+itoa(i), "server", d.rack, d.u)
+		write(t, s, func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE devices SET team_id = ? WHERE id = ?", placeID(d.team), last)
+			return err
+		})
+		for h := model.Millis(0); h < 50; h++ {
+			drew(t, s, last, "bmc", now-50*hourMS+h*hourMS, d.watts, 20+float64(i))
+		}
+	}
+	roll(t, s, now)
+	both := WithAccess(ctx, &Access{User: 1, Grants: []Grant{{Room: room, Role: "viewer"}, {Team: team, Role: "viewer"}}})
+	say := func(when string) {
+		t.Helper()
+		g, err := s.GetPlaceGraph(both, s.Read(), 0, 0, 0, now-48*hourMS, now, 300_000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *g.Watts[20] != 16 || g.Devices[20] != 3 || *g.InletC[20] != 22 || *g.Peak[20] != 16 {
+			t.Errorf("%s: %v W of %d devices, %v at most, %v C", when, *g.Watts[20], g.Devices[20], *g.Peak[20], *g.InletC[20])
+		}
+	}
+	say("while it stands there")
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE devices SET rack_id = NULL, position_u = NULL WHERE id = ?", last)
+		return err
+	})
+	say("once it is gone")
+	// The team takes its hours with it when it is deleted.
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteTeam(ctx, tx, team, 1) })
+	var n int
+	if err := s.Read().QueryRow("SELECT count(*) FROM place_hours WHERE kind IN ('team', 'part') AND place_id NOT IN (?, ?)", other, partID(other, 0)).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	var theirs int
+	if err := s.Read().QueryRow("SELECT count(*) FROM place_hours WHERE kind = 'part' AND place_id >= ? AND place_id < ?", partID(other, 0), partID(other+1, 0)).Scan(&theirs); err != nil || theirs == 0 || n != theirs {
+		t.Errorf("%d hours are left, %d of them of the other team: %v", n, theirs, err)
+	}
+}
