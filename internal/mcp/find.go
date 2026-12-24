@@ -228,10 +228,10 @@ type rack struct {
 	WorstHealth  string   `json:"worst_health"`
 	Team         *ofTeam  `json:"team"`
 	// Taken are units that devices of others take, which this sign-in does not see.
-	Taken []device `json:"taken"`
-	Description  string   `json:"description"`
-	Tags         []string `json:"tags"`
-	Stats        *struct {
+	Taken       []device `json:"taken"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+	Stats       *struct {
 		PowerW    *float64 `json:"power_w"`
 		PowerRead int64    `json:"power_read"`
 		InletMaxC *float64 `json:"inlet_max_c"`

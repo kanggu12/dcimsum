@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -98,6 +99,19 @@ func mayChange(ctx context.Context, q querier, table string, ids ...int64) error
 		return ErrNotFound
 	}
 	return &PlaceError{Detail: refusedFor(table)}
+}
+
+// mayPutInto is whether the person may put a device into a rack, which takes the role where the rack is: that a device of
+// theirs stands in a rack of others gives them no room in it for another.
+func mayPutInto(ctx context.Context, q querier, rack *int64) error {
+	if rack == nil || !limited(ctx) {
+		return nil
+	}
+	err := mayChange(ctx, q, "racks", *rack)
+	if errors.Is(err, ErrNotFound) {
+		return &FieldError{Code: "not_found", Field: "rack_id", Detail: fmt.Sprintf("there is no rack with id %d", *rack)}
+	}
+	return err
 }
 
 // refusedFor is why somebody may not change what they see.

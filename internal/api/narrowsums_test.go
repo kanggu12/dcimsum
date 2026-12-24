@@ -120,6 +120,27 @@ func TestNarrowNumbers(t *testing.T) {
 	if n := byField(red.c.do("GET", "/power", nil).want(t, 200), "racks", "rack_id")[float64(w.id["red"])]; n["others"] != 1.0 || n["budget_w"] != 5000.0 || n["left_w"] != nil || n["load_w"] != 300.0 {
 		t.Errorf("the power of the rack: %v", n)
 	}
+	// Over that device nobody of Red puts one, whatever they say; over one of their own they may.
+	add := func(unit int, rack int64, query string) reply {
+		return red.c.do("POST", "/devices"+query, map[string]any{"name": fmt.Sprintf("red%d", unit), "kind": "server", "team_id": w.id["Red"], "rack_id": rack, "position_u": unit})
+	}
+	for _, query := range []string{"", "?force=true"} {
+		w.look(red, "a unit that is taken", add(10, w.id["red"], query).want(t, 409, "overlap"))
+	}
+	add(1, w.id["red"], "?force=true").want(t, 201)
+	// That one of theirs stands in the rack of Blue gives them no room there for another; it stays where it is, and may go
+	// to another unit.
+	add(20, w.id["blue"], "").want(t, 403, "forbidden")
+	mine := red.c.do("GET", fmt.Sprintf("/devices/%d", w.id["red at blue"]), nil).want(t, 200)
+	to := func(id, unit any) reply {
+		return red.c.do("POST", "/devices/move", map[string]any{"items": []any{map[string]any{"id": w.id["red at blue"], "version": w.one("SELECT version FROM devices WHERE id = ?", w.id["red at blue"]), "rack_id": id, "position_u": unit}}})
+	}
+	to(mine.body["rack_id"], 5).want(t, 200)
+	to(w.id["shared"], 20).want(t, 403, "forbidden")
+	to(w.id["red"], 20).want(t, 200)
+	// Now that nothing of theirs is in it, the rack of Blue is not there for them.
+	to(w.id["blue"], 5).want(t, 422, "not_found")
+
 	// Its picture has the units, without a name.
 	picture := red.c.do("GET", fmt.Sprintf("/racks/%d/image?face=front", w.id["red"]), nil).want(t, 200)
 	if w.look(red, "the picture", picture); !strings.Contains(string(picture.raw), "Another team") {

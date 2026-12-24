@@ -642,7 +642,13 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 		return &FieldError{Code: "out_of_rack", Field: "position_u", Detail: fmt.Sprintf("the rack has %d units; the device would reach unit %d", height, top)}
 	}
 	if force {
-		return nil
+		// Over one of others that they do not see nobody puts a device: that it stands there is all they know of it.
+		if !limited(ctx) {
+			return nil
+		}
+		if was, err := placeOf(ctx, tx, id); err != nil || staysPut(was, in) {
+			return err
+		}
 	}
 	me := Placement{ID: id, PositionU: *in.PositionU, HeightU: in.HeightU, Face: in.Face, FullDepth: in.FullDepth, Bays: in.Bays, Bay: in.Bay}
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, full_depth, bays, bay FROM devices
@@ -668,7 +674,15 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 		if blockers, err = unseen(ctx, tx, blockers); err != nil {
 			return err
 		}
+		if force {
+			blockers = slices.DeleteFunc(blockers, func(r Ref) bool { return !r.Unseen })
+		}
+	}
+	if len(blockers) > 0 {
 		return &FieldError{Code: "overlap", Field: "position_u", Detail: "another device takes these units", Blockers: blockers}
+	}
+	if force {
+		return nil
 	}
 	// Units somebody reserved for something else are not free either.
 	kept, err := keptFrom(ctx, tx, *in.RackID, me)
@@ -769,6 +783,9 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err := checkDeviceRefs(ctx, tx, in); err != nil {
 		return 0, err
 	}
+	if err := mayPutInto(ctx, tx, in.RackID); err != nil {
+		return 0, err
+	}
 	if err := checkPlacement(ctx, tx, 0, in, force); err != nil {
 		return 0, err
 	}
@@ -801,6 +818,11 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	was, err := placeOf(ctx, tx, id)
 	if err != nil {
 		return err
+	}
+	if was == nil || was.RackID == nil || in.RackID != nil && *in.RackID != *was.RackID {
+		if err := mayPutInto(ctx, tx, in.RackID); err != nil {
+			return err
+		}
 	}
 	stays := staysPut(was, in)
 	if err := checkPlacement(ctx, tx, id, in, force || stays); err != nil {

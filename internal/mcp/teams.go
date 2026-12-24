@@ -261,4 +261,3 @@ func (c *call) teamID(ctx context.Context, name string) (int64, error) {
 	}
 	return t.ID, nil
 }
-
