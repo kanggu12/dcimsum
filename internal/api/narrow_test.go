@@ -534,6 +534,11 @@ func TestNarrowReadsTellNothingOfOtherPlaces(t *testing.T) {
 	w := newWorld(t)
 	for _, role := range []string{operator} {
 		people := w.people(role)
+		if raceEnabled {
+			// Who has both a team and a room, and who has a team alone: the others are asked without the race detector, as
+			// on each database.
+			people = people[2:4]
+		}
 		// By operation, whether it gave a good answer to anybody.
 		good := map[string]bool{}
 		for path, item := range w.e.srv.API().OpenAPI().Paths {
