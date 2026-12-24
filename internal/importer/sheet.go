@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -138,9 +139,20 @@ var deviceColumns = []deviceColumn{
 }
 
 // WriteDevices writes devices as a sheet, "csv" or "xlsx". sites names the site of each room.
-func WriteDevices(w io.Writer, format string, devs []model.Device, sites map[int64]string) error {
-	names, widths := make([]string, len(deviceColumns)), make([]int, len(deviceColumns))
-	for i, c := range deviceColumns {
+func WriteDevices(w io.Writer, format string, devs []model.Device, sites map[int64]string, custom ...model.CustomField) error {
+	// The custom fields are the record's, and stand before what collection saw.
+	columns := deviceColumns
+	if at := slices.IndexFunc(columns, func(c deviceColumn) bool { return strings.HasPrefix(c.name, "seen_") }); len(custom) > 0 {
+		columns = slices.Clone(columns[:at])
+		for _, f := range custom {
+			if f.Of(model.OfDevice) {
+				columns = append(columns, deviceColumn{fieldPrefix + f.Key, 18, func(d *model.Device, _ string) any { return customCell(d.Fields[f.Key]) }})
+			}
+		}
+		columns = append(columns, deviceColumns[at:]...)
+	}
+	names, widths := make([]string, len(columns)), make([]int, len(columns))
+	for i, c := range columns {
 		names[i], widths[i] = c.name, c.width
 	}
 	row := func(i int) []any {
@@ -149,8 +161,8 @@ func WriteDevices(w io.Writer, format string, devs []model.Device, sites map[int
 		if d.RoomID != nil {
 			site = sites[*d.RoomID]
 		}
-		out := make([]any, len(deviceColumns))
-		for j, c := range deviceColumns {
+		out := make([]any, len(columns))
+		for j, c := range columns {
 			out[j] = c.get(d, site)
 		}
 		return out

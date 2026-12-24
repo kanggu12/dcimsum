@@ -5,7 +5,7 @@ then the jobs that come up every week. The names in **bold** are those on the pa
 a script or for a list that is already in a terminal; `dcimsum login URL` signs a terminal in once.
 
 The bar at the top has what is looked at every day. **Models**, **Import and export**, **Access**, **Alerts**,
-**Users**, **Labels** and **Spare parts** are in its menu **Manage**.
+**Users**, **Labels**, **Spare parts** and **Custom fields** are in its menu **Manage**.
 
 To look around first, open [the demo](https://kanggu12.github.io/dcimsum/), which runs in the browser, or let the setup
 fill in the same example data center. It is taken out again under **Import and export**.
@@ -32,6 +32,7 @@ fill in the same example data center. It is taken out again under **Import and e
 - [Check a rack](#check-a-rack)
 - [Models](#models)
 - [Warranties and spare parts](#warranties-and-spare-parts)
+- [Fields of your own](#fields-of-your-own)
 
 ## 1. The room
 
@@ -72,6 +73,9 @@ leaf-a01,switch,A01,42,1,EX-T48,,192.0.2.2,
 dcimsum import servers.csv --room "Hall A" --dry-run
 dcimsum import servers.csv --room "Hall A"
 ```
+
+What your list has and dcimsum has no field for, such as a cost center, goes into [a field of your
+own](#fields-of-your-own): define it first, and a column of its name is taken for it.
 
 The model says the most of a device: its height, weight and power inlets come from it where the list does not say them,
 for the 5,796 models dcimsum knows and for those of your own under **Models**. The review names what each model filled
@@ -264,3 +268,22 @@ remember it.
 dcimsum warranty --warranty-within 90
 dcimsum spares take "Power supply 1600 W" --room "Hall A" --device cn017
 ```
+
+## Fields of your own
+
+What you keep of a device or a rack and there is no field for, such as a cost center or a security level, an admin
+defines under **Manage**, **Custom fields**. From then on it is in the forms and on the pages. In the lists of devices and
+racks, **Custom fields** has the ones to show as columns and to narrow the list by, and **Save as view** keeps both. With
+several devices or racks ticked, **Set fields** gives all of them a value.
+
+```sh
+dcimsum fields add cost_center --name "Cost center" --for device,rack
+dcimsum fields add security --name "Security level" --kind choice --choice Internal --choice Confidential
+dcimsum set cn017 --field cost_center=CC-1100 --field security=Internal
+dcimsum devices --field cost_center=CC-1100 --field "security!="
+dcimsum fields set security --rename Internal=Restricted
+```
+
+In a CSV or XLSX file they are the columns `field.cost_center` and `field.security`, or simply their names. In the API a
+device and a rack have them in the object `fields`: a change with `fields` gives all of them, and one without it leaves
+them as they are. `GET /api/v1/devices?field=cost_center=CC-1100&sort=field.security` is a list by them.

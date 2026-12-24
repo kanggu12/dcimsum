@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // Things are named as people name them, as on the command line: a device by its name, a rack by its
@@ -71,6 +73,8 @@ type device struct {
 	// The end of its warranty and of its model's support (life.go).
 	WarrantyEnds *string `json:"warranty_ends"`
 	EndOfSupport *string `json:"end_of_support"`
+
+	Fields model.FieldValues `json:"fields"`
 }
 
 // device finds one device by its name or id.
@@ -236,6 +240,8 @@ type rack struct {
 		Drift     int64    `json:"drift"`
 		Failing   int64    `json:"failing"`
 	} `json:"stats"`
+
+	Fields model.FieldValues `json:"fields"`
 }
 
 // racks reads racks, with what their devices say together.

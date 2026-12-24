@@ -26,7 +26,7 @@ type Item struct {
 // others goes first. The example's checks of racks are not in it: an ended check is the record of
 // what was found and is never deleted by itself, so those go with their racks.
 var removeOrder = []string{"work_order", "alert_channel", "cluster", "power_circuit", "power_panel", "power_source", "reservation", "prefix", "cable", "rack_reservation", "device", "device_model", "credential_rule", "access_path",
-	"credential", "room_object", "spare", "rack", "role", "room", "site"}
+	"credential", "room_object", "spare", "rack", "custom_field", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's
 // own things are a problem each, and the caller rolls the whole write back, as half an example
@@ -334,6 +334,13 @@ func (r *remover) find(entity string, id int64) (thing, func(version int64) erro
 			return thing{}, nil, err
 		}
 		return thing{x.Version, strings.Trim(x.RoomName+"/"+x.Name, "/"), x}, func(v int64) error { return st.DeleteRack(ctx, tx, id, v) }, nil
+	case "custom_field":
+		x, err := st.GetCustomField(ctx, tx, id)
+		if err != nil {
+			return thing{}, nil, err
+		}
+		// Its values on the example's devices and racks went with them: one that is left is someone's own.
+		return thing{x.Version, x.Name, x.CustomFieldInput}, func(v int64) error { _, err := st.DeleteCustomField(ctx, tx, id, v, false); return err }, nil
 	case "role":
 		x, err := st.GetRole(ctx, tx, id)
 		if err != nil {

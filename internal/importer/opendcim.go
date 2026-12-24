@@ -26,6 +26,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/outbound"
 )
 
@@ -64,6 +65,10 @@ type OpenDCIMSource struct {
 	Timeout time.Duration
 	// Workers is how many devices' ports are read at once; zero is 4.
 	Workers int
+	// Attributes are the labels of the custom attributes to read, and Fields the custom fields there are here, which
+	// they go into (opendcim_fields.go).
+	Attributes []string
+	Fields     []model.CustomField
 }
 
 // OpenDCIMRead is what one read of an openDCIM gave.
@@ -160,7 +165,10 @@ type opendcimClient struct {
 	secret  string
 	weights string
 	workers int
-	http    *http.Client
+	// attributes are the labels of the custom attributes to ask for, and custom the fields they go into.
+	attributes []string
+	custom     []model.CustomField
+	http       *http.Client
 }
 
 func newOpenDCIMClient(src OpenDCIMSource) (*opendcimClient, error) {
@@ -212,7 +220,7 @@ func newOpenDCIMClient(src OpenDCIMSource) (*opendcimClient, error) {
 		workers = opendcimWorkers
 	}
 	return &opendcimClient{origin: u.Scheme + "://" + u.Host, base: url.URL{Scheme: u.Scheme, Host: u.Host}, prefix: prefix,
-		auth: src.Auth, user: user, secret: secret, weights: weights, workers: workers,
+		auth: src.Auth, user: user, secret: secret, weights: weights, workers: workers, attributes: src.attributes(), custom: src.Fields,
 		// A redirect is followed only to the same scheme, host and port, as for NetBox: the key or
 		// password goes with every request.
 		http: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: sameOrigin}}, nil
@@ -464,6 +472,11 @@ type opendcimData struct {
 	powerRead   map[int64]bool
 	portCount   int
 	outletCount int
+	// attributes are the labels of the custom attributes that were asked for, values those of each device, and custom
+	// the fields there are here.
+	attributes []string
+	values     map[int64]map[string]string
+	custom     []model.CustomField
 }
 
 // fetch reads every list, then the ports of the devices that have any.
@@ -493,8 +506,16 @@ func (c *opendcimClient) fetch(ctx context.Context) (*opendcimData, error) {
 	if d.templates, err = odList[odTemplate](ctx, c, "devicetemplate", attrs(templateAttributes), "devicetemplate"); err != nil {
 		return nil, err
 	}
-	if d.devices, err = odList[odDevice](ctx, c, "device", attrs(deviceAttributes), "device"); err != nil {
+	d.attributes, d.custom = c.attributes, c.custom
+	var devices json.RawMessage
+	if err = c.get(ctx, "device", attrs(strings.Join(append([]string{deviceAttributes}, c.attributes...), ",")), "device", &devices); err != nil {
 		return nil, err
+	}
+	if d.devices, err = listOf[odDevice](devices); err == nil && len(c.attributes) > 0 {
+		d.values, err = odCustom(devices, c.attributes)
+	}
+	if err != nil {
+		return nil, &OpenDCIMError{Field: "url", Msg: fmt.Sprintf("openDCIM at %s answered /device with device of another form than openDCIM 26.01's: %s", c.where(), c.told(err.Error()))}
 	}
 	if len(d.devices) > maxOpenDCIMDevices {
 		return nil, &OpenDCIMError{Field: "url", Msg: fmt.Sprintf("openDCIM at %s has more than %d devices", c.where(), maxOpenDCIMDevices)}

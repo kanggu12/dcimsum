@@ -36,6 +36,8 @@ type LayoutMove struct {
 	PowerBudgetW *int64     `json:"power_budget_w,omitempty" minimum:"0" doc:"The power a rack may draw, in watts; 0 takes the budget away. Left out, it stays."`
 	MaxWeightKG  *float64   `json:"max_weight_kg,omitempty" minimum:"0" maximum:"100000" doc:"What the devices in a rack may weigh together, in kilograms; 0 takes the limit away. Left out, it stays."`
 	Tags         model.Tags `json:"tags,omitempty" nullable:"false" maxItems:"50" doc:"All the tags of a rack; an empty list takes them away. Left out, they stay."`
+
+	Fields model.FieldValues `json:"fields,omitempty" doc:"The custom fields of a rack to change, by their keys; null takes a value away, and those left out stay."`
 }
 
 // LayoutRemove is a rack or floor object taken off the plan.
@@ -331,6 +333,9 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 		}
 		if m.Locked != nil {
 			in.Locked = *m.Locked
+		}
+		if m.Fields != nil {
+			in.Fields = in.Fields.With(m.Fields)
 		}
 		if err := w.s.store.Try(ctx, tx, func() error { return w.s.store.UpdateRack(ctx, tx, m.ID, m.Version, &in) }); err != nil {
 			var fe *store.FieldError

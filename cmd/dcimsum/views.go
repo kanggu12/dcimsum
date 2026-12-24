@@ -105,6 +105,9 @@ func viewFilters(v savedView, now time.Time) (url.Values, error) {
 			v.Page == "audit" && slices.Contains([]string{"q", "entity", "action"}, k),
 			v.Page == "racks" && k == "q":
 			q.Set(k, x)
+		// By custom fields, which may be several.
+		case (v.Page == "devices" || v.Page == "racks") && k == "field":
+			q[k] = kept[k]
 		case v.Page == "audit" && k == "user":
 			q.Set("user_id", x)
 		case v.Page == "audit" && k == "period":
@@ -144,8 +147,9 @@ func viewFlag(fs *flag.FlagSet, page string) func(c *apiClient, flags url.Values
 }
 
 // rackView cuts a list of racks down to what a view shows and puts it in the view's order, which
-// the page does itself. raw is the same list as the server sent it, and stays beside it.
-func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, []json.RawMessage) {
+// the page does itself. raw is the same list as the server sent it, and stays beside it. fields are the custom fields,
+// for the order of the choices of one.
+func rackView(v *savedView, list []rackRow, raw []json.RawMessage, fields ...customField) ([]rackRow, []json.RawMessage) {
 	if v == nil {
 		return list, raw
 	}
@@ -232,7 +236,7 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, [
 		}
 		return &n
 	}
-	slices.SortStableFunc(pairs, func(a, b pair) int {
+	order := func(a, b pair) int {
 		x, y := number(a.r), number(b.r)
 		c := 0
 		switch {
@@ -256,12 +260,48 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, [
 			return -c
 		}
 		return c
-	})
+	}
+	// By a custom field, and one that has none last either way.
+	if own, ok := strings.CutPrefix(key, "field."); ok {
+		of := model.CustomFieldInput{Key: own}
+		if i := slices.IndexFunc(fields, func(f customField) bool { return f.Key == own }); i >= 0 {
+			of = fields[i].CustomFieldInput
+		}
+		order = func(a, b pair) int {
+			x, y := a.r.Fields[own], b.r.Fields[own]
+			switch {
+			case x == nil && y == nil:
+				return 0
+			case x == nil:
+				return 1
+			case y == nil:
+				return -1
+			case down:
+				return byField(of, y, x)
+			}
+			return byField(of, x, y)
+		}
+	}
+	slices.SortStableFunc(pairs, order)
 	outList, outRaw := []rackRow{}, []json.RawMessage{}
 	for _, p := range pairs {
 		outList, outRaw = append(outList, p.r), append(outRaw, p.raw)
 	}
 	return outList, outRaw
+}
+
+// byField compares two values of a custom field as the lists are sorted by it: a choice by its place among the others.
+func byField(f model.CustomFieldInput, a, b any) int {
+	if f.Kind == model.FieldChoice {
+		return cmp.Compare(slices.Index(f.Choices, model.FieldString(a)), slices.Index(f.Choices, model.FieldString(b)))
+	}
+	x, one := a.(float64)
+	y, other := b.(float64)
+	if one && other {
+		return cmp.Compare(x, y)
+	}
+	// Yes and no as well: false stands before true.
+	return cmp.Compare(strings.ToLower(model.FieldString(a)), strings.ToLower(model.FieldString(b)))
 }
 
 // inOrder compares two names as the pages order them: A2 before A10, capitals or not.

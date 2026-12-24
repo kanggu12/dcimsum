@@ -12,6 +12,7 @@ import { freePlace, inWay, namesFrom, type Mount } from "../lib/rackfit";
 import { isKept } from "../lib/reserve";
 import { PickPlace } from "../pages/space/PickPlace";
 import { BayField } from "./BayField";
+import { CustomInputs, customWords, useCustomFields } from "./Custom";
 import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, DateField, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
@@ -74,6 +75,7 @@ export const blankDevice = (): In => ({
   warranty_ends: null,
   support_contract: "",
   support_number: "",
+  fields: {},
 });
 
 export function inputOf(d: S["Device"]): In {
@@ -240,7 +242,8 @@ export function DeviceForm({
   // server fills it in.
   const usual = (k: "ssh_port" | "height_u") => (e: React.ChangeEvent<HTMLInputElement>) =>
     set(k, (e.target.value === "" ? undefined : Number(e.target.value)) as unknown as In[typeof k]);
-  const { fe, stray } = useFieldText(err, deviceWords(t));
+  const { fields } = useCustomFields("device");
+  const { fe, stray } = useFieldText(err, (field, code) => customWords(t, fields, field, code) ?? deviceWords(t)(field, code));
   // An address once typed keeps its fields in sight, also while it is cleared.
   const reached = useRef(false);
   if (f.host_ip || f.bmc_address || f.snmp_enabled) reached.current = true;
@@ -771,6 +774,13 @@ export function DeviceForm({
           {(id) => <input id={id} className="field mono" value={f.support_number ?? ""} onChange={text("support_number")} aria-invalid={!!fe("support_number")} />}
         </Field>
       </Section>
+
+      {/* What the company keeps of its own, where it has said what that is. */}
+      {fields.length > 0 && (
+        <Section title={t("custom.section")}>
+          <CustomInputs fields={fields} values={f.fields ?? {}} onChange={(v) => set("fields", v)} fe={fe} />
+        </Section>
+      )}
 
       {placing && (
         <PickPlace

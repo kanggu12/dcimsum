@@ -2,13 +2,16 @@
 // the warmest air its devices take in and what in it needs a look, so that the rack with room for
 // one more device, or the one that runs hot, is found without opening each. The search, the
 // room and the order are in the address bar, as the device list's are.
-import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, MapPinned, Plus, Search, X } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, MapPinned, Plus, Search, TextCursorInput, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
+import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
+import { CustomMany } from "../components/CustomMany";
 import { hatched } from "../components/Elevation";
+import { useToast } from "../components/Layer";
 import { HealthDot, RackDot } from "../components/Health";
 import { Combo, useDebounced, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
@@ -23,6 +26,7 @@ import { besidePath, MOST } from "./rack/Beside";
 import { RackTabs } from "./rack/RackTabs";
 import { LastChecked, useRacksChecked } from "./rack/Checked";
 import { useT } from "../i18n";
+import { matches, order, sayValue, type CustomField, type Values } from "../lib/custom";
 import { kwText } from "../lib/facts";
 import { useAdding } from "../lib/adding";
 import { faultName } from "../lib/health";
@@ -62,9 +66,11 @@ type Col = keyof typeof by;
 
 // sorted puts racks in the order asked for, and those that are equal in the order of their rooms
 // and names.
-export function sorted(racks: RackRow[], sort: string, checked?: Map<number, S["RackChecked"]>): RackRow[] {
+export function sorted(racks: RackRow[], sort: string, checked?: Map<number, S["RackChecked"]>, fields: CustomField[] = []): RackRow[] {
   const down = sort.startsWith("-");
   const col = (down ? sort.slice(1) : sort) as Col;
+  // By a field of the installation's own; a rack that has none comes last in either direction.
+  const own = fields.find((f) => `field.${f.key}` === col);
   // Until the checks are known no rack says, and all go in their usual order.
   const lastChecked = (r: RackRow) => {
     const c = checked?.get(r.id);
@@ -72,6 +78,16 @@ export function sorted(racks: RackRow[], sort: string, checked?: Map<number, S["
   };
   const key: (r: RackRow) => string | number | undefined = col === "checked" ? lastChecked : (by[col] ?? by.name);
   const usual = (a: RackRow, b: RackRow) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name);
+  if (own) {
+    const v = (r: RackRow) => r.fields?.[own.key];
+    return [...racks].sort((a, b) => {
+      const x = v(a);
+      const y = v(b);
+      if (x == null || y == null) return x == null && y == null ? usual(a, b) : x == null ? 1 : -1;
+      const c = order(own, x, y);
+      return (down ? -c : c) || usual(a, b);
+    });
+  }
   return [...racks].sort((a, b) => {
     const x = key(a);
     const y = key(b);
@@ -82,12 +98,12 @@ export function sorted(racks: RackRow[], sort: string, checked?: Map<number, S["
 }
 
 // matching is the racks that answer what is typed: every word of it in the name, the room, the
-// row, a tag or the notes.
+// row, a tag, the notes or a custom field.
 export function matching(racks: RackRow[], text: string): RackRow[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return racks;
   return racks.filter((r) => {
-    const all = [r.name, r.room_name, r.row_label, r.description, ...(r.tags ?? [])].join("\n").toLowerCase();
+    const all = [r.name, r.room_name, r.row_label, r.description, ...(r.tags ?? []), ...Object.values(r.fields ?? {}).filter((v) => typeof v !== "boolean")].join("\n").toLowerCase();
     return words.every((w) => all.includes(w));
   });
 }
@@ -113,6 +129,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const operator = can(me, "operator");
   const roomList = useRooms(operator);
   const [adding, setAdding] = useState(false);
+  const [fielding, setFielding] = useState(false);
+  const toast = useToast();
+  const qc = useQueryClient();
   useAdding(() => setAdding(true), operator);
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
@@ -144,14 +163,25 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // When each rack was last checked at the rack, asked once for all of them.
   const checked = useRacksChecked().by;
   const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
-  const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r))), q), sort, checked), [all, room, show, q, sort, checked]);
+  // By the fields of the installation's own, and which of them are columns.
+  const custom = useCustomList("rack", params, setParams);
+  // What the filters and the order stand on: another order of the choices is another order of the racks.
+  const asked = [...custom.asked, ...custom.fields.map((f) => `${f.id} ${f.version}`)].join("\n");
+  const rows = useMemo(
+    () => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r)) && custom.filters.every((x) => matches(custom.fields.find((f) => f.key === x.key)!, x, r.fields?.[x.key]))), q), sort, checked, custom.fields),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, room, show, q, sort, checked, asked],
+  );
+  // Fields that somebody picked as columns are what they came for: the readings make room for them.
+  const own = custom.columns.length > 0;
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
-  const filtered = !!(q || room || show);
+  const filtered = !!(q || room || show || custom.filters.length);
   const clear = () => {
     setText("");
-    setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
+    // The order and the columns are no filters.
+    setParams(new URLSearchParams({ ...(sort !== "name" ? { sort } : {}), ...(params.get("cols") ? { cols: params.get("cols")! } : {}) }), { replace: true });
   };
 
   // The racks picked to be shown side by side. One that is out of the list by now is not among them.
@@ -163,6 +193,18 @@ export default function Racks({ me }: { me: S["Me"] }) {
       if (!n.delete(id)) n.add(id);
       return n;
     });
+
+  // The fields of several racks are saved as a change of the plan is, a room at a time: each room's all or none.
+  const setMany = async (fields: Values) => {
+    for (const id of new Set(chosen.map((r) => r.room_id))) {
+      const moves = chosen.filter((r) => r.room_id === id).map((r) => ({ entity: "rack" as const, id: r.id, version: r.version, x_mm: r.x_mm, y_mm: r.y_mm, rotation: r.rotation ?? 0, fields }));
+      await call(api.POST("/rooms/{id}/layout", { params: { path: { id } }, body: { moves } }));
+    }
+    toast(t("custom.bulk.racks_done", { n: chosen.length }));
+    setPicked(new Set());
+    qc.invalidateQueries({ queryKey: ["racks"] });
+    qc.invalidateQueries({ queryKey: ["rack"] });
+  };
 
   // What the racks shown hold together.
   const used = rows.reduce((n, r) => n + r.used_u, 0);
@@ -176,12 +218,12 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const due = rows.filter((r) => r.own_issues.includes("check.overdue")).length;
   const kw = (w: number) => kwText(locale, w);
 
-  const Th = ({ col, className, children }: { col: Col; className?: string; children: ReactNode }) => {
+  const Th = ({ col, className, children }: { col: Col | `field.${string}`; className?: string; children: ReactNode }) => {
     const on = sort === col || sort === `-${col}`;
     return (
       <th className={className} aria-sort={on ? (sort === col ? "ascending" : "descending") : undefined}>
         {/* Words start from A, and checks from the oldest; a number is asked for to see the most of it. */}
-        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" || col === "checked" ? col : `-${col}` })}>
+        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" || col === "checked" || col.startsWith("field.") ? col : `-${col}` })}>
           {children}
           {on && (sort === col ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
         </button>
@@ -208,6 +250,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               {drifted > 0 && <span className="text-warn">{t("rack.drift", { n: drifted })}</span>}
               {due > 0 && <span className="text-warn">{t("racks.check_due", { n: due })}</span>}
               <ViewActions page="racks" me={me} />
+              <CustomPress list={custom} />
             </>
           ) : (
             !list.error && <SkText w={240} />
@@ -238,7 +281,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
       <RackTabs />
       <ViewRow page="racks" me={me} />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-1">
+        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:min-w-[236px] sm:flex-1">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("racks.find")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("racks.find")} />
         </div>
@@ -256,6 +299,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
           </button>
         )}
       </div>
+      <CustomChips list={custom} />
       {list.error && !all ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
@@ -281,6 +325,13 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="room" className="hidden sm:table-cell">
                     {t("racks.col.room")}
                   </Th>
+                  {custom.columns.map((f) => (
+                    <Th key={f.key} col={`field.${f.key}`} className={`hidden sm:table-cell ${f.kind === "number" ? "num" : ""}`}>
+                      <span className="max-w-[180px] truncate" title={f.name}>
+                        {f.name}
+                      </span>
+                    </Th>
+                  ))}
                   <Th col="issues">{t("racks.col.issues")}</Th>
                   {/* On a phone the figures stand alone, at the right; elsewhere the bar before them leads. */}
                   <Th col="units" className="max-sm:text-right">
@@ -292,23 +343,23 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="power" className="num">
                     {t("racks.col.power")}
                   </Th>
-                  <Th col="weight" className="num hidden lg:table-cell">
+                  <Th col="weight" className={`num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`}>
                     {t("racks.col.weight")}
                   </Th>
                   <Th col="inlet" className="num hidden sm:table-cell">
                     {t("racks.col.inlet")}
                   </Th>
-                  <Th col="drift" className="num hidden md:table-cell">
+                  <Th col="drift" className={`num hidden ${own ? "xl:table-cell" : "md:table-cell"}`}>
                     {t("racks.col.drift")}
                   </Th>
-                  <Th col="checked" className="hidden xl:table-cell">
+                  <Th col="checked" className={`hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`}>
                     {t("check.last")}
                   </Th>
                 </tr>
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell", "hidden xl:table-cell"]} />
+                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden md:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${own ? "xl:table-cell" : "md:table-cell"}`, `hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -330,10 +381,14 @@ export default function Racks({ me }: { me: S["Me"] }) {
                             </Link>
                             {/* Without its column the room stands under the name: two rooms may each have an A01. */}
                             {rooms.length > 1 && <span className="max-w-[110px] truncate text-xs leading-4 text-ink-3 sm:hidden">{r.room_name}</span>}
+                            {own && <span className="max-w-[30vw] truncate text-xs leading-4 text-ink-2 sm:hidden">{custom.columns.map((f) => sayValue(t, locale, f, r.fields?.[f.key])).filter(Boolean).join(", ")}</span>}
                           </span>
                         </span>
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
+                      {custom.columns.map((f) => (
+                        <CustomCell key={f.key} f={f} v={r.fields?.[f.key]} />
+                      ))}
                       <td>
                         {/* Each level by its own sign, as the devices have them. */}
                         {(s && s.critical + s.warning > 0) || r.own_health ? (
@@ -395,7 +450,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         </span>
                        </span>
                       </td>
-                      <td className={`num hidden lg:table-cell ${tooHeavy(r.weight_kg, r.max_weight_kg) ? "text-bad" : ""}`} title={r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>
+                      <td className={`num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"} ${tooHeavy(r.weight_kg, r.max_weight_kg) ? "text-bad" : ""}`} title={r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>
                         {r.weight_kg != null || r.max_weight_kg ? weightText(locale, { kg: weighs(r) ?? 0, unweighed: r.unweighed }, r.max_weight_kg) : <span className="text-ink-3">-</span>}
                       </td>
                       <td className={`num hidden sm:table-cell ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : ""}`}>
@@ -409,8 +464,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">-</span>
                         )}
                       </td>
-                      <td className="num hidden md:table-cell">{count(s?.drift ?? 0, "text-warn")}</td>
-                      <td className="hidden xl:table-cell">
+                      <td className={`num hidden ${own ? "xl:table-cell" : "md:table-cell"}`}>{count(s?.drift ?? 0, "text-warn")}</td>
+                      <td className={`hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`}>
                         <LastChecked c={checked.get(r.id)} slot={marked} />
                       </td>
                     </tr>
@@ -444,6 +499,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
               <Columns3 size={14} /> {t("rack.beside.these")}
             </button>
+            {operator && custom.fields.length > 0 && (
+              <button className="btn" onClick={() => setFielding(true)}>
+                <TextCursorInput size={14} /> {t("custom.bulk")}
+              </button>
+            )}
             {chosen.length > MOST && <span className="truncate text-ink-3">{t("rack.beside.most", { n: MOST })}</span>}
             <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />
@@ -451,6 +511,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
           </div>
         </FootBar>
       )}
+      {fielding && <CustomMany target="rack" fields={custom.fields} n={chosen.length} save={setMany} onClose={() => setFielding(false)} />}
       {adding && all && roomList && <AddRacks racks={all} rooms={roomList} room={room} onClose={() => setAdding(false)} />}
     </>
   );

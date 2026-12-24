@@ -117,6 +117,8 @@ export const affects: Record<string, string[]> = {
   presence: ["presence"],
   site: ["sites", "rooms", "prefixes"],
   role: ["roles", "devices", "fleet", "compare"],
+  // What a custom field is stands on every device and rack that has a value in it, and a channel may pick by it.
+  custom_field: ["fields", "devices", "device", "racks", "rack", "compare", "alert-channels"],
   cable: ["cables", "device", "drift", "links", "uplinks", "pdu", "work-order", "labels", "power-chain", "power-failure", "feeds"],
   // The chain of power: a change of a part changes what each part below and above it carries.
   power_source: ["power-chain", "power-failure", "power-sources", "power-panels", "feeds"],

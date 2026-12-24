@@ -43,6 +43,9 @@ const ALLOW = [
   { check: "level", shot: /-360-/, what: /btn-quiet\.btn-icon.*(Edit cable|케이블 편집)/ },
   // The tabs of the consoles go on to the side when there are more than fit, as a browser's do.
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
+  // On a phone what is longer than its field is read by moving in it, as in any form: the names of a device stand two
+  // beside each other there, and an address has the whole width.
+  { check: "clip", shot: /^fields-form(-end)?-360-/, what: /input#\S*\.field/ },
   // The tab that is on is open to its console: the line between the two is not drawn under it.
   { check: "near", shot: /^console-two/, what: /dock-tab.*foot.*section\.dock/ },
   // The day of what a serial port printed stays at the top of its lines while they go by under it, and the

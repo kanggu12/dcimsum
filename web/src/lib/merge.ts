@@ -10,7 +10,9 @@ export function mergeMine<T extends object>(start: T, mine: T, current: T): T {
   const m = mine as Record<string, unknown>;
   const out: Record<string, unknown> = { ...(current as Record<string, unknown>) };
   for (const k of Object.keys(m)) {
-    if (!same(m[k], s[k])) out[k] = m[k];
+    // The custom fields are fields each: one changed here does not take back what somebody filled in beside it.
+    if (k === "fields" && m[k] && typeof m[k] === "object") out[k] = mergeMine((s[k] ?? {}) as object, m[k] as object, (out[k] ?? {}) as object);
+    else if (!same(m[k], s[k])) out[k] = m[k];
     // A field of the form that the newer version does not name stays as it is in the form.
     else if (!(k in out)) out[k] = m[k];
   }

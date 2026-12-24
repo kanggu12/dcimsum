@@ -34,7 +34,7 @@ func (s *Store) Compare(ctx context.Context, q querier, ids []int64, private boo
 			return nil, err
 		}
 		out.Devices = append(out.Devices, *d)
-		side := drift.CompareSide{Record: recordOf(d), Facts: map[string][]byte{}, Missing: map[string]string{}, Read: map[string]bool{}}
+		side := drift.CompareSide{Record: recordOf(d), Facts: map[string][]byte{}, Missing: map[string]string{}, Read: map[string]bool{}, Fields: d.Fields}
 		seen, err := s.ListFacts(ctx, q, id)
 		if err != nil {
 			return nil, err
@@ -56,7 +56,15 @@ func (s *Store) Compare(ctx context.Context, q querier, ids []int64, private boo
 		}
 		sides = append(sides, side)
 	}
-	out.Rows = append(out.Rows, drift.Compare(sides, naturalCompare)...)
+	fields, err := listFields(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, len(fields))
+	for i, f := range fields {
+		keys[i] = f.Key
+	}
+	out.Rows = append(out.Rows, drift.Compare(sides, naturalCompare, keys...)...)
 	for _, r := range out.Rows {
 		switch {
 		case r.Differs:

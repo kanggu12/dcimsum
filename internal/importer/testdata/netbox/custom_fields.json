@@ -1,0 +1,741 @@
+{
+ "dcim/racks": [
+  {
+   "id": 1,
+   "name": "A01",
+   "site": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/sites/1/",
+    "display": "North campus",
+    "name": "North campus",
+    "slug": "north",
+    "description": ""
+   },
+   "location": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/locations/1/",
+    "display": "Hall A",
+    "name": "Hall A",
+    "slug": "hall-a",
+    "description": "",
+    "rack_count": 0,
+    "_depth": 0
+   },
+   "status": {
+    "value": "active",
+    "label": "Active"
+   },
+   "u_height": 42,
+   "starting_unit": 1,
+   "weight": null,
+   "max_weight": null,
+   "weight_unit": null,
+   "desc_units": false,
+   "description": "",
+   "tags": [],
+   "custom_fields": {
+    "Cost_Center": "CC-4711",
+    "installed_on": "2024-05-06",
+    "grade": {
+     "value": "internal",
+     "label": "Internal"
+    }
+   }
+  },
+  {
+   "id": 2,
+   "name": "A02",
+   "site": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/sites/1/",
+    "display": "North campus",
+    "name": "North campus",
+    "slug": "north",
+    "description": ""
+   },
+   "location": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/locations/1/",
+    "display": "Hall A",
+    "name": "Hall A",
+    "slug": "hall-a",
+    "description": "",
+    "rack_count": 0,
+    "_depth": 0
+   },
+   "status": {
+    "value": "active",
+    "label": "Active"
+   },
+   "u_height": 42,
+   "starting_unit": 1,
+   "weight": null,
+   "max_weight": null,
+   "weight_unit": null,
+   "desc_units": false,
+   "description": "",
+   "tags": [],
+   "custom_fields": {
+    "Cost_Center": null,
+    "installed_on": null,
+    "grade": null
+   }
+  }
+ ],
+ "dcim/devices": [
+  {
+   "id": 1,
+   "name": "cn01",
+   "device_type": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/device-types/1/",
+    "display": "EX-2200",
+    "manufacturer": {
+     "id": 1,
+     "url": "http://netbox.example/api/dcim/manufacturers/1/",
+     "display": "Example",
+     "name": "Example",
+     "slug": "example",
+     "description": ""
+    },
+    "model": "EX-2200",
+    "slug": "ex-2200",
+    "description": "",
+    "device_count": 3
+   },
+   "role": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/device-roles/1/",
+    "display": "Compute",
+    "name": "Compute",
+    "slug": "compute",
+    "description": "",
+    "device_count": 0,
+    "virtualmachine_count": 0,
+    "_depth": 0
+   },
+   "serial": "",
+   "asset_tag": null,
+   "site": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/sites/1/",
+    "display": "North campus",
+    "name": "North campus",
+    "slug": "north",
+    "description": ""
+   },
+   "rack": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/racks/1/",
+    "display": "A01",
+    "name": "A01",
+    "description": ""
+   },
+   "position": 1.0,
+   "face": {
+    "value": "front",
+    "label": "Front"
+   },
+   "parent_device": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   },
+   "primary_ip4": null,
+   "primary_ip6": null,
+   "oob_ip": null,
+   "description": "",
+   "tags": [],
+   "custom_fields": {
+    "Cost_Center": "CC-4711",
+    "contract_notes": "Example Systems\nnext business day",
+    "lease_months": 36,
+    "monthly_cost": 120.5,
+    "leased": true,
+    "installed_on": "2024-05-06",
+    "last_audit": "2026-03-04T05:06:07Z",
+    "runbook": "https://wiki.example.com/cn01",
+    "console": "ssh://console.example.com",
+    "grade": {
+     "value": "secret",
+     "label": "Secret"
+    },
+    "airport": {
+     "value": "ICN",
+     "label": "ICN (Incheon International Airport, KR)"
+    },
+    "teams": [
+     {
+      "value": "ops",
+      "label": "Operations"
+     },
+     {
+      "value": "net",
+      "label": "Network"
+     }
+    ],
+    "spare_rack": {
+     "id": 1,
+     "url": "http://netbox.example/api/dcim/racks/1/",
+     "display": "A01",
+     "name": "A01",
+     "description": ""
+    },
+    "sites_served": [
+     {
+      "id": 1,
+      "url": "http://netbox.example/api/dcim/sites/1/",
+      "display": "North campus",
+      "name": "North campus",
+      "slug": "north",
+      "description": ""
+     }
+    ],
+    "raw": {
+     "a": [
+      1,
+      2
+     ]
+    }
+   },
+   "device_bay_count": 0
+  },
+  {
+   "id": 2,
+   "name": "cn02",
+   "device_type": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/device-types/1/",
+    "display": "EX-2200",
+    "manufacturer": {
+     "id": 1,
+     "url": "http://netbox.example/api/dcim/manufacturers/1/",
+     "display": "Example",
+     "name": "Example",
+     "slug": "example",
+     "description": ""
+    },
+    "model": "EX-2200",
+    "slug": "ex-2200",
+    "description": "",
+    "device_count": 3
+   },
+   "role": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/device-roles/1/",
+    "display": "Compute",
+    "name": "Compute",
+    "slug": "compute",
+    "description": "",
+    "device_count": 0,
+    "virtualmachine_count": 0,
+    "_depth": 0
+   },
+   "serial": "",
+   "asset_tag": null,
+   "site": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/sites/1/",
+    "display": "North campus",
+    "name": "North campus",
+    "slug": "north",
+    "description": ""
+   },
+   "rack": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/racks/1/",
+    "display": "A01",
+    "name": "A01",
+    "description": ""
+   },
+   "position": 3.0,
+   "face": {
+    "value": "front",
+    "label": "Front"
+   },
+   "parent_device": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   },
+   "primary_ip4": null,
+   "primary_ip6": null,
+   "oob_ip": null,
+   "description": "",
+   "tags": [],
+   "custom_fields": {
+    "Cost_Center": null,
+    "contract_notes": null,
+    "lease_months": 0,
+    "monthly_cost": null,
+    "leased": false,
+    "installed_on": null,
+    "last_audit": null,
+    "runbook": null,
+    "console": null,
+    "grade": null,
+    "airport": null,
+    "teams": null,
+    "spare_rack": null,
+    "sites_served": null,
+    "raw": null
+   },
+   "device_bay_count": 0
+  },
+  {
+   "id": 3,
+   "name": "cn03",
+   "device_type": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/device-types/1/",
+    "display": "EX-2200",
+    "manufacturer": {
+     "id": 1,
+     "url": "http://netbox.example/api/dcim/manufacturers/1/",
+     "display": "Example",
+     "name": "Example",
+     "slug": "example",
+     "description": ""
+    },
+    "model": "EX-2200",
+    "slug": "ex-2200",
+    "description": "",
+    "device_count": 3
+   },
+   "role": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/device-roles/1/",
+    "display": "Compute",
+    "name": "Compute",
+    "slug": "compute",
+    "description": "",
+    "device_count": 0,
+    "virtualmachine_count": 0,
+    "_depth": 0
+   },
+   "serial": "",
+   "asset_tag": null,
+   "site": {
+    "id": 1,
+    "url": "http://netbox.example/api/dcim/sites/1/",
+    "display": "North campus",
+    "name": "North campus",
+    "slug": "north",
+    "description": ""
+   },
+   "rack": null,
+   "position": null,
+   "face": null,
+   "parent_device": null,
+   "status": {
+    "value": "planned",
+    "label": "Planned"
+   },
+   "primary_ip4": null,
+   "primary_ip6": null,
+   "oob_ip": null,
+   "description": "",
+   "tags": [],
+   "custom_fields": {
+    "Cost_Center": null,
+    "contract_notes": null,
+    "lease_months": null,
+    "monthly_cost": null,
+    "leased": null,
+    "installed_on": null,
+    "last_audit": null,
+    "runbook": null,
+    "console": null,
+    "grade": null,
+    "airport": null,
+    "teams": null,
+    "spare_rack": null,
+    "sites_served": null,
+    "raw": null
+   },
+   "device_bay_count": 0
+  }
+ ],
+ "extras/custom-fields": [
+  {
+   "id": 1,
+   "object_types": [
+    "dcim.device",
+    "dcim.rack"
+   ],
+   "type": {
+    "value": "text",
+    "label": "Text"
+   },
+   "name": "Cost_Center",
+   "label": "Cost center",
+   "group_name": "",
+   "description": "Who pays for it",
+   "weight": 10,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 2,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "longtext",
+    "label": "Text (long)"
+   },
+   "name": "contract_notes",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 20,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 3,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "integer",
+    "label": "Integer"
+   },
+   "name": "lease_months",
+   "label": "Lease (months)",
+   "group_name": "",
+   "description": "",
+   "weight": 30,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 4,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "decimal",
+    "label": "Decimal"
+   },
+   "name": "monthly_cost",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 40,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 5,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "boolean",
+    "label": "Boolean"
+   },
+   "name": "leased",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 50,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 6,
+   "object_types": [
+    "dcim.device",
+    "dcim.rack"
+   ],
+   "type": {
+    "value": "date",
+    "label": "Date"
+   },
+   "name": "installed_on",
+   "label": "Installed on",
+   "group_name": "",
+   "description": "",
+   "weight": 60,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 7,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "datetime",
+    "label": "Date & time"
+   },
+   "name": "last_audit",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 70,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 8,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "url",
+    "label": "URL"
+   },
+   "name": "runbook",
+   "label": "Runbook",
+   "group_name": "",
+   "description": "",
+   "weight": 80,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 9,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "url",
+    "label": "URL"
+   },
+   "name": "console",
+   "label": "Console",
+   "group_name": "",
+   "description": "",
+   "weight": 85,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 10,
+   "object_types": [
+    "dcim.device",
+    "dcim.rack"
+   ],
+   "type": {
+    "value": "select",
+    "label": "Selection"
+   },
+   "name": "grade",
+   "label": "Security grade",
+   "group_name": "",
+   "description": "",
+   "weight": 90,
+   "choice_set": {
+    "id": 1,
+    "url": "http://netbox.example/api/extras/custom-field-choice-sets/1/",
+    "display": "Grades",
+    "name": "Grades",
+    "description": "",
+    "choices_count": 3
+   },
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 11,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "select",
+    "label": "Selection"
+   },
+   "name": "airport",
+   "label": "Nearest airport",
+   "group_name": "",
+   "description": "",
+   "weight": 95,
+   "choice_set": {
+    "id": 3,
+    "url": "http://netbox.example/api/extras/custom-field-choice-sets/3/",
+    "display": "Airports",
+    "name": "Airports",
+    "description": "",
+    "choices_count": 9765
+   },
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 12,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "multiselect",
+    "label": "Multiple selection"
+   },
+   "name": "teams",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 100,
+   "choice_set": {
+    "id": 2,
+    "url": "http://netbox.example/api/extras/custom-field-choice-sets/2/",
+    "display": "Teams",
+    "name": "Teams",
+    "description": "",
+    "choices_count": 2
+   },
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 13,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "object",
+    "label": "Object"
+   },
+   "name": "spare_rack",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 110,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 14,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "multiobject",
+    "label": "Multiple objects"
+   },
+   "name": "sites_served",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 120,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 15,
+   "object_types": [
+    "dcim.device"
+   ],
+   "type": {
+    "value": "json",
+    "label": "JSON"
+   },
+   "name": "raw",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 130,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  },
+  {
+   "id": 16,
+   "object_types": [
+    "ipam.vlan"
+   ],
+   "type": {
+    "value": "text",
+    "label": "Text"
+   },
+   "name": "vlan_owner",
+   "label": "",
+   "group_name": "",
+   "description": "",
+   "weight": 140,
+   "choice_set": null,
+   "status": {
+    "value": "active",
+    "label": "Active"
+   }
+  }
+ ],
+ "extras/custom-field-choice-sets": [
+  {
+   "id": 3,
+   "extra_choices": []
+  },
+  {
+   "id": 1,
+   "extra_choices": [
+    [
+     "public",
+     "Public"
+    ],
+    [
+     "internal",
+     "Internal"
+    ],
+    [
+     "secret",
+     "Secret"
+    ]
+   ]
+  },
+  {
+   "id": 2,
+   "extra_choices": [
+    [
+     "ops",
+     "Operations"
+    ],
+    [
+     "net",
+     "Network"
+    ]
+   ]
+  }
+ ]
+}

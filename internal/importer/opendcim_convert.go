@@ -281,6 +281,8 @@ type odConverter struct {
 	// The room each carried device in a cabinet is in, and the pairs of each paired patch panel.
 	devPlace map[int64]odRoom
 	paired   map[int64]int64
+	// The custom attributes that come over (opendcim_fields.go).
+	custom []odField
 }
 
 // problem notes an openDCIM object that cannot be carried over.
@@ -320,6 +322,7 @@ func (d *opendcimData) convert() *OpenDCIMRead {
 	}
 	// Each step needs what the steps before it carried over: rooms their sites, racks their rooms,
 	// devices their racks, cables their devices.
+	c.fields()
 	c.sites()
 	c.rooms()
 	c.racks()
@@ -876,6 +879,7 @@ func (c *odConverter) devicesOver() {
 		// name the device's support is known by. openDCIM has no field for a day it was bought.
 		set("warranty_ends", &out.WarrantyEnds, odDay(v.WarrantyExpire.s()))
 		set("support_contract", &out.SupportContract, v.WarrantyCo.s())
+		out.Fields = c.values(key, id)
 		// The days it was made and put in have no place here; how many devices have them is said.
 		if odDay(v.MfgDate.s()) != "" {
 			made++

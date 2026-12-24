@@ -7,6 +7,7 @@ import { ArrowLeftToLine, ChevronRight, X } from "lucide-react";
 import { Fragment, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
+import { useFieldNames, useFieldOf } from "../components/Custom";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DevicePicker } from "../components/DevicePicker";
 import { Toggle } from "../components/Fields";
@@ -15,6 +16,7 @@ import { ListBox } from "../components/ListBox";
 import { MoreMenu } from "../components/MoreMenu";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT, type Vars } from "../i18n";
+import { sayValue } from "../lib/custom";
 import { MOST, idsIn, onlyDiffering, whyNot, wordsOf, type Cell, type Line } from "../lib/compare";
 import { factLabel, groupLabel, isData, useCatalog, valueText, withUnit, type CatalogFact } from "../lib/facts";
 import { factOrder } from "./device/Facts";
@@ -132,6 +134,7 @@ function One({ id, onRemove }: { id: number; onRemove: () => void }) {
 // devices have the width of the window to themselves (styles/app.css, .compare).
 function Sheet({ devices, lines, catalog, ids, set }: { devices: S["Device"][]; lines: Line[]; catalog: CatalogFact[]; ids: number[]; set: (ids: number[]) => void }) {
   const { t } = useT();
+  const nameOf = useFieldNames();
   const kinds = new Map(catalog.map((c) => [c.key, c]));
   // The groups as the server has them in order, and within one the facts in the order of the
   // hardware tab.
@@ -211,7 +214,7 @@ function Sheet({ devices, lines, catalog, ids, set }: { devices: S["Device"][]; 
                   <tr role="row">
                     <th role="rowheader" scope="row">
                       <span className={part && isData(part) && !/^\d+$/.test(part) ? "mono" : ""}>
-                        {part ? atSlashes(partName(r.key, part)) : label(r.key, t)}
+                        {part ? atSlashes(partName(r.key, part)) : (nameOf(r.key) ?? label(r.key, t))}
                         {!part && <FromBMC fact={fact} />}
                       </span>
                     </th>
@@ -245,6 +248,7 @@ function FromBMC({ fact }: { fact?: CatalogFact }) {
 function Value({ line, cell, fact }: { line: Line; cell: Cell; fact?: CatalogFact }) {
   const { t, locale } = useT();
   const measured = (n: number, unit: string) => withUnit(locale, n, unit);
+  const own = useFieldOf()(line.key);
   const words = fact?.type === "table" ? wordsOf(line, cell, fact, locale, t) : null;
   // The whole of it, or only some of a part's words.
   const whole = cell.odd && !words?.some((w) => w.odd);
@@ -258,7 +262,7 @@ function Value({ line, cell, fact }: { line: Line; cell: Cell; fact?: CatalogFac
       </span>
     ));
   } else {
-    const text = fact ? valueText(cell.value, fact.type, fact.unit, locale, t, fact.key) : recorded(line.key, cell.value, t, measured);
+    const text = own ? sayValue(t, locale, own, cell.value) : fact ? valueText(cell.value, fact.type, fact.unit, locale, t, fact.key) : recorded(line.key, cell.value, t, measured);
     body = <span className={isData(cell.value) ? "mono" : ""}>{text}</span>;
   }
   return (

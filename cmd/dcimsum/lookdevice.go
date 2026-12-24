@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // fact is one thing collection saw on a device.
@@ -149,6 +151,8 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 			clusterNode
 			Node string `json:"node"`
 		} `json:"nodes"`
+		// Its custom fields (fields.go).
+		Fields model.FieldValues `json:"fields"`
 	}
 	if err := json.Unmarshal(record, &d); err != nil {
 		return err
@@ -223,6 +227,11 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 				rows = append(rows, r)
 			}
 		}
+		custom, err := c.fieldLines(d.Fields)
+		if err != nil {
+			return err
+		}
+		rows = append(rows, custom...)
 		if err := l.table([]string{"RECORD", ""}, rows); err != nil {
 			return err
 		}
