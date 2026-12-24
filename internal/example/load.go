@@ -59,11 +59,12 @@ func (w *World) Load(ctx context.Context, st *store.Store, devices []model.Devic
 	return w.before(ctx, st, all, hour, now)
 }
 
-// Later leaves the weeks before to Fill, which then makes up fewer readings: for a server that has one slow
+// Later leaves the weeks before to Fill, which then makes up fewer readings of all but the last day: for a server that has one slow
 // processor, and somebody waiting to look. rest is called all the time while that goes on, for whatever else there is
 // to do, and by several goroutines at once.
 func (w *World) Later(rest func()) {
-	w.closeStep, w.farStep, w.rest = 2*closeStep, 2*farStep, rest
+	// Those of the last day stay as close as a machine is read: a graph of it has a place for each, and would be dots.
+	w.farStep, w.rest = 2*farStep, rest
 }
 
 // Fill stores what the machines would have said over the weeks until now.
