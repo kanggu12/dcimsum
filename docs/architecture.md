@@ -54,17 +54,22 @@ of that folder, for those who run one or want several servers of dcimsum on it.
 
 1. **Due.** Every device and every way to it (SSH, BMC, SNMP) has its own time. Up to 32 of each way are read at once
    and the others wait their turn, so a thousand devices are not a thousand connections. A full read that could not
-   reach the device is tried again after half an hour.
+   reach the device is tried again after half an hour. A device that is slow is read less often, so that a read is a tenth
+   of its time at the most. When the operating system goes silent, starts or counts an error, the BMC is read at once, and
+   the system when the BMC writes of a fault: each device once in ten minutes, and thirty in a minute over all of them, so
+   that a room that goes dark is no storm of reads.
 2. **Credential.** A device has a credential of its own, or rules decide: by role, tag, room, name or network. A
    password goes only to an address that an admin has set or confirmed, so an operator cannot point a device at a
    machine of their own and receive it.
 3. **Identity.** The host key or the BMC's certificate has to be the one seen the first time. With another one, nothing
    is sent until an admin has compared the two.
-4. **Read.** Over SSH it is one POSIX shell script, sent over the connection and run by `sh`. It changes nothing on the
-   server and leaves no file there. Its output goes back as it is and is parsed in dcimsum. Each part of it and the
+4. **Read.** Over SSH it is one POSIX shell script, sent over the connection and run by `sh` at the lowest priority. It
+   changes nothing on the server and leaves no file there, and the connection serves the short reads of an hour
+   ([What a read costs](collection.md#what-a-read-costs)). Its output goes back as it is and is parsed in dcimsum. Each part of it and the
    whole have a limit of time and size, so a device that hangs or pours out data holds up only itself.
-5. **Store.** Facts, what changed since the last time, and the readings for the graphs go in as one write. Drift and
-   issues are worked out from them in the same step.
+5. **Store.** Facts, what changed since the last time, new entries of the log of the BMC or the kernel, and the readings
+   for the graphs go in as one write. Drift and issues are worked out from them in the same step. Of several servers the one
+   that leads reads and wakes, and the others take over with what is stored.
 
 After three refused sign-ins in a row the pair of device and credential rests until someone collects by hand, because
 many BMCs and servers lock an account that fails too often.

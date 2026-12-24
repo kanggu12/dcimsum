@@ -20,6 +20,8 @@ date when the release is tagged.
 - From the operating system: how long work waited for a processor, for memory and for a disk, memory errors by module, PCI
   errors and links that are slower than both ends can, slowdowns for heat, and programs ended for lack of memory, all with
   their graphs. A command that hangs is named and not started again.
+- A file system whose server does not answer is an issue that names the mount and the server, and the disks of the machine
+  itself are watched on. One dead NFS server left all of them without a reading.
 - From the BMC: memory modules and GPUs with their health, part number and serial, and how far off its clock is.
 - An issue for a BMC that belongs to another machine than the one it is recorded for, by serial number, UUID and MAC.
 - A machine whose BMC cannot be reached over the network says who and where its BMC is from inside, its last log entries

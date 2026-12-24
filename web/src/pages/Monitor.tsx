@@ -21,8 +21,10 @@ export default function Monitor({ me }: { me: S["Me"] }) {
   const query = { room: room || undefined };
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
-  const systems = useQuery({ queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })), enabled: side === "os" });
-  const bmcs = useQuery({ queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })), enabled: side === "bmc" });
+  // Of thousands of machines a few are read at every moment: asked for again with each, the page did nothing else.
+  const every = { refetchInterval: 60_000 };
+  const systems = useQuery({ ...every, queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })), enabled: side === "os" });
+  const bmcs = useQuery({ ...every, queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })), enabled: side === "bmc" });
   const q = side === "bmc" ? bmcs : systems;
   const items = q.data?.items;
   // With nothing read, whether there is anything that could be.

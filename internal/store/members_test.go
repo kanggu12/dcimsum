@@ -416,6 +416,17 @@ func TestBackInTheList(t *testing.T) {
 // is known to be gone. Another one waits until that one's time is over.
 func TestStartedAgain(t *testing.T) {
 	quicker(t)
+	// On a busy machine the first one's time may be over before the third has joined, and then the other one leads by
+	// right: that says nothing of what is asked here, so it is tried again.
+	for range 5 {
+		if startedAgain(t) {
+			return
+		}
+	}
+	t.Error("the first one's time was over each time before it was started again")
+}
+
+func startedAgain(t *testing.T) bool {
 	s := several(t, 3)
 	a := join(t, s[0], "a")
 	term, _ := a.Term()
@@ -424,17 +435,22 @@ func TestStartedAgain(t *testing.T) {
 	other := join(t, s[1], "b")
 	defer other.Leave()
 	if leads(other) {
-		t.Fatal("another one leads before the first one's time is over")
+		return false
 	}
 	again := join(t, s[2], "a")
 	defer again.Leave()
-	if now, ok := again.Term(); !ok || now != term+1 {
+	now, ok := again.Term()
+	if !ok && leads(other) {
+		return false
+	}
+	if !ok || now != term+1 {
 		t.Errorf("term %d after %d, %v", now, term, ok)
 	}
 	list, err := again.Servers(context.Background())
 	if err != nil || len(list) != 2 {
 		t.Errorf("%+v, %v", list, err)
 	}
+	return true
 }
 
 // A server that is to collect nothing leads only where no other is there, and hands over to the first

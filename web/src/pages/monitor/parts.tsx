@@ -67,7 +67,7 @@ export function Tile({ label, figure, more, picture, picked, onPick, span }: { l
   const inside = (
     <>
       <span className={`flex items-center gap-2 ${picked ? "font-medium text-ink" : "text-ink-3"}`}>
-        {label}
+        <span className="flex-none whitespace-nowrap">{label}</span>
         {more && <span className="ml-auto min-w-0 truncate font-normal text-ink-3">{more}</span>}
       </span>
       <span className="mt-0.5 mb-3 block">{figure}</span>
