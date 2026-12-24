@@ -81,6 +81,19 @@ func TestUsersArePutIntoTeams(t *testing.T) {
 	in("one that there is not", "Red")
 	change(map[string]any{"team_ids": []int64{}}).want(t, 200)
 	in("none")
+	// Put into one on the page of the team, they are another user to a form that was open before.
+	old := a.do("GET", at, nil).want(t, 200).header.Get("ETag")
+	cur := a.do("GET", team, nil).want(t, 200).header.Get("ETag")
+	a.do("PUT", team, map[string]any{"name": "Blue", "members": []any{u.body["id"]}}, "If-Match", cur).want(t, 200)
+	a.do("PUT", at, map[string]any{"display_name": "Kim L.", "role": "operator", "disabled": false, "team_ids": []int64{}}, "If-Match", old).want(t, 409, "version_conflict")
+	in("put in by the team", "Blue")
+	// Who stays is the same.
+	old = a.do("GET", at, nil).want(t, 200).header.Get("ETag")
+	cur = a.do("GET", team, nil).want(t, 200).header.Get("ETag")
+	a.do("PUT", team, map[string]any{"name": "Blue 2", "members": []any{u.body["id"]}}, "If-Match", cur).want(t, 200)
+	if now := a.do("GET", at, nil).want(t, 200).header.Get("ETag"); now != old {
+		t.Errorf("a team with another name makes its people newer: %s, %s", old, now)
+	}
 }
 
 // Racks and devices are given to a team, one at a time or many at once, and are found by it. A device in a rack of a team

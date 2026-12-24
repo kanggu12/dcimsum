@@ -620,6 +620,10 @@ func teamUnits(ctx context.Context, q querier, where string, args []any) (units,
 
 // writeTeam stores who is in a team and what it is given.
 func writeTeam(ctx context.Context, tx *sql.Tx, id int64, in *model.TeamInput) error {
+	was, err := ids(ctx, tx, "SELECT user_id FROM team_members WHERE team_id = ?", id)
+	if err != nil {
+		return err
+	}
 	for _, q := range []string{"DELETE FROM team_members WHERE team_id = ?", "DELETE FROM team_groups WHERE team_id = ?"} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err
@@ -631,6 +635,16 @@ func writeTeam(ctx context.Context, tx *sql.Tx, id int64, in *model.TeamInput) e
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO team_members (team_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", id, u); err != nil {
 			return mapError(err)
+		}
+	}
+	// Whoever came or went is a newer one: the form of a user has their teams, and one that was open before would take them
+	// out again without a word.
+	for _, u := range append(slices.Clone(was), in.Members...) {
+		if slices.Contains(was, u) == slices.Contains(in.Members, u) {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE users SET version = version + 1, updated_at = ? WHERE id = ?", model.Now(), u); err != nil {
+			return err
 		}
 	}
 	for i, g := range in.Groups {

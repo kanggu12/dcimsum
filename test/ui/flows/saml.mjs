@@ -118,6 +118,8 @@ export default async function (t) {
     await sheet(page).getByRole("button", { name: "Delete", exact: true }).first().click();
     await page.locator("[role=alertdialog], [role=dialog]").filter({ hasText: "Delete the certificate" }).last().getByRole("button", { name: "Delete" }).click();
     await t.check("certificate: with the old one gone the next is used", await waitFor(async () => (await api.get("/saml")).keys.length === 1));
+    // The question is gone once the page has heard of it: Escape would close that and not the sheet.
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await guest.clearCookies();
     await g.goto(t.server.base + "/");
