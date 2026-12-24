@@ -174,7 +174,7 @@ func TestRemoveExampleLife(t *testing.T) {
 		names = append(names, m.Model)
 	}
 	slices.Sort(names)
-	if strings.Join(names, ",") != "EN-2400,EX-1100,EX-S60" || len(spares) != 6 {
+	if strings.Join(names, ",") != "EN-2400,EN-4800,EP-0U-24,EX-1100,EX-2200,EX-4400G,EX-S60" || len(spares) != 6 {
 		t.Fatalf("models %v, %d spare parts", names, len(spares))
 	}
 	if res := removeExample(t, s, e); !res.Applied {
