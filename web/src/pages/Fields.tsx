@@ -177,7 +177,9 @@ function FieldSheet({ field, keys, onClose }: { field?: CustomField; keys: strin
   const [deleting, setDeleting] = useState(false);
   const [losing, setLosing] = useState(false);
   // How often each choice is picked, and whether anything has a value: as it is now, not as the list had it.
-  const now = useQuery({ queryKey: ["fields", "one", field?.id], queryFn: () => call(api.GET("/fields/{id}", { params: { path: { id: field!.id } } })), enabled: !!field, refetchOnMount: "always" }).data;
+  const asked = useQuery({ queryKey: ["fields", "one", field?.id], queryFn: () => call(api.GET("/fields/{id}", { params: { path: { id: field!.id } } })), enabled: !!field, refetchOnMount: "always" });
+  // What a visit before this one was told is not it: a choice may have another name since.
+  const now = asked.isFetchedAfterMount ? asked.data : undefined;
   const devices = now?.devices ?? field?.devices ?? 0;
   const racks = now?.racks ?? field?.racks ?? 0;
   const used = spread(t, devices, racks);
@@ -210,6 +212,9 @@ function FieldSheet({ field, keys, onClose }: { field?: CustomField; keys: strin
       return call(api.PUT("/fields/{id}", { params: { path: { id: field.id }, query: losses.length ? { with_values: true } : {} }, body, headers: ifMatch(version) }));
     },
     done: (r) => {
+      // In the list at once: opened again before its new answer came, the form was of the version before, and said that
+      // somebody else had changed it.
+      for (const key of [["fields"], ["fields", "counted"]]) qc.setQueryData<S["PageCustomField"]>(key, (d) => d && { ...d, items: d.items.map((f) => (f.id === r.id ? { ...f, ...r } : f)) });
       qc.invalidateQueries({ queryKey: ["fields"] });
       if (field) for (const k of ["devices", "device", "racks", "rack", "alert-channels"]) qc.invalidateQueries({ queryKey: [k] });
       toast(field ? t("toast.saved") : t("fields.added", { name: r.name }));
@@ -246,7 +251,8 @@ function FieldSheet({ field, keys, onClose }: { field?: CustomField; keys: strin
       onClose={onClose}
       dirty={plain(f) !== plain(start)}
       state={save}
-      canSave={whole}
+      // Not before it is known what a save would take away.
+      canSave={whole && (!field || !!now || asked.isError)}
       creating={!field}
       saveLabel={field ? undefined : t("fields.add")}
       footerStart={
