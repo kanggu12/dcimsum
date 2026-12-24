@@ -39,7 +39,7 @@ export function useDoStep(
   const [asking, setAsking] = useState<Step | null>(null);
   const [changed, setChanged] = useState<{ step: Step; current: Step } | null>(null);
   // over is a step into a place that others have, by their names, and editing one that is changed instead.
-  const [over, setOver] = useState<{ step: Step; names: string } | null>(null);
+  const [over, setOver] = useState<{ step: Step; names: string; reserved?: boolean } | null>(null);
   const [editing, setEditing] = useState<Step | null>(null);
   const refresh = () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
@@ -85,8 +85,9 @@ export function useDoStep(
     } catch (e) {
       if (e instanceof ApiError && e.code === "records_changed" && e.problem.current) {
         setChanged({ step: s, current: e.problem.current as Step });
-      } else if (e instanceof ApiError && e.code === "overlap" && !anyway) {
-        setOver({ step: s, names: (e.problem.blockers ?? []).map((b) => b.name).join(", ") });
+      } else if (e instanceof ApiError && (e.code === "overlap" || e.code === "reserved") && !anyway) {
+        // Units that somebody else reserved are asked about as units that a device is in are, with whose they are.
+        setOver({ step: s, names: (e.problem.blockers ?? []).map((b) => (b.by ? `${b.name} (${b.by})` : b.name)).join(", "), reserved: e.code === "reserved" });
       } else if (e instanceof ApiError && e.code === "version_conflict") {
         // Done by somebody else, or only changed: said to be done, a step nobody had done was left.
         const cur = e.problem.current as Step | undefined;
@@ -178,7 +179,7 @@ export function useDoStep(
       )}
       {over && (
         <Dialog
-          title={t("work.over.title", { names: over.names, place: placeOf(over.step.to) })}
+          title={t(over.reserved ? "work.over.title.reserved" : "work.over.title", { names: over.names, place: placeOf(over.step.to) })}
           onClose={() => setOver(null)}
           hold={() => busy !== null}
           actions={
@@ -192,7 +193,7 @@ export function useDoStep(
             </>
           }
         >
-          {t("work.over.body", { name: over.step.subject, place: placeOf(over.step.to) })}
+          {t(over.reserved ? "work.over.body.reserved" : "work.over.body", { name: over.step.subject, place: placeOf(over.step.to) })}
         </Dialog>
       )}
       {editing && <StepForm order={order} step={editing} onClose={() => setEditing(null)} />}

@@ -74,12 +74,16 @@ func (s *Server) registerRacks(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			kept, err := s.store.ListRackReservations(ctx, q, store.ReservationFilter{RackID: in.ID})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
 			colours := map[int64]string{}
 			for _, v := range roles {
 				colours[v.ID] = v.Color
 			}
 			return &ImageOutput{ContentType: "image/svg+xml; charset=utf-8", Policy: drawingPolicy,
-				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, NoName: !in.Name, Colours: colours})}, nil
+				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, NoName: !in.Name, Colours: colours, Kept: kept})}, nil
 		})
 
 	huma.Register(api, op("listDeviceModels", http.MethodGet, "/device-models", viewer,
@@ -115,7 +119,9 @@ func (s *Server) registerMove(api huma.API) {
 	type MoveInput struct {
 		Body struct {
 			Items []DeviceMove `json:"items" minItems:"1" maxItems:"500" nullable:"false"`
-			Force bool         `json:"force,omitempty" doc:"Move them even where they overlap another device; both are kept and shown overlapping."`
+			Force bool         `json:"force,omitempty" doc:"Move them even where they overlap another device, both are kept and shown overlapping, or where units are reserved for something else."`
+			// Reservations are what the devices come for.
+			Reservations []int64 `json:"reservations,omitempty" maxItems:"100" nullable:"false" doc:"The reservations of units that the devices come for: they take their units out of them, and the last device ends each."`
 		}
 	}
 	huma.Register(api, op("moveDevices", http.MethodPost, "/devices/move", operator, "Move devices to other units or another rack, all of them or none", "Devices"),
@@ -162,7 +168,11 @@ func (s *Server) registerMove(api huma.API) {
 					p.Current = conflicts
 					return p
 				}
-				if err := s.store.MoveDevices(ctx, tx, moves, in.Body.Force); err != nil {
+				racks := make([]*int64, len(moves))
+				for i := range moves {
+					racks[i] = moves[i].RackID
+				}
+				if err := s.comeFor(ctx, tx, in.Body.Reservations, racks, func(ctx context.Context) error { return s.store.MoveDevices(ctx, tx, moves, in.Body.Force) }); err != nil {
 					return err
 				}
 				var was, is []any
@@ -191,7 +201,9 @@ func (s *Server) registerBatch(api huma.API) {
 	type BatchInput struct {
 		Body struct {
 			Items []model.DeviceInput `json:"items" minItems:"1" maxItems:"500" nullable:"false"`
-			Force bool                `json:"force,omitempty" doc:"Mount them even where they overlap another device, or each other."`
+			Force bool                `json:"force,omitempty" doc:"Mount them even where they overlap another device, or each other, or where units are reserved for something else."`
+			// Reservations are what the devices come for.
+			Reservations []int64 `json:"reservations,omitempty" maxItems:"100" nullable:"false" doc:"The reservations of units that the devices come for: they take their units out of them, and the last device ends each."`
 		}
 		RawBody []byte
 	}
@@ -211,8 +223,16 @@ func (s *Server) registerBatch(api huma.API) {
 		var out []model.Device
 		var ids []int64
 		err := s.store.Write(ctx, func(tx *sql.Tx) error {
-			var err error
-			if ids, err = s.store.CreateDevices(ctx, tx, in.Body.Items, in.Body.Force); err != nil {
+			out = nil
+			racks := make([]*int64, len(in.Body.Items))
+			for i := range in.Body.Items {
+				racks[i] = in.Body.Items[i].RackID
+			}
+			err := s.comeFor(ctx, tx, in.Body.Reservations, racks, func(ctx context.Context) (err error) {
+				ids, err = s.store.CreateDevices(ctx, tx, in.Body.Items, in.Body.Force)
+				return err
+			})
+			if err != nil {
 				return err
 			}
 			for _, id := range ids {

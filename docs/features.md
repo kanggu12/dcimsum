@@ -59,6 +59,23 @@ are drawn along the rear, on the side on record or the one their names say.
   <img alt="Racks A03 to A07 of row A side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.png" width="100%">
 </p>
 
+### A place for new devices
+
+What is about to come is typed once: how many, how high, what each draws and weighs, or the model, whose height and
+weight are on record and whose highest draw of the last 30 days is known from the ones that are here. The racks that
+take it are listed, the best first, each drawn with the units it would take and with what is left after it: units,
+power, weight, and what each circuit would carry if the other side failed. The devices go into one rack or over several,
+in one room, with two power feeds or in racks below their inlet limit, and the racks that do not take them say why, in
+numbers. Devices that are on record and in no rack yet are placed the same way.
+
+The units found are reserved, with what for, for whom and until which day, or the devices are added there, or the work
+is planned with a step for each. Reserved units are hatched in the rack, in its row and on the plan, and count as taken
+with the power and the weight of what is to come. The devices of whoever reserved them go in by themselves, a numbered
+row of them in one step with the names filled in, and the last one ends the reservation. A device of someone else is
+refused there with whose the units are, and goes in all the same when it is said so. Reservations are listed beside the
+racks, are moved, extended or released together, and one whose day has passed is a warning of its rack. All of it is in
+the API, on the command line (`dcimsum space`, `dcimsum reserve`) and over [MCP](mcp.md) too.
+
 ### Weight
 
 A device has a weight and a rack the weight it can carry. The rack's page, the racks list, the plan and the overview say
@@ -323,9 +340,9 @@ turns them off. The audit log has who opened which, who watched and who took ove
 ### Search
 
 `/` or Ctrl+K opens a search from any page: racks and devices by name, serial or address, cables by their label, power
-circuits and panels, work orders, spare parts, what was looked at last, every page, and what can be added. Serials,
-addresses and the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list are
-saved under a name, for yourself or for everyone, and are found here too.
+circuits and panels, work orders, spare parts, reservations, what was looked at last, every page, and what can be added.
+Serials, addresses and the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list
+are saved under a name, for yourself or for everyone, and are found here too.
 
 ### Import and export
 

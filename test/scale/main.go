@@ -544,7 +544,7 @@ func read(base string, pid, n int, only []string) error {
 		"/racks", "/racks/" + rack, "/racks/" + rack + "/uplinks", "/rooms", "/rooms/" + room + "/plan.svg", "/room-objects?room=" + room, "/graph?hours=24", "/graph?hours=168", "/graph?hours=4320", "/graph?room=" + room + "&hours=336", "/graph?rack=" + rack + "&hours=24", "/graph?rack=" + rack + "&hours=6",
 		"/graph/racks?hours=24", "/graph/racks?hours=168&measure=power", "/racks/" + rack + "/graph?hours=24", "/racks/" + rack + "/graph?hours=4320",
 		"/devices/" + server + "/graph?hours=4320", "/devices/" + server + "/timeline?hours=24", "/devices/" + server + "/timeline?hours=4320", "/devices/" + server + "/forecast", "/issues/graph?hours=24", "/issues/graph?hours=4320",
-		"/power", "/power?room_id=" + room, "/power?rack_id=" + rack, "/power/failure?level=source&id=" + source, "/plant", "/warranties", "/spares", "/device-models",
+		"/space?count=8&height_u=2&power_w=800&weight_kg=25", "/space?count=200&height_u=2&power_w=800&spread=true", "/space?count=8&model=EX-2200", "/rack-reservations", "/power", "/power?room_id=" + room, "/power?rack_id=" + rack, "/power/failure?level=source&id=" + source, "/plant", "/warranties", "/spares", "/device-models",
 		"/cables?limit=50", "/cables?limit=50&q=cn0123", "/cables?limit=50&open=true", "/cables?device_id=" + leaf, "/cables/map?room_id=" + room, "/cables/map?device_id=" + leaf, "/cables/links",
 		"/search?q=cn0123", "/search?limit=4&kind=room,cable,power_source,power_panel,power_circuit,work_order,spare&q=cn0123", "/work-orders", "/rack-checks", "/rack-checks/racks", "/prefixes", "/audit?limit=100", "/jobs", "/facts", "/export", "/metrics",
 	}

@@ -21,6 +21,9 @@ type Writer struct {
 	// Name is who made the change, as the audit log names them; a device that waits for a
 	// confirmation shows it.
 	Name string
+	// UserID is the user, 0 for dcimsum itself and for a step of a work order: the units a user reserved
+	// take that user's devices (reservations.go).
+	UserID int64
 	// Admin says that the change is confirmed as it is made: an admin's, or one dcimsum makes
 	// by itself.
 	Admin bool

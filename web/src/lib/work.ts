@@ -46,6 +46,7 @@ export function changeText(t: T, c: S["StepChange"], s: Step, noRack: string): s
     case "step_gone":
       return t(`work.change.${c.code}`, { name: c.was || name });
     case "units_taken":
+    case "units_reserved":
     case "port_taken":
       return t(`work.change.${c.code}`, { names });
     case "cable_changed":

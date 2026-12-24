@@ -133,3 +133,12 @@ func TestViewsKnowTheFiltersOfThePages(t *testing.T) {
 		}
 	}
 }
+
+// A rack is free while it has units that hold no device and are not reserved.
+func TestRackViewFree(t *testing.T) {
+	list := []rackRow{{Name: "A01", HeightU: 42, UsedU: 30, ReservedU: 12}, {Name: "A02", HeightU: 42, UsedU: 30, ReservedU: 11}, {Name: "A03", HeightU: 42, UsedU: 42}}
+	got, _ := rackView(&savedView{Page: "racks", Query: "show=free"}, list, make([]json.RawMessage, len(list)))
+	if len(got) != 1 || got[0].Name != "A02" {
+		t.Errorf("%+v", got)
+	}
+}

@@ -292,7 +292,13 @@ type Rack struct {
 	WorstHealth string `db:"-" json:"worst_health" doc:"The worst health of the devices in it, critical or warning; ok when nothing is wrong that is known of, unknown when nothing is known of any, and empty for a rack without devices."`
 	// OwnHealth is what is open on the rack itself and on none of its devices, as a check at the rack
 	// that is overdue: the devices' health does not say it.
-	OwnHealth string `db:"-" json:"own_health" enum:",warning,critical" doc:"The worst issue open on the rack itself and not on a device in it, such as a check at the rack that is overdue (check.overdue), that nobody has said they know of; empty when there is none."`
+	OwnHealth string   `db:"-" json:"own_health" enum:",warning,critical" doc:"The worst issue open on the rack itself and not on a device in it, such as a check at the rack that is overdue (check.overdue), that nobody has said they know of; empty when there is none."`
+	OwnIssues []string `db:"-" json:"own_issues" nullable:"false" doc:"The kinds of those issues, as the codes in /issues."`
+	// What is reserved in it counts toward what is left of it (space.go).
+	Reservations int64   `db:"-" json:"reservations" doc:"How many reservations there are in it."`
+	ReservedU    int64   `db:"-" json:"reserved_u" doc:"How many units are reserved that no device takes; they are not in used_u."`
+	ReservedW    float64 `db:"-" json:"reserved_w" doc:"What the devices they are reserved for will draw together, in watts, of those reservations that say so."`
+	ReservedKG   float64 `db:"-" json:"reserved_kg" doc:"What those will weigh together, in kilograms."`
 	// PDUPowerW is there for a rack whose PDUs all measure: what it draws, with the switches and all else
 	// in it that has no BMC. Of any other rack the devices added up are the best there is.
 	PDUPowerW *float64 `db:"-" json:"pdu_power_w" required:"false" doc:"What the rack's PDUs measure together, when all of them do and they feed all of it and no other rack; null otherwise, and then its power is its devices added up."`

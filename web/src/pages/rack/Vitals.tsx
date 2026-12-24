@@ -2,6 +2,7 @@
 // against what it is allowed, and its warmest air on the scale of the limits.
 import type { ReactNode } from "react";
 import type { S } from "../../api/client";
+import { hatched } from "../../components/Elevation";
 import { Meter } from "../../components/Front";
 import { Parts, Warm } from "../../components/Mini";
 import { useT } from "../../i18n";
@@ -20,29 +21,40 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
   const kw = (w: number) => kwText(locale, w);
   const limit = rack.max_weight_kg;
   const heavy = tooHeavy(sum.kg, limit);
-  const free = Math.max(0, rack.height_u - rack.used_u);
+  // What is reserved is not free, though nothing is in it yet.
+  const kept = Math.min(rack.reserved_u, Math.max(0, rack.height_u - rack.used_u));
+  const free = Math.max(0, rack.height_u - rack.used_u - kept);
+  // Nor is the power and the weight of what the units are reserved for, in a rack with nothing in it as well.
+  const watts = sum.watts ?? (rack.reserved_w > 0 ? 0 : null);
+  const kg = sum.kg ?? (rack.reserved_kg > 0 ? 0 : null);
   return (
     <div className={`grid flex-none grid-cols-[minmax(0,1fr)] gap-4 ${plain ? "" : "border-b border-line px-4 pt-3.5 pb-5 sm:px-5"}`}>
-      <Row label={t("rack.vital.units")} value={t("rack.units", { used: rack.used_u, total: rack.height_u })}>
+      <Row label={t("rack.vital.units")} hint={kept > 0 ? t("rack.reserved_u", { n: kept }) : undefined} value={t("rack.units", { used: rack.used_u, total: rack.height_u })}>
         <Parts
           fill
           // As high as the bars under it.
           height={10}
           parts={[
             { key: "used", value: rack.used_u, label: t("rack.vital.used"), colour: "var(--room)" },
+            { key: "reserved", value: kept, label: t("rack.vital.reserved"), colour: "var(--room)", hollow: true },
             { key: "free", value: free, label: t("rack.vital.free"), colour: "var(--track)" },
           ]}
         />
       </Row>
-      {sum.watts != null && (
-        <Row label={t("place.power")} hint={rack.pdu_power_w != null ? t("place.metered") : undefined} tone={over ? "text-bad" : ""} value={budget ? t("racks.power_of", { now: kw(sum.watts), budget: kw(budget) }) : t("racks.kw", { now: kw(sum.watts) })}>
+      {watts != null && (
+        <Row
+          label={t("place.power")}
+          hint={[rack.pdu_power_w != null && t("place.metered"), rack.reserved_w > 0 && t("rack.reserved_kw", { n: kw(rack.reserved_w) })].filter(Boolean).join(", ") || undefined}
+          tone={over ? "text-bad" : ""}
+          value={budget ? t("racks.power_of", { now: kw(watts), budget: kw(budget) }) : t("racks.kw", { now: kw(watts) })}
+        >
           {/* Only against what it is allowed is there a share to draw. */}
-          {budget ? <Meter share={Math.min(1, sum.watts / budget)} colour={over ? "var(--bad-dot)" : "var(--watt)"} /> : null}
+          {budget ? <Meter share={Math.min(1, watts / budget)} colour={over ? "var(--bad-dot)" : "var(--watt)"} coming={rack.reserved_w / budget} ink={hatched("watt")} /> : null}
         </Row>
       )}
-      {(sum.kg != null || limit) && (
-        <Row label={t("rack.weight")} tone={heavy ? "text-bad" : ""} value={limit ? t("rack.weight_of", { now: kgText(locale, sum.kg ?? 0), limit: kgText(locale, limit) }) : t("rack.weight_is", { now: kgText(locale, sum.kg ?? 0) })}>
-          {limit ? <Meter share={Math.min(1, (sum.kg ?? 0) / limit)} colour={heavy ? "var(--bad-dot)" : "var(--steel)"} /> : null}
+      {(kg != null || limit) && (
+        <Row label={t("rack.weight")} hint={rack.reserved_kg > 0 ? t("rack.reserved_kg", { n: kgText(locale, rack.reserved_kg) }) : undefined} tone={heavy ? "text-bad" : ""} value={limit ? t("rack.weight_of", { now: kgText(locale, sum.kg ?? 0), limit: kgText(locale, limit) }) : t("rack.weight_is", { now: kgText(locale, sum.kg ?? 0) })}>
+          {limit ? <Meter share={Math.min(1, (sum.kg ?? 0) / limit)} colour={heavy ? "var(--bad-dot)" : "var(--steel)"} coming={rack.reserved_kg / limit} ink={hatched("steel")} /> : null}
           {/* The sum is of those alone whose weight is known: how many it leaves out is said with it. */}
           {sum.unweighed > 0 && (
             <p className="mt-1.5 text-ink-2" data-unweighed={sum.unweighed}>

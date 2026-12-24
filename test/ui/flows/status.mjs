@@ -72,7 +72,7 @@ export default async function (t) {
   await t.step("from an issue of every kind", async () => {
     // One issue of each kind that names a part: its link ends at a row that is marked, or at a graph.
     const open = (await api.get("/issues?limit=500")).items;
-    const kinds = [...new Map(open.filter((i) => i.subject || i.detail).map((i) => [i.code, i])).values()];
+    const kinds = [...new Map(open.filter((i) => i.device_id && (i.subject || i.detail)).map((i) => [i.code, i])).values()];
     const { page } = await t.open("admin", "/issues");
     const lost = [];
     let marked = 0;
@@ -92,6 +92,36 @@ export default async function (t) {
       if (part?.includes("/")) marked++;
     }
     await t.check("issues: an issue of every kind leads to the row of its part or to its graph", lost.length === 0 && marked >= 5, `${kinds.map((i) => i.code).join(", ")}: ${marked} rows; lost ${lost.join(", ") || "none"}`);
+  });
+
+  await t.step("what is wrong with a rack itself", async () => {
+    // By its own words in the list of racks, whatever kind it is.
+    const words = { "rack.weight_over": "Too heavy", "rack.power_over": "Over budget", "space.reservation_over": "Reservation due", "check.overdue": "Check due" };
+    const racks = (await api.get("/racks?limit=500")).items.filter((r) => r.own_issues.length > 0);
+    const { page } = await t.open("admin", "/racks");
+    const wrong = [];
+    for (const r of racks) {
+      const row = page.locator("main tbody tr", { has: page.getByRole("link", { name: r.name, exact: true }) }).first();
+      const said = await row.innerText();
+      if (!said.includes(words[r.own_issues[0]])) wrong.push(`${r.name} ${r.own_issues}: ${said}`);
+    }
+    await t.check("racks: each says what is wrong with it", racks.length >= 1 && wrong.length === 0, `${racks.map((r) => `${r.name} ${r.own_issues}`).join(", ")}; wrong: ${wrong.join(" | ") || "none"}`);
+  });
+
+  await t.step("a reservation past its day", async () => {
+    // It is an issue of its rack, where it is drawn with its light, and is given another day by one press.
+    const late = async () => (await api.get("/issues?limit=500")).items.find((i) => i.code === "space.reservation_over");
+    const was = await late();
+    const { page } = await t.open("admin", "/issues?q=Reservation");
+    await page.goto(`${t.base}/issues`);
+    await page.locator("main tbody tr", { hasText: "Reservation past its day" }).first().getByRole("link").first().click();
+    await page.waitForURL(`${t.base}/racks/${was.rack_id}`);
+    await page.locator('section[aria-label="Front"] [data-kept]').first().click();
+    const sheet = page.getByRole("dialog");
+    await t.check("reservation: its sheet says how long its day has passed", await waitFor(async () => /\d+ days? past/.test(await sheet.locator("[data-late]").innerText())));
+    await sheet.getByRole("button", { name: "2 weeks" }).click();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await t.check("reservation: with another day the issue is over", await waitFor(async () => !(await late())), JSON.stringify(await late()));
   });
 
   await t.step("connection", async () => {

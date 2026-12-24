@@ -25,7 +25,7 @@ type Item struct {
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
 // others goes first. The example's checks of racks are not in it: an ended check is the record of
 // what was found and is never deleted by itself, so those go with their racks.
-var removeOrder = []string{"work_order", "cluster", "power_circuit", "power_panel", "power_source", "reservation", "prefix", "cable", "device", "device_model", "credential_rule", "access_path",
+var removeOrder = []string{"work_order", "cluster", "power_circuit", "power_panel", "power_source", "reservation", "prefix", "cable", "rack_reservation", "device", "device_model", "credential_rule", "access_path",
 	"credential", "room_object", "spare", "rack", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's
@@ -281,6 +281,12 @@ func (r *remover) find(entity string, id int64) (thing, func(version int64) erro
 		}
 		name := strings.TrimSpace(x.Manufacturer + " " + x.Model)
 		return thing{x.Version, name, x.DeviceModelInput}, func(v int64) error { return st.DeleteStoredModel(ctx, tx, id, v) }, nil
+	case "rack_reservation":
+		x, err := st.GetRackReservation(ctx, tx, id)
+		if err != nil {
+			return thing{}, nil, err
+		}
+		return thing{x.Version, store.ReservationName(x), x.RackReservationInput}, func(v int64) error { return st.DeleteRackReservation(ctx, tx, id, v) }, nil
 	case "spare":
 		x, err := st.GetSpare(ctx, tx, id)
 		if err != nil {

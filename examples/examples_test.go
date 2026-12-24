@@ -50,6 +50,10 @@ func TestExampleImports(t *testing.T) {
 	if res.Counts["device"].Created != len(d.Devices) || res.Counts["cable"].Created != len(d.Cables) {
 		t.Fatalf("%+v", res.Counts)
 	}
+	// Units that are reserved, one of them past its day for the issues to show.
+	if res.Counts["rack_reservation"].Created != 3 {
+		t.Fatalf("%+v", res.Counts["rack_reservation"])
+	}
 	// Every PDU is on a circuit of side A or B, and one server has both its cords in one PDU on
 	// purpose, for the power page to show.
 	if res.Counts["power_source"].Created != 2 || res.Counts["power_circuit"].Created != 12 || res.Counts["pdu_circuit"].Created != 12 {

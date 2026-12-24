@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import type { S } from "../api/client";
-import { sorted } from "./Racks";
+import { translate } from "../i18n";
+import { rackCodes } from "../lib/health";
+import { short, sorted } from "./Racks";
 
 const rack = (id: number, name: string, more: Partial<S["Rack"]> = {}) => ({ id, name, room_name: "Hall A", height_u: 42, used_u: 0, devices: 0, ...more }) as S["Rack"];
 
@@ -22,4 +24,12 @@ test("what is open on a rack itself counts among its issues", () => {
   const stats = (critical: number, warning: number) => ({ critical, warning, drift: 0, failing: 0, power_read: 0 }) as S["RackStats"];
   const racks = [rack(1, "A01", { stats: stats(0, 0) }), rack(2, "A02", { stats: stats(0, 1) }), rack(3, "A03", { stats: stats(0, 1), own_health: "warning" }), rack(4, "A04", { stats: stats(1, 0) })];
   expect(sorted(racks, "-issues").map((r) => r.name)).toEqual(["A04", "A03", "A02", "A01"]);
+});
+
+test("each kind of issue of a rack itself has words of its own", () => {
+  for (const c of rackCodes) {
+    expect(short[c], c).toBeTruthy();
+    expect(translate("en", short[c]!), c).not.toBe(short[c]);
+  }
+  expect(new Set(rackCodes.map((c) => short[c])).size).toBe(rackCodes.length);
 });

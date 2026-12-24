@@ -90,6 +90,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"power_sources":      typeFor[model.PowerSource](),
 		"power_panels":       typeFor[model.PowerPanel](),
 		"power_circuits":     typeFor[model.PowerCircuit](),
+		"rack_reservations":  typeFor[model.RackReservation](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{

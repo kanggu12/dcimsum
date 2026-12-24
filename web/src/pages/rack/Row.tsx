@@ -14,6 +14,7 @@ import { kwText, numberText } from "../../lib/facts";
 import { useHeat } from "../../lib/heat";
 import { fitRack, type Face } from "../../lib/rackfit";
 import { said, sumUp, type Said, type View } from "../../lib/rackview";
+import { ofRack, type Kept } from "../../lib/reserve";
 import { rowOf } from "../../lib/row";
 import { tooHeavy, weightText } from "../../lib/weight";
 import { useAllRacks } from "./Beside";
@@ -139,11 +140,16 @@ export function RackRow({
   grip,
   see,
   again,
+  kept,
+  onKept,
   onPick,
   onToggle,
   onAdd,
 }: {
   beside: Beside[];
+  // kept is what is reserved in any rack, and onKept opens one of them.
+  kept?: Kept[];
+  onKept: (r: Kept) => void;
   // label is what they are together: a row, or racks that were picked.
   label: string;
   // slim draws them as narrow as their devices' names let them be.
@@ -248,6 +254,8 @@ export function RackRow({
                 grip={grip}
                 see={see}
                 again={again}
+                kept={kept}
+                onKept={onKept}
                 onPick={onPick}
                 onToggle={onToggle}
                 onAdd={onAdd}
@@ -282,10 +290,14 @@ const RackInRow = memo(function RackInRow({
   grip,
   see,
   again,
+  kept: all,
+  onKept,
   onPick,
   onToggle,
   onAdd,
 }: {
+  kept?: Kept[];
+  onKept: (r: Kept) => void;
   rack: S["Rack"];
   devices: Device[] | null | undefined;
   slim: boolean;
@@ -319,6 +331,7 @@ const RackInRow = memo(function RackInRow({
   const here = devices ?? none;
   const fit = useMemo(() => fitRack(rack.height_u, here), [rack.height_u, here]);
   const byId = useMemo(() => new Map(here.map((d) => [d.id, d])), [here]);
+  const kept = useMemo(() => ofRack(all, rack.id), [all, rack.id]);
   // What it would hold with the devices on their way to it, and without those on their way out.
   const sum = useMemo(() => {
     const coming = ghosts ?? none;
@@ -377,6 +390,8 @@ const RackInRow = memo(function RackInRow({
           dim={dim}
           moving={moving}
           ghosts={ghosts}
+          kept={kept}
+          onKept={onKept}
           onPick={onPick}
           onToggle={onToggle}
           onAdd={onAdd ? (s) => onAdd(rack.id, s) : undefined}

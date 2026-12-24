@@ -43,7 +43,7 @@ const (
 // RackCodes are the kinds of issue of a rack itself, and SiteCodes those of a room or of the installation.
 // PowerOver is among the devices' (Codes), and may be of a room and of the installation too.
 var (
-	RackCodes = []string{RackPowerOver, RackWeightOver, model.CheckOverdue}
+	RackCodes = []string{RackPowerOver, RackWeightOver, model.CheckOverdue, model.ReservationOver}
 	SiteCodes = []string{ClusterUnreachable, NetBoxFailed, SecretStoreError, BackupFailed, DataDisk, ServerLost, AlertFailed, SpareLow, SecretOld}
 )
 
@@ -66,7 +66,7 @@ var Groups = []Group{
 	{"access", []string{NoSSH, NoBMC, NoSNMP, OtherMachine, PoweredOff, Link, IBPort}},
 	{"hardware", []string{Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, GPULink, PCILink, Module, BMCLog, KernelLog, Sensor, BMCHealth}},
 	{"power", []string{PowerOver, PowerFailoverOver, PowerSingleSource, PowerOnBattery, PowerBatteryLow, UPSLoad, RackPowerOver, CoolingAlarm, LeakDetected, Inlet, GPUTemp}},
-	{"capacity", []string{MountHung, Filesystem, FilesystemFilling, Memory, RackWeightOver, SpareLow}},
+	{"capacity", []string{MountHung, Filesystem, FilesystemFilling, Memory, RackWeightOver, SpareLow, model.ReservationOver}},
 	{"software", []string{ClusterNode, ClusterAlert, ToolStuck, Service, Certificate, Clock}},
 	{"warranty", []string{WarrantyEnding, EndOfSupport, model.CheckOverdue}},
 	{"dcimsum", []string{BackupFailed, DataDisk, ServerLost, AlertFailed, ClusterUnreachable, NetBoxFailed, SecretStoreError, SecretOld}},
@@ -84,4 +84,4 @@ func InGroup(name string) []string {
 
 // Slow are the kinds that stay for weeks and are told once: said again every few hours, they would hide
 // what cannot wait.
-var Slow = append(slices.Clone(InGroup("warranty")), SecretOld)
+var Slow = append(slices.Clone(InGroup("warranty")), SecretOld, model.ReservationOver)

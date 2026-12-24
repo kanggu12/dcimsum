@@ -18,7 +18,7 @@ export type Place = Pick<Mount, "id" | "position_u" | "face" | "bays" | "bay"> &
 const placeOf = (d: Device): Place => ({ id: d.id, rack_id: d.rack_id ?? null, position_u: d.position_u ?? null, face: d.face, bays: d.bays, bay: d.bay });
 
 // rackKeys are what a move changes: the devices, what their racks hold, and what is drawn of them.
-export const rackKeys = ["devices", "device", "racks", "rack", "uplinks", "overview"];
+export const rackKeys = ["devices", "device", "racks", "rack", "uplinks", "overview", "rack-reservations", "space"];
 
 // sendMove asks the server to move devices, all of them or none.
 async function sendMove(devices: Device[], to: Place[], force: boolean) {

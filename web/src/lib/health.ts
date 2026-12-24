@@ -20,8 +20,8 @@ export const codes = [
 ] as const;
 
 // rackCodes are the kinds of fault of a rack, which no device has: a check at the rack overdue, or more in it than it
-// may hold. Their issues name the rack and lead to it.
-export const rackCodes = ["rack.power_over", "rack.weight_over", "check.overdue"] as const;
+// may hold, or units still reserved past their day. Their issues name the rack and lead to it.
+export const rackCodes = ["rack.power_over", "rack.weight_over", "check.overdue", "space.reservation_over"] as const;
 
 // siteCodes are those of a room or of the installation as a whole, dcimsum's own among them.
 export const siteCodes = ["cluster.unreachable", "netbox.failed", "secret_store.error", "backup.failed", "server.disk", "server.lost", "alert.failed", "spare.low", "secret.old"] as const;
@@ -33,7 +33,7 @@ export const groups: { name: string; codes: string[] }[] = [
   { name: "access", codes: ["ssh", "bmc", "snmp", "bmc.other_machine", "power_off", "link", "ib_port"] },
   { name: "hardware", codes: ["drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "gpu_link", "pci_link", "dimm", "bmc.log", "kernel.hardware", "sensor", "bmc_health"] },
   { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "rack.power_over", "cooling.alarm", "leak.detected", "inlet", "gpu_temp"] },
-  { name: "capacity", codes: ["filesystem.hung", "filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low"] },
+  { name: "capacity", codes: ["filesystem.hung", "filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low", "space.reservation_over"] },
   { name: "software", codes: ["cluster_node", "cluster_alert", "tool.stuck", "service", "certificate", "clock"] },
   { name: "warranty", codes: ["life.warranty_ending", "life.end_of_support", "check.overdue"] },
   { name: "dcimsum", codes: ["backup.failed", "server.disk", "server.lost", "alert.failed", "cluster.unreachable", "netbox.failed", "secret_store.error", "secret.old"] },
@@ -233,6 +233,10 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "check.overdue":
       // A rack never checked has no days to count; else the days since its last check.
       text = i.detail === "never" ? say("check.overdue.never") : say("check.overdue.days", { n: i.value ?? 0 });
+      break;
+    case "space.reservation_over":
+      // The value is the days since its last day, which is the detail.
+      text = say("space.reservation_over.n", { n: i.value ?? 0, day: i.detail });
       break;
     case "life.warranty_ending":
       // The value is the days left, and the detail the warranty's last day.

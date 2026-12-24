@@ -25,8 +25,9 @@ var faultNames = map[string]map[string]string{
 		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
 		"cluster_node": "Cluster node fault", "cluster_alert": "Prometheus alert",
 		// A fault of a rack, not of a device: it was not checked at the rack in time.
-		"check.overdue":        "Rack check due",
-		"life.warranty_ending": "Warranty ending", "life.end_of_support": "Model out of support",
+		"check.overdue":          "Rack check due",
+		"space.reservation_over": "Reservation past its day",
+		"life.warranty_ending":   "Warranty ending", "life.end_of_support": "Model out of support",
 		"power.single_source": "Power not redundant", "power.failover_over": "Over rating if a feed fails",
 		"leak.detected": "Leak detected", "power.on_battery": "UPS on battery", "power.battery_low": "UPS battery low", "cooling.alarm": "Cooling unit alarm",
 		"power.over":          "Over power rating",
@@ -51,8 +52,9 @@ var faultNames = map[string]map[string]string{
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem.hung": "파일 서버 응답 없음", "filesystem": "디스크 공간 부족", "filesystem.filling": "디스크 곧 가득 참", "memory": "메모리 부족",
 		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
 		"cluster_node": "클러스터 노드 이상", "cluster_alert": "Prometheus 알림",
-		"check.overdue":        "랙 현장 점검 기한 지남",
-		"life.warranty_ending": "보증 만료 임박", "life.end_of_support": "모델 지원 종료",
+		"check.overdue":          "랙 현장 점검 기한 지남",
+		"space.reservation_over": "유닛 예약 기한 지남",
+		"life.warranty_ending":   "보증 만료 임박", "life.end_of_support": "모델 지원 종료",
 		"power.single_source": "전원 이중화 안 됨", "power.failover_over": "한쪽 전원 장애 시 정격 초과",
 		"leak.detected": "누수 감지", "power.on_battery": "UPS 배터리 운전", "power.battery_low": "UPS 배터리 부족", "cooling.alarm": "냉방기 알람",
 		"power.over":          "정격 전력 초과",
@@ -98,6 +100,7 @@ var detailWords = map[string]map[string]string{
 		"bmc.other_machine.own": "the machine itself says {own}", "log.n": "{n} entries", "log.n_one": "1 entry", "tool.stuck.nvidia-smi": "the GPU driver hangs", "tool.stuck.df": "a file system hangs", "tool.stuck.smartctl": "a disk hangs", "tool.stuck.lsblk": "a disk hangs", "pci_link.width": "{now} of {full} lanes",
 		"gpu_link.width": "{now} of {full} lanes", "clock.off": "off by {value}", "clock.unsynced": "not synchronized",
 		"certificate.expired": "expired", "certificate.soon": "{n} days left", "certificate.soon_one": "1 day left",
+		"space.reservation_over.n": "until {day}, {n} days ago", "space.reservation_over.n_one": "until {day}, 1 day ago",
 		"check.overdue.never": "never checked", "check.overdue.days": "last checked {n} days ago", "check.overdue.days_one": "last checked 1 day ago",
 		"life.warranty_ending.soon": "ends {day}, {n} days left", "life.warranty_ending.soon_one": "ends {day}, 1 day left", "life.warranty_ending.today": "ends today",
 		"life.end_of_support.ended": "since {day}",
@@ -142,7 +145,8 @@ var detailWords = map[string]map[string]string{
 		"gpu_lost.n":       "드라이버에서 {n}장 누락", "gpu_ecc.n": "오류 {n}건", "bmc.other_machine.own": "장비 자신의 시리얼은 {own}", "log.n": "{n}건", "tool.stuck.nvidia-smi": "GPU 드라이버가 멈춤", "tool.stuck.df": "파일 시스템이 멈춤", "tool.stuck.smartctl": "디스크가 멈춤", "tool.stuck.lsblk": "디스크가 멈춤", "pci_link.width": "{full}레인 중 {now}레인",
 		"gpu_link.width": "{full}레인 중 {now}레인",
 		"clock.off":      "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
-		"check.overdue.never": "점검 기록 없음", "check.overdue.days": "마지막 점검 {n}일 전",
+		"space.reservation_over.n": "{day}까지, {n}일 지남",
+		"check.overdue.never":      "점검 기록 없음", "check.overdue.days": "마지막 점검 {n}일 전",
 		"life.warranty_ending.soon": "{day} 만료, {n}일 남음", "life.warranty_ending.today": "오늘 만료", "life.end_of_support.ended": "{day}부터",
 		"power.single_source.n": "전원 케이블 {n}개 모두 이곳을 거침", "power.failover_over.if": "{part} 장애 시 {value}",
 		"power.single_source.out": "{part} 이상, 남은 전원 케이블 {n}개가 이곳을 거침",
@@ -325,6 +329,9 @@ func faultDetail(lang string, i *model.Issue) string {
 			return of("check.overdue.never")
 		}
 		return of("check.overdue.days")
+	case model.ReservationOver:
+		// The value is the days since its last day, which is the detail.
+		return of("space.reservation_over.n", "day", i.Detail)
 	case "life.warranty_ending":
 		// The value is the days left, and the detail the warranty's last day.
 		if n == 0 {

@@ -13,7 +13,7 @@ import { textWidth } from "../../lib/text";
 import type { Look, Slat } from "./paint";
 import type { Under } from "./Picture";
 import { unitDot, unitLine, type Unit } from "./plant";
-import { RackNames, RackTop, RackWords, READABLE, shapeOf } from "./RackTop";
+import { RackNames, RackTop, RackWords, READABLE, ReservedHatch, shapeOf, type Band } from "./RackTop";
 
 type Words = ReturnType<typeof useT>["t"];
 
@@ -84,6 +84,7 @@ export function Drawing({
   moved,
   looks,
   slats,
+  kept,
   spot,
   selected,
   clashes,
@@ -116,6 +117,8 @@ export function Drawing({
   // slats are the devices of each rack as they stand in it; spot is the entry of the legend that
   // is pointed at: the racks it does not count step back.
   slats: Map<number, { front: Slat[] }>;
+  // kept are the units of each rack that are reserved.
+  kept?: Map<number, Band[]>;
   spot: string | null;
   selected: Set<string>;
   clashes: ReadonlyMap<string, readonly string[]>;
@@ -179,7 +182,7 @@ export function Drawing({
             <style>{css + (spot ? `.pl-rack:not([data-entry="${spot}"]) { opacity: 0.16; }` : "")}</style>
             {/* In whole pixels, as the one-pixel lines of the sheet stand on the half pixel. */}
             <g transform={`translate(${Math.round(view.tx)} ${Math.round(view.ty)})`}>
-              <Sheet frame={frame} s={view.s} items={items} moved={moved} looks={looks} slats={slats} close={close} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} units={units} />
+              <Sheet frame={frame} s={view.s} items={items} moved={moved} looks={looks} slats={slats} kept={kept} close={close} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} units={units} />
             </g>
             {marquee && (
               <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
@@ -330,6 +333,7 @@ function Sheet({
   moved,
   looks,
   slats,
+  kept,
   close,
   selected,
   clashes,
@@ -344,6 +348,7 @@ function Sheet({
   moved: Moved;
   looks: Map<number, Look>;
   slats: Map<number, { front: Slat[] }>;
+  kept?: Map<number, Band[]>;
   // close is the racks near enough for the names of their machines.
   close: ReadonlySet<number>;
   selected: Set<string>;
@@ -373,7 +378,7 @@ function Sheet({
   const swings = useMemo<Door[]>(() => doors.map((i) => ({ box: footprint(doorsAt(i), i.size), rotation: doorsAt(i).rotation })), [doors, doorsAt]);
   // Where the racks stand on the screen, for the name of a tray that hangs over them.
   const standing = useMemo(() => racks.map((i) => seenBox(i.pos, i.size, s)), [racks, s]);
-  const all = { s, looks, slats, units, doors: swings, editing };
+  const all = { s, looks, slats, kept, units, doors: swings, editing };
   const names = { s, floor: frame.room, looks, slats, units, close, standing };
   const shades = frame.tile * s >= 14;
   // The floor under what is picked, for the rulers.
@@ -386,6 +391,7 @@ function Sheet({
       <Rulers frame={frame} s={s} x={picked?.x} y={picked?.y} w={picked?.w} d={picked?.d} />
       {/* What is not picked, its names over it, then what is, its names over that: a rack carried
           across another hides that one's name with it. */}
+      {!!kept?.size && <ReservedHatch />}
       <g>
         <Shapes list={areas} posOf={still} up={false} {...all} />
         <Shapes list={held} posOf={where(held, moved)} up {...all} />
@@ -607,10 +613,10 @@ const Shared = memo(function Shared({ items, moved, clashes, s }: { items: Item[
 });
 
 // Shapes are the things of a list, and Names what is written on them.
-type OfAll = { list: Item[]; posOf: (i: Item) => Pos; s: number; looks: Map<number, Look>; slats: Map<number, { front: Slat[] }>; units?: ReadonlyMap<number, Unit> };
-const Shapes = memo(function Shapes({ list, posOf, s, looks, slats, units, up, doors, editing }: OfAll & { up: boolean; doors: Door[]; editing: boolean }) {
+type OfAll = { list: Item[]; posOf: (i: Item) => Pos; s: number; looks: Map<number, Look>; slats: Map<number, { front: Slat[] }>; kept?: Map<number, Band[]>; units?: ReadonlyMap<number, Unit> };
+const Shapes = memo(function Shapes({ list, posOf, s, looks, slats, kept, units, up, doors, editing }: OfAll & { up: boolean; doors: Door[]; editing: boolean }) {
   return list.map((i) => {
-    if (i.rack) return <RackShape key={i.key} item={i} pos={posOf(i)} s={s} up={up} look={looks.get(i.id)} slats={slats.get(i.id)?.front} />;
+    if (i.rack) return <RackShape key={i.key} item={i} pos={posOf(i)} s={s} up={up} look={looks.get(i.id)} slats={slats.get(i.id)?.front} kept={kept?.get(i.id)} />;
     // Only a wall is open where a door is.
     return <ThingShape key={i.key} item={i} pos={posOf(i)} s={s} up={up} editing={editing} unit={units?.get(i.id)} doors={i.obj!.kind === "wall" ? doors : undefined} />;
   });
@@ -637,11 +643,11 @@ function batteryReading(t: Words, locale: Locale, i: Item, rotation: number, u: 
 
 // RackShape is a rack on the floor. A cabinet: graphite in either theme, as racks are drawn
 // everywhere (app.css).
-const RackShape = memo(function RackShape({ item: i, pos: p, s, up, look, slats }: OfOne & { s: number; up: boolean; look?: Look; slats?: Slat[] }) {
+const RackShape = memo(function RackShape({ item: i, pos: p, s, up, look, slats, kept }: OfOne & { s: number; up: boolean; look?: Look; slats?: Slat[]; kept?: Band[] }) {
   const { cx, cy, shape } = laid(i, p, look, s);
   return (
     <g data-key={i.key} data-entry={look?.key} aria-label={i.rack!.name} className={`cabinet pl-rack ${classOf(i, up)}`} transform={p.rotation ? `rotate(${p.rotation} ${cx} ${cy})` : undefined}>
-      <RackTop shape={shape} look={look} slats={slats} units={i.rack!.height_u || 42} />
+      <RackTop shape={shape} look={look} slats={slats} kept={kept} units={i.rack!.height_u || 42} />
     </g>
   );
 }, unchanged);

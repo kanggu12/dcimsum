@@ -2,15 +2,19 @@
 // a person fills in order: what it is, where it is, how dcimsum reaches it, and what is on the
 // label.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MapPinned } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
 import { freePlace, inWay, namesFrom, type Mount } from "../lib/rackfit";
+import { isKept } from "../lib/reserve";
+import { PickPlace } from "../pages/space/PickPlace";
 import { BayField } from "./BayField";
 import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, DateField, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
+import { useKept } from "./kept";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { RackLoad } from "./RackLoad";
 import { useUnsaved } from "./Unsaved";
@@ -21,7 +25,7 @@ type In = S["DeviceInput"];
 
 // What a saved device changes on the pages that are open: the device, its rack and what is counted
 // of them.
-const touched = ["devices", "device", "racks", "rack", "uplinks", "overview", "power-chain", "power-circuits"];
+const touched = ["devices", "device", "racks", "rack", "uplinks", "overview", "power-chain", "power-circuits", "rack-reservations", "space"];
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
 
@@ -163,6 +167,7 @@ export function DeviceForm({
   plan,
   one,
   circuit: first,
+  reservation,
 }: {
   device?: S["Device"];
   initial?: Partial<In>;
@@ -179,6 +184,8 @@ export function DeviceForm({
   one?: boolean;
   // circuit is the one a new PDU is plugged into, when it is added from there.
   circuit?: number;
+  // reservation is the units that a new device comes for: they are its own, and the reservation ends with it.
+  reservation?: number;
 }) {
   const { t } = useT();
   const toast = useToast();
@@ -191,6 +198,8 @@ export function DeviceForm({
   const [busy, setBusy] = useState(false);
   const [force, setForce] = useState(false);
   const [conflict, setConflict] = useState(false);
+  // placing is while a rack is chosen among those that have a place for it.
+  const [placing, setPlacing] = useState(false);
   // The version the change is made from; "keep my changes" after a conflict moves it to the
   // newest one, so the next save replaces that.
   const [base, setBase] = useState(device?.version ?? plan?.version ?? 0);
@@ -248,9 +257,12 @@ export function DeviceForm({
   const planned = f.rack_id ? plan?.there?.(f.rack_id) : undefined;
   const inRack = (there.data?.items ?? []).filter((d) => d.id !== device?.id && !planned?.goes.has(d.id));
   // With what the plan brings there, which is in the way as what stands there is.
-  const takes: (Mount & { name: string })[] = [...inRack, ...(planned?.comes ?? [])];
+  // Units that others reserved are too, and no place is offered in any that are reserved.
+  const kept = useKept(f.rack_id ?? null, reservation);
+  const takes: (Mount & { name: string })[] = [...inRack, ...(planned?.comes ?? []), ...kept.theirs];
   const mount: Mount = { id: 0, position_u: f.position_u, height_u: f.height_u ?? 1, face: f.face, full_depth: f.full_depth, bays: f.bays, bay: f.bay };
-  const next = rack && there.data && !standing ? (freePlace(rack.height_u, takes, mount, from) ?? freePlace(rack.height_u, takes, mount)) : null;
+  const free: Mount[] = [...takes, ...kept.mounts];
+  const next = rack && there.data && !standing ? (freePlace(rack.height_u, free, mount, from) ?? freePlace(rack.height_u, free, mount)) : null;
   const seek = found && !standing && !!rack && !!there.data;
   // Until the rack is known the place is still to be found: saved before that, the device was in
   // the rack and in none of its units, and nothing said so.
@@ -293,7 +305,7 @@ export function DeviceForm({
         await plan.save(body, from);
         id = 0;
       } else {
-        const d = await call(api.POST("/devices", { params: { query: { force } }, body }));
+        const d = await call(api.POST("/devices", { params: { query: { force, reservation } }, body }));
         id = d.id;
         // One that cannot be plugged in is there all the same, and its own page picks a circuit.
         const plugged = body.kind !== "pdu" || !circuit || (await call(api.PUT("/devices/{id}/circuit", { params: { path: { id } }, body: { circuit_id: circuit } })).then(() => true, () => false));
@@ -330,7 +342,7 @@ export function DeviceForm({
     }
   };
 
-  const overlap = err?.problem.fields?.some((x) => x.code === "overlap");
+  const overlap = err?.problem.fields?.some((x) => x.code === "overlap" || x.code === "reserved");
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
   const others = err && err.problem.fields?.length ? stray() : [];
@@ -366,7 +378,7 @@ export function DeviceForm({
       width={head ? 720 : 560}
       footer={
         <>
-          {overlap && <Toggle checked={force} onChange={setForce} label={t("device.force")} />}
+          {overlap && <Toggle checked={force} onChange={setForce} label={t(err?.code === "reserved" ? "rack.force.reserved" : "device.force")} />}
           <span className="flex-1" />
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
@@ -454,6 +466,14 @@ export function DeviceForm({
             />
           )}
         </Field>
+        {/* The racks that have a place for it, best first. Within a work order its steps are not known to the search. */}
+        {!standing && !plan && (racks.data?.items.length ?? 0) > 1 && (
+          <div className="col-span-2 -mt-1.5">
+            <button type="button" className="btn btn-sm" onClick={() => setPlacing(true)}>
+              <MapPinned size={14} /> {t("device.find_place")}
+            </button>
+          </div>
+        )}
         {/* A PDU most often stands along the rack: that is a choice by name, as nobody would guess
             that a height of 0 says it. */}
         {(f.kind === "pdu" || standing) && (
@@ -495,7 +515,16 @@ export function DeviceForm({
               <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2" role="status">
                 <span className={`dot ${found && !next ? "dot-warn" : "dot-bad"}`} />
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  {found && !next ? t("place.full", { rack: rack.name }) : tooHigh ? t("place.above") : t("place.blocked", { names: way.map((d) => d.name).join(", ") })}
+                  {found && !next
+                    ? t("place.full", { rack: rack.name })
+                    : tooHigh
+                      ? t("place.above")
+                      : [
+                          way.some((d) => !isKept(d)) && t("place.blocked", { names: way.filter((d) => !isKept(d)).map((d) => d.name).join(", ") }),
+                          way.some(isKept) && t("rack.place.reserved", { names: way.filter(isKept).map((d) => d.name).join(", ") }),
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                 </span>
                 {next && (
                   <button type="button" className="btn btn-sm" onClick={() => setF((x) => ({ ...x, position_u: next.position_u, bay: next.bay }))}>
@@ -699,6 +728,17 @@ export function DeviceForm({
         </Field>
       </Section>
 
+      {placing && (
+        <PickPlace
+          device={f}
+          onPick={(p) => {
+            setFound(false);
+            setF((x) => ({ ...x, ...p }));
+            setPlacing(false);
+          }}
+          onClose={() => setPlacing(false)}
+        />
+      )}
       {question}
       {conflict && (
         <Dialog

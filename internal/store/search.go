@@ -52,7 +52,7 @@ func (s *Store) Search(ctx context.Context, q querier, text string, kinds []stri
 	}
 	find := map[string]func(context.Context, querier, []string, int) ([]model.Hit, error){
 		"room": findRooms, "rack": s.findRacks, "device": s.findDevices, "cable": findCables, "power_source": findSources, "power_panel": findPanels,
-		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares,
+		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares, "rack_reservation": findReservations,
 	}
 	for _, kind := range model.HitKinds {
 		if len(kinds) > 0 && !slices.Contains(kinds, kind) {
@@ -172,6 +172,26 @@ func findSpares(ctx context.Context, q querier, words []string, limit int) ([]mo
 	cond, args := wordsIn(words, "p.name", "p.part_number", "p.manufacturer")
 	return hitsBy(ctx, q, "spare", "SELECT p.id, p.name, p.part_number, m.name, '' FROM spares p JOIN rooms m ON m.id = p.room_id WHERE "+cond+
 		" ORDER BY length(p.name), p.name, p.id LIMIT ?", append(args, limit)...)
+}
+
+// findReservations finds reservations by what they are for and whom for, and by the devices that are to come: a name
+// that is reserved for has no device yet.
+func findReservations(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "v.name", "v.kept_by", "v.device_name", "v.model")
+	list, err := queryAll[model.RackReservation](ctx, q, reservationQuery+" WHERE "+cond+" ORDER BY length(v.name), v.name, v.id LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	racks, err := namesBy(ctx, q, "SELECT id, name FROM racks WHERE id IN (SELECT rack_id FROM rack_reservations)")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Hit, len(list))
+	for i := range list {
+		r := &list[i]
+		out[i] = model.Hit{Entity: "rack_reservation", ID: r.ID, Name: r.Name, Detail: r.KeptBy, Where: racks[r.RackID] + " " + unitsOf(&r.RackReservationInput)}
+	}
+	return out, nil
 }
 
 // workDevices is how many devices of a name are looked for in the plans of steps.

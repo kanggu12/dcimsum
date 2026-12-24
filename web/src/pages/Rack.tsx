@@ -11,12 +11,13 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, collectsNothing, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, PowerMark, lost, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
-import { Elevation, Light, type Spot } from "../components/Elevation";
+import { Elevation, HATCH, KEPT_LINE, Light, type Spot } from "../components/Elevation";
 import { Segmented } from "../components/Fields";
 import { RackDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { useNavigateHere } from "../components/Leave";
+import { useReservations } from "../components/kept";
 import { MoreMenu } from "../components/MoreMenu";
 import { PhotoFact, PhotoPane, useAlbum } from "../components/photos/album";
 import { QuietMark, QuietSheet } from "../components/Quiet";
@@ -32,6 +33,7 @@ import { inkOf, toneOf, useHeat } from "../lib/heat";
 import { keyOf } from "../lib/keys";
 import { fitRack, inWay } from "../lib/rackfit";
 import { finds, said, sumUp, views, type View } from "../lib/rackview";
+import { keptBlocks, ofRack, spanOf, type Kept } from "../lib/reserve";
 import { inOrder } from "../lib/text";
 import { idOf, notThere } from "../lib/route";
 import { useGone, useSeen } from "../lib/recent";
@@ -44,6 +46,7 @@ import { CheckFact, useStartCheck } from "./rack/Checked";
 import { RackFeeds } from "./chain/parts";
 import { CopyRack } from "./rack/CopyRack";
 import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMode } from "./rack/Place";
+import { ReservationSheet, useKeptSheets } from "./rack/Reservation";
 import { overIn, RackRow, standsOf, useRoomRacks, useRow } from "./rack/Row";
 import { SelectBar } from "./rack/SelectBar";
 import { PrintRack, QrDialog, useRackImage } from "./rack/Share";
@@ -163,6 +166,12 @@ function RackView({ me }: { me: S["Me"] }) {
 
   const devices = devsQ.data?.items ?? none;
   const height = rack?.height_u ?? 42;
+  // What is reserved in it, and what a press on that opens.
+  const allKept = useReservations().data?.items;
+  const kept = useMemo(() => ofRack(allKept, id), [allKept, id]);
+  const keptSheets = useKeptSheets(operator);
+  // What is reserved is not free, though nothing is in it yet.
+  const freeOn = (face: "front" | "rear") => fit.free[face].size - kept.reduce((n, r) => n + keptBlocks(r, devices, face).reduce((k, b) => k + b.top - b.bottom + 1, 0), 0);
   const q = text.trim();
   const beside = useRow(rack, !!row, !!q, others);
   // Every device that is drawn: those of this rack, or of its row.
@@ -317,7 +326,9 @@ function RackView({ me }: { me: S["Me"] }) {
   const alone = beside.alone && (!row || others.length > 0);
   const scope = !row ? "one" : others.length ? "beside" : "row";
   const trouble = rack.status === "failed" ? null : sum.critical > 0 ? "critical" : sum.warning > 0 ? "warning" : null;
-  const taken = refused?.error instanceof ApiError && !!refused.error.problem.fields?.some((f) => f.code === "overlap");
+  const taken = refused?.error instanceof ApiError && !!refused.error.problem.fields?.some((f) => f.code === "overlap" || f.code === "reserved");
+  // Units that others reserved: whose they are is what is to be known before a device goes there.
+  const reservedBy = refused?.error instanceof ApiError && refused.error.code === "reserved" ? (refused.error.problem.blockers ?? []).flatMap((b) => allKept?.find((r) => r.id === b.id) ?? []) : [];
 
   return (
     <>
@@ -351,6 +362,7 @@ function RackView({ me }: { me: S["Me"] }) {
               </span>
               <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
             </span>
+            {rack.reserved_u > 0 && <span>{t("rack.reserved_u", { n: rack.reserved_u })}</span>}
             <span>{t("plan.racks.devices", { n: rack.devices })}</span>
             {(sum.watts != null || rack.power_budget_w) && (
               <span className={over ? "text-bad" : ""}>
@@ -528,6 +540,8 @@ function RackView({ me }: { me: S["Me"] }) {
           carried={going?.keys && held ? { id: held.id, rack: going.to.id } : undefined}
           see={beside.see}
           again={beside.again}
+          kept={allKept}
+          onKept={keptSheets.open}
           onPick={setPeek}
           onToggle={operator ? toggle : undefined}
           onAdd={operator ? addAt : undefined}
@@ -540,7 +554,7 @@ function RackView({ me }: { me: S["Me"] }) {
               <div className="mb-2 flex items-baseline gap-3 pl-7">
                 <h2>{t(`rack.${face}`)}</h2>
                 {/* How much is free is known once the devices are. */}
-                {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: fit.free[face].size })}</span>}
+                {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: freeOn(face) })}</span>}
               </div>
               {devicesWaiting ? (
                 // As tall as this rack's drawing will be. On a phone, where empty runs fold, a
@@ -564,6 +578,8 @@ function RackView({ me }: { me: S["Me"] }) {
                     hot={hot}
                     moving={moving}
                     ghosts={ghosts}
+                    kept={kept}
+                    onKept={keptSheets.open}
                     onPick={setPeek}
                     onToggle={operator ? toggle : undefined}
                     onAdd={operator ? (s) => addAt(id, s) : undefined}
@@ -579,7 +595,7 @@ function RackView({ me }: { me: S["Me"] }) {
               25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
               it showed one row. Stacked on a narrower window it is as tall as it is. */}
           <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
-            {!devicesWaiting && devices.length > 0 && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
+            {!devicesWaiting && (devices.length > 0 || kept.length > 0) && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
             <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
               {devices.length > 0 && (
                 <input
@@ -602,7 +618,7 @@ function RackView({ me }: { me: S["Me"] }) {
             </div>
             {devicesWaiting ? (
               <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
-            ) : devices.length === 0 ? (
+            ) : devices.length === 0 && kept.length === 0 ? (
               <p className={`px-4 pb-4 text-ink-3 sm:px-5 ${arrive}`}>{t("rack.empty")}</p>
             ) : (
               <ul ref={more} className={`more min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
@@ -611,6 +627,14 @@ function RackView({ me }: { me: S["Me"] }) {
                   <>
                     <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.unitless")}</li>
                     {shown(unitless).map(line)}
+                  </>
+                )}
+                {!hits && kept.length > 0 && (
+                  <>
+                    <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.reserved")}</li>
+                    {kept.map((r) => (
+                      <KeptRow key={r.id} r={r} onOpen={() => keptSheets.open(r)} />
+                    ))}
                   </>
                 )}
               </ul>
@@ -632,6 +656,12 @@ function RackView({ me }: { me: S["Me"] }) {
                 />
                 {t("rack.legend.free")}
               </span>
+              {kept.length > 0 && (
+                <span className="flex items-center gap-1.5">
+                  <span className="cabinet inline-block h-3 w-4 rounded-[1px] border bg-[var(--bay)]" style={{ borderColor: KEPT_LINE, backgroundImage: HATCH }} />
+                  {t("rack.legend.reserved")}
+                </span>
+              )}
             </div>
           </aside>
         </div>
@@ -658,7 +688,9 @@ function RackView({ me }: { me: S["Me"] }) {
             <span className="flex min-w-0 flex-[1_1_240px] items-start gap-3">
               <span className="dot dot-bad mt-1.5" />
               <span className="min-w-0 [overflow-wrap:anywhere]">
-                {!taken || !refused.names.length
+                {reservedBy.length > 0
+                  ? reservedBy.map((r) => t(r.kept_by ? "rack.taken.reserved.by" : "rack.taken.reserved", { rack: r.rack_name, units: spanOf(r), names: r.name, by: r.kept_by ?? "" })).join(" ")
+                  : !taken || !refused.names.length
                   ? problem(refused.error)
                   : refused.to.length === 1
                     ? t(refused.rack.id === refused.devices[0]!.rack_id ? "rack.taken" : "rack.taken.in", { name: refused.devices[0]!.name, rack: refused.rack.name, u: refused.to[0]!.position_u ?? "", names: refused.names.join(", ") })
@@ -671,7 +703,7 @@ function RackView({ me }: { me: S["Me"] }) {
               </button>
               {taken && (
                 <button className="btn" onClick={mover.force}>
-                  {t("rack.taken.force")}
+                  {t(reservedBy.length ? "rack.force.reserved" : "rack.taken.force")}
                 </button>
               )}
             </span>
@@ -681,6 +713,10 @@ function RackView({ me }: { me: S["Me"] }) {
       {layers}
       {addForm}
       {adding?.mode === "outside" && <MountSheet rack={into?.rack ?? rack} inRack={inInto} spot={adding.spot} mode="outside" move={moves.move} onMode={onMode} onClose={() => setAdding(null)} />}
+      {adding?.mode === "keep" && (
+        <ReservationSheet rack={adding.rack} spot={adding.spot} head={(leave) => <AddModes mode="keep" onMode={(m) => m !== "keep" && leave(() => onMode(m))} />} onClose={() => setAdding(null)} />
+      )}
+      {keptSheets.sheets}
       {adding?.mode === "many" && <ManySheet rack={into?.rack ?? rack} inRack={inInto} spot={adding.spot} mode="many" onMode={onMode} onClose={() => setAdding(null)} />}
       {sending && <SendSheet devices={sending} from={sending.every((d) => d.rack_id === sending[0]!.rack_id) ? { id: sending[0]!.rack_id! } : undefined} move={moves.move} onClose={() => setSending(null)} onDone={() => setPicked(new Set())} />}
       {peek && (
@@ -722,6 +758,22 @@ function RackView({ me }: { me: S["Me"] }) {
       {open === "qr" && <QrDialog rack={rack} onClose={() => setOpen(null)} />}
       {open === "print" && <PrintRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+// KeptRow is a reservation in that list, at its lowest unit as the devices are. A press opens it.
+function KeptRow({ r, onOpen }: { r: Kept; onOpen: () => void }) {
+  const { t } = useT();
+  return (
+    <li>
+      <button type="button" className="flex h-8 w-full items-center gap-2.5 px-4 text-left hover:bg-[var(--hover)] sm:px-5" onClick={onOpen}>
+        {/* Under the boxes and the lights of the devices: its hatching, and the light of one past its day. */}
+        <span className="cabinet inline-block h-3 w-4 flex-none rounded-[1px] border bg-[var(--bay)]" style={{ borderColor: KEPT_LINE, backgroundImage: HATCH }} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{r.name}</span>
+        {r.over && <span className="dot dot-warn" title={t("issue.space.reservation_over")} role="img" aria-label={t("issue.space.reservation_over")} />}
+        <span className="mono whitespace-nowrap text-ink-3">{spanOf(r)}</span>
+      </button>
+    </li>
   );
 }
 

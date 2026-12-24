@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CircleQuestionMark, Download, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, collectsNothing, type S } from "../api/client";
@@ -223,6 +223,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const admin = can(me, "admin");
   // The selected devices that wait for an admin to confirm how they are reached: an admin can
   // confirm them from the bar, the others in the selection are left as they are.
+  // Those of them that are in no rack.
+  const homeless = items.filter((d) => selected.has(d.id) && !d.rack_id);
   const waiting = items.filter((d) => selected.has(d.id) && d.reach_unconfirmed);
   // high is a reading: the first press puts the highest on top, which is what one looks for.
   const sortBy = (col: string, high?: boolean) => update({ sort: sort === (high ? `-${col}` : col) ? (high ? col : `-${col}`) : high ? `-${col}` : col });
@@ -749,6 +751,12 @@ export function Devices({ me }: { me: S["Me"] }) {
                     />
                   </div>
                 </>
+              )}
+              {/* A place for those that are in no rack, all together. */}
+              {operator && homeless.length > 0 && (
+                <Link to={`/racks/find?device=${homeless.map((d) => d.id).join(",")}`} className="btn">
+                  <MapPinned size={14} /> {t("devices.find_place")}
+                </Link>
               )}
               <CompareButton ids={items.filter((d) => selected.has(d.id)).map((d) => d.id)} />
               {/* The labels of several at once, as each has on its own page. */}

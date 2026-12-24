@@ -12,7 +12,7 @@ import (
 )
 
 // hitWords are what the kinds of thing are called in the search's table.
-var hitWords = map[string]string{"power_source": "power source", "power_panel": "panel", "power_circuit": "circuit", "work_order": "work order", "spare": "spare part"}
+var hitWords = map[string]string{"power_source": "power source", "power_panel": "panel", "power_circuit": "circuit", "work_order": "work order", "spare": "spare part", "rack_reservation": "reservation"}
 
 // searchCmd finds things of every kind by what is written on them.
 func searchCmd(args []string, stdout, stderr io.Writer) error {

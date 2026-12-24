@@ -26,6 +26,8 @@ type Options struct {
 	NoName bool
 	// Colours are the roles' colours by their ids, for the strip on a device's edge.
 	Colours map[int64]string
+	// Kept are the units of the rack that are reserved.
+	Kept []model.RackReservation
 }
 
 // The sizes of the drawing, in its own units (pixels at full size).
@@ -43,8 +45,8 @@ const (
 
 // words are the drawing's own words.
 var words = map[string]map[string]string{
-	"en": {"front": "Front", "rear": "Rear", "used": "%d of %d U used", "unitless": "In the rack without a unit"},
-	"ko": {"front": "앞면", "rear": "뒷면", "used": "%[2]dU 중 %[1]dU 사용", "unitless": "랙 유닛을 차지하지 않는 장비(0U)"},
+	"en": {"front": "Front", "rear": "Rear", "used": "%d of %d U used", "unitless": "In the rack without a unit", "kept": "Reserved: %s"},
+	"ko": {"front": "앞면", "rear": "뒷면", "used": "%[2]dU 중 %[1]dU 사용", "unitless": "랙 유닛을 차지하지 않는 장비(0U)", "kept": "예약: %s"},
 }
 
 // plate is a device as drawn on a face: its units, and the part of the width it takes, as a
@@ -272,13 +274,16 @@ func SVG(r *model.Rack, devices []model.Device, o Options) []byte {
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s" font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', 'Segoe UI', Roboto, sans-serif">`,
 		n(width), n(height), n(width), n(height))
 	b.WriteString(`<rect width="100%" height="100%" fill="#ffffff"/>`)
+	if len(o.Kept) > 0 {
+		b.WriteString(`<pattern id="kept" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="#7d9cc9"/></pattern>`)
+	}
 	if !o.NoName {
 		text(&b, margin, margin+20, 20, "#16181b", "600", "", r.Name)
 		text(&b, margin, margin+40, 12, "#5b6068", "400", "", strings.Join([]string{r.RoomName, fmt.Sprintf(tr["used"], r.UsedU, r.HeightU)}, "   "))
 	}
 	for i, face := range faces {
 		x := margin + float64(i)*(scaleW+faceW+between)
-		drawFace(&b, r, devices, face, tr[face], x, margin+head, o)
+		drawFace(&b, r, devices, face, tr, x, margin+head, o)
 	}
 	if len(list) > 0 {
 		y := margin + head + titleH + rackH + lineH*1.5
@@ -292,8 +297,8 @@ func SVG(r *model.Rack, devices []model.Device, o Options) []byte {
 }
 
 // drawFace draws one face with its title and unit numbers, from x and y down.
-func drawFace(b *strings.Builder, r *model.Rack, devices []model.Device, face, title string, x, y float64, o Options) {
-	text(b, x+scaleW, y+14, 12, "#16181b", "600", "", title)
+func drawFace(b *strings.Builder, r *model.Rack, devices []model.Device, face string, tr map[string]string, x, y float64, o Options) {
+	text(b, x+scaleW, y+14, 12, "#16181b", "600", "", tr[face])
 	x0, y0 := x+scaleW, y+titleH
 	h := float64(r.HeightU) * unitH
 	// From behind, what stands along the rack is beside its units, which give it the room.
@@ -338,6 +343,22 @@ func drawFace(b *strings.Builder, r *model.Rack, devices []model.Device, face, t
 			fmt.Fprintf(b, `<path d="M%s %sh%s" stroke="#d9dce1" stroke-width="1"/>`, n(x0+1), n(uy), n(faceW-2))
 		}
 		text(b, numbers, uy+unitH/2+3.5, 10, "#5b6068", "400", "end", strconv.FormatInt(u, 10))
+	}
+	// What is reserved, under the devices: one that somebody put there all the same lies over it.
+	for i := range o.Kept {
+		v := &o.Kept[i]
+		if !v.FullDepth && v.Face != face || v.PositionU > r.HeightU {
+			continue
+		}
+		top := min(r.HeightU, v.PositionU+v.HeightU-1)
+		px, pw := x0+1, faceW-2
+		py, ph := y0+float64(r.HeightU-top)*unitH+1, float64(top-v.PositionU+1)*unitH-2
+		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="url(#kept)" stroke="#5c7fb3" stroke-width="1"/>`, n(px), n(py), n(pw), n(ph))
+		// On a ground of its own, as the lines would run through its letters.
+		name := cut(fmt.Sprintf(tr["kept"], v.Name), 11, pw-20)
+		at := py + ph/2
+		fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="16" fill="#f3f4f6"/>`, n(px+6), n(at-8), n(textWidth(name, 11)+8))
+		text(b, px+9, at+4, 11, "#3a5580", "500", "", name)
 	}
 	for i, p := range layout(r.HeightU, devices, face) {
 		px, pw := x0+p.x*faceW+1, p.w*faceW-2

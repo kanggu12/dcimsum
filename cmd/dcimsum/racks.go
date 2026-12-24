@@ -31,8 +31,10 @@ type rackRow struct {
 	Status   string `json:"status"`
 	HeightU  int64  `json:"height_u"`
 	UsedU    int64  `json:"used_u"`
-	Devices  int64  `json:"devices"`
-	Budget   *int64 `json:"power_budget_w"`
+	// ReservedU is reserved and holds no device yet; it is not in UsedU.
+	ReservedU int64  `json:"reserved_u"`
+	Devices   int64  `json:"devices"`
+	Budget    *int64 `json:"power_budget_w"`
 	// WeightKG is of the devices whose weight is recorded, and Unweighed counts the others.
 	WeightKG    *float64 `json:"weight_kg"`
 	Unweighed   int64    `json:"unweighed"`
@@ -258,7 +260,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		return printItems(stdout, raw)
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROOM\tSTATUS\tUNITS\tDEVICES\tKW\tKG\tINLET C\tCRITICAL\tWARNING\tDRIFT")
+	fmt.Fprintln(w, "NAME\tROOM\tSTATUS\tUNITS\tRESERVED\tDEVICES\tKW\tKG\tINLET C\tCRITICAL\tWARNING\tDRIFT")
 	for _, r := range list {
 		power, inlet, critical, warning, drift := "", "", "", "", ""
 		var watts *float64
@@ -272,7 +274,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		if r.Budget != nil {
 			power = over(ofLimit(watts, float64(*r.Budget), kw), watts != nil && *watts > float64(*r.Budget))
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, r.Devices, power, over(r.weight(), r.overWeight()), inlet, critical, warning, drift)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, some(r.ReservedU), r.Devices, power, over(r.weight(), r.overWeight()), inlet, critical, warning, drift)
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -355,8 +357,12 @@ func rackCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		return *a.Position > *b.Position
 	})
+	held, rawHeld, err := listOf[heldUnits](c, "/rack-reservations?rack="+id)
+	if err != nil {
+		return err
+	}
 	if *asJSON {
-		return printJSON(stdout, map[string]any{"rack": r, "devices": devices, "uplinks": links.Items})
+		return printJSON(stdout, map[string]any{"rack": r, "devices": devices, "uplinks": links.Items, "reservations": rawHeld})
 	}
 	fmt.Fprintf(stdout, "%s in %s: %d of %d units used by %d devices\n", visible(r.Name), visible(r.RoomName), r.UsedU, r.HeightU, len(devices))
 	if holds := r.weight(); holds != "" {
@@ -366,6 +372,16 @@ func rackCmd(args []string, stdout, stderr io.Writer) error {
 			without = fmt.Sprintf(", without %d %s that %s no weight recorded", r.Unweighed, plural(int(r.Unweighed), "device"), map[bool]string{true: "has", false: "have"}[r.Unweighed == 1])
 		}
 		fmt.Fprintf(stdout, "Weight: %s kg%s\n", holds, without)
+	}
+	for _, h := range held {
+		by, until := "", ""
+		if h.KeptBy != "" {
+			by = " by " + visible(h.KeptBy)
+		}
+		if h.Until != nil {
+			until = " until " + *h.Until
+		}
+		fmt.Fprintf(stdout, "Reserved: U%s for %s%s%s\n", h.units(), visible(h.Name), by, until)
 	}
 	fmt.Fprintln(stdout)
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)

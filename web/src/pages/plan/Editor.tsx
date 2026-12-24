@@ -128,6 +128,8 @@ import { Rail, ToolPanel, toolWord } from "./Rail";
 import { choicesFor, drawRacks, drawThing, firstName, kept as keptFree, objectKinds, racksRun, machine, runs, solid, thingLabel, things, tools, turnChoices, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
+import { useReservations } from "../../components/kept";
+import type { Band } from "./RackTop";
 
 // A conflict of a save: something drawn over here was changed by someone else meanwhile.
 type Conflict = { entity: "rack" | "room_object"; id: number; current: S["Rack"] | S["RoomObject"] };
@@ -885,6 +887,18 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     };
   }, [paint, stats, dense, roles, heat]);
   const slats = useMemo(() => new Map(racksNow.map((r) => [r.id, slatsFor(r)])), [racksNow, slatsFor]);
+  // The units of the racks that are reserved, a list for each rack that stays the same one while they do.
+  const reservedQ = useReservations();
+  const keptUnits = useMemo(() => {
+    const of = new Map<number, Band[]>();
+    const tall = new Map((racksQ.data?.items ?? []).map((r) => [r.id, r.height_u]));
+    for (const r of reservedQ.data?.items ?? []) {
+      const h = tall.get(r.rack_id);
+      if (!h) continue;
+      of.set(r.rack_id, [...(of.get(r.rack_id) ?? []), { lo: (r.position_u - 1) / h, hi: Math.min(1, (r.position_u - 1 + (r.height_u ?? 1)) / h), behind: !r.full_depth && r.face === "rear" }]);
+    }
+    return of;
+  }, [reservedQ.data, racksQ.data]);
   // What the height of a rack's level says, for the legend.
   const levelSays =
     !scale || (paint !== "power" && paint !== "weight")
@@ -2355,6 +2369,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               moved={preview}
               looks={looks}
               slats={slats}
+              kept={keptUnits}
               spot={spotted}
               selected={selected}
               clashes={clashes}
@@ -2596,6 +2611,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               // there without their unit.
               ...((paint === "health" || paint === "status" || paint === "drift" || paint === "cluster" || paint === "power" || paint === "weight") && numbers ? [t(`plan.legend.note.${paint}`)] : []),
             ]}
+            reserved={in3d ? 0 : racksNow.reduce((n, r) => n + (r.reserved_u ?? 0), 0)}
             heat={heat}
             densest={dense}
             pinned={pinned}

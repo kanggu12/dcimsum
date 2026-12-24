@@ -31,6 +31,22 @@ date when the release is tagged.
   firmware. The Grafana dashboard has a row of them.
 - An openDCIM 26.02 can be imported, as a 26.01 can.
 - The setting `collect.ssh_keep_min`: how long an SSH connection is used again.
+- **Find a place** on the racks page: type how many devices come, how high they are and what each draws and weighs, and
+  see which racks take them, best first, with the units they would take and what is left of the units, the power, the
+  weight and each circuit when one side fails. In one rack or over several, and the racks that do not take them say why.
+  For a model that is here already the height, the weight and the highest draw of the last 30 days are filled in. The way
+  in is also in the form of a device and, for devices that are in no rack yet, in the list of devices.
+- Units of a rack can be reserved for what is to come, with what for, for whom and until when. They are hatched in the
+  rack, in its row and on the plan, count toward what is left of the rack, and are listed beside the racks. The devices
+  go in with one step when they come and end the reservation. Someone else's device is refused there with whose the units
+  are, and can go in all the same.
+- A new kind of issue, `space.reservation_over`: a reservation whose day has passed. Channels that tell of everything do
+  not tell of it until it is picked.
+- `GET /space`, `GET /device-models/draw` and `/rack-reservations` in the API, `dcimsum space` and `dcimsum reserve` on
+  the command line, and five MCP tools: `find_free_space`, `list_reservations`, `reserve_units`, `update_reservation` and
+  `end_reservations`. Reservations are in dcimsum's own file and go out as CSV, XLSX or JSON.
+- The picture of a rack and the plan as SVG have the reserved units hatched, and `/metrics` has
+  `dcimsum_rack_units_reserved`, which the Grafana dashboard takes off the free units.
 
 ### Changed
 
@@ -41,6 +57,14 @@ date when the release is tagged.
   processes, runs at the lowest priority, and is one sign-in an hour and not one every five minutes. A BMC is asked for new
   log entries only. A machine or a BMC that is slow is read less often by itself.
 - When one side of a machine goes silent or reports a fault, the other is read at once and not at its next turn.
+- The racks in the API have `reserved_u`, `reserved_w`, `reserved_kg`, their `reservations`, and `own_issues`, the kinds
+  of the issues that are open on the rack itself. A rack with units that are reserved cannot be deleted before they are
+  released.
+- Racks with free units, in the list of racks and on the command line, are those with units that are not reserved.
+
+### Fixed
+
+- A rack over its power budget or its weight limit was listed as one whose check is due.
 
 ## [0.7.4] - 2026-12-24
 

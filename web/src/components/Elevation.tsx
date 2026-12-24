@@ -12,6 +12,7 @@ import type { S } from "../api/client";
 import { useT } from "../i18n";
 import { plateOf, plateRect, standing, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
 import { condition, type Said } from "../lib/rackview";
+import { keptBlocks, spanOf, type Kept } from "../lib/reserve";
 import { standOf } from "../lib/front";
 import { PowerMark } from "./Bits";
 import { Front, Meter } from "./Front";
@@ -86,6 +87,12 @@ const NAME = 180;
 // How far a name keeps from the front beside it.
 const APART = 8;
 const RAIL = 12;
+// HATCH is the drawing of units that are reserved: hatched, as a reserved address is in its network.
+export const HATCH = "repeating-linear-gradient(135deg, color-mix(in oklab, var(--room) 48%, transparent) 0 2px, transparent 2px 6px)";
+// hatched is the same in a bar: the part of a measure, in the colour of that, which is still to come.
+export const hatched = (hue: string) => `repeating-linear-gradient(135deg, var(--${hue}) 0 2px, color-mix(in oklab, var(--${hue}) 28%, transparent) 2px 5px)`;
+export const KEPT_LINE = "color-mix(in oklab, var(--room) 62%, transparent)";
+
 // How wide a strip that stands along the rack is, beside the rail: wide enough for its name, written
 // up it, but in the small drawing.
 const STAND = { full: 18, compact: 10 };
@@ -106,6 +113,8 @@ export function Elevation({
   hot,
   moving,
   ghosts,
+  kept,
+  onKept,
   onPick,
   onToggle,
   onAdd,
@@ -135,6 +144,9 @@ export function Elevation({
   moving?: Moving | null;
   // ghosts are devices drawn where they would stand, for the sheets that give them a place.
   ghosts?: (Mount & { name: string })[];
+  // kept is the units reserved in this rack, and onKept opens one of them.
+  kept?: readonly Kept[];
+  onKept?: (r: Kept) => void;
   onPick?: (d: S["Device"]) => void;
   // onToggle picks a plate along with others: a click with Ctrl, Shift or Command, or a long press.
   onToggle?: (d: S["Device"]) => void;
@@ -164,6 +176,14 @@ export function Elevation({
   const plates = fit[face];
   const free = fit.free[face];
   const live = !!onPick;
+  // The units that are reserved, as they are drawn on this face, and all of them on either: a run of free
+  // units ends at them.
+  const blocks = useMemo(() => (kept ?? []).flatMap((r) => keptBlocks(r, [...devices.values()], face).map((b) => ({ r, ...b }))), [kept, devices, face]);
+  const reserved = useMemo(() => {
+    const units = new Set<number>();
+    for (const r of kept ?? []) for (let u = r.position_u; u < r.position_u + (r.height_u ?? 1); u++) units.add(u);
+    return units;
+  }, [kept]);
   // The folded runs, top unit first. Free on both faces, so that a front and a rear drawn side
   // by side fold the same units and stay level.
   const runs = useMemo(() => {
@@ -171,7 +191,7 @@ export function Elevation({
     if (!fold) return out;
     let top = 0;
     for (let u = height; u >= 0; u--) {
-      const empty = u >= 1 && fit.free.front.has(u) && fit.free.rear.has(u);
+      const empty = u >= 1 && fit.free.front.has(u) && fit.free.rear.has(u) && !reserved.has(u);
       if (empty && !top) top = u;
       if (!empty && top) {
         if (top - u >= 3 && !opened.has(u + 1)) out.push({ top, bottom: u + 1 });
@@ -179,7 +199,7 @@ export function Elevation({
       }
     }
     return out;
-  }, [fold, height, fit, opened]);
+  }, [fold, height, fit, reserved, opened]);
   // Where each unit's row starts, from the top: one row per unit, one per folded run.
   const rows = useMemo(() => {
     const y: number[] = new Array(height + 1).fill(0);
@@ -404,7 +424,8 @@ export function Elevation({
   const places: { key: string; spot: Spot; top: number; left: number; width: number; rows: number }[] = [];
   if (onAdd) {
     for (let u = height; u >= 1; u--) {
-      if (!free.has(u) || folded(u)) continue;
+      // Units that are reserved are opened as what they are, and nothing is added to them by a press.
+      if (!free.has(u) || folded(u) || blocks.some((b) => b.bottom <= u && u <= b.top)) continue;
       places.push({ key: `u${u}`, spot: { position_u: u, height_u: 1, face, bays: 1, bay: 1 }, top: yOf(u), left: 0, width: 1, rows: 1 });
     }
     for (const o of fit.openings[face]) {
@@ -559,6 +580,34 @@ export function Elevation({
               </span>
             </div>
           )}
+          {blocks.map(({ r, bottom, top }) => {
+            const high = (top - bottom + 1) * uh;
+            // What for on the first line, whom for and until when on the second.
+            const lines = compact ? (uh >= 11 ? 1 : 0) : high >= 38 ? 2 : high >= 13 ? 1 : 0;
+            const what = t("rack.kept", { name: r.name, units: spanOf(r) });
+            const more = [r.kept_by, r.until && t("rack.kept.until", { day: r.until })].filter(Boolean).join(", ");
+            const Tag = onKept ? "button" : "div";
+            return (
+              <Tag
+                key={`kept-${r.id}-${bottom}`}
+                {...(onKept ? { type: "button" as const, onClick: () => onKept(r) } : {})}
+                data-kept={r.id}
+                className={`absolute inset-x-0 flex flex-col items-start justify-center gap-px overflow-hidden rounded-[1px] border px-1 text-left ${onKept ? "transition-colors duration-100 hover:border-[var(--ink-2)] focus-visible:outline-2" : ""}`}
+                style={{ top: yOf(top) + 1, height: high - 1, borderColor: KEPT_LINE, backgroundImage: HATCH }}
+                title={[what, more].filter(Boolean).join(", ")}
+                aria-label={onKept ? [what, more].filter(Boolean).join(", ") : undefined}
+              >
+                {/* On a ground of their own: straight on the hatching its strokes ran through the letters. */}
+                {lines > 0 && (
+                  <span className={`flex max-w-full items-center gap-1.5 bg-[var(--bay)] px-1 text-ink ${compact || high < 18 ? "text-[11px] leading-[13px]" : "leading-4"}`}>
+                    {r.over && <span className="dot dot-warn" />}
+                    <span className="min-w-0 truncate">{r.name}</span>
+                  </span>
+                )}
+                {lines > 1 && more && <span className="max-w-full truncate bg-[var(--bay)] px-1 text-xs leading-4 text-ink-2">{more}</span>}
+              </Tag>
+            );
+          })}
           {drawn.map(({ p, from, onMove, away }) => {
             const d = devices.get(p.id);
             if (!d) return null;

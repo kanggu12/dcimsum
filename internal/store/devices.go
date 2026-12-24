@@ -624,22 +624,30 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	var blockers []Ref
 	for rows.Next() {
 		var p Placement
 		if err := rows.Scan(&p.ID, &p.Name, &p.PositionU, &p.HeightU, &p.Face, &p.FullDepth, &p.Bays, &p.Bay); err != nil {
+			rows.Close()
 			return err
 		}
 		if Overlaps(me, p) {
 			blockers = append(blockers, Ref{Entity: "device", ID: p.ID, Name: p.Name})
 		}
 	}
-	if err := rows.Err(); err != nil {
+	if err := closeRows(rows); err != nil {
 		return err
 	}
 	if len(blockers) > 0 {
 		return &FieldError{Code: "overlap", Field: "position_u", Detail: "another device takes these units", Blockers: blockers}
+	}
+	// Units somebody reserved for something else are not free either.
+	kept, err := keptFrom(ctx, tx, *in.RackID, me)
+	if err != nil {
+		return err
+	}
+	if len(kept) > 0 {
+		return reservedError(kept)
 	}
 	return nil
 }
@@ -737,6 +745,10 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err := noteReach(ctx, tx, id, nil, reachOf(in)); err != nil {
 		return 0, err
 	}
+	// One that comes for a reservation takes its units out of it.
+	if err := s.arrive(ctx, tx, in, true); err != nil {
+		return 0, err
+	}
 	return id, recheck(ctx, tx, id)
 }
 
@@ -762,7 +774,8 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	}
 	// The devices at the other ends of its cables say its name where what they see disagrees.
 	var name, kind string
-	if err := tx.QueryRowContext(ctx, "SELECT name, kind FROM devices WHERE id = ?", id).Scan(&name, &kind); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var rack *int64
+	if err := tx.QueryRowContext(ctx, "SELECT name, kind, rack_id FROM devices WHERE id = ?", id).Scan(&name, &kind, &rack); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	// A device that becomes a PDU has outlets for ports, and one outlet takes one cable however it
@@ -802,6 +815,12 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	}
 	if err := panelChanged(ctx, tx, id, ways); err != nil {
 		return err
+	}
+	if !stays {
+		// Put into units reserved for it, it takes them out of the reservation.
+		if err := s.arrive(ctx, tx, in, !sameID(rack, in.RackID)); err != nil {
+			return err
+		}
 	}
 	if kind != in.Kind {
 		if err := s.loosen(ctx, tx, id, in.Kind); err != nil {

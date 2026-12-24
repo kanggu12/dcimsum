@@ -96,7 +96,7 @@ export async function seed({ api, ids }) {
   }
   // A budget on A01, shown in its rack's head and the plan's panel.
   const a01 = await api("GET", `/racks/${ids.racks[0]}`);
-  const { id, version, created_at, updated_at, room_name, used_u, weight_kg, unweighed, devices, worst_status, worst_health, own_health, pdu_power_w, ...input } = a01;
+  const { id, version, created_at, updated_at, room_name, used_u, weight_kg, unweighed, devices, worst_status, worst_health, own_health, own_issues, reservations, reserved_u, reserved_w, reserved_kg, pdu_power_w, ...input } = a01;
   await api("PUT", `/racks/${id}`, { ...input, power_budget_w: 12000 }, { "If-Match": `"${version}"` });
   extra = { a02, a03: ids.racks[2], b01: rackB[0].id };
 }

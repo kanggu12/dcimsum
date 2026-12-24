@@ -1910,7 +1910,7 @@
         "additionalProperties": false,
         "properties": {
           "force": {
-            "description": "Mount them even where they overlap another device, or each other.",
+            "description": "Mount them even where they overlap another device, or each other, or where units are reserved for something else.",
             "type": "boolean"
           },
           "items": {
@@ -1919,6 +1919,15 @@
             },
             "maxItems": 500,
             "minItems": 1,
+            "type": "array"
+          },
+          "reservations": {
+            "description": "The reservations of units that the devices come for: they take their units out of them, and the last device ends each.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 100,
             "type": "array"
           }
         },
@@ -3884,6 +3893,23 @@
         ],
         "type": "object"
       },
+      "CreateManyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RackReservationInput"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Credential": {
         "additionalProperties": false,
         "properties": {
@@ -5760,6 +5786,19 @@
         ],
         "type": "object"
       },
+      "DrawOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "draw": {
+            "$ref": "#/components/schemas/ModelDraw",
+            "description": "Null when no device of the model is measured here."
+          }
+        },
+        "required": [
+          "draw"
+        ],
+        "type": "object"
+      },
       "DriftAcceptInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6001,6 +6040,23 @@
         ],
         "type": "object"
       },
+      "EndInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItem"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Event": {
         "additionalProperties": false,
         "properties": {
@@ -6091,6 +6147,32 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ExtendInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItem"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "until": {
+            "description": "The last day they are reserved for from now on, as 2027-03-31; null for no end.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "until"
         ],
         "type": "object"
       },
@@ -6334,7 +6416,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
-            "description": "What was found, by kind: rooms, racks, devices, cables, power sources, panels and circuits, work orders, spare parts.",
+            "description": "What was found, by kind: rooms, racks, devices, cables, power sources, panels and circuits, work orders, spare parts, reservations.",
             "items": {
               "$ref": "#/components/schemas/Hit"
             },
@@ -6684,7 +6766,7 @@
         "additionalProperties": false,
         "properties": {
           "detail": {
-            "description": "What tells it from another of the name: the two ends of a cable, a circuit's panel, a panel's source, a spare part's number, a device's address, what the step of a work order is about that it was found by.",
+            "description": "What tells it from another of the name: the two ends of a cable, a circuit's panel, a panel's source, a spare part's number, whom units are reserved for, a device's address, what the step of a work order is about that it was found by.",
             "type": "string"
           },
           "entity": {
@@ -6697,7 +6779,8 @@
               "power_panel",
               "power_circuit",
               "work_order",
-              "spare"
+              "spare",
+              "rack_reservation"
             ],
             "type": "string"
           },
@@ -7635,6 +7718,12 @@
             },
             "type": "array"
           },
+          "rack_reservations": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRackReservation"
+            },
+            "type": "array"
+          },
           "racks": {
             "items": {
               "$ref": "#/components/schemas/ImportRack"
@@ -8234,6 +8323,96 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "ImportRackReservation": {
+        "additionalProperties": false,
+        "properties": {
+          "device_bays": {
+            "description": "How many of them share their units side by side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "description": "The name of the first of them; the others count on from it.",
+            "type": "string"
+          },
+          "device_u": {
+            "description": "How many units high each of them is.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices are to come.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "face": {
+            "type": "string"
+          },
+          "full_depth": {
+            "description": "Both faces of the units; left out, it is so.",
+            "type": "boolean"
+          },
+          "height_u": {
+            "description": "How many units; 1 when left out.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kept_by": {
+            "description": "Whom it is reserved for.",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "description": "What the units are reserved for.",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "position_u": {
+            "description": "The lowest unit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "power_w": {
+            "description": "What they draw together, in watts.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack": {
+            "type": "string"
+          },
+          "room": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "until": {
+            "description": "The last day it is reserved for, as 2027-03-31.",
+            "type": "string"
+          },
+          "weight_kg": {
+            "description": "What they weigh together, in kilograms.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rack",
+          "name",
+          "position_u"
         ],
         "type": "object"
       },
@@ -9877,11 +10056,55 @@
         ],
         "type": "object"
       },
+      "ModelDraw": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "Over how many days back.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_id": {
+            "description": "The device that drew it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "devices": {
+            "description": "How many devices of the model it was read from.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "watts": {
+            "description": "The most that one of them drew.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "manufacturer",
+          "model",
+          "watts",
+          "devices",
+          "days",
+          "device_id",
+          "device_name"
+        ],
+        "type": "object"
+      },
       "MoveInputBody": {
         "additionalProperties": false,
         "properties": {
           "force": {
-            "description": "Move them even where they overlap another device; both are kept and shown overlapping.",
+            "description": "Move them even where they overlap another device, both are kept and shown overlapping, or where units are reserved for something else.",
             "type": "boolean"
           },
           "items": {
@@ -9890,6 +10113,15 @@
             },
             "maxItems": 500,
             "minItems": 1,
+            "type": "array"
+          },
+          "reservations": {
+            "description": "The reservations of units that the devices come for: they take their units out of them, and the last device ends each.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 100,
             "type": "array"
           }
         },
@@ -12690,6 +12922,26 @@
         ],
         "type": "object"
       },
+      "PageRackReservation": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RackReservation"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageRackUplink": {
         "additionalProperties": false,
         "properties": {
@@ -15210,6 +15462,7 @@
               "picture_too_large",
               "too_many_photos",
               "no_place",
+              "reserved",
               "last_admin",
               "self",
               "setup_done",
@@ -15670,6 +15923,13 @@
             ],
             "type": "string"
           },
+          "own_issues": {
+            "description": "The kinds of those issues, as the codes in /issues.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "pdu_power_w": {
             "description": "What the rack's PDUs measure together, when all of them do and they feed all of it and no other rack; null otherwise, and then its power is its devices added up.",
             "format": "double",
@@ -15686,6 +15946,26 @@
               "integer",
               "null"
             ]
+          },
+          "reservations": {
+            "description": "How many reservations there are in it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reserved_kg": {
+            "description": "What those will weigh together, in kilograms.",
+            "format": "double",
+            "type": "number"
+          },
+          "reserved_u": {
+            "description": "How many units are reserved that no device takes; they are not in used_u.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reserved_w": {
+            "description": "What the devices they are reserved for will draw together, in watts, of those reservations that say so.",
+            "format": "double",
+            "type": "number"
           },
           "room_id": {
             "format": "int64",
@@ -15793,6 +16073,11 @@
           "worst_status",
           "worst_health",
           "own_health",
+          "own_issues",
+          "reservations",
+          "reserved_u",
+          "reserved_w",
+          "reserved_kg",
           "id",
           "version",
           "created_at",
@@ -16406,6 +16691,331 @@
         ],
         "type": "object"
       },
+      "RackReservation": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device_bays": {
+            "default": 1,
+            "description": "How many of them share their units side by side.",
+            "format": "int64",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "device_name": {
+            "description": "The name of the next device to come; the names of the others count on from it.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "device_u": {
+            "description": "How many units high each of them is; 0 where nobody has said.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices are to come; 0 where nobody has said. Those that came already are not counted.",
+            "format": "int64",
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "face": {
+            "default": "front",
+            "description": "The face it holds, when full_depth is false.",
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "full_depth": {
+            "description": "Whether it holds its units on both faces; it does when left out.",
+            "type": "boolean"
+          },
+          "height_u": {
+            "default": 1,
+            "description": "How many units it holds, from position_u up.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kept_by": {
+            "description": "Whom it is reserved for, a person or a team; the user who reserves it when left out.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "kind": {
+            "default": "server",
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "ups",
+              "cooling",
+              "other"
+            ],
+            "type": "string"
+          },
+          "manufacturer": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "What the units are reserved for.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "open_u": {
+            "description": "How many of its units no device takes: fewer than height_u where someone put a device there all the same.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "over": {
+            "description": "Whether its day has passed.",
+            "type": "boolean"
+          },
+          "position_u": {
+            "description": "The lowest unit it holds.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "power_w": {
+            "description": "What is to come draws together, in watts; null when nobody has said.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "until": {
+            "description": "The last day it is reserved for, as 2027-03-31; null for no end. Past it the units are still held, and the rack has the issue space.reservation_over.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "The user who made it, whose devices go into its units without being asked; null when that user is gone.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "weight_kg": {
+            "description": "What is to come weighs together, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 100000,
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "user_id",
+          "rack_name",
+          "room_id",
+          "room_name",
+          "open_u",
+          "over",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "rack_id",
+          "name",
+          "position_u"
+        ],
+        "type": "object"
+      },
+      "RackReservationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "device_bays": {
+            "default": 1,
+            "description": "How many of them share their units side by side.",
+            "format": "int64",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "device_name": {
+            "description": "The name of the next device to come; the names of the others count on from it.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "device_u": {
+            "description": "How many units high each of them is; 0 where nobody has said.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices are to come; 0 where nobody has said. Those that came already are not counted.",
+            "format": "int64",
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "face": {
+            "default": "front",
+            "description": "The face it holds, when full_depth is false.",
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "full_depth": {
+            "description": "Whether it holds its units on both faces; it does when left out.",
+            "type": "boolean"
+          },
+          "height_u": {
+            "default": 1,
+            "description": "How many units it holds, from position_u up.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kept_by": {
+            "description": "Whom it is reserved for, a person or a team; the user who reserves it when left out.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "kind": {
+            "default": "server",
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "ups",
+              "cooling",
+              "other"
+            ],
+            "type": "string"
+          },
+          "manufacturer": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "What the units are reserved for.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "position_u": {
+            "description": "The lowest unit it holds.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "power_w": {
+            "description": "What is to come draws together, in watts; null when nobody has said.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "until": {
+            "description": "The last day it is reserved for, as 2027-03-31; null for no end. Past it the units are still held, and the rack has the issue space.reservation_over.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weight_kg": {
+            "description": "What is to come weighs together, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 100000,
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rack_id",
+          "name",
+          "position_u"
+        ],
+        "type": "object"
+      },
       "RackStats": {
         "additionalProperties": false,
         "properties": {
@@ -16573,6 +17183,10 @@
       "Ref": {
         "additionalProperties": false,
         "properties": {
+          "by": {
+            "description": "Of a reservation: whom it is for.",
+            "type": "string"
+          },
           "entity": {
             "type": "string"
           },
@@ -18734,6 +19348,607 @@
         ],
         "type": "object"
       },
+      "SpaceAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "missing": {
+            "description": "With spread: how many devices no place was found for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "racks": {
+            "description": "The racks that take them, the best first.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceRack"
+            },
+            "type": "array"
+          },
+          "reasons": {
+            "description": "How many racks do not take them, by the first reason of each.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceCount"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "description": "Racks that do not take them, those that are nearest to it first, at most as many as the limit.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceNo"
+            },
+            "type": "array"
+          },
+          "spread": {
+            "description": "With it the racks take the devices together, each a part of them; without it every rack listed takes all of them.",
+            "type": "boolean"
+          },
+          "total": {
+            "description": "How many racks take them, also those past the limit; with spread, how many take at least one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "wish": {
+            "$ref": "#/components/schemas/SpaceWish"
+          }
+        },
+        "required": [
+          "wish",
+          "spread",
+          "racks",
+          "total",
+          "missing",
+          "refused",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "SpaceCount": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "racks": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "racks"
+        ],
+        "type": "object"
+      },
+      "SpaceFeed": {
+        "additionalProperties": false,
+        "properties": {
+          "after_w": {
+            "description": "What it carries with the devices.",
+            "format": "double",
+            "type": "number"
+          },
+          "fails_w": {
+            "description": "The most it carries with the devices when another part fails.",
+            "format": "double",
+            "type": "number"
+          },
+          "holds": {
+            "description": "Whether fails_w is within its rating.",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "if_fails": {
+            "$ref": "#/components/schemas/PowerRef",
+            "description": "The part whose failure that is; null when no failure puts more on it."
+          },
+          "level": {
+            "enum": [
+              "source",
+              "panel",
+              "circuit",
+              "pdu"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "now_w": {
+            "description": "What it carries now, with what is still to come.",
+            "format": "double",
+            "type": "number"
+          },
+          "panel": {
+            "description": "The panel of a circuit.",
+            "type": "string"
+          },
+          "rated_w": {
+            "format": "double",
+            "type": "number"
+          },
+          "side": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "rated_w",
+          "now_w",
+          "after_w",
+          "fails_w",
+          "if_fails",
+          "holds",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SpaceLevel": {
+        "additionalProperties": false,
+        "properties": {
+          "adds": {
+            "description": "What the devices asked for take.",
+            "format": "double",
+            "type": "number"
+          },
+          "after": {
+            "format": "double",
+            "type": "number"
+          },
+          "held": {
+            "description": "What is still to come: reservations, open work orders, and of the power the devices that do not say what they draw, as another one of their model does.",
+            "format": "double",
+            "type": "number"
+          },
+          "left": {
+            "description": "What is left of the limit after them; null without a limit.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "What the rack has or may have; null when it is not on record.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "now": {
+            "description": "What its devices take of it now.",
+            "format": "double",
+            "type": "number"
+          },
+          "unknown": {
+            "description": "How many devices of the rack are not in these numbers, as nobody knows what they draw or weigh.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "now",
+          "held",
+          "adds",
+          "after",
+          "left",
+          "unknown"
+        ],
+        "type": "object"
+      },
+      "SpaceNo": {
+        "additionalProperties": false,
+        "properties": {
+          "rack_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Every reason, the first one that counts first.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceReason"
+            },
+            "type": "array"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "takes": {
+            "description": "How many of the devices it would take.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rack_id",
+          "rack_name",
+          "room_id",
+          "room_name",
+          "takes",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "SpacePlace": {
+        "additionalProperties": false,
+        "properties": {
+          "bay": {
+            "description": "Which part of the width, 1 the leftmost from the front.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "bays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position_u": {
+            "description": "Its lowest unit.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_u",
+          "height_u",
+          "bay",
+          "bays"
+        ],
+        "type": "object"
+      },
+      "SpaceRack": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "How many of the devices it takes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "feeds": {
+            "description": "The parts of the chain of power it hangs on that have a rating, when the power of the devices is known.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceFeed"
+            },
+            "type": "array"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "holds": {
+            "description": "Whether every one of them stays within its rating when one side fails; null when that is not known.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "inlet_c": {
+            "description": "The warmest air a device in it takes in.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "inlet_max_c": {
+            "description": "Where that is a warning in its room.",
+            "format": "double",
+            "type": "number"
+          },
+          "one_feed": {
+            "description": "All its power comes through one part.",
+            "type": "boolean"
+          },
+          "places": {
+            "description": "Where each of them goes, from the bottom up.",
+            "items": {
+              "$ref": "#/components/schemas/SpacePlace"
+            },
+            "type": "array"
+          },
+          "planned": {
+            "description": "The units that open work orders will fill, which count as taken; those that lie in a reservation are left out, as it has them.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceStep"
+            },
+            "type": "array"
+          },
+          "power": {
+            "$ref": "#/components/schemas/SpaceLevel"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "row_label": {
+            "type": "string"
+          },
+          "runs": {
+            "description": "The units they take, one run when they stand together.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceRun"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tightest": {
+            "$ref": "#/components/schemas/SpaceTight",
+            "description": "The limit it is nearest to with the devices in it. Of racks that are alike otherwise, the one with the most left of its tightest limit is first."
+          },
+          "units": {
+            "$ref": "#/components/schemas/SpaceLevel"
+          },
+          "weight": {
+            "$ref": "#/components/schemas/SpaceLevel"
+          }
+        },
+        "required": [
+          "rack_id",
+          "rack_name",
+          "room_id",
+          "room_name",
+          "row_label",
+          "status",
+          "height_u",
+          "devices",
+          "places",
+          "runs",
+          "planned",
+          "units",
+          "power",
+          "weight",
+          "feeds",
+          "holds",
+          "one_feed",
+          "inlet_c",
+          "inlet_max_c",
+          "tightest"
+        ],
+        "type": "object"
+      },
+      "SpaceReason": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "status: it is failed or being taken out; no_units: no units free that they fit in; weight, power: over a limit of the rack, or of a part of the chain of power that it hangs on; one_feed: all its power comes through one part; warm: its air is warmer than its limit.",
+            "enum": [
+              "status",
+              "no_units",
+              "weight",
+              "power",
+              "one_feed",
+              "warm"
+            ],
+            "type": "string"
+          },
+          "left": {
+            "description": "What the rack has left of it before them, or where air is too warm.",
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "description": "The part's name.",
+            "type": "string"
+          },
+          "need": {
+            "description": "What the devices need, or how warm the air is.",
+            "format": "double",
+            "type": "number"
+          },
+          "what": {
+            "description": "Of power: rack for its budget, or the level of the part (pdu, circuit, panel, source). Of status: which.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "SpaceRun": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "position_u": {
+            "description": "Its lowest unit.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_u",
+          "height_u",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "SpaceStep": {
+        "additionalProperties": false,
+        "properties": {
+          "face": {
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The device's.",
+            "type": "string"
+          },
+          "position_u": {
+            "description": "Its lowest unit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "work_order": {
+            "description": "Its title.",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "work_order",
+          "name",
+          "position_u",
+          "height_u",
+          "face",
+          "full_depth"
+        ],
+        "type": "object"
+      },
+      "SpaceTight": {
+        "additionalProperties": false,
+        "properties": {
+          "left_pct": {
+            "description": "How much of it is left, in percent.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The part of the chain of power, for feed.",
+            "type": "string"
+          },
+          "what": {
+            "enum": [
+              "units",
+              "power",
+              "weight",
+              "feed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "left_pct"
+        ],
+        "type": "object"
+      },
+      "SpaceWish": {
+        "additionalProperties": false,
+        "properties": {
+          "bays": {
+            "description": "How many of them share their units side by side.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "description": "How many devices.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "face": {
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "description": "How many units high each is; 0 for devices of several heights.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "power_from": {
+            "$ref": "#/components/schemas/ModelDraw",
+            "description": "What was measured of the model, when power_w is from there; null when it was said, or when nothing was measured."
+          },
+          "power_w": {
+            "description": "What each draws, in watts; null when it was not said, and then no rack is left out for its power.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weight_kg": {
+            "description": "What each weighs, in kilograms; null when it was not said.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "count",
+          "height_u",
+          "power_w",
+          "weight_kg",
+          "face",
+          "full_depth",
+          "bays",
+          "manufacturer",
+          "model",
+          "kind",
+          "power_from"
+        ],
+        "type": "object"
+      },
       "Spare": {
         "additionalProperties": false,
         "properties": {
@@ -19041,12 +20256,13 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken, the step that was to put in the device was deleted.",
+            "description": "What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, somebody reserved the units, the cable is gone or joins other ports, the name was taken, the step that was to put in the device was deleted.",
             "enum": [
               "device_gone",
               "device_moved",
               "rack_gone",
               "units_taken",
+              "units_reserved",
               "port_taken",
               "cable_gone",
               "cable_changed",
@@ -26145,6 +27361,68 @@
         ]
       }
     },
+    "/device-models/draw": {
+      "get": {
+        "description": "Needs the viewer role. From the readings of their BMCs. Of a model with more than 40 devices, the 40 that draw the most now are looked at.",
+        "operationId": "getModelDraw",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "manufacturer",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The most that one device of a model drew here in the last 30 days",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/device-models/{id}": {
       "delete": {
         "description": "Needs the operator role.",
@@ -26715,13 +27993,25 @@
         "operationId": "createDevice",
         "parameters": [
           {
-            "description": "Place the device even where it overlaps another.",
+            "description": "Place the device even where it overlaps another, or where units are reserved for something else.",
             "explode": false,
             "in": "query",
             "name": "force",
             "schema": {
-              "description": "Place the device even where it overlaps another.",
+              "description": "Place the device even where it overlaps another, or where units are reserved for something else.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "The reservation of units that the device comes for: it takes its units out of it, and the last device ends it.",
+            "explode": false,
+            "in": "query",
+            "name": "reservation",
+            "schema": {
+              "description": "The reservation of units that the device comes for: it takes its units out of it, and the last device ends it.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -31459,7 +32749,7 @@
     },
     "/issues": {
       "get": {
-        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, rack.power_over, cooling.alarm, leak.detected, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
+        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, rack.power_over, cooling.alarm, leak.detected, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low, space.reservation_over), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
         "operationId": "listIssues",
         "parameters": [
           {
@@ -37495,6 +38785,650 @@
         ]
       }
     },
+    "/rack-reservations": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listRackReservations",
+        "parameters": [
+          {
+            "description": "Only those in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those in this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Only those in this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those the user who asks made.",
+            "explode": false,
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "description": "Only those the user who asks made.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those whose day has passed.",
+            "explode": false,
+            "in": "query",
+            "name": "over",
+            "schema": {
+              "description": "Only those whose day has passed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Words that are each in what it is for, whom for, the devices' names or model, the note, the rack or the room.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that are each in what it is for, whom for, the devices' names or model, the note, the rack or the room.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 5000,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRackReservation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the units of racks that are reserved for something: those whose day comes first at the top",
+        "tags": [
+          "Reservations"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role. From then on they count as taken in the search for a place, and what is to come draws and weighs counts toward what is left of the rack. The devices of the user who reserved them go into them without being asked, and take them out of the reservation; the last one ends it. A device of anyone else is refused (reserved, with whose they are), unless force is given with it.",
+        "operationId": "createRackReservation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RackReservationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackReservation"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Reserve units of a rack",
+        "tags": [
+          "Reservations"
+        ]
+      }
+    },
+    "/rack-reservations/batch": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createRackReservations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRackReservation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Reserve units in several places, all of them or none",
+        "tags": [
+          "Reservations"
+        ]
+      }
+    },
+    "/rack-reservations/delete": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteRackReservations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Let the units of reservations go, all of them or none",
+        "tags": [
+          "Reservations"
+        ]
+      }
+    },
+    "/rack-reservations/export": {
+      "get": {
+        "description": "Needs the viewer role. As json it is a dcimsum file with the reservations alone, which an import takes back.",
+        "operationId": "exportRackReservations",
+        "parameters": [
+          {
+            "description": "Only those in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those in this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Only those in this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those the user who asks made.",
+            "explode": false,
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "description": "Only those the user who asks made.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those whose day has passed.",
+            "explode": false,
+            "in": "query",
+            "name": "over",
+            "schema": {
+              "description": "Only those whose day has passed.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Words that are each in what it is for, whom for, the devices' names or model, the note, the rack or the room.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that are each in what it is for, whom for, the devices' names or model, the note, the rack or the room.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx",
+                "json"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the reservations a filter finds as a file",
+        "tags": [
+          "Reservations",
+          "Transfer"
+        ]
+      }
+    },
+    "/rack-reservations/extend": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "extendRackReservations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRackReservation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Give reservations another day, all of them or none",
+        "tags": [
+          "Reservations"
+        ]
+      }
+    },
+    "/rack-reservations/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteRackReservation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a rack reservation",
+        "tags": [
+          "Reservations"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getRackReservation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackReservation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a rack reservation",
+        "tags": [
+          "Reservations"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateRackReservation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RackReservationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackReservation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a reservation: move it, change it or give it another day",
+        "tags": [
+          "Reservations"
+        ]
+      }
+    },
     "/racks": {
       "get": {
         "description": "Needs the viewer role.",
@@ -40140,13 +42074,13 @@
         "operationId": "search",
         "parameters": [
           {
-            "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps. Racks and devices are found by all of their fields, as in their lists.",
+            "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps, of a reservation what and whom it is for or the name of the first device to come. Racks and devices are found by all of their fields, as in their lists.",
             "explode": false,
             "in": "query",
             "name": "q",
             "required": true,
             "schema": {
-              "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps. Racks and devices are found by all of their fields, as in their lists.",
+              "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps, of a reservation what and whom it is for or the name of the first device to come. Racks and devices are found by all of their fields, as in their lists.",
               "maxLength": 200,
               "minLength": 1,
               "type": "string"
@@ -40169,7 +42103,8 @@
                   "power_panel",
                   "power_circuit",
                   "work_order",
-                  "spare"
+                  "spare",
+                  "rack_reservation"
                 ],
                 "type": "string"
               },
@@ -41230,6 +43165,286 @@
           }
         ],
         "summary": "Replace a site",
+        "tags": [
+          "Places"
+        ]
+      }
+    },
+    "/space": {
+      "get": {
+        "description": "Needs the viewer role. Units count as taken that hold a device, that are reserved, and that a work order which is not over will fill. The racks that take the devices come in this order: those whose power holds when one side fails, before those of which that is not known and those that would be over a rating then; those not warmer than their limit; those whose limits are on record; those where the devices stand together without a gap; and of racks alike in all of that, the one with the most left of the limit it is nearest to, which tightest says. The last word has the name of the room and of the rack. The devices go into the smallest gap that takes all of them, from its lowest unit up. A rack that does not take them is refused with every reason.",
+        "operationId": "findSpace",
+        "parameters": [
+          {
+            "description": "How many devices.",
+            "explode": false,
+            "in": "query",
+            "name": "count",
+            "schema": {
+              "default": 1,
+              "description": "How many devices.",
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many units high each is. Left out it is as the model has it, or 1.",
+            "explode": false,
+            "in": "query",
+            "name": "height_u",
+            "schema": {
+              "description": "How many units high each is. Left out it is as the model has it, or 1.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "What each draws, in watts. Left out it is the most that one of the model drew here in the last 30 days, and without that no rack is left out for its power.",
+            "explode": false,
+            "in": "query",
+            "name": "power_w",
+            "schema": {
+              "description": "What each draws, in watts. Left out it is the most that one of the model drew here in the last 30 days, and without that no rack is left out for its power.",
+              "format": "double",
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "What each weighs, in kilograms. Left out it is as the model has it.",
+            "explode": false,
+            "in": "query",
+            "name": "weight_kg",
+            "schema": {
+              "description": "What each weighs, in kilograms. Left out it is as the model has it.",
+              "format": "double",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The face they are mounted on, with shallow.",
+            "explode": false,
+            "in": "query",
+            "name": "face",
+            "schema": {
+              "default": "front",
+              "description": "The face they are mounted on, with shallow.",
+              "enum": [
+                "front",
+                "rear"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Each takes one face of its units alone, so it goes behind another shallow one.",
+            "explode": false,
+            "in": "query",
+            "name": "shallow",
+            "schema": {
+              "description": "Each takes one face of its units alone, so it goes behind another shallow one.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "How many of them share their units side by side, as the nodes of a chassis do. Left out it is as the model has it, or 1.",
+            "explode": false,
+            "in": "query",
+            "name": "bays",
+            "schema": {
+              "description": "How many of them share their units side by side, as the nodes of a chassis do. Left out it is as the model has it, or 1.",
+              "format": "int64",
+              "maximum": 24,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "manufacturer",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A model that devices are recorded with, for what is left out.",
+            "explode": false,
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "description": "A model that devices are recorded with, for what is left out.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Devices on record that a place is looked for, in place of count and height_u: each is as high as it is.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Devices on record that a place is looked for, in place of count and height_u: each is as high as it is.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 100,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the racks of this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the racks of this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Only this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Into as few racks as it takes, and not all into one. They are in one room, unless any_room is given.",
+            "explode": false,
+            "in": "query",
+            "name": "spread",
+            "schema": {
+              "description": "Into as few racks as it takes, and not all into one. They are in one room, unless any_room is given.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "With spread: at most so many into one rack; 0 for as many as go in.",
+            "explode": false,
+            "in": "query",
+            "name": "per_rack",
+            "schema": {
+              "description": "With spread: at most so many into one rack; 0 for as many as go in.",
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "With spread: the racks may be of several rooms.",
+            "explode": false,
+            "in": "query",
+            "name": "any_room",
+            "schema": {
+              "description": "With spread: the racks may be of several rooms.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Leave out racks whose power all comes through one part of the chain of power.",
+            "explode": false,
+            "in": "query",
+            "name": "two_feeds",
+            "schema": {
+              "description": "Leave out racks whose power all comes through one part of the chain of power.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Leave out racks whose warmest inlet is past the limit where it is a warning.",
+            "explode": false,
+            "in": "query",
+            "name": "cool",
+            "schema": {
+              "description": "Leave out racks whose warmest inlet is past the limit where it is a warning.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Reservations whose units count as free: those that a place is looked for.",
+            "explode": false,
+            "in": "query",
+            "name": "without",
+            "schema": {
+              "description": "Reservations whose units count as free: those that a place is looked for.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 100,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "At most so many racks that take them, and so many of those that do not.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 24,
+              "description": "At most so many racks that take them, and so many of those that do not.",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Find racks that take new devices, with the units they go into and what is left of the rack after them",
         "tags": [
           "Places"
         ]

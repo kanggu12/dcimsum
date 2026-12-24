@@ -74,7 +74,8 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
 
   dcimsum search TEXT [--kind K,K] [--limit N] [--json]
                                         find rooms, racks, devices, cables, circuits, panels, work
-                                        orders and spare parts by what is written on them
+                                        orders, spare parts and reservations by what is written on
+                                        them
 
 Devices and how they are doing:
   dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T]
@@ -199,6 +200,15 @@ Rooms and racks:
   dcimsum add NAME [--count N] [--rack R --u N] [--height H] [--bays N] [--host-ip IP] [--bmc IP]
                                         add devices; the names and the addresses count on from the
                                         first, and --bays puts that many side by side
+  dcimsum space [NAME...] [--count N] [--height U] [--watts W] [--weight KG] [--model M]
+                [--room ROOM] [--spread [--per-rack N]] [--two-feeds] [--cool] [--why] [--json]
+                [--reserve NAME [--first NAME] [--until DAY]]
+                                        find racks that take new devices, or those named, with the
+                                        units they go into and what is left of the rack after them;
+                                        --reserve keeps the units found first for them
+  dcimsum reserve list | add | set | fill | end | export
+                                        the units reserved for what is to come, and putting it in
+                                        (dcimsum reserve -h for how)
   dcimsum move NAME... --rack R [--u N] [--bay 2/4] [--force] | --out
                                         move devices, all of them or none
   dcimsum delete NAME... [--with-cables] [--yes]
@@ -469,6 +479,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = setModelCmd(args[1:], stdout, stderr)
 	case "spares":
 		err = sparesCmd(args[1:], stdout, stderr)
+	case "space":
+		err = spaceCmd(args[1:], stdout, stderr)
+	case "reserve":
+		err = reserveCmd(args[1:], stdout, stderr)
 	case "add-racks":
 		err = addRacksCmd(args[1:], stdout, stderr)
 	case "copy-rack":

@@ -190,6 +190,8 @@ type Ref struct {
 	Entity string `json:"entity"`
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
+	// By is whose it is, for units somebody reserved.
+	By string `json:"by,omitempty" doc:"Of a reservation: whom it is for."`
 }
 
 // uniqueColumns reads the table and columns from SQLite's message for a broken UNIQUE

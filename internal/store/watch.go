@@ -49,7 +49,7 @@ const (
 
 // watchedCodes are the kinds found here.
 var watchedCodes = []string{health.RackPowerOver, health.RackWeightOver, health.SpareLow, health.ClusterUnreachable, health.NetBoxFailed,
-	health.SecretStoreError, health.BackupFailed, health.SecretOld, health.ServerLost, health.DataDisk, health.AlertFailed}
+	health.SecretStoreError, health.BackupFailed, health.SecretOld, health.ServerLost, health.DataDisk, health.AlertFailed, model.ReservationOver}
 
 // placedIssue is an issue and what it is of.
 type placedIssue struct {
@@ -244,6 +244,13 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
+
+	// Units still held for something that did not come by its day.
+	late, err := reservationsOver(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, late...)
 
 	rows, err = q.QueryContext(ctx, "SELECT p.room_id, p.name, p.quantity, p.minimum FROM spares p WHERE "+spareLow)
 	if err != nil {

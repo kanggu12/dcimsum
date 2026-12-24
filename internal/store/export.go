@@ -159,6 +159,8 @@ type RackMetrics struct {
 	LimitW *int64
 	// Units is its height and Used how many of them are in use, counted as the rack list does.
 	Units, Used int64
+	// Reserved is how many units are reserved and hold no device yet.
+	Reserved int64
 	// MaxKG is the weight it may hold, nil when nobody has said, and KG what the devices in it with a
 	// weight weigh together, nil when none has one. Without counts the devices that have none.
 	MaxKG, KG *float64
@@ -168,6 +170,10 @@ type RackMetrics struct {
 // AllRackMetrics is every rack for /metrics, by site, room and name.
 func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, error) {
 	used, err := unitsUsed(ctx, q, "")
+	if err != nil {
+		return nil, err
+	}
+	kept, err := reservedIn(ctx, q, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +198,7 @@ func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, e
 			rows.Close()
 			return nil, err
 		}
-		r.Used, r.KG, r.Without = used[id], heavy[id].kg, heavy[id].without
+		r.Used, r.Reserved, r.KG, r.Without = used[id], kept[id].units, heavy[id].kg, heavy[id].without
 		if d := draws[id]; d != nil {
 			r.Watts = &d.watts
 		}

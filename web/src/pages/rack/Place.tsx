@@ -16,8 +16,10 @@ import { Sheet, useToast } from "../../components/Layer";
 import { ModelField } from "../../components/ModelField";
 import { RackLoad } from "../../components/RackLoad";
 import { useT } from "../../i18n";
+import { useKept } from "../../components/kept";
 import { addressesFrom } from "../../lib/ip";
 import { blockers, fitRack, inWay, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
+import { isKept, type Fill, type Kept } from "../../lib/reserve";
 import { useSheetUnit } from "../../lib/unit";
 import { useUnsaved } from "../../components/Unsaved";
 import { rackKeys, type Move, type Place } from "./move";
@@ -34,7 +36,8 @@ export const useRackDevices = (id: number | null) => useQuery({ ...rackDevices(i
 
 // PlaceDrawing is the rack with the devices drawn where they would stand. A free unit pressed is
 // where they start. A move step of a work order draws its device with it too.
-export function PlaceDrawing({ rack, inRack, ghosts, face, onStart }: { rack: S["Rack"]; inRack: Device[]; ghosts: Ghost[]; face: Face; onStart: (s: Spot) => void }) {
+// kept is the units reserved in it; one that is being given another place is left out by who draws it.
+export function PlaceDrawing({ rack, inRack, ghosts, face, kept, onStart }: { rack: Pick<S["Rack"], "name" | "height_u">; inRack: Device[]; ghosts: Ghost[]; face: Face; kept?: readonly Kept[]; onStart: (s: Spot) => void }) {
   const { t } = useT();
   const fit = useMemo(() => fitRack(rack.height_u, inRack), [rack.height_u, inRack]);
   const byId = useMemo(() => new Map(inRack.map((d) => [d.id, d])), [inRack]);
@@ -48,23 +51,28 @@ export function PlaceDrawing({ rack, inRack, ghosts, face, onStart }: { rack: S[
         <span className="mono">{rack.name}</span>
         <span className="text-ink-3">{t(`rack.${face}`)}</span>
       </div>
-      <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={uh} compact moving={moving} ghosts={ghosts} onAdd={onStart} addWords={t("rack.place.here")} />
+      <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={uh} compact moving={moving} ghosts={ghosts} kept={kept} onAdd={onStart} addWords={t("rack.place.here")} />
     </div>
   );
 }
 
+// wayOf parts what is in the way: the devices, and the reservations of others.
+const wayOf = (list: Ghost[]) => ({ names: list.filter((d) => !isKept(d)).map((d) => d.name), reserved: list.filter(isKept).map((d) => d.name) });
+
 // Why is what stands in the way of the devices where they are drawn, with the switch that puts
 // them there anyway.
-function Why({ names, above, none, force, onForce }: { names: string[]; above: boolean; none?: string; force: boolean; onForce: (v: boolean) => void }) {
+function Why({ names, reserved = [], above, none, force, onForce }: { names: string[]; reserved?: string[]; above: boolean; none?: string; force: boolean; onForce: (v: boolean) => void }) {
   const { t } = useT();
-  if (!names.length && !above && !none) return null;
+  if (!names.length && !reserved.length && !above && !none) return null;
   return (
     <div className="flex flex-col gap-2.5" role="status">
       <div className="flex items-start gap-2.5">
         <span className={`dot mt-1.5 ${none ? "dot-warn" : "dot-bad"}`} />
-        <span className="min-w-0 [overflow-wrap:anywhere]">{none ?? (above ? t("rack.place.above") : t("rack.place.blocked", { names: names.join(", ") }))}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {none ?? (above ? t("rack.place.above") : [names.length && t("rack.place.blocked", { names: names.join(", ") }), reserved.length && t("rack.place.reserved", { names: reserved.join(", ") })].filter(Boolean).join(" "))}
+        </span>
       </div>
-      {!none && !above && <Toggle checked={force} onChange={onForce} label={t("rack.place.force")} />}
+      {!none && !above && <Toggle checked={force} onChange={onForce} label={t(reserved.length && !names.length ? "rack.force.reserved" : "rack.place.force")} />}
     </div>
   );
 }
@@ -118,17 +126,19 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   const stays = useMemo(() => (there.data?.items ?? []).filter((d) => !devices.some((x) => x.id === d.id)), [there.data, devices]);
   // The bay pressed, for one device that takes a part of the width.
   const [bay, setBay] = useState<number | null>(null);
+  // Where units are reserved no place is offered; those of others are in the way.
+  const kept = useKept(to);
   const turned = useMemo(() => devices.map((d) => ({ ...d, face: face ?? d.face, bay: (devices.length === 1 && bay) || d.bay })), [devices, face, bay]);
   // Those of one rack keep the way they stand to each other; of several they may stand at the same
   // units, and go one over the other.
   const together = devices.every((d) => d.rack_id === devices[0]!.rack_id);
-  const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, stays, turned, together) : null), [rack, there.data, stays, turned, together]);
+  const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, [...stays, ...kept.mounts], turned, together) : null), [rack, there.data, stays, kept.mounts, turned, together]);
   // In their own rack they start where they are, so that nothing moves until a unit is chosen.
   const own = from && to === from.id ? Math.min(...devices.map((d) => (d.height_u > 0 && d.position_u) || Infinity)) : Infinity;
   const at = start === undefined ? (Number.isFinite(own) ? own : first) : start;
   const placed = useMemo(() => (at ? placeAll(turned, at, together) : []), [turned, at, together]);
   const same = !out && !!from && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && (d.position_u ?? null) === (p.position_u ?? null) && d.face === p.face && d.bay === p.bay));
-  const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
+  const { names: bad, reserved } = useMemo(() => wayOf(blockers<Ghost>([...stays, ...kept.theirs], placed)), [stays, kept.theirs, placed]);
   const above = !!rack && reaches(placed, rack.height_u);
   const options: Option<number>[] = [
     ...(devices.some((d) => d.rack_id != null) ? [{ value: 0, label: t("rack.place.out"), text: t("rack.place.out") }] : []),
@@ -149,7 +159,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
       setBusy(false);
     }
   };
-  const ready = out || (!!rack && at != null && !same && !above && (bad.length === 0 || force));
+  const ready = out || (!!rack && at != null && !same && !above && (bad.length + reserved.length === 0 || force));
   return (
     <Sheet
       title={devices.length === 1 ? t("rack.place.title", { name: devices[0]!.name }) : t("rack.place.title.n", { n: devices.length })}
@@ -194,7 +204,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
                 <Field label={t("device.face")}>{() => <Segmented<Face | ""> value={face ?? ""} onChange={(v) => v && setFace(v)} options={faces(t)} />}</Field>
               </div>
             )}
-            {rack && there.data && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+            {rack && there.data && <Why names={bad} reserved={reserved} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
             {rack && there.data && rack.id !== from?.id && <RackLoad rack={rack} devices={[...stays, ...devices]} />}
             <DeviceNames devices={devices} placed={placed} />
           </>
@@ -206,6 +216,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
               inRack={stays}
               ghosts={placed}
               face={face ?? "front"}
+              kept={kept.all}
               onStart={(s) => {
                 setStart(s.position_u);
                 if (s.bays > 1 && s.bays === devices[0]!.bays) setBay(s.bay);
@@ -237,9 +248,9 @@ function DeviceNames({ devices, placed }: { devices: { id: number; name: string;
   );
 }
 
-// Adding to a rack is one of three: a new device (the device form), one that is in no rack yet, or
-// several new ones. Each is a sheet of its own with the choice at its top.
-export const addModes = ["new", "outside", "many"] as const;
+// Adding to a rack is one of four: a new device (the device form), one that is in no rack yet,
+// several new ones, or units kept for what is to come. Each is a sheet of its own with the choice at its top.
+export const addModes = ["new", "outside", "many", "keep"] as const;
 export type AddMode = (typeof addModes)[number];
 
 export function AddModes({ mode, onMode }: { mode: AddMode; onMode: (m: AddMode) => void }) {
@@ -272,10 +283,11 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
   const list = [...loose, ...(found.data?.items ?? []).filter((d) => d.rack_id == null)];
   const stays = useMemo(() => inRack.filter((d) => !chosen.some((x) => x.id === d.id)), [inRack, chosen]);
   const turned = useMemo(() => chosen.map((d) => ({ ...d, face, position_u: null })), [chosen, face]);
-  const first = useMemo(() => (turned.length ? roomFor(rack.height_u, stays, turned, false) : null), [rack.height_u, stays, turned]);
+  const kept = useKept(rack.id);
+  const first = useMemo(() => (turned.length ? roomFor(rack.height_u, [...stays, ...kept.mounts], turned, false) : null), [rack.height_u, stays, kept.mounts, turned]);
   const at = start === undefined ? first : start;
   const placed = useMemo(() => (at ? placeAll(turned, at, false, start === undefined ? 1 : bay) : []), [turned, at, start, bay]);
-  const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
+  const { names: bad, reserved } = useMemo(() => wayOf(blockers<Ghost>([...stays, ...kept.theirs], placed)), [stays, kept.theirs, placed]);
   const above = reaches(placed, rack.height_u);
   const { hold, close, swap, question } = useUnsaved(chosen.length > 0, busy, onClose);
   // The list stops at the first 200: said, as the one looked for may be after them.
@@ -307,7 +319,7 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={go} disabled={busy || !chosen.length || at == null || above || (bad.length > 0 && !force)}>
+          <button className="btn btn-primary" onClick={go} disabled={busy || !chosen.length || at == null || above || (bad.length + reserved.length > 0 && !force)}>
             {t("rack.mount.go")}
           </button>
         </>
@@ -347,7 +359,7 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
               <StartField value={at ?? null} onChange={setStart} max={rack.height_u} />
               <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
             </div>
-            {chosen.length > 0 && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+            {chosen.length > 0 && <Why names={bad} reserved={reserved} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
             {chosen.some((d) => d.rack_id !== rack.id) && <RackLoad rack={rack} devices={[...stays, ...chosen]} />}
           </>
         }
@@ -357,6 +369,7 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
             inRack={stays}
             ghosts={placed}
             face={face}
+            kept={kept.all}
             onStart={(s) => {
               setStart(s.position_u);
               setBay(s.bay);
@@ -393,7 +406,8 @@ export type ManyPlan = {
   save: (items: S["DeviceInput"][]) => Promise<void>;
 };
 
-export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose, plan }: { rack: S["Rack"] | null; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void; plan?: ManyPlan }) {
+// fill is what it starts with when the devices of a reservation come: it ends once they are stored.
+export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose, plan, fill }: { rack: S["Rack"] | null; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void; plan?: ManyPlan; fill?: Fill }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -403,24 +417,26 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
   const rack = to ?? { id: 0, name: "", height_u: 0 };
   const stays = useMemo(() => (plan ? there.filter((d) => !plan.goes.has(d.id)) : there), [there, plan]);
   const inRack: Ghost[] = useMemo(() => (plan ? [...stays, ...plan.comes] : stays), [stays, plan]);
-  const [name, setName] = useState("");
-  const [count, setCount] = useState<number | null>(4);
-  const [kind, setKind] = useState<(typeof kinds)[number]>("server");
+  // The units of the reservation they come for are theirs; the others are in the way, but for one's own.
+  const kept = useKept(to?.id ?? null, fill?.reservation);
+  const [name, setName] = useState(fill?.name ?? "");
+  const [count, setCount] = useState<number | null>(fill?.count ?? 4);
+  const [kind, setKind] = useState<(typeof kinds)[number]>(fill?.kind ?? "server");
   const [status, setStatus] = useState<(typeof statuses)[number]>("active");
   const [role, setRole] = useState<number | null>(null);
-  const [maker, setMaker] = useState("");
-  const [model, setModel] = useState("");
+  const [maker, setMaker] = useState(fill?.maker ?? "");
+  const [model, setModel] = useState(fill?.model ?? "");
   // The addresses of the first; those after it have the ones that follow.
   const [host, setHost] = useState("");
   const [bmc, setBmc] = useState("");
-  const [height, setHeight] = useState<number | null>(spot?.height_u ?? 1);
-  const [weight, setWeight] = useState<number | null>(null);
-  const [bays, setBays] = useState(spot?.bays ?? 1);
+  const [height, setHeight] = useState<number | null>(fill?.height ?? spot?.height_u ?? 1);
+  const [weight, setWeight] = useState<number | null>(fill?.weight ?? null);
+  const [bays, setBays] = useState(fill?.bays ?? spot?.bays ?? 1);
   const [bay, setBay] = useState(spot?.bay ?? 1);
-  const [deep, setDeep] = useState(true);
-  const [face, setFace] = useState<Face>(spot?.face ?? "front");
+  const [deep, setDeep] = useState(fill?.deep ?? true);
+  const [face, setFace] = useState<Face>(fill?.face ?? spot?.face ?? "front");
   const [step, setStep] = useState<number | null>(null);
-  const [start, setStart] = useState<number | null | undefined>(spot?.position_u);
+  const [start, setStart] = useState<number | null | undefined>(fill?.start ?? spot?.position_u);
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
@@ -438,11 +454,11 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
     for (let u = 1; u <= rack.height_u; u++) {
       const row = from(u);
       if (reaches(row, rack.height_u)) return null;
-      if (blockers(inRack, row).length === 0) return u;
+      if (blockers<Ghost>([...inRack, ...kept.mounts], row).length === 0) return u;
     }
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rack.height_u, inRack, n, apart, bay, h, face, deep, bays]);
+  }, [rack.height_u, inRack, kept.mounts, n, apart, bay, h, face, deep, bays]);
   const at = standing ? 1 : start === undefined ? first : start;
   const row = at ? from(at) : [];
   // Set closer than they are high they would lie over each other, which the server refuses.
@@ -454,7 +470,7 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
   const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), host.trim(), bmc.trim(), height, weight, step]);
   const [blank] = useState(typed);
   const { hold, close, swap, question } = useUnsaved(typed !== blank, busy, onClose);
-  const bad = blockers(inRack, row).map((d) => d.name);
+  const { names: bad, reserved } = wayOf(blockers<Ghost>([...inRack, ...kept.theirs], row));
   const above = reaches(row, rack.height_u);
   const add = async () => {
     setBusy(true);
@@ -479,7 +495,7 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
     try {
       if (plan) await plan.save(items);
       else {
-        await call(api.POST("/devices/batch", { body: { items, force } }));
+        await call(api.POST("/devices/batch", { body: { items, force, ...(fill?.reservation ? { reservations: [fill.reservation] } : {}) } }));
         for (const k of rackKeys) void qc.invalidateQueries({ queryKey: [k] });
         toast(t("rack.many.done", { n: items.length }));
       }
@@ -518,13 +534,13 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={add} disabled={busy || !to || !name.trim() || n < 1 || !hosts || !bmcs || at == null || above || tight || (bad.length > 0 && !force)}>
+          <button className="btn btn-primary" onClick={add} disabled={busy || !to || !name.trim() || n < 1 || !hosts || !bmcs || at == null || above || tight || (bad.length + reserved.length > 0 && !force)}>
             {t(plan ? "work.step.plan_many" : "rack.many.go", { n })}
           </button>
         </>
       }
     >
-      {plan ? plan.head(swap) : <AddModes mode={mode} onMode={(m) => m !== mode && swap(() => onMode(m))} />}
+      {plan ? plan.head(swap) : fill ? null : <AddModes mode={mode} onMode={(m) => m !== mode && swap(() => onMode(m))} />}
       <Sides
         fields={
           <>
@@ -614,7 +630,7 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
                 </>
               )}
             </div>
-            {to && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+            {to && <Why names={bad} reserved={reserved} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
           </>
         }
         drawing={
@@ -624,6 +640,7 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
               inRack={stays}
               ghosts={[...(plan?.comes ?? []), ...(standing ? [] : row)]}
               face={face}
+              kept={kept.all}
               onStart={(s) => {
                 setStart(s.position_u);
                 if (s.bays > 1 && s.bays === bays) setBay(s.bay);

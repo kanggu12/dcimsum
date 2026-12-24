@@ -117,7 +117,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 |---|---|---|
 | **Looking** | | |
 | `get_overview` | viewer | counts of the whole installation, its sites and rooms |
-| `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cable labels, power circuits and panels, work orders and spare parts |
+| `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cable labels, power circuits and panels, work orders, spare parts and reservations |
 | **Devices** | | |
 | `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
@@ -126,7 +126,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_timeline` | viewer | how a device answered over time: when it failed, when it was off, and the issues it had |
 | `get_forecast` | viewer | when the file systems of a device are full, filling up as they did over the last week |
 | `get_serial_log` | operator | what the serial port of a device printed, or the lines of it with some words, where that is kept; for the role that may open consoles (`console.role`) |
-| `add_devices` | operator | adds devices, a patch panel with its paired ports |
+| `add_devices` | operator | adds devices, a patch panel with its paired ports; those that come for a reservation end it |
 | `update_devices` | operator | changes their record |
 | `move_devices` | operator | moves them to other units or racks, or out of their racks |
 | `delete_devices` | operator | deletes them |
@@ -139,10 +139,15 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `delete_spare` | operator | stops keeping a spare part |
 | **Racks** | | |
 | `list_racks` | viewer | racks with their space, power, weight, warmest inlet and health |
-| `get_rack` | viewer | what is in a rack, its free units and the links out of it |
-| `find_free_space` | viewer | racks with room, power and weight left for a device of a given height |
+| `get_rack` | viewer | what is in a rack, its free units, those reserved and the links out of it |
 | `add_racks` | operator | adds racks to a room |
 | `update_racks` | operator | changes racks |
+| **A place for new devices** | | |
+| `find_free_space` | viewer | racks that take new devices, with the units they go into, what is left of the rack after them and whether its circuits hold when one side fails; and why the others do not |
+| `list_reservations` | viewer | the units reserved for something that is to come, whom for and until when |
+| `reserve_units` | operator | reserves units, in one rack or several |
+| `update_reservation` | operator | moves a reservation, changes it or gives it another day |
+| `end_reservations` | operator | lets the units go |
 | **Power chain** | | |
 | `get_power_chain` | viewer | the sources, panels, circuits and PDUs with their load against their rating, left out while nothing was read, and what each rack has left of its budget |
 | `what_if_power_fails` | viewer | what goes dark and what is down to one feed when a source, panel, circuit or PDU fails, and the load that moves |
