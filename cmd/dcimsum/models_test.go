@@ -76,6 +76,9 @@ func TestModelCommands(t *testing.T) {
 	// A new device takes from its model what is not given.
 	ok("add", "r760-1", "--model", "PowerEdge R760", "--manufacturer", "Dell", "--weight", "31")
 	has(ok("device", "r760-1", "--json"), `"height_u": 2`, `"weight_kg": 31`, `"power_inlets": 2`)
+	// The one cord of a PDU is no power inlet of it.
+	ok("add", "pdu-1", "--model", "AP8941", "--manufacturer", "APC")
+	has(ok("device", "pdu-1", "--json"), `"kind": "pdu"`, `"pdu_outlets": 24`, `"power_inlets": null`)
 
 	file := filepath.Join(t.TempDir(), "models.csv")
 	ok("models", "--out", file)

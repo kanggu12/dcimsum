@@ -643,7 +643,8 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 		if !given["weight"] && known.WeightKG != nil {
 			*weight = *known.WeightKG
 		}
-		if !given["inlets"] && known.PowerInlets != nil {
+		// A PDU is fed by its circuit, and a patch panel by nothing.
+		if !given["inlets"] && known.PowerInlets != nil && *kind != "pdu" && *kind != "patch_panel" {
 			*inlets = *known.PowerInlets
 		}
 		if !given["pairs"] && *kind == "patch_panel" && known.PanelPorts != nil {
