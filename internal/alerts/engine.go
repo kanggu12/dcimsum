@@ -217,8 +217,23 @@ func (e *Engine) look(ctx context.Context) error {
 	}
 	now := e.now()
 	at := model.Millis(now.UnixMilli())
-	if err := e.store.Write(ctx, func(tx *sql.Tx) error { return e.store.SettleAlerts(ctx, tx, channels, at) }); err != nil {
+	never, err := e.store.NeverOpened(ctx, e.store.Read())
+	if err != nil {
 		return err
+	}
+	if err := e.store.Write(ctx, func(tx *sql.Tx) error {
+		for _, id := range never {
+			// Its issues are over, and nobody waits for it any more.
+			if err := e.store.DropTicket(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		return e.store.SettleAlerts(ctx, tx, channels, at)
+	}); err != nil {
+		return err
+	}
+	if len(never) > 0 {
+		e.ticketed()
 	}
 	var errs []error
 	for i := range channels {

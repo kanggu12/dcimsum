@@ -386,6 +386,13 @@ func (s *Store) OpenOf(ctx context.Context, q querier, ticket int64, now model.M
 	return open, all, err
 }
 
+// NeverOpened are the tickets that were to be opened for issues which are all over, and that nothing waits to open.
+func (s *Store) NeverOpened(ctx context.Context, q querier) ([]int64, error) {
+	return idsOf(ctx, q, `SELECT t.id FROM tickets t WHERE t.ticket_key = '' AND EXISTS (SELECT 1 FROM ticket_issues l WHERE l.ticket_id = t.id)
+		AND NOT EXISTS (SELECT 1 FROM ticket_issues l JOIN issues i ON i.id = l.issue_id WHERE l.ticket_id = t.id AND i.closed_at IS NULL)
+		AND NOT EXISTS (SELECT 1 FROM alert_sends w WHERE w.ticket_id = t.id AND w.state = 'waiting')`)
+}
+
 // DropTicket takes away one that was to be opened and will not be.
 func (s *Store) DropTicket(ctx context.Context, tx *sql.Tx, id int64) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM tickets WHERE id = ? AND ticket_key = ''", id)
@@ -516,13 +523,16 @@ func (s *Store) LinkWork(ctx context.Context, tx *sql.Tx, order int64, t *model.
 		_, err := tx.ExecContext(ctx, "UPDATE work_orders SET ticket_id = NULL WHERE id = ?", order)
 		return err
 	}
-	have, err := queryOne[model.Ticket](ctx, tx, ticketQuery+" WHERE channel_id = ? AND (ticket_key <> '' AND ticket_key = ? OR remote_id = ?) ORDER BY id DESC LIMIT 1", *t.ChannelID, t.Key, t.RemoteID)
+	// Its mark has the address that it was linked by in it: a Jira still knows a ticket by that after it was moved to
+	// another project and has another key.
+	ref := "linked-" + t.Kind + "-" + itoa(int(*t.ChannelID)) + "-" + t.RemoteID
+	have, err := queryOne[model.Ticket](ctx, tx, ticketQuery+" WHERE channel_id = ? AND (ticket_key <> '' AND ticket_key = ? OR remote_id = ? OR ref = ?) ORDER BY ref = ?, id DESC LIMIT 1", *t.ChannelID, t.Key, t.RemoteID, ref, ref)
 	id := int64(0)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		n := *t
 		now := model.Now()
-		n.Ref, n.By, n.CreatedAt, n.CheckAt = "linked-"+t.Kind+"-"+itoa(int(*t.ChannelID))+"-"+t.RemoteID, by, now, &now
+		n.Ref, n.By, n.CreatedAt, n.CheckAt = ref, by, now, &now
 		if id, err = s.AddTicket(ctx, tx, &n); err != nil {
 			return err
 		}
