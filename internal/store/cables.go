@@ -622,59 +622,18 @@ func (s *Store) CreatePrefix(ctx context.Context, tx *sql.Tx, in *model.PrefixIn
 	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
 		return 0, err
 	}
-	if err := mayTakeIn(ctx, tx, 0, in.CIDR); err != nil {
+	id, err := insertRow(ctx, tx, "prefixes", in)
+	if err != nil {
 		return 0, err
 	}
-	return insertRow(ctx, tx, "prefixes", in)
+	return id, noteRange(ctx, tx, id)
 }
 
-// mayTakeIn is whether the person may give the network id, 0 for a new one, this range: a network says which of its
-// addresses are in use, and one that takes in a network of another site would say so of that site. They are not told which
-// network it is.
-func mayTakeIn(ctx context.Context, tx *sql.Tx, id int64, cidr string) error {
-	if !limited(ctx) {
-		return nil
-	}
-	wide, err := netip.ParsePrefix(cidr)
-	if err != nil {
-		return nil
-	}
-	if id != 0 {
-		if err := mayChange(ctx, tx, "prefixes", id); err != nil {
-			return err
-		}
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT id, cidr, site_id FROM prefixes WHERE site_id IS NOT NULL")
-	if err != nil {
-		return err
-	}
-	sites := []int64{}
-	for rows.Next() {
-		var other, site int64
-		var c string
-		if err := rows.Scan(&other, &c, &site); err != nil {
-			rows.Close()
-			return err
-		}
-		if other == id {
-			if c == cidr {
-				// It has the range already.
-				return rows.Close()
-			}
-			continue
-		}
-		if p, err := netip.ParsePrefix(c); err == nil && wide.Bits() <= p.Bits() && wide.Contains(p.Addr()) {
-			sites = append(sites, site)
-		}
-	}
-	if err := closeRows(rows); err != nil || len(sites) == 0 {
-		return err
-	}
-	err = mayChange(ctx, tx, "sites", sites...)
-	var pe *PlaceError
-	if errors.As(err, &pe) || errors.Is(err, ErrNotFound) {
-		return &PlaceError{Detail: "The network takes in one of a site where you do not have the operator role."}
-	}
+// noteRange notes who gave a network its range: somebody who sees everything, or somebody of some places (see
+// AddressesInUse).
+func noteRange(ctx context.Context, tx *sql.Tx, id int64) error {
+	a := AccessOf(ctx)
+	_, err := tx.ExecContext(ctx, "UPDATE prefixes SET by_some = ? WHERE id = ?", a != nil && a.Narrow(), id)
 	return err
 }
 
@@ -686,10 +645,14 @@ func (s *Store) UpdatePrefix(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
 		return err
 	}
-	if err := mayTakeIn(ctx, tx, id, in.CIDR); err != nil {
+	var was string
+	if err := tx.QueryRowContext(ctx, "SELECT cidr FROM prefixes WHERE id = ?", id).Scan(&was); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	return updateRow(ctx, tx, "prefixes", id, version, in, func() (any, error) { return s.GetPrefix(ctx, seen{tx}, id) })
+	if err := updateRow(ctx, tx, "prefixes", id, version, in, func() (any, error) { return s.GetPrefix(ctx, seen{tx}, id) }); err != nil || was == in.CIDR {
+		return err
+	}
+	return noteRange(ctx, tx, id)
 }
 
 // DeletePrefix deletes a network; the addresses in it are not touched.
@@ -724,8 +687,9 @@ type AddressUser struct {
 
 // AddressesInUse gathers every address something has: devices' host, BMC and SNMP addresses, what
 // collection saw on interfaces, reservations, and the networks' gateways. An address that is in use in a place that the
-// person does not see is in use for them too, and by what is not said. One in a network of a site that they do not see is
-// left out, whatever wider or narrower network of theirs it is in as well.
+// person does not see is in use for them too, and by what is not said, in the networks that somebody wrote down for their
+// sites who sees everything. In a network of their own making it is left out, and so it is in one of a site that they do
+// not see: a network can be written down over any addresses, and would tell which of them others have.
 func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
 	a := AccessOf(ctx)
 	if a == nil || !a.Narrow() {
@@ -739,9 +703,12 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 	if err != nil {
 		return nil, err
 	}
-	others, err := networksElsewhere(ctx, q)
+	given, others, err := networksOf(ctx, q)
 	if err != nil {
 		return nil, err
+	}
+	in := func(list []netip.Prefix, ip netip.Addr) bool {
+		return slices.ContainsFunc(list, func(p netip.Prefix) bool { return p.Contains(ip) })
 	}
 	for address, uses := range all {
 		own := theirs[address]
@@ -749,7 +716,7 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 		// not when it is a reservation for that device or the network's word for its router.
 		if len(own) == 0 || len(own) < len(uses) && Conflicting(uses) {
 			ip, err := netip.ParseAddr(address)
-			if err == nil && !slices.ContainsFunc(others, func(p netip.Prefix) bool { return p.Contains(ip) }) {
+			if err == nil && in(given, ip) && !in(others, ip) {
 				own = append(own, AddressUser{Kind: "elsewhere"})
 			}
 		}
@@ -760,28 +727,42 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 	return all, nil
 }
 
-// networksElsewhere are the networks of the sites that the person does not see.
-func networksElsewhere(ctx context.Context, q querier) ([]netip.Prefix, error) {
-	sites, err := ids(ctx, q, "SELECT id FROM sites")
+// networksOf are the networks of the sites that the person sees, as far as somebody gave them who sees everything, and those
+// of the other sites.
+func networksOf(ctx context.Context, q querier) (given, others []netip.Prefix, err error) {
+	sites, err := idsOf(ctx, q, "SELECT id FROM sites")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	rows, err := q.QueryContext(Everything(ctx), "SELECT cidr FROM prefixes WHERE site_id IS NOT NULL AND site_id NOT IN ("+inList(append(sites, 0))+")")
+	rows, err := q.QueryContext(Everything(ctx), "SELECT cidr, site_id, by_some FROM prefixes WHERE site_id IS NOT NULL")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []netip.Prefix
 	for rows.Next() {
 		var c string
-		if err := rows.Scan(&c); err != nil {
+		var site int64
+		var some bool
+		if err := rows.Scan(&c, &site, &some); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
-		if p, err := netip.ParsePrefix(c); err == nil {
-			out = append(out, p)
+		p, err := netip.ParsePrefix(c)
+		if err != nil {
+			continue
+		}
+		if !slices.Contains(sites, site) {
+			others = append(others, p)
+		} else if !some {
+			given = append(given, p)
 		}
 	}
-	return out, closeRows(rows)
+	return given, others, closeRows(rows)
+}
+
+// UsedAddresses are all addresses that something has, whoever asks: for the first free one, which is not one that somebody
+// else has. What has them is told to nobody who does not see it (AddressesInUse).
+func UsedAddresses(ctx context.Context, q querier) (map[string][]AddressUser, error) {
+	return addressesInUse(Everything(ctx), q)
 }
 
 func addressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {

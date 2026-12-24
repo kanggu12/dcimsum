@@ -83,12 +83,16 @@ func (s *Server) registerNetwork(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			used, err := store.UsedAddresses(ctx, q)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
 			found := store.AddressesIn(p, all, in.Q, in.Conflicts)
 			out := &AddressesOutput{}
 			out.Body.Prefix = *p
 			out.Body.Total = len(found)
 			out.Body.Conflicts = int(p.Conflicts)
-			out.Body.FirstFree = store.FirstFree(p, all)
+			out.Body.FirstFree = store.FirstFree(p, used)
 			from := min(in.Offset, len(found))
 			to := len(found)
 			if in.Limit > 0 {
