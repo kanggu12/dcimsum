@@ -31,7 +31,7 @@ var placed = map[string]string{
 	"listDeviceModels": "", "getDeviceModel": "", "getModelDraw": "", "getModelFacts": "", "searchModelLibrary": "", "listModelMakers": "", "exportDeviceModels": "",
 
 	"getOverview": "", "getWall": "", "search": "", "getPlaceGraph": "", "getRackGraph": "", "listLimits": "", "setLimits": "",
-	"listTeams": "", "getTeam": "teams", "listTeamUsage": "", "exportTeamUsage": "",
+	"listTeams": "", "getTeam": "teams", "assignTeam": "", "listTeamUsage": "", "exportTeamUsage": "",
 	"listSites": "", "getSite": "sites", "updateSite": "sites",
 	"listRooms": "", "getRoom": "rooms", "createRoom": "", "updateRoom": "rooms", "saveLayout": "rooms", "addRacks": "rooms",
 	"getRoomPicture": "rooms", "putRoomPicture": "rooms", "deleteRoomPicture": "rooms", "drawRoomPlan": "rooms",

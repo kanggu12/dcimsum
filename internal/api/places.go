@@ -57,6 +57,8 @@ func (s *Server) registerPlaces(api huma.API) {
 
 	type RacksInput struct {
 		RoomID int64  `query:"room_id" minimum:"0" doc:"Only the racks of this room."`
+		Team   int64  `query:"team" minimum:"0" doc:"Only the racks of this team."`
+		NoTeam bool   `query:"no_team" doc:"Only the racks of no team."`
 		Q      string `query:"q" maxLength:"200" doc:"Words that must each be in the rack's name, row, notes or tags, or in its room's name."`
 		Limit  int    `query:"limit" minimum:"0" maximum:"10000" doc:"At most this many; all of them when left out."`
 		Stats  bool   `query:"stats" doc:"With each rack what its devices say together: their power, the warmest air they take in, and how many have an issue, disagree with their record or could not be collected."`
@@ -64,7 +66,7 @@ func (s *Server) registerPlaces(api huma.API) {
 	huma.Register(api, op("listRacks", http.MethodGet, "/racks", viewer, "List racks", "Places"),
 		func(ctx context.Context, in *RacksInput) (*List[model.Rack], error) {
 			q := s.store.Read()
-			v, err := s.store.ListRacks(ctx, q, store.RackFilter{RoomID: in.RoomID, Q: in.Q, Limit: in.Limit})
+			v, err := s.store.ListRacks(ctx, q, store.RackFilter{RoomID: in.RoomID, TeamID: in.Team, NoTeam: in.NoTeam, Q: in.Q, Limit: in.Limit})
 			if err == nil && in.Stats {
 				stats, failed := s.store.RackStatsOf(ctx, q, 0)
 				if failed != nil {

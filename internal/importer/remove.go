@@ -100,6 +100,34 @@ func (r *remover) carriedAlong() error {
 			}
 		}
 	}
+	// Someone's own racks and devices would be of no team without it.
+	for id := range r.ours["team"] {
+		team, err := st.GetTeamFields(ctx, tx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		racks, err := st.ListRacks(ctx, tx, store.RackFilter{TeamID: id})
+		if err != nil {
+			return err
+		}
+		for _, k := range racks {
+			if !ours("rack", k.ID) {
+				r.problem("rack", k.Name, "in_use", "it is of the example's team "+team.Name)
+			}
+		}
+		devices, _, err := st.ListDevices(ctx, tx, store.DeviceFilter{TeamID: id})
+		if err != nil {
+			return err
+		}
+		for _, d := range devices {
+			if d.TeamID != nil && !ours("device", d.ID) {
+				r.problem("device", d.Name, "in_use", "it is of the example's team "+team.Name)
+			}
+		}
+	}
 	// Photos go with their rack or device, and the example has none.
 	for from := 0; ; {
 		photos, total, err := st.ListPhotos(ctx, tx, store.PhotoFilter{Offset: from})

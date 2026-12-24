@@ -1,0 +1,95 @@
+package api
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Racks and devices are given to a team, one at a time or many at once, and are found by it. A device in a rack of a team
+// is of that team, but for one that has its own.
+func TestThingsOfTeams(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	o := e.user(a, "otto", "operator")
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	id := func(r reply) int64 { return int64(r.want(t, 201).body["id"].(float64)) }
+	research := id(a.do("POST", "/teams", map[string]any{"name": "Research", "mark": "RES"}))
+	web := id(a.do("POST", "/teams", map[string]any{"name": "Web"}))
+	o.do("POST", "/teams", map[string]any{"name": "Mine"}).want(t, 403)
+	// Two of one name there are not.
+	a.do("POST", "/teams", map[string]any{"name": "research"}).want(t, 409)
+	var racks, devices []int64
+	for i, name := range []string{"A01", "A02", "A03"} {
+		racks = append(racks, id(o.do("POST", "/racks", map[string]any{"room_id": 1, "name": name, "x_mm": i * 600, "y_mm": 0})))
+		devices = append(devices, id(o.do("POST", "/devices", map[string]any{"name": "cn0" + fmt.Sprint(i+1), "kind": "server", "rack_id": racks[i], "position_u": 1})))
+	}
+	devices = append(devices, id(o.do("POST", "/devices", map[string]any{"name": "loose", "kind": "server"})))
+
+	r := o.do("POST", "/teams/assign", map[string]any{"team_id": research, "racks": racks[:2]}).want(t, 200)
+	if r.body["racks"] != 2.0 || r.body["devices"] != 0.0 {
+		t.Errorf("%s", r.raw)
+	}
+	o.do("POST", "/teams/assign", map[string]any{"team_id": web, "devices": []int64{devices[1], devices[3]}}).want(t, 200)
+	// Again it is nothing new, and says so.
+	if r = o.do("POST", "/teams/assign", map[string]any{"team_id": web, "devices": []int64{devices[1]}}).want(t, 200); r.body["devices"] != 0.0 {
+		t.Errorf("%s", r.raw)
+	}
+	names := func(path string) string {
+		var out []string
+		for _, it := range a.do("GET", path, nil).want(t, 200).body["items"].([]any) {
+			out = append(out, it.(map[string]any)["name"].(string))
+		}
+		if !strings.Contains(path, "sort") {
+			slices.Sort(out)
+		}
+		return strings.Join(out, " ")
+	}
+	for path, want := range map[string]string{
+		fmt.Sprintf("/racks?team=%d", research):   "A01 A02",
+		"/racks?no_team=true":                     "A03",
+		fmt.Sprintf("/devices?team=%d", research): "cn01",
+		fmt.Sprintf("/devices?team=%d", web):      "cn02 loose",
+		"/devices?no_team=true":                   "cn03",
+		// Those of no team come last either way.
+		"/devices?sort=team":  "cn01 cn02 loose cn03",
+		"/devices?sort=-team": "loose cn02 cn01 cn03",
+	} {
+		if got := names(path); got != want {
+			t.Errorf("%s: %s, want %s", path, got, want)
+		}
+	}
+	d := a.do("GET", fmt.Sprintf("/devices/%d", devices[0]), nil).want(t, 200)
+	if of := d.body["team"].(map[string]any); of["name"] != "Research" || of["inherited"] != true || d.body["team_id"] != nil {
+		t.Errorf("the team of a device by its rack: %v", d.body["team"])
+	}
+	if hits := a.do("GET", "/search?q=resea", nil).want(t, 200).body["items"].([]any); len(hits) != 1 || hits[0].(map[string]any)["entity"] != "team" {
+		t.Errorf("found: %v", hits)
+	}
+	// The team page counts them.
+	team := a.do("GET", fmt.Sprintf("/teams/%d", web), nil).want(t, 200)
+	if team.body["devices"] != 2.0 || team.body["racks"] != 0.0 || team.body["racks_in"] != 1.0 || team.body["units_used"] != 1.0 {
+		t.Errorf("%s", team.raw)
+	}
+
+	// All of them or none: with one that is not there nothing changes.
+	o.do("POST", "/teams/assign", map[string]any{"team_id": 0, "racks": []int64{racks[0], 999}}).want(t, 404)
+	o.do("POST", "/teams/assign", map[string]any{"team_id": 77, "racks": racks}).want(t, 422)
+	o.do("POST", "/teams/assign", map[string]any{"team_id": web}).want(t, 422)
+	if got := names(fmt.Sprintf("/racks?team=%d", research)); got != "A01 A02" {
+		t.Errorf("after one that was refused: %s", got)
+	}
+	// Many devices at once, as with their other fields, and the audit log has it.
+	v := a.do("GET", fmt.Sprintf("/devices/%d", devices[2]), nil).want(t, 200)
+	o.do("POST", "/devices/bulk", map[string]any{"items": []any{map[string]any{"id": devices[2], "version": v.body["version"]}}, "set": map[string]any{"team_id": research}}).want(t, 200)
+	if got := names("/devices?no_team=true"); got != "" {
+		t.Errorf("of no team: %s", got)
+	}
+	// Without its team everything is there, and of none.
+	a.do("DELETE", fmt.Sprintf("/teams/%d", research), nil, "If-Match", a.do("GET", fmt.Sprintf("/teams/%d", research), nil).header.Get("ETag")).want(t, 204)
+	if got := names("/racks?no_team=true"); got != "A01 A02 A03" {
+		t.Errorf("after the team is gone: %s", got)
+	}
+}

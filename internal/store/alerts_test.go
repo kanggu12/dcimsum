@@ -560,7 +560,7 @@ func TestAlertsOfAChannelTurnedOff(t *testing.T) {
 func TestAlertConditions(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
-	var gpuRole, site, room, other, rack int64
+	var gpuRole, site, room, other, rack, own, lent int64
 	write(t, s, func(tx *sql.Tx) (err error) {
 		if gpuRole, err = s.CreateRole(ctx, tx, &model.DeviceRoleInput{Name: "GPU node"}); err != nil {
 			return err
@@ -574,12 +574,19 @@ func TestAlertConditions(t *testing.T) {
 		if other, err = s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "Hall B", WidthMM: 10000, DepthMM: 10000, TileMM: 600}); err != nil {
 			return err
 		}
-		if rack, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: room, Name: "A01", WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{"front"}}); err != nil {
+		// A rack of one team, with a device in no rack that is of another.
+		if own, err = s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: "Research"}}); err != nil {
+			return err
+		}
+		if lent, err = s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: "Web"}}); err != nil {
+			return err
+		}
+		if rack, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: room, Name: "A01", Owner: model.Owner{TeamID: &own}, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{"front"}}); err != nil {
 			return err
 		}
 		g, w := device("gpu01"), device("web01")
 		g.RoleID, g.Tags, g.RackID = &gpuRole, model.Tags{"ml", "prod"}, &rack
-		w.Kind = "switch"
+		w.Kind, w.TeamID = "switch", &lent
 		one, err := s.CreateDevice(ctx, tx, &g, false)
 		if err != nil {
 			return err
@@ -618,6 +625,8 @@ func TestAlertConditions(t *testing.T) {
 		"all but a rack":        {func(f *model.AlertChannelFields) { f.Except.RackIDs = []int64{rack} }, "backup.failed link spare.low"},
 		"a role":                {func(f *model.AlertChannelFields) { f.Only.RoleIDs = []int64{gpuRole} }, "gpu_ecc"},
 		"all but a role":        {func(f *model.AlertChannelFields) { f.Except.RoleIDs = []int64{gpuRole} }, "backup.failed link rack.power_over spare.low"},
+		"a team, by its rack":   {func(f *model.AlertChannelFields) { f.Only.TeamIDs = []int64{own} }, "gpu_ecc rack.power_over"},
+		"all but a team":        {func(f *model.AlertChannelFields) { f.Except.TeamIDs = []int64{lent} }, "backup.failed gpu_ecc rack.power_over spare.low"},
 		"a tag, and a rack's":   {func(f *model.AlertChannelFields) { f.Only.Tags = []string{"front", "ml"} }, "gpu_ecc rack.power_over"},
 		"all but a tag":         {func(f *model.AlertChannelFields) { f.Except.Tags = []string{"prod"} }, "backup.failed link rack.power_over spare.low"},
 		"a kind of device":      {func(f *model.AlertChannelFields) { f.Only.Kinds = []string{"switch"} }, "link"},

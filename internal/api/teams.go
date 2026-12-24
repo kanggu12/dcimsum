@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"net/http"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // UsageTime is the time that the use of teams is asked for.
@@ -64,6 +66,8 @@ func (s *Server) registerTeams(api huma.API) {
 		read: viewer, write: admin, del: admin,
 	}).register(s, api)
 
+	s.registerAssign(api, tag)
+
 	type UsageOutput struct {
 		Body struct {
 			From  model.Millis      `json:"from"`
@@ -106,6 +110,106 @@ func (s *Server) registerTeams(api huma.API) {
 		}
 		kind := map[string]string{"csv": typeCSV, "xlsx": typeXLSX}[in.Format]
 		return &FileOutput{ContentType: kind, ContentDisposition: `attachment; filename="teams-` + from.Format("2006-01") + "." + in.Format + `"`, Body: b.Bytes()}, nil
+	})
+}
+
+// registerAssign declares giving many racks and devices to a team at once.
+func (s *Server) registerAssign(api huma.API, tag string) {
+	type AssignInput struct {
+		Body struct {
+			TeamID  int64   `json:"team_id" minimum:"0" doc:"The team; 0 takes them from the one they are of."`
+			Racks   []int64 `json:"racks,omitempty" maxItems:"5000" nullable:"false" doc:"Racks, by their ids. The devices in them that have no team of their own go with them."`
+			Devices []int64 `json:"devices,omitempty" maxItems:"5000" nullable:"false" doc:"Devices, by their ids, to be of the team whatever rack they are in."`
+		}
+	}
+	type AssignOutput struct {
+		Body struct {
+			Racks   int `json:"racks" doc:"How many racks are of another team than before."`
+			Devices int `json:"devices" doc:"How many devices are."`
+		}
+	}
+	as := op("assignTeam", http.MethodPost, "/teams/assign", operator, "Give racks and devices to a team, all of them or none", tag)
+	huma.Register(api, as, func(ctx context.Context, in *AssignInput) (*AssignOutput, error) {
+		if len(in.Body.Racks)+len(in.Body.Devices) == 0 {
+			return nil, fieldProblem("racks", "required", "Name the racks or the devices.")
+		}
+		team := zeroNil(in.Body.TeamID)
+		same := func(a *int64) bool { return a == nil && team == nil || a != nil && team != nil && *a == *team }
+		var racks []int64
+		var devices []model.Device
+		err := s.store.Write(ctx, func(tx *sql.Tx) error {
+			for _, id := range in.Body.Racks {
+				before, err := s.store.GetRack(ctx, store.Seen(tx), id)
+				if err != nil {
+					return err
+				}
+				if same(before.TeamID) {
+					// Asked for what is so already, they may still not have the right to say so.
+					if err := s.store.MayChange(ctx, tx, "racks", id); err != nil {
+						return err
+					}
+					continue
+				}
+				k := before.RackInput
+				k.TeamID = team
+				if err := s.store.UpdateRack(ctx, tx, id, before.Version, &k); err != nil {
+					return err
+				}
+				after, err := s.store.GetRack(ctx, store.Seen(tx), id)
+				if err != nil {
+					return err
+				}
+				racks = append(racks, id)
+				if err := s.audit(ctx, tx, &edit{Action: "update", Entity: "rack", ID: id, Summary: after.Name, Before: before, After: after}); err != nil {
+					return err
+				}
+			}
+			var was, is []any
+			for _, id := range in.Body.Devices {
+				before, err := s.store.GetDevice(ctx, store.Seen(tx), id)
+				if err != nil {
+					return err
+				}
+				if same(before.TeamID) {
+					if err := s.store.MayChange(ctx, tx, "devices", id); err != nil {
+						return err
+					}
+					continue
+				}
+				d := before.DeviceInput
+				d.TeamID = team
+				if err := s.store.UpdateDevice(ctx, tx, id, before.Version, &d, true); err != nil {
+					return err
+				}
+				after, err := s.store.GetDevice(ctx, store.Seen(tx), id)
+				if err != nil {
+					return err
+				}
+				b, a := changedFields(before, after)
+				was, is, devices = append(was, b), append(is, a), append(devices, *after)
+			}
+			if len(devices) == 0 {
+				return nil
+			}
+			return s.audit(ctx, tx, &edit{Action: "bulk", Entity: "device", ID: soleDevice(devices), Summary: deviceNames(devices), Before: was, After: is})
+		})
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		if len(racks) > 0 {
+			s.events.ChangedAll("rack", racks)
+		}
+		if len(devices) > 0 {
+			ids := make([]int64, len(devices))
+			for i, d := range devices {
+				ids[i] = d.ID
+			}
+			s.events.ChangedAll("device", ids)
+		}
+		s.audited()
+		out := &AssignOutput{}
+		out.Body.Racks, out.Body.Devices = len(racks), len(devices)
+		return out, nil
 	})
 }
 

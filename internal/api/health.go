@@ -75,6 +75,7 @@ func (s *Server) registerHealth(api huma.API) {
 		Device int64   `query:"device" minimum:"0"`
 		Room   int64   `query:"room" minimum:"0"`
 		Rack   int64   `query:"rack" minimum:"0"`
+		Team   int64   `query:"team" minimum:"0" doc:"Only faults of the devices and the racks of this team."`
 		From   int64   `query:"from" minimum:"0" doc:"Only faults that began or ended since this time, in milliseconds since 1970."`
 		To     int64   `query:"to" minimum:"0" doc:"Only faults that began or ended up to this time."`
 		Limit  int     `query:"limit" minimum:"1" maximum:"1000" default:"200"`
@@ -87,7 +88,7 @@ func (s *Server) registerHealth(api huma.API) {
 			if in.Code != "" && !health.Known(in.Code) {
 				return nil, fieldProblem("code", "invalid", "There is no kind of fault called "+in.Code+".")
 			}
-			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Limit: in.Limit, Offset: in.Offset,
+			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, TeamID: in.Team, Limit: in.Limit, Offset: in.Offset,
 				Group: in.Group, Site: in.Site, IDs: in.ID, Told: in.Told}
 			if len(in.ID) > 0 || in.Told != "" {
 				// Whoever follows the link of an alert is to see what became of it.
@@ -121,6 +122,7 @@ func (s *Server) registerHealth(api huma.API) {
 		Device int64  `query:"device" minimum:"0"`
 		Room   int64  `query:"room" minimum:"0"`
 		Rack   int64  `query:"rack" minimum:"0"`
+		Team   int64  `query:"team" minimum:"0" doc:"Only faults of the devices and the racks of this team."`
 		GraphTime
 	}
 	huma.Register(api, op("getIssuesGraph", http.MethodGet, "/issues/graph", viewer, "How many faults began and ended over time", "Health"),
@@ -129,7 +131,7 @@ func (s *Server) registerHealth(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, Group: in.Group, Site: in.Site, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack}
+			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, Group: in.Group, Site: in.Site, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, TeamID: in.Team}
 			if in.Acked != "" {
 				yes := in.Acked == "yes"
 				f.Acked = &yes

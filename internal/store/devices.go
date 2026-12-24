@@ -18,10 +18,13 @@ import (
 type DeviceFilter struct {
 	// Q is words to find in the name, addresses, serials, asset tag, description, tags and the
 	// hostname and serial collection saw.
-	Q       string
-	Status  []string
-	Kind    []string
-	RoleID  int64
+	Q      string
+	Status []string
+	Kind   []string
+	RoleID int64
+	// TeamID is devices of a team, their own or by their rack, and NoTeam those of none.
+	TeamID  int64
+	NoTeam  bool
 	RoomID  int64
 	RackID  int64
 	Tag     string
@@ -70,6 +73,7 @@ var sortColumns = map[string][]string{
 	"kind":       {"d.kind"},
 	"rack":       {"r.name", "d.position_u DESC"},
 	"host_ip":    {"d.host_ip"},
+	"team":       {"iif(1 = 1, (SELECT t.name FROM teams t WHERE t.id = " + teamOf + "), NULL)", "d.name"},
 	"updated_at": {"d.updated_at"},
 	"created_at": {"d.created_at"},
 	// How a device is doing. One that was never read comes last either way.
@@ -128,6 +132,9 @@ func orderBy(sort string) string {
 	return strings.Join(out, ", ")
 }
 
+// teamOf is the SQL for the team a device d is of, with its rack as r: its own, or else its rack's.
+const teamOf = "ifnull(d.team_id, r.team_id)"
+
 // deviceColumns are the device's own columns with the d. prefix, for queries that join.
 func deviceColumns() string {
 	cols := columnsOf(reflect.TypeFor[model.Device]())
@@ -172,6 +179,12 @@ func (f DeviceFilter) where() (string, []any) {
 	}
 	if f.RoleID != 0 {
 		conds, args = append(conds, "d.role_id = ?"), append(args, f.RoleID)
+	}
+	if f.TeamID != 0 {
+		conds, args = append(conds, teamOf+" = ?"), append(args, f.TeamID)
+	}
+	if f.NoTeam {
+		conds = append(conds, teamOf+" IS NULL")
 	}
 	if f.RoomID != 0 {
 		conds, args = append(conds, roomOf+" = ?"), append(args, f.RoomID)

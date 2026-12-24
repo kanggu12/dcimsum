@@ -396,6 +396,7 @@ var rolesNeeded = map[string]string{
 	"GET /teams/usage/export":                    viewer,
 	"POST /teams":                                admin,
 	"PUT /teams/{id}":                            admin,
+	"POST /teams/assign":                         operator,
 	"DELETE /teams/{id}":                         admin,
 }
 

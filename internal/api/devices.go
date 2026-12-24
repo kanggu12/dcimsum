@@ -24,6 +24,8 @@ type DeviceFilters struct {
 	Status  []string `query:"status" maxItems:"6" uniqueItems:"true" enum:"active,planned,staged,offline,decommissioning,failed"`
 	Kind    []string `query:"kind" maxItems:"9" uniqueItems:"true" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
 	Role    int64    `query:"role" minimum:"0"`
+	Team    int64    `query:"team" minimum:"0" doc:"Only devices of this team: its own, and those in its racks that are of no other."`
+	NoTeam  bool     `query:"no_team" doc:"Only devices of no team."`
 	Room    int64    `query:"room" minimum:"0"`
 	Rack    int64    `query:"rack" minimum:"0"`
 	Tag     string   `query:"tag" maxLength:"100"`
@@ -41,13 +43,13 @@ type DeviceFilters struct {
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	Mounted     bool    `query:"mounted" doc:"Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
-	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen."`
+	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen."`
 	// By the days of their lives (life.go).
 	LifeFilters
 }
 
 func (in *DeviceFilters) filter() store.DeviceFilter {
-	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
+	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, TeamID: in.Team, NoTeam: in.NoTeam, RoomID: in.Room, RackID: in.Rack,
 		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Cluster: in.Cluster, Node: in.Node, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
 		WarrantyWithin: in.WarrantyWithin, WarrantyMonth: in.WarrantyMonth, WarrantyEnded: in.WarrantyEnded, SupportEnded: in.SupportEnded, Sort: in.Sort}
 }
@@ -630,6 +632,7 @@ func uniq[T comparable](v []T) []T {
 type BulkSet struct {
 	Status         *string  `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
 	RoleID         *int64   `json:"role_id,omitempty" minimum:"0" doc:"0 takes the role away."`
+	TeamID         *int64   `json:"team_id,omitempty" minimum:"0" doc:"0 leaves them to the team of their rack."`
 	AccessPathID   *int64   `json:"access_path_id,omitempty" minimum:"0" doc:"0 reaches the devices straight."`
 	CollectEnabled *bool    `json:"collect_enabled,omitempty"`
 	SerialLog      *bool    `json:"serial_log,omitempty" doc:"Whether what their serial ports print is kept."`
@@ -765,6 +768,9 @@ func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
 	}
 	if set.RoleID != nil {
 		d.RoleID = zeroNil(*set.RoleID)
+	}
+	if set.TeamID != nil {
+		d.TeamID = zeroNil(*set.TeamID)
 	}
 	if set.AccessPathID != nil {
 		d.AccessPathID = zeroNil(*set.AccessPathID)

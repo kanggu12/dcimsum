@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -912,6 +913,14 @@ func (s *Store) TeamsUsage(ctx context.Context, q querier, from, to model.Millis
 	teams, err := teamRefs(ctx, q)
 	if err != nil {
 		return nil, err
+	}
+	if a := AccessOf(ctx); a != nil && a.Narrow() {
+		// Of another team, whose name they see on a rack, there is nothing to tell them.
+		mine, err := s.AllIDs(Wholly(ctx), q, "teams")
+		if err != nil {
+			return nil, err
+		}
+		maps.DeleteFunc(teams, func(id int64, _ *model.TeamRef) bool { return !mine[id] })
 	}
 	// Whole hours, those that began in the time asked for.
 	lo, hi := (int64(from)+hourMS-1)/hourMS, (int64(to)-1)/hourMS

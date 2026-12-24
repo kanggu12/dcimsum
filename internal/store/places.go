@@ -464,6 +464,9 @@ func nonNil[T any](list []T) []T {
 // RackFilter is which racks ListRacks gives; what is empty leaves nothing out.
 type RackFilter struct {
 	RoomID int64
+	// TeamID is racks of a team, and NoTeam those of none.
+	TeamID int64
+	NoTeam bool
 	// Q is words that must each be in the rack's name, row, notes or tags, or in its room's name.
 	Q     string
 	Limit int
@@ -476,6 +479,12 @@ func (s *Store) ListRacks(ctx context.Context, q querier, f RackFilter) ([]model
 	var args []any
 	if f.RoomID != 0 {
 		conds, args = append(conds, "room_id = ?"), append(args, f.RoomID)
+	}
+	if f.TeamID != 0 {
+		conds, args = append(conds, "team_id = ?"), append(args, f.TeamID)
+	}
+	if f.NoTeam {
+		conds = append(conds, "team_id IS NULL")
 	}
 	words := strings.Fields(f.Q)
 	for _, w := range words {

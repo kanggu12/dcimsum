@@ -37,7 +37,7 @@ type AlertChannelFields struct {
 	Codes   Tags    `db:"codes" json:"codes,omitempty" maxItems:"100" nullable:"false" doc:"Only these kinds of fault, beside those of groups; none in both is every kind."`
 	Groups  Tags    `db:"code_groups" json:"groups,omitempty" maxItems:"20" nullable:"false" enum:"access,hardware,power,capacity,software,warranty,dcimsum" doc:"Only the kinds of fault of these groups, those that join a group later among them."`
 	// Only and Except are by what the fault is of. All of Only has to hold, and none of Except.
-	Only   AlertDevices `db:"match_only" json:"only,omitempty" doc:"Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."`
+	Only   AlertDevices `db:"match_only" json:"only,omitempty" doc:"Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind, and one of a room no team."`
 	Except AlertExcept  `db:"match_except" json:"except,omitempty" doc:"Leave out the faults that one of these holds for."`
 	Hours  AlertHours   `db:"hours" json:"hours,omitempty" doc:"When it tells; with no days, always. What it does not tell then it tells when its time comes, if it is still wrong."`
 
@@ -70,6 +70,7 @@ type AlertChannelFields struct {
 type AlertDevices struct {
 	RackIDs []int64  `json:"rack_ids,omitempty" maxItems:"500" nullable:"false"`
 	RoleIDs []int64  `json:"role_ids,omitempty" maxItems:"100" nullable:"false"`
+	TeamIDs []int64  `json:"team_ids,omitempty" maxItems:"100" nullable:"false" doc:"The team that the device is of, by itself or by its rack, or the rack for a fault of a rack."`
 	Tags    []string `json:"tags,omitempty" maxItems:"100" nullable:"false" doc:"One of these tags; for a fault of a rack, of the rack."`
 	Kinds   []string `json:"kinds,omitempty" maxItems:"20" nullable:"false" enum:"server,switch,storage,pdu,ups,cooling,sensor,patch_panel,other"`
 	Names   []string `json:"names,omitempty" maxItems:"100" nullable:"false" doc:"The device's name, or the rack's for a fault of a rack; * stands for any text, as in gpu*."`

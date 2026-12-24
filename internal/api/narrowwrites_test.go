@@ -120,6 +120,8 @@ func changes(q parts) []change {
 		{op: "createDevice", method: "POST", path: "/devices", body: m("name", "newteam"+q.n, "kind", "server", "rack_id", q.rack, "position_u", 29, "team_id", q.team)},
 		{op: "createDevices", method: "POST", path: "/devices/batch", body: m("items", list(m("name", "batch"+q.n, "kind", "server", "rack_id", q.rack, "position_u", 28)))},
 		{op: "bulkUpdateDevices", method: "POST", path: "/devices/bulk", body: m("items", list(m("id", q.device, "version", 0)), "set", m("status", "active"))},
+		{op: "assignTeam", method: "POST", path: "/teams/assign", body: m("team_id", q.team, "devices", list(q.device))},
+		{op: "assignTeam", method: "POST", path: "/teams/assign", body: m("team_id", q.team, "racks", list(q.rack))},
 		{op: "moveDevices", method: "POST", path: "/devices/move", body: m("items", list(m("id", q.device, "version", 0, "rack_id", q.rack, "position_u", 20)))},
 		{op: "createCable", method: "POST", path: "/cables", body: m("a", end(q.device, "p1"), "b", end(q.other, "p2"))},
 		{op: "connectPorts", method: "POST", path: "/cables/connect", body: m("links", list(m("a", end(q.device, "p3"), "b", end(q.other, "p4"))))},

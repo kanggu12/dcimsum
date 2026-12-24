@@ -415,8 +415,10 @@ type IssueFilter struct {
 	DeviceID int64
 	RoomID   int64
 	RackID   int64
-	Level    string
-	Code     string
+	// TeamID is faults of what is a team's: its devices and its racks.
+	TeamID int64
+	Level  string
+	Code   string
 	// IDs are these faults alone, and Told those that a message to a channel told of, by its key.
 	IDs  []int64
 	Told string
@@ -456,6 +458,9 @@ func (f IssueFilter) where() (string, []any) {
 	if f.RackID != 0 {
 		// The faults of its devices and its own.
 		add("r.id = ?", f.RackID)
+	}
+	if f.TeamID != 0 {
+		add(teamOf+" = ?", f.TeamID)
 	}
 	if f.Level != "" {
 		add("i.level = ?", f.Level)
