@@ -94,6 +94,15 @@ export async function run({ page: other, theme, locale, shot }) {
   await go(`${env}/trends`, "main svg");
   await take("makers-room-trends", true);
 
+  // One that answers and whose maker is not known: its facts have only who it is.
+  await page.route(`**/api/v1/devices/${at["env-1"]}/facts`, async (r) => {
+    const said = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...said, facts: said.facts.filter((f) => !f.key.startsWith("env.")) } });
+  });
+  await go(env, "main p a.btn");
+  await take("makers-unlisted");
+  await page.unroute(`**/api/v1/devices/${at["env-1"]}/facts`);
+
   await page.goto(`${base}/plan/${hall}`);
   await page.locator("svg [data-probe]").first().waitFor({ timeout: 10000 }).catch(() => {});
   await take("makers-plan");

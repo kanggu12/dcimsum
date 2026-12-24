@@ -63,7 +63,7 @@ function For({ d }: { d: Definition }) {
   return said.length ? <>{said.join(", ")}</> : <span className="text-ink-3">{t("defs.for_none")}</span>;
 }
 
-export function Definitions({ me, list, adding, given, onAdd, onAdded, onImport }: { me: S["Me"]; list: ListQ<Definition>; adding: boolean; given: Input | null; onAdd: () => void; onAdded: () => void; onImport: ReactNode }) {
+export function Definitions({ me, list, adding, given, device, onAdd, onAdded, onImport }: { me: S["Me"]; list: ListQ<Definition>; adding: boolean; given: Input | null; device: number; onAdd: () => void; onAdded: () => void; onImport: ReactNode }) {
   const { t } = useT();
   const [open, setOpen] = useState<Definition | null>(null);
   const admin = can(me, "admin");
@@ -122,6 +122,7 @@ export function Definitions({ me, list, adding, given, onAdd, onAdded, onImport 
           key={open ? open.id : given ? "given" : "new"}
           of={open ?? undefined}
           given={open ? null : given}
+          device={open ? 0 : device}
           onClose={() => {
             setOpen(null);
             onAdded();
@@ -202,7 +203,8 @@ const shape = (d?: Definition, given?: Input | null): Form => {
 // plain is a form without the keys of its rows, to tell whether something was changed.
 const plain = (f: Form) => JSON.stringify({ ...f, entries: f.entries.map(({ key: _key, ...e }) => e) });
 
-function DefinitionForm({ of: d, given, onClose }: { of?: Definition; given: Input | null; onClose: () => void }) {
+// device is the one a new definition is tried on to begin with, from a link on its page.
+function DefinitionForm({ of: d, given, device, onClose }: { of?: Definition; given: Input | null; device: number; onClose: () => void }) {
   const { t, locale } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -215,14 +217,16 @@ function DefinitionForm({ of: d, given, onClose }: { of?: Definition; given: Inp
   const [browsing, setBrowsing] = useState(false);
   // The row whose fields are open: one at a time, as its result stands on every row's own line.
   const [open, setOpen] = useState<number | null>(null);
-  const [on, setOn] = useState<{ id: number; name: string } | null>(d?.devices[0] ?? null);
+  const [on, setOn] = useState<{ id: number; name?: string } | null>(d?.devices[0] ?? (device ? { id: device } : null));
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
   const setEntry = (key: number, v: Partial<EntryForm>) => setF((x) => ({ ...x, entries: x.entries.map((e) => (e.key === key ? { ...e, ...v } : e)) }));
   const body = (f: Form): Input => ({
     name: f.name.trim(), description: f.description.trim(), object_id: f.object_id.trim().replace(/^\./, ""), device_ids: f.devices.map((x) => x.id), entries: f.entries.map((e) => entryOf(e, facts.get(e.fact))),
   });
   // What the device chosen for trying says it is, as it last did.
+  const known = useQuery({ queryKey: ["device", on?.id ?? 0], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: on!.id } } })), enabled: !!on && !on.name });
   const said = useQuery({ queryKey: ["device", on?.id ?? 0, "facts"], queryFn: () => call(api.GET("/devices/{id}/facts", { params: { path: { id: on!.id } } })), enabled: !!on });
+  const onName = on?.name ?? known.data?.name ?? "";
   const objectID = said.data?.facts.find((x) => x.key === "snmp.object_id")?.value;
 
   // Each answer is of the row as it was then: a row changed since has none.
@@ -353,7 +357,7 @@ function DefinitionForm({ of: d, given, onClose }: { of?: Definition; given: Inp
       </FormSection>
 
       <FormSection title={t("defs.which")}>
-        <Field label={t("defs.object_id")} optional hint={t("defs.object_id.hint", { found: on && typeof objectID === "string" ? t("defs.object_id.found", { name: on.name, id: objectID }) : "" }).trim()} error={fe("object_id")} className="col-span-2">
+        <Field label={t("defs.object_id")} optional hint={t("defs.object_id.hint", { found: on && typeof objectID === "string" ? t("defs.object_id.found", { name: onName, id: objectID }) : "" }).trim()} error={fe("object_id")} className="col-span-2">
           {(id) => (
             <span className="flex gap-3">
               <input id={id} className="field mono" autoComplete="off" spellCheck={false} maxLength={255} placeholder="1.3.6.1.4.1.32473.9" value={f.object_id} onChange={(e) => set({ object_id: e.target.value })} aria-invalid={!!fe("object_id")} />
@@ -373,7 +377,7 @@ function DefinitionForm({ of: d, given, onClose }: { of?: Definition; given: Inp
         </Field>
       </FormSection>
 
-      {browsing && on && <Browse on={on} taken={new Set(f.entries.map((e) => e.oid.trim()))} onTake={(oid) => setOpen(add({ oid }))} full={full} onClose={() => setBrowsing(false)} />}
+      {browsing && on && <Browse on={{ id: on.id, name: onName }} taken={new Set(f.entries.map((e) => e.oid.trim()))} onTake={(oid) => setOpen(add({ oid }))} full={full} onClose={() => setBrowsing(false)} />}
       {deleting && d && (
         <Confirm
           title={t("defs.delete.title", { name: d.name })}

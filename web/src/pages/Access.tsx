@@ -146,7 +146,7 @@ export default function Access({ me }: { me: S["Me"] }) {
         <Route
           path="snmp"
           element={
-            <Definitions me={me} list={definitions} adding={adding === "snmp"} given={given} onAdd={() => setAdding("snmp")} onImport={<ImportButton onRead={setGiven} />} onAdded={() => (setAdding(null), setGiven(null))} />
+            <Definitions me={me} device={aim.device} list={definitions} adding={adding === "snmp"} given={given} onAdd={() => setAdding("snmp")} onImport={<ImportButton onRead={setGiven} />} onAdded={() => (setAdding(null), setGiven(null))} />
           }
         />
         <Route path="keys" element={<Keys me={me} hostKeys={hostKeys} pins={pins} />} />

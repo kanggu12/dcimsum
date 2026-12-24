@@ -8,6 +8,7 @@ import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
+import { can } from "../../components/Header";
 import { useLimit } from "../../components/Limits";
 import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Two, Warm } from "../../components/Mini";
 import { NodeDot, NodeReason } from "../../components/NodeState";
@@ -138,6 +139,9 @@ function Nodes() {
   );
 }
 
+// The kinds that are read over SNMP by the lists of their makers.
+const bySNMP = new Set(["pdu", "ups", "cooling", "sensor"]);
+
 // The metrics behind the tiles, all in one question.
 const behind = ["cpu.busy", "memory.used", "filesystem.used", "gpu.busy", "gpu.temp", "net.rx", "net.tx", "power.draw", "temp.inlet"];
 const behindPDU = [...behind, "temp.sensor", "humidity"];
@@ -172,7 +176,7 @@ export function rowsOf<T extends { wide?: boolean }>(cells: T[]): { cell: T; spa
 export function Now() {
   const ctx = useT();
   const { t, locale } = ctx;
-  const { device: d } = useDevice();
+  const { device: d, me } = useDevice();
   const facts = useFacts(d.id);
   const limit = useLimit(d.id);
   const o = d.observed;
@@ -405,7 +409,10 @@ export function Now() {
   const off = o.power_state === "off" && !o.power_stale;
   const silent = off ? "" : [o.reading_stale && "SSH", o.power_stale && "BMC", o.snmp_stale && "SNMP"].filter(Boolean).join(", ");
   const seen = { ssh: o.ssh_seen_at, bmc: o.bmc_seen_at, snmp: o.snmp_seen_at };
-  if (cells.length === 0 && d.issues.length === 0 && d.nodes.length === 0 && !silent) return null;
+  // One that answers and says nothing of what its kind is there for: its maker is not one of those known here,
+  // and an admin can say how it is read.
+  const unlisted = bySNMP.has(d.kind) && o.snmp_seen_at && !o.snmp_stale && facts.data && !facts.data.facts.some((f) => /^(pdu|ups|cooling|env)\./.test(f.key));
+  if (cells.length === 0 && d.issues.length === 0 && d.nodes.length === 0 && !silent && !unlisted) return null;
   return (
     <section className="panel mb-4 overflow-hidden">
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
@@ -418,6 +425,16 @@ export function Now() {
       </div>
       <Issues />
       <Nodes />
+      {unlisted && (
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-soft px-4 py-3 text-ink-2 sm:px-5">
+          {t("now.unlisted")}
+          {can(me, "admin") && (
+            <Link to={`/access/snmp?new=1&device=${d.id}`} className="btn btn-sm">
+              {t("access.add.snmp")}
+            </Link>
+          )}
+        </p>
+      )}
       {/* Cells of one ruled grid: each draws the line at its right and its foot, and the last ones'
           fall outside the pane and are cut. */}
       <ul hidden={cells.length === 0} className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-12">

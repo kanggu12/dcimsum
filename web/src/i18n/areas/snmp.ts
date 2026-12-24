@@ -62,6 +62,7 @@ export default {
     "factval.ups.self_test.none": "None yet",
     "look.of_rating": "Current / rating",
 
+    "now.unlisted": "It answers over SNMP, but dcimsum has no list of values for its maker.",
     "now.banks": "Highest breaker load",
     "now.probes.temperature": "Temperature",
     "now.probes.humidity": "Humidity",
@@ -276,6 +277,7 @@ export default {
     "factval.ups.self_test.none": "한 적 없음",
     "look.of_rating": "전류 / 정격",
 
+    "now.unlisted": "SNMP로 응답하지만 이 제조사의 값 목록이 dcimsum에 없습니다.",
     "now.banks": "최고 차단기 부하율",
     "now.probes.temperature": "온도",
     "now.probes.humidity": "습도",

@@ -141,6 +141,17 @@ export default async function (t) {
     await sheet.waitFor();
     await t.check("reader: an operator reads a definition and has no way to change it", (await sheet.getByRole("button", { name: /Save|Try|Browse|Delete/ }).count()) === 0 && (await sheet.innerText()).includes(`${own}.3.1.2`), (await sheet.innerText()).replaceAll("\n", " "));
     const answer = await page.evaluate(async (id) => (await fetch("/api/v1/snmp/walk", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": (await (await fetch("/api/v1/auth/me")).json()).csrf }, body: JSON.stringify({ device_id: id, oid: "1.3.6.1" }) })).status, pdu);
+    // A device whose maker is not known here: its facts have only who it is.
+    const { page: one } = await t.open("admin", "/devices");
+    await one.route(`**/api/v1/devices/${id("env-1")}/facts`, async (r) => {
+      const said = await (await r.fetch()).json();
+      await r.fulfill({ json: { ...said, facts: said.facts.filter((f) => !f.key.startsWith("env.")) } });
+    });
+    await one.goto(`${t.base}/devices/${id("env-1")}`);
+    await one.getByText("dcimsum has no list of values for its maker").waitFor();
+    await one.locator("main").getByRole("link", { name: "New definition" }).click();
+    const form = one.locator("aside[role=dialog]");
+    await t.check("reader: a device of a maker that is not known leads an admin to a definition of it", await waitFor(async () => /env-1/.test(await form.getByRole("button", { name: "Try on" }).innerText())), await form.innerText());
     await t.check("reader: nor to look around in a device", answer === 403, String(answer));
     const audit = await api.get("/audit?limit=200");
     await t.check("reader: who looked where is in the audit log", audit.items.some((a) => a.action === "device.snmp_walk" && a.summary.includes("1.3.6.1.4.1")), JSON.stringify(audit.items.slice(0, 5).map((a) => a.action)));

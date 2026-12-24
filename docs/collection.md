@@ -174,7 +174,8 @@ Measured with recorded and pretend devices that took 20 ms over each answer:
 ### A device of another maker
 
 A PDU, a UPS, a cooling unit or a sensor that none of these lists fits is read by a definition: which devices it is for,
-and what each of their values is. **Access**, **SNMP definitions** has them, for an admin to change:
+and what each of their values is. **Access**, **SNMP definitions** has them, for an admin to change, and the page of a device that answers
+and says nothing of its kind leads there:
 
 1. **New definition**, and under **Try on** one of the devices, which has its address and credential already.
 2. **Browse** shows what the device answers under the maker's own numbers. **Add** takes a value, and **Add column** the
