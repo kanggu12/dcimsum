@@ -170,6 +170,11 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
             <Field label={t("take.until")} optional error={fe("until")}>
               {(id) => <DateField id={id} value={f.until ?? ""} onChange={(v) => set({ until: v || null })} invalid={!!fe("until")} />}
             </Field>
+            {!reservation && (
+              <div className="col-span-2 -mt-1.5 flex flex-wrap gap-2.5">
+                <DayPicks from={today} value={f.until ?? ""} onPick={(v) => set({ until: v })} />
+              </div>
+            )}
             {/* One past its day is given another by one press, or let go from the foot of the sheet. */}
             {reservation?.over && reservation.until && (
               <div className="col-span-2 flex flex-wrap items-center gap-2.5" data-late="">
@@ -285,7 +290,7 @@ const picks = [
 export function DayPicks({ from, value, onPick }: { from: string; value: string; onPick: (day: string) => void }) {
   const { t } = useT();
   return picks.map(([days, words, n]) => (
-    <button key={days} type="button" className="btn btn-sm" aria-pressed={value === daysOn(from, days)} onClick={() => onPick(daysOn(from, days))}>
+    <button key={days} type="button" className="btn btn-pick btn-sm" aria-pressed={value === daysOn(from, days)} onClick={() => onPick(daysOn(from, days))}>
       {t(words, { n })}
     </button>
   ));

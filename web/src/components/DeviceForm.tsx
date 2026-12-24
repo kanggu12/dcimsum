@@ -179,8 +179,11 @@ export function DeviceForm({
   one,
   circuit: first,
   reservation,
+  at,
 }: {
   device?: S["Device"];
+  // at is the field the form opens on, for what brought somebody here: an address that is missing.
+  at?: "host_ip";
   initial?: Partial<In>;
   // head is what stands over the form: the choice of other ways to add. It is given a way to
   // leave the form that asks first when something was typed.
@@ -261,6 +264,12 @@ export function DeviceForm({
   // Beside the units: of no height, and so in no unit.
   const standing = f.height_u === 0;
   const nameField = useRef<HTMLInputElement>(null);
+  const hostField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (at !== "host_ip") return;
+    hostField.current?.scrollIntoView({ block: "center" });
+    hostField.current?.focus({ preventScroll: true });
+  }, [at]);
   // The unit the next of several was looked for from: the one the last of them took.
   const [from, setFrom] = useState(1);
 
@@ -552,7 +561,7 @@ export function DeviceForm({
         )}
         {!standing && (
           <>
-            <Field label={t("device.position")} error={fe("position_u")}>
+            <Field label={t("device.position")} hint={f.rack_id ? undefined : t("device.position.none")} error={fe("position_u")}>
               {(id) => (
                 <input id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={(e) => (setFound(false), num("position_u")(e))} aria-invalid={!!fe("position_u")} />
               )}
@@ -685,7 +694,7 @@ export function DeviceForm({
             {(id) => <Toggle id={id} checked={f.collect_enabled ?? true} onChange={(v) => set("collect_enabled", v)} />}
           </Field>
           <Field label={t("device.host_ip")} hint={t("device.host_ip.hint")} error={fe("host_ip")}>
-            {(id) => <input id={id} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}
+            {(id) => <input id={id} ref={hostField} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}
           </Field>
           <Field label={t("device.ssh_port")} error={fe("ssh_port")}>
             {(id) => <input id={id} className="field mono" type="number" min={1} max={65535} placeholder="22" value={f.ssh_port ?? ""} onChange={usual("ssh_port")} aria-invalid={!!fe("ssh_port")} />}

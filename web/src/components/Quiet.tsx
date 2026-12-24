@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, call, type S } from "../api/client";
+import { api, call, ifMatch, type S } from "../api/client";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
 import { daysText } from "../lib/days";
@@ -53,13 +53,14 @@ type Scope = "all" | "room" | "rack" | "device";
 // What the sheet is opened for: one thing, or nothing in particular.
 export type QuietFor = { scope: "room" | "rack" | "device"; id: number; name: string; place: Place };
 
-type Form = { scope: Scope; rooms: number[]; racks: number[]; devices: { id: number; name: string }[]; later: boolean; start: string; length: string; end: string; weekly: boolean; days: number[]; reason: string };
+type Form = { scope: Scope | ""; rooms: number[]; racks: number[]; devices: { id: number; name: string }[]; later: boolean; start: string; length: string; end: string; weekly: boolean; days: number[]; reason: string };
 
 export function QuietSheet({ about, operator, onClose }: { about?: QuietFor; operator: boolean; onClose: () => void }) {
   const { t } = useT();
   const list = useQuiet();
+  const [changing, setChanging] = useState<S["QuietTime"] | null>(null);
   const items = (list.data?.items ?? []).filter((q) => !about || covers(q, about.place));
-  const rows = list.error && !list.data ? <ErrorNote error={list.error} retry={() => list.refetch()} /> : <QuietList items={items} about={about} operator={operator} waiting={!list.data} />;
+  const rows = list.error && !list.data ? <ErrorNote error={list.error} retry={() => list.refetch()} /> : <QuietList items={items} about={about} operator={operator} waiting={!list.data} onChange={setChanging} />;
   if (!operator)
     return (
       <Sheet title={t("quiet.title")} subtitle={about?.name} onClose={onClose}>
@@ -72,11 +73,13 @@ export function QuietSheet({ about, operator, onClose }: { about?: QuietFor; ope
         )}
       </Sheet>
     );
-  return <QuietForm about={about} rows={rows} any={items.length > 0} onClose={onClose} />;
+  // One that is changed has the sheet to itself, with all it is for, and gives it back to the list.
+  if (changing) return <QuietForm key={changing.id} was={changing} rows={null} any={false} onClose={() => setChanging(null)} />;
+  return <QuietForm key="new" about={about} rows={rows} any={items.length > 0} onClose={onClose} />;
 }
 
 // QuietList is what runs and what is to come, each with a button that ends it.
-function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][]; about?: QuietFor; operator: boolean; waiting: boolean }) {
+function QuietList({ items, about, operator, waiting, onChange }: { items: S["QuietTime"][]; about?: QuietFor; operator: boolean; waiting: boolean; onChange: (q: S["QuietTime"]) => void }) {
   const ctx = useT();
   const { t, tz } = ctx;
   const qc = useQueryClient();
@@ -137,9 +140,16 @@ function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][
               )}
             </div>
             {operator && (
-              <button className="btn btn-sm shrink-0" disabled={end.isPending} onClick={() => end.mutate(q)}>
-                {t(q.state === "coming" ? "quiet.drop" : "quiet.end")}
-              </button>
+              <span className="flex shrink-0 gap-2.5">
+                {scopeOf(q) && (
+                  <button className="btn btn-sm" disabled={end.isPending} onClick={() => onChange(q)}>
+                    {t("action.edit")}
+                  </button>
+                )}
+                <button className="btn btn-sm" disabled={end.isPending} onClick={() => end.mutate(q)}>
+                  {t(q.state === "coming" ? "quiet.drop" : "quiet.end")}
+                </button>
+              </span>
             )}
           </li>
         );
@@ -148,17 +158,30 @@ function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][
   );
 }
 
+// scopeOf is what a window is for, as the form has it; none where it is for things of several kinds, which only a program
+// makes.
+function scopeOf(q: S["QuietTime"]): Scope | null {
+  if (q.scope !== "many") return q.scope as Scope;
+  const kinds = [q.room_ids?.length && "room", q.rack_ids?.length && "rack", q.device_ids?.length && "device"].filter(Boolean);
+  return kinds.length === 1 ? (kinds[0] as Scope) : null;
+}
+
 const lengths = ["30", "60", "120", "240", "1440"] as const;
 
-function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: React.ReactNode; any: boolean; onClose: () => void }) {
+function QuietForm({ about, was, rows, any, onClose }: { about?: QuietFor; was?: S["QuietTime"]; rows: React.ReactNode; any: boolean; onClose: () => void }) {
   const { t, tz } = useT();
   const qc = useQueryClient();
   const toast = useToast();
   const me = useMe().data;
   // All of it is for those whose role holds everywhere. Who has some rooms begins with rooms, and a team with its racks.
   const scopes = (["all", "room", "rack", "device"] as const).filter((v) => (v === "all" ? everywhere(me, "operator") : v !== "room" || roomed(me, "operator")));
-  const [start] = useState<Form>(() => ({
-    scope: about?.scope ?? scopes[0]!, rooms: [], racks: [], devices: [], later: false, start: "", length: "120", end: "", weekly: false, days: [], reason: "",
+  // What it is for is asked and not taken for granted: by one press all alerts were off for two hours.
+  const [start] = useState<Form>(() => was ? {
+    scope: scopeOf(was) ?? "", rooms: was.room_ids?.length ? was.room_ids : was.room_id ? [was.room_id] : [], racks: was.rack_ids?.length ? was.rack_ids : was.rack_id ? [was.rack_id] : [],
+    devices: was.device_ids?.length ? was.device_ids.map((id) => ({ id, name: was.targets?.find((x) => x.scope === "device" && x.id === id)?.name ?? `#${id}` })) : was.device_id ? [{ id: was.device_id, name: was.name }] : [],
+    later: true, start: wallOf(new Date(was.starts_at!), tz), length: "set", end: wallOf(new Date(was.ends_at), tz), weekly: !!was.weekdays?.length, days: was.weekdays ?? [], reason: was.reason ?? "",
+  } : ({
+    scope: about?.scope ?? "", rooms: [], racks: [], devices: [], later: false, start: "", length: "120", end: "", weekly: false, days: [], reason: "",
   }));
   const [f, setF] = useState(start);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
@@ -174,21 +197,20 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
   // Every week it is a day long at most: the next one would begin before it is over.
   const long = f.weekly && !!from && !!till && till.getTime() - from.getTime() > 86_400_000;
   const state = useSave({
-    run: () =>
-      call(
-        api.POST("/quiet-times", {
-          body: {
-            ...(f.scope === "all" ? {} : { [`${f.scope}_ids`]: picked }),
-            ...(f.weekly ? { weekdays: f.days } : {}),
-            // Left out, it starts by the server's clock and not by this machine's.
-            ...(f.later ? { starts_at: from!.toISOString() } : {}),
-            ends_at: till!.toISOString(),
-            reason: f.reason.trim(),
-          },
-        }),
-      ),
+    version: was?.version ?? 0,
+    run: (version) => {
+      const body: S["QuietTimeInput"] = {
+        ...(f.scope === "all" ? {} : { [`${f.scope}_ids`]: picked }),
+        ...(f.weekly ? { weekdays: f.days } : {}),
+        // Left out, it starts by the server's clock and not by this machine's.
+        ...(f.later ? { starts_at: from!.toISOString() } : {}),
+        ends_at: till!.toISOString(),
+        reason: f.reason.trim(),
+      };
+      return was ? call(api.PUT("/quiet-times/{id}", { params: { path: { id: was.id } }, body, headers: ifMatch(version) })) : call(api.POST("/quiet-times", { body }));
+    },
     done: (q) => {
-      toast(f.weekly ? t("quiet.added.weekly", { name: q.name || t("quiet.scope.all"), days: daysText(t, q.weekdays ?? []) }) : t("quiet.added", { name: q.name || t("quiet.scope.all"), at: shortTime(q.ends_at, tz) }));
+      toast(was ? t("quiet.saved") : f.weekly ? t("quiet.added.weekly", { name: q.name || t("quiet.scope.all"), days: daysText(t, q.weekdays ?? []) }) : t("quiet.added", { name: q.name || t("quiet.scope.all"), at: shortTime(q.ends_at, tz) }));
       for (const k of ["quiet-times", "issues"]) qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
@@ -203,22 +225,22 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
   const ends = !from || !till ? "" : !f.weekly || !f.days.length ? t("quiet.ends", { at: wallOf(till, tz) }) : t("quiet.first", spanOf(...(firstOf(from, till, f.days, tz).map((d) => d.toISOString()) as [string, string]), tz));
   return (
     <EditSheet
-      title={t("quiet.title")}
-      subtitle={about?.name}
+      title={t(was ? "quiet.change" : "quiet.title")}
+      subtitle={was ? was.name || undefined : about?.name}
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={!!till && !order && !long && (f.scope === "all" || picked.length > 0) && (!f.weekly || f.days.length > 0)}
-      saveLabel={t("action.add")}
+      canSave={!!f.scope && !!till && !order && !long && (f.scope === "all" || picked.length > 0) && (!f.weekly || f.days.length > 0)}
+      saveLabel={was ? undefined : t("action.add")}
     >
-      <section className="mb-4 border-b border-line pb-5">{rows}</section>
+      {!was && <section className="mb-4 border-b border-line pb-5">{rows}</section>}
       <FormSection title={any ? t("quiet.add") : undefined}>
         <p className="col-span-2 text-ink-2">{t("quiet.body")}</p>
         {!about && (
           <div className="col-span-2">
             <div className="label">{t("quiet.field.scope")}</div>
-            <Segmented<Scope> label={t("quiet.field.scope")} value={f.scope} onChange={(v) => set({ scope: v })} options={scopes.map((v) => ({ value: v, label: t(`quiet.scope.${v}`) }))} />
-            <div className={f.scope === "all" ? "hidden" : "mt-2.5"}>
+            <Segmented<Scope | ""> label={t("quiet.field.scope")} value={f.scope} onChange={(v) => set({ scope: v })} options={scopes.map((v) => ({ value: v, label: t(`quiet.scope.${v}`) }))} />
+            <div className={f.scope === "all" || !f.scope ? "hidden" : "mt-2.5"}>
               {f.scope === "room" && <Several label={t("quiet.scope.room")} value={f.rooms} onChange={(v) => set({ rooms: v })} options={(me ? placesFor(me, "operator", rooms.data?.items ?? []) : []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />}
               {f.scope === "rack" && <Several label={t("quiet.scope.rack")} value={f.racks} onChange={(v) => set({ racks: v })} options={racksFor(me, racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name }))} />}
               {f.scope === "device" && (
@@ -264,7 +286,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           {(id) => <input id={id} className="field" maxLength={500} value={f.reason} onChange={(e) => set({ reason: e.target.value })} />}
         </Field>
       </FormSection>
-      {!about && (
+      {!about && !was && (
         <FormSection title={t("calendar.title")}>
           <div className="col-span-2">
             <QuietCalendar />

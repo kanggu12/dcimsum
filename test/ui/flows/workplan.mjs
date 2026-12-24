@@ -151,6 +151,30 @@ export default async function (t) {
     await t.check("move: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
   });
 
+  // Whoever plugs a power cable in knows the outlet: a step that has none asks for it on the phone, and it can be left open.
+  await t.step("the outlet of a power cable, at the rack", async () => {
+    const w = await api.post("/work-orders", { title: "Feed web1", kind: "other", state: "planned" });
+    const open = (port) => api.post(`/work-orders/${w.id}/steps`, { kind: "connect", face: "front", text: "", cable: { kind: "power", label: "", status: "connected", a: { device_id: web.id, port } } });
+    await open("PSU2");
+    await open("PSU3");
+    const hand = await t.open("admin", `/work/${w.id}/steps`, { ctx: { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true } });
+    const ask = hand.page.getByRole("alertdialog");
+    await hand.page.getByRole("button", { name: "Done", exact: true }).click();
+    await ask.getByText(/Where does web1 PSU2 .*go\?/).waitFor();
+    // The PDU of its rack is the only one, and so it is that one.
+    await t.check("outlet: the PDU of the rack is picked where there is one", await waitFor(async () => /pdu-1/.test(await ask.getByRole("button", { name: /PDU/ }).first().innerText()), 6000), await ask.innerText());
+    await ask.getByLabel("Outlet").fill("7");
+    await ask.getByRole("button", { name: "Done", exact: true }).click();
+    const cable = await waitFor(async () => (await api.get(`/cables?device_id=${web.id}&limit=100`)).items.find((c) => [c.a, c.b].some((e) => e?.port === "PSU2")), 6000);
+    await t.check("outlet: the cable is recorded with both its ends", [cable?.a, cable?.b].some((e) => e?.device_name === "pdu-1" && e.port === "7"), JSON.stringify(cable ?? null));
+    await waitFor(async () => /2 of 2|PSU3/.test(await hand.page.locator("main").innerText()), 6000);
+    await hand.page.getByRole("button", { name: "Done", exact: true }).click();
+    await ask.getByRole("button", { name: "Not known" }).click();
+    const bare = await waitFor(async () => (await api.get(`/cables?device_id=${web.id}&limit=100`)).items.find((c) => [c.a, c.b].some((e) => e?.port === "PSU3")), 6000);
+    await t.check("outlet: one that nobody knows is left open", !!bare && !bare.b, JSON.stringify(bare ?? null));
+    await t.check("outlet: no errors on the page", hand.page.errors.length === 0, hand.page.errors.join(" | "));
+  });
+
   await t.step("what a check found of a device", async () => {
     const c = await api.post("/rack-checks", { rack_id: p.rack.id });
     await api.put(`/rack-checks/${c.id}/marks/${web.id}`, { verdict: "missing", serial: "", note: "empty rails" });

@@ -197,13 +197,25 @@ export default async function (t) {
   await t.step("many devices at once", async () => {
     const { page } = await t.open("olive", "/devices?cols=cost_center,contract");
     for (const n of ["cn03", "cn04", "cn05"]) await page.getByRole("checkbox", { name: `Select ${n}` }).check();
-    await page.getByRole("button", { name: "Set fields" }).click();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
     const d = page.getByRole("alertdialog");
     await pick(page, d, "Pick a field", "Cost Center");
     await pick(page, d, "Cost Center", "CC-1000");
     await d.getByRole("button", { name: "Apply" }).click();
     const all = async (key, v) => (await Promise.all([2, 3, 4].map(async (i) => (await fieldsOf(made[i].id))[key]))).every((x) => x === v);
     await t.check("fields: the three have the value", await waitFor(() => all("cost_center", "CC-1000")));
+    // Tags, a role and a warranty in the same dialog, with one press: what is left alone stays.
+    for (const n of ["cn03", "cn04"]) await page.getByRole("checkbox", { name: `Select ${n}` }).check();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await d.getByLabel("Add tags").fill("batch-7");
+    await page.keyboard.press("Enter");
+    await d.getByLabel("Warranty until").fill("2030-06-30");
+    await d.getByRole("button", { name: "Apply" }).click();
+    const two = await waitFor(async () => {
+      const l = await Promise.all([2, 3].map((i) => api.get(`/devices/${made[i].id}`)));
+      return l.every((x) => x.tags?.includes("batch-7") && x.warranty_ends === "2030-06-30") && l;
+    });
+    await t.check("fields: tags and a warranty are given to several from the list", !!two && (await all("cost_center", "CC-1000")), JSON.stringify((two || []).map((x) => [x.name, x.tags, x.warranty_ends])));
   });
 
   await t.step("two devices beside each other", async () => {

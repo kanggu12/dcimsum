@@ -26,7 +26,7 @@ export function Picked<V extends string | number>({ list, onRemove }: { list: { 
       {list.map((x) => (
         <span key={x.value} className="tag max-w-full gap-1">
           <span className="truncate">{x.label}</span>
-          <button type="button" className="text-ink-3 hover:text-ink" onClick={() => onRemove(x.value)} aria-label={`- ${x.label}`}>
+          <button type="button" className="tap text-ink-3 hover:text-ink" onClick={() => onRemove(x.value)} aria-label={`- ${x.label}`}>
             <X size={12} />
           </button>
         </span>
@@ -43,7 +43,7 @@ export function Days({ value, onChange, label }: { value: number[]; onChange: (v
       {[1, 2, 3, 4, 5, 6, 7].map((d) => {
         const on = value.includes(d);
         return (
-          <button key={d} type="button" className="btn btn-sm btn-icon !w-full justify-center" aria-pressed={on} aria-label={t(`alerts.day.long.${d}`)} onClick={() => onChange(on ? value.filter((x) => x !== d) : [...value, d].sort())}>
+          <button key={d} type="button" className="btn btn-pick btn-sm btn-icon !w-full justify-center" aria-pressed={on} aria-label={t(`alerts.day.long.${d}`)} onClick={() => onChange(on ? value.filter((x) => x !== d) : [...value, d].sort())}>
             {t(`alerts.day.${d}`)}
           </button>
         );

@@ -14,6 +14,7 @@ import { DeviceForm, inputOf } from "../../components/DeviceForm";
 import { DevicePicker, type Extra } from "../../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
+import { useKept } from "../../components/kept";
 import { useToast } from "../../components/Layer";
 import { PortField } from "../../components/PortField";
 import { useT } from "../../i18n";
@@ -216,17 +217,20 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   );
   // What the other steps bring there is in the way as what stands there is.
   const takes = useMemo(() => [...stays, ...plan.comes], [stays, plan]);
-  const inWayOf = useMemo(() => blockers(takes, ghost).map((d) => d.name), [takes, ghost]);
+  // Where units are reserved no place is offered, and one that somebody else reserved is named: said at the rack alone, the
+  // cables were out by then.
+  const kept = useKept(f.kind === "move" ? f.rack : null);
+  const inWayOf = useMemo(() => blockers([...takes, ...kept.theirs], ghost).map((d) => d.name), [takes, kept.theirs, ghost]);
   const above = !!rack && ghost.some((g) => g.height_u > 0 && g.position_u + g.height_u - 1 > rack.height_u);
   // A rack picked with no unit yet gets the first one the device fits in, once both are known.
   const [seek, setSeek] = useState(!start.unit);
   useEffect(() => {
     if (!seek || f.kind !== "move" || f.unit.trim() || !rack || !there.data || !moved.data || moved.data.height_u <= 0) return;
-    const first = roomFor(rack.height_u, takes, [{ ...moved.data, face: f.face as Face }], true);
+    const first = roomFor(rack.height_u, [...takes, ...kept.mounts], [{ ...moved.data, face: f.face as Face }], true);
     setSeek(false);
     if (first) set({ unit: String(first) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seek, f.kind, f.unit, f.face, rack, there.data, moved.data, takes]);
+  }, [seek, f.kind, f.unit, f.face, rack, there.data, moved.data, takes, kept.mounts]);
   // The cables a device has in the rack it leaves, which stay plugged in there unless steps take
   // them out. Within its rack a device keeps them.
   const leaves = !!moved.data?.rack_id && !!f.rack && moved.data.rack_id !== f.rack;
@@ -442,7 +446,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
           }
           drawing={
             rack && there.data ? (
-              <PlaceDrawing rack={rack} inRack={stays} ghosts={[...plan.comes, ...ghost]} face={f.face as Face} onStart={(spot) => set({ unit: String(spot.position_u) })} />
+              <PlaceDrawing rack={rack} inRack={stays} ghosts={[...plan.comes, ...ghost]} kept={kept.all} face={f.face as Face} onStart={(spot) => set({ unit: String(spot.position_u) })} />
             ) : null
           }
         />

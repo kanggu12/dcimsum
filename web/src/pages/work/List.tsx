@@ -119,7 +119,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
         actions={operator && !none && add}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
+        <div className="relative min-w-0 basis-full sm:max-w-[420px] sm:flex-[2_1_240px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("work.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("work.search")} />
         </div>

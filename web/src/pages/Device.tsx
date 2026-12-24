@@ -77,7 +77,8 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
   const problem = useProblemText();
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
-  const [editing, setEditing] = useState(false);
+  // The form is open, at a field of it where one was asked for.
+  const [editing, setEditing] = useState<boolean | "host_ip">(false);
   // A link to put something of its record right opens the form; once, as going back is not to.
   const [query, setQuery] = useSearchParams();
   if (tab === "trends") chosen.current = timeIn(query);
@@ -206,7 +207,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
         collect: () => collect.mutate(),
         collecting: collect.isPending || jobID !== null,
         collectOff,
-        edit: () => setEditing(true),
+        edit: (at) => setEditing(at ?? true),
         enableCollect: () => enable.mutate(d),
         album,
       }}
@@ -377,7 +378,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
 
       {layers}
       {moving && <SendSheet devices={[d]} from={d.rack_id ? { id: d.rack_id } : undefined} move={moves.move} onClose={() => setMoving(false)} onDone={() => {}} />}
-      {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
+      {editing && <DeviceForm device={d} at={editing === true ? undefined : editing} onClose={() => setEditing(false)} />}
       {limits && <LimitsSheet of={{ scope: "devices", id: d.id, name: d.name, kind: d.kind }} onClose={() => setLimits(false)} />}
       {quiet && <QuietSheet about={{ scope: "device", id: d.id, name: d.name, place }} operator={operator} onClose={() => setQuiet(false)} />}
       {deleting && <DeleteDevices devices={[d]} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}

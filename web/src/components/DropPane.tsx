@@ -78,7 +78,9 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
     const EDGE = edge(vw);
     if (!natural.current) natural.current = fixed ? min : Math.max(min, Math.ceil(ref.current?.getBoundingClientRect().width ?? 0));
     const want = hug && Math.abs(natural.current - at.width) < 48 ? at.width : hug && natural.current < at.width ? natural.current : natural.current <= at.width ? at.width : Math.max(natural.current, at.width + WIDER);
-    const width = Math.min(want, vw - 2 * EDGE);
+    // Cut by the window to nearly the field's own width it is as wide as the field: their edges almost met.
+    const cut = Math.min(want, vw - 2 * EDGE);
+    const width = cut > at.width && cut - at.width < WIDER ? at.width : cut;
     const right = at.left + at.width;
     // From the side asked for, from the other where it would run out of the window there, and
     // within the window in any case.

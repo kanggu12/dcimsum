@@ -1,0 +1,102 @@
+// What several devices are given at once: a role, a team, tags, a warranty, fields of one's own. What is left alone here
+// stays as it is on each of them, and all of it is saved with one press, on all of them or none.
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ApiError, api, call, type S } from "../api/client";
+import { useMe } from "../api/queries";
+import { useT } from "../i18n";
+import { bad, type CustomField, type Values } from "../lib/custom";
+import { teamsFor } from "../lib/where";
+import { ProblemLine } from "./Bits";
+import { DateField } from "./Calendar";
+import { customWords } from "./Custom";
+import { ManyFields, valuesOf } from "./CustomMany";
+import { useFieldText } from "./EditSheet";
+import { Combo, Field, TagInput } from "./Fields";
+import { Dialog } from "./Layer";
+import { useTeams } from "./Teams";
+
+// AS_IS is the choice that changes nothing.
+const AS_IS = -1;
+
+export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Device"][]; fields: CustomField[]; save: (set: S["BulkSet"]) => Promise<unknown>; onClose: () => void }) {
+  const { t } = useT();
+  const teams = teamsFor(useMe().data, useTeams().data?.items ?? []);
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }).data?.items ?? [];
+  const [role, setRole] = useState(AS_IS);
+  const [team, setTeam] = useState(AS_IS);
+  const [warranty, setWarranty] = useState("");
+  const [add, setAdd] = useState<string[]>([]);
+  const [remove, setRemove] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [values, setValues] = useState<Values>({});
+  const has = [...new Set(devices.flatMap((d) => d.tags ?? []))].sort();
+  const mine = picked.map((k) => fields.find((f) => f.key === k)).filter((f): f is CustomField => !!f);
+  const set: S["BulkSet"] = {
+    ...(role !== AS_IS ? { role_id: role } : {}),
+    ...(team !== AS_IS ? { team_id: team } : {}),
+    ...(warranty ? { warranty_ends: warranty } : {}),
+    ...(add.length ? { tags_add: add } : {}),
+    ...(remove.length ? { tags_remove: remove } : {}),
+    ...(mine.length ? { fields: valuesOf(mine, values) } : {}),
+  };
+  const go = useMutation({ mutationFn: () => save(set), onSuccess: onClose });
+  const err = go.error instanceof ApiError ? go.error : null;
+  const { fe } = useFieldText(err, (field, code) => customWords(t, fields, field, code) ?? (field === "warranty_ends" ? t("life.error.day") : undefined));
+  const day = !warranty || /^\d{4}-\d{2}-\d{2}$/.test(warranty);
+  const told = !!fe("warranty_ends") || mine.some((f) => fe(`fields.${f.key}`));
+  return (
+    <Dialog
+      title={t("devices.change.title", { n: devices.length })}
+      onClose={onClose}
+      hold={() => go.isPending}
+      actions={
+        <>
+          <button className="btn" onClick={onClose} disabled={go.isPending}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={go.isPending || !Object.keys(set).length || !day || mine.some((f) => bad(f, values[f.key]))} onClick={() => go.mutate()}>
+            {go.isPending ? t("action.saving") : t("action.apply")}
+          </button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4 pt-1">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label={t("device.role")}>
+            {/* A role of 0 is no role, as the server takes it. */}
+            {(id) => <Combo<number> id={id} value={role} onChange={setRole} options={[{ value: AS_IS, label: t("devices.change.as_is") }, { value: 0, label: t("device.no_role"), rule: true }, ...roles.map((r) => ({ value: r.id, label: r.name, text: r.name }))]} />}
+          </Field>
+          {teams.length > 0 && (
+            <Field label={t("teams.one")}>
+              {/* Of no team of their own they are of the one that their rack is of. */}
+              {(id) => <Combo<number> id={id} value={team} onChange={setTeam} options={[{ value: AS_IS, label: t("devices.change.as_is") }, { value: 0, label: t("teams.by_rack"), rule: true }, ...teams.map((x) => ({ value: x.id, label: x.name, text: x.name }))]} />}
+            </Field>
+          )}
+          <Field label={t("life.warranty")} error={fe("warranty_ends")}>
+            {(id) => <DateField id={id} value={warranty} onChange={setWarranty} invalid={!!fe("warranty_ends")} />}
+          </Field>
+        </div>
+        <div className={`grid grid-cols-1 gap-4 ${has.length ? "sm:grid-cols-2" : ""}`}>
+          <Field label={t("rack.tags.add")}>{(id) => <TagInput id={id} value={add} onChange={setAdd} />}</Field>
+          {has.length > 0 && (
+            <Field label={t("rack.tags.remove")}>
+              {(id) => (
+                <Combo<string>
+                  id={id}
+                  value=""
+                  picked={remove}
+                  placeholder={remove.length ? remove.join(", ") : t("devices.change.as_is")}
+                  onChange={(x) => setRemove((r) => (r.includes(x) ? r.filter((y) => y !== x) : [...r, x]))}
+                  options={has.map((x) => ({ value: x, label: x, text: x }))}
+                />
+              )}
+            </Field>
+          )}
+        </div>
+        {fields.length > 0 && <ManyFields fields={fields} picked={picked} onPicked={setPicked} values={values} onValues={setValues} fe={fe} />}
+        {go.error && !told && <ProblemLine error={go.error} />}
+      </div>
+    </Dialog>
+  );
+}

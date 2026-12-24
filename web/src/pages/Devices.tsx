@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, TextCursorInput, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, collectsNothing, type S } from "../api/client";
@@ -11,9 +11,9 @@ import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } 
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DevicesFile } from "../components/DevicesFile";
+import { ChangeMany } from "../components/ChangeMany";
 import { CompareButton } from "../components/CompareButton";
 import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
-import { CustomMany } from "../components/CustomMany";
 import { Combo, Field, useDebounced } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
@@ -67,7 +67,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   useAdding(() => setAdding(true), can(me, "operator"));
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [fielding, setFielding] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [taking, setTaking] = useState(false);
   const watch = useWatchJob();
@@ -242,8 +242,8 @@ export function Devices({ me }: { me: S["Me"] }) {
       qc.invalidateQueries({ queryKey: ["devices"] });
       qc.invalidateQueries({ queryKey: ["overview"] });
     },
-    // The dialog of the fields says itself what was wrong.
-    onError: (e, set) => !set.fields && toast(problem(e), "bad"),
+    // The dialog says itself what was wrong.
+    onError: (e, set) => set.status && toast(problem(e), "bad"),
   });
 
   const operator = can(me, "operator");
@@ -805,23 +805,10 @@ export function Devices({ me }: { me: S["Me"] }) {
                       options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
                     />
                   </div>
-                  {teamed && (
-                    <div className="sm:w-[130px]">
-                      <Combo<number>
-                        value={-1}
-                        placeholder={t("teams.assign")}
-                        label={t("teams.assign")}
-                        onChange={(v) => bulk.mutate({ team_id: v })}
-                        options={[{ value: 0, label: t("teams.by_rack") }, ...(teams ?? []).map((x) => ({ value: x.id, label: x.name, text: x.name }))]}
-                      />
-                    </div>
-                  )}
+                  <button className="btn" onClick={() => setChanging(true)}>
+                    <SlidersHorizontal size={14} /> {t("devices.change")}
+                  </button>
                 </>
-              )}
-              {operator && custom.fields.length > 0 && (
-                <button className="btn" onClick={() => setFielding(true)}>
-                  <TextCursorInput size={14} /> {t("custom.bulk")}
-                </button>
               )}
               {/* A place for those that are in no rack, all together. */}
               {operator && homeless.length > 0 && (
@@ -854,7 +841,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       )}
 
       {deleting && <DeleteDevices devices={items.filter((d) => selected.has(d.id))} onClose={() => setDeleting(false)} onDeleted={() => setSelected(new Set())} />}
-      {fielding && <CustomMany target="device" fields={custom.fields} n={selected.size} save={(fields) => bulk.mutateAsync({ fields })} onClose={() => setFielding(false)} />}
+      {changing && <ChangeMany devices={items.filter((d) => selected.has(d.id))} fields={custom.fields} save={(set) => bulk.mutateAsync(set)} onClose={() => setChanging(false)} />}
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}

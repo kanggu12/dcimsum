@@ -81,7 +81,7 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("aside").getByLabel(L("Select node-01", "node-01 선택")).check();
   await page.locator("aside").getByLabel(L("Select node-02", "node-02 선택")).check();
   await shot("rack-picked");
-  await page.getByRole("button", { name: L("Tags", "태그"), exact: true }).click();
+  await page.getByRole("button", { name: L("Change", "정보 변경"), exact: true }).click();
   await page.getByRole("alertdialog").waitFor();
   await shot("rack-tags");
   await close();

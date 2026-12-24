@@ -171,7 +171,8 @@ export function Combo<V extends string | number | null>({
         aria-invalid={invalid || undefined}
         // Named by what it is of and what is chosen: by the first alone, the choice was not told.
         aria-label={label && chosen ? `${label}: ${chosen.text ?? (typeof chosen.label === "string" ? chosen.label : "")}` : label}
-        title={label}
+        // What it is of is told where the choice is on it: "Any room" says it itself.
+        title={chosen && !isAny(value) ? label : undefined}
         className={`field flex items-center gap-2 text-left ${className}`}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKey}
@@ -279,7 +280,7 @@ export function TagInput({ id, value, onChange, placeholder, whole }: { id?: str
           <span className="truncate" title={whole ? tag : undefined}>
             {tag}
           </span>
-          <button type="button" className="text-ink-3 hover:text-ink" onClick={() => onChange(value.filter((x) => x !== tag))} aria-label={`- ${tag}`}>
+          <button type="button" className="tap text-ink-3 hover:text-ink" onClick={() => onChange(value.filter((x) => x !== tag))} aria-label={`- ${tag}`}>
             <X size={12} />
           </button>
         </span>
@@ -308,16 +309,29 @@ export function TagInput({ id, value, onChange, placeholder, whole }: { id?: str
 // as much as the line under them takes, or they stood a pixel over the words and signs beside them.
 // With many choices they stand in rows of four on a phone, where one row is too narrow for them.
 export function Segmented<V extends string>({ value, options, onChange, label, many }: { value: V; options: Option<V>[]; onChange: (v: V) => void; label?: string; many?: boolean }) {
+  // One stop for the keyboard, on the one that is chosen, and the arrows go from one to the next: each was a stop of its own.
+  const on = options.findIndex((o) => o.value === value);
+  const keys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    const all = [...e.currentTarget.children] as HTMLElement[];
+    const at = (all.indexOf(e.target as HTMLElement) + step + all.length) % all.length;
+    e.preventDefault();
+    e.stopPropagation();
+    all[at]?.focus();
+    onChange(options[at]!.value);
+  };
   return (
-    <div className={many ? "grid w-full grid-cols-4 gap-x-2 gap-y-1 sm:inline-flex sm:w-auto sm:gap-x-4" : "inline-flex flex-wrap items-center gap-x-3 align-top sm:gap-x-4"} role="radiogroup" aria-label={label}>
-      {options.map((o) => (
+    <div onKeyDown={keys} className={many ? "grid w-full grid-cols-4 gap-x-2 gap-y-1 sm:inline-flex sm:w-auto sm:gap-x-4" : "inline-flex flex-wrap items-center gap-x-3 align-top sm:gap-x-4"} role="radiogroup" aria-label={label}>
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={o.value === value}
+          tabIndex={i === Math.max(0, on) ? 0 : -1}
           onClick={() => onChange(o.value)}
-          className={`h-7 border-y-2 border-t-transparent transition-colors duration-150 ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
+          className={`tap h-7 border-y-2 border-t-transparent transition-colors duration-150 ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
         >
           {o.label}
         </button>

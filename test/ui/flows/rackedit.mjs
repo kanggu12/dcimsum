@@ -256,10 +256,10 @@ export default async function (t) {
     await page.getByRole("option", { name: "Offline" }).click();
     await t.check("rack: those picked change status together", await waitFor(async () => (await rackOf(moves)).filter((d) => d.status === "offline").map((d) => d.name).join() === "n1,n2"));
     await sleep(500);
-    await page.getByRole("button", { name: "Tags", exact: true }).click();
-    await dialog(page).getByLabel("Add", { exact: true }).fill("blue");
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await dialog(page).getByLabel("Add tags", { exact: true }).fill("blue");
     await page.keyboard.press("Enter");
-    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await dialog(page).getByRole("button", { name: "Apply" }).click();
     await t.check("rack: and are tagged together", await waitFor(async () => (await rackOf(moves)).filter((d) => d.tags?.includes("blue")).length === 2));
     await sleep(500);
     await page.getByRole("button", { name: "Move", exact: true }).click();

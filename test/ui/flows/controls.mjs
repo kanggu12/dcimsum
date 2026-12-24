@@ -90,7 +90,42 @@ export default async function (t) {
     await t.check("controls: a time ends it", (await starts.inputValue()) === `${date} 22:30` && (await cal(page).count()) === 0, await starts.inputValue());
     await sheet(page).getByRole("button", { name: "Add", exact: true }).click();
     const made = await waitFor(async () => (await api.get("/quiet-times")).items[0]);
+    // It is changed from the list, and keeps what is not touched.
+    await page.getByRole("button", { name: "Maintenance window" }).first().click();
+    await sheet(page).getByRole("button", { name: "Edit", exact: true }).click();
+    const end = sheet(page).getByLabel("Ends").or(sheet(page).locator("input").nth(1)).first();
+    await end.fill(`${date} 23:45`);
+    await sheet(page).getByRole("button", { name: "Save", exact: true }).click();
+    const changed = await waitFor(async () => {
+      const q = (await api.get("/quiet-times")).items[0];
+      return q?.version > 1 && q;
+    });
+    await t.check("controls: a window that is there is changed", !!changed && new Date(changed.ends_at).toISOString() === `${date}T23:45:00.000Z` && changed.starts_at === made?.starts_at && changed.name === made?.name, JSON.stringify(changed ?? null).slice(0, 300));
     await t.check("controls: the window is the one that was picked", new Date(made?.starts_at).toISOString() === `${date}T22:30:00.000Z`, JSON.stringify(made ?? null).slice(0, 160));
+  });
+
+  await t.step("the time of a work order", async () => {
+    const { page } = await t.open("admin", "/work");
+    await page.getByRole("button", { name: "New work order" }).first().click();
+    await sheet(page).getByLabel("Title").fill("Swap a disk");
+    await sheet(page).getByRole("radiogroup", { name: "When" }).getByRole("radio", { name: "At a time" }).click();
+    await sheet(page).getByRole("button", { name: "Choose a day and a time" }).first().click();
+    await page.getByRole("button", { name: "Next month" }).click();
+    await day(page, 3).click();
+    await page.getByRole("listbox", { name: "Time" }).getByRole("option", { name: "07:00" }).click();
+    await sheet(page).getByRole("button", { name: "Create", exact: true }).click();
+    const w = await waitFor(async () => (await api.get("/work-orders")).items.find((x) => x.title === "Swap a disk"));
+    await t.check("controls: a work order's time is picked as a window's is", /-03T07:00:00/.test(w?.starts_at ?? ""), JSON.stringify(w ?? null).slice(0, 200));
+  });
+
+  // One stop for the keyboard in a row of choices, and the arrows from one to the next.
+  await t.step("a row of choices by the keyboard", async () => {
+    const { page } = await t.open("admin", "/work");
+    const row = page.getByRole("radiogroup").first();
+    await row.getByRole("radio").first().focus();
+    await page.keyboard.press("ArrowRight");
+    const [second, stops] = [row.getByRole("radio").nth(1), row.locator("[tabindex='0']")];
+    await t.check("controls: an arrow goes to the next choice and takes it", (await waitFor(async () => (await second.getAttribute("aria-checked")) === "true")) && (await second.evaluate((x) => x === document.activeElement)) && (await stops.count()) === 1);
   });
 
   await t.step("a stretch of days", async () => {
@@ -149,5 +184,16 @@ export default async function (t) {
     await sleep(400);
     const two = await inside();
     await t.check("controls: and with the times beside it", two.ok && two.day >= 32, JSON.stringify(two));
+    await page.keyboard.press("Escape");
+    // What is pressed is what is under the finger 17 px beside its middle, and it looks no larger for it.
+    const small = await sheet(page).evaluate((s) =>
+      [...s.querySelectorAll("[role=radio]")].map((x) => {
+        x.scrollIntoView({ block: "center" });
+        const b = x.getBoundingClientRect();
+        const at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2 - 17);
+        return at === x ? null : `${x.textContent} ${Math.round(b.width)}x${Math.round(b.height)}`;
+      }).filter(Boolean),
+    );
+    await t.check("controls: a choice of a row takes a finger", small.length === 0, small.join(", "));
   });
 }

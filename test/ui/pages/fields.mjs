@@ -127,7 +127,7 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   const boxes = page.locator("table tbody input[type=checkbox]");
   await boxes.nth(0).check();
   await boxes.nth(1).check();
-  await page.getByRole("button", { name: L("Set fields", "항목 값 바꾸기") }).click();
+  await page.getByRole("button", { name: L("Change", "정보 변경"), exact: true }).click();
   const many = page.getByRole("alertdialog");
   await many.getByLabel(L("Pick a field", "항목 선택")).click();
   await page.getByRole("option", { name: "Owner", exact: true }).click();

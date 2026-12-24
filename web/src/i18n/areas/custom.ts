@@ -21,7 +21,7 @@ export default {
     "custom.error.gone": "There is no such field any more.",
 
     "custom.list": "Columns and filters",
-    "custom.list.hint": "What is ticked is a column of the list. Beside it the list is narrowed by its value.",
+    "custom.list.hint": "What is ticked is a column of the list. A value that is picked narrows the list.",
     "custom.column": "Column",
     "custom.column.of": "Column {name}",
     "custom.filter.of": "Filter by {name}",
@@ -143,7 +143,7 @@ export default {
     "custom.error.gone": "없어진 항목입니다.",
 
     "custom.list": "열과 필터",
-    "custom.list.hint": "체크한 항목은 목록의 열로 보입니다. 오른쪽에서는 그 값으로 목록을 좁힙니다.",
+    "custom.list.hint": "체크한 항목은 목록의 열로 보이고, 선택한 값으로 목록을 좁힙니다.",
     "custom.column": "열",
     "custom.column.of": "{name} 열",
     "custom.filter.of": "{name} 필터",

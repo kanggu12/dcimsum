@@ -95,6 +95,7 @@
   --drop-line: rgb(0 0 0 / 0.42);
   --drop-on: rgb(0 0 0 / 0.065);
   --drop-shadow: 0 10px 18px -10px rgb(0 0 0 / 0.16), 0 28px 48px -16px rgb(0 0 0 / 0.3);
+  --drop-shadow-up: 0 -10px 18px -10px rgb(0 0 0 / 0.16), 0 -28px 48px -16px rgb(0 0 0 / 0.3);
   /* A pane's edge, where it catches the light (the top left corner and, less, the one across
      from it) and where it does not; and the line round what floats. */
   --edge-lit: #ffffff;
@@ -265,6 +266,7 @@
   --drop-line: rgb(255 255 255 / 0.34);
   --drop-on: rgb(255 255 255 / 0.1);
   --drop-shadow: 0 10px 18px -8px rgb(0 0 0 / 0.5), 0 30px 54px -14px rgb(0 0 0 / 0.8);
+  --drop-shadow-up: 0 -10px 18px -8px rgb(0 0 0 / 0.5), 0 -30px 54px -14px rgb(0 0 0 / 0.8);
   --edge-lit: rgb(255 255 255 / 0.42);
   --panel-edge: rgb(255 255 255 / 0.1);
   --glass-line: rgb(255 255 255 / 0.13);
@@ -923,6 +925,15 @@
     border-color: transparent;
   }
 
+  /* One of several that are on or off by themselves (the days of a week, a term): on, it is filled as a ticked box is. By
+     the soft fill the days that were off looked like the ones that are on. */
+  .btn-pick[aria-pressed="true"]:not(.btn-primary),
+  .btn-pick[aria-pressed="true"]:not(.btn-primary):hover:not(:disabled) {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--on-primary);
+  }
+
   /* Fields: one flat look everywhere; the focus ring is all that changes. */
   .field {
     display: block;
@@ -1020,6 +1031,16 @@
   }
   .field:hover:not(:disabled) {
     border-color: color-mix(in oklab, var(--field-line), var(--ink) 25%);
+  }
+  /* One that takes nothing now: an outline, and what is in it quiet. */
+  .field:disabled {
+    border-color: var(--line);
+    background: transparent;
+    color: var(--ink-3);
+    cursor: default;
+  }
+  .field:disabled::placeholder {
+    color: transparent;
   }
   .field:focus,
   .field:focus-visible {
@@ -1141,7 +1162,9 @@
   .drop:focus-visible {
     outline: none;
   }
+  /* Its shadow falls away from the field it hangs from: under the field, it dimmed what is written there. */
   .drop[data-up] {
+    box-shadow: var(--drop-shadow-up);
     animation-name: drop-up;
   }
   /* What a thing says of itself under the pointer (components/Tips.tsx): of the same glass, small, and never in the way. */
@@ -1617,10 +1640,6 @@
       height: 40px;
       font-size: 16px;
     }
-    .check {
-      width: 20px;
-      height: 20px;
-    }
     .cal {
       --day: 40px;
     }
@@ -1687,6 +1706,31 @@
     width: 8px;
     height: 1.5px;
     background: var(--on-primary);
+  }
+
+  /* What a finger presses is as large as a finger, and looks as it does: the box, the switch, the choice of a row and the
+     sign that takes a word away take a press around them. */
+  @media (pointer: coarse) {
+    .check {
+      width: 20px;
+      height: 20px;
+    }
+    .tap,
+    .check,
+    .switch {
+      position: relative;
+    }
+    .tap::before,
+    input.check::before,
+    .switch::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 40px);
+      height: 40px;
+      transform: translate(-50%, -50%);
+    }
   }
 
   /* A figure that is the point of its tile: big, tight and with figures of one width, so a

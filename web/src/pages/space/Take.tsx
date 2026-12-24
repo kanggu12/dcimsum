@@ -4,12 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { DateField } from "../../components/Calendar";
+import { DateField, MomentField } from "../../components/Calendar";
 import { Combo, Field, Toggle } from "../../components/Fields";
 import { KindIcon } from "../../components/KindIcon";
 import { useToast } from "../../components/Layer";
 import { useNavigateHere } from "../../components/Leave";
 import { useT } from "../../i18n";
+import { addressesFrom } from "../../lib/ip";
 import { wallOf, readTime } from "../../lib/quiet";
 import { namesFrom } from "../../lib/rackfit";
 import { namesText, reserveFound, spanOf, type Found, type Wish } from "../../lib/reserve";
@@ -19,7 +20,7 @@ import { kinds, type Kind } from "../../lib/kinds";
 
 export type Taking = { racks: Found[]; as: "reserve" | "add" | "put" | "work" };
 
-type Form = { first: string; name: string; by: string; until: string; note: string; kind: Kind; title: string; who: number | null; start: string; hold: boolean };
+type Form = { first: string; host: string; bmc: string; name: string; by: string; until: string; note: string; kind: Kind; title: string; who: number | null; start: string; hold: boolean };
 
 export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish: Wish; devices?: S["Device"][]; onClose: () => void }) {
   const { t, tz } = useT();
@@ -29,7 +30,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
   const qc = useQueryClient();
   const changed = useReservedChanged();
   const today = useToday();
-  const [start] = useState<Form>({ first: "", name: "", by: "", until: "", note: "", kind: (kinds as readonly string[]).includes(wish.kind) ? (wish.kind as Kind) : "server", title: "", who: null, start: "", hold: true });
+  const [start] = useState<Form>({ first: "", host: "", bmc: "", name: "", by: "", until: "", note: "", kind: (kinds as readonly string[]).includes(wish.kind) ? (wish.kind as Kind) : "server", title: "", who: null, start: "", hold: true });
   const [f, setF] = useState(start);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
   const total = racks.reduce((n, r) => n + r.devices, 0);
@@ -41,13 +42,19 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
   const example = `${wallOf(new Date(Date.now() + 86_400_000), tz).slice(0, 10)} 09:00`;
   const people = useQuery({ queryKey: ["work-orders", "people"], queryFn: () => call(api.GET("/work-orders/people")), enabled: as === "work" });
 
+  // The addresses are counted on from the first as the names are.
+  const asks = { host: f.kind !== "patch_panel", bmc: ["server", "storage", "other"].includes(f.kind) };
+  const hosts = asks.host && f.host.trim() ? addressesFrom(f.host, total) : [];
+  const bmcs = asks.bmc && f.bmc.trim() ? addressesFrom(f.bmc, total) : [];
   // placed is every device with its place, in the order of the names.
   let i = 0;
   const placed = racks.flatMap((r) => r.places.map((p) => ({ rack: r, p, name: names[i++] ?? "" })));
   const inputs = (kind: Kind): S["DeviceInput"][] =>
-    placed.map(({ rack, p, name }) => ({
+    placed.map(({ rack, p, name }, i) => ({
       name,
       kind,
+      host_ip: hosts?.[i] ?? null,
+      bmc_address: bmcs?.[i] ?? null,
       rack_id: rack.rack_id,
       position_u: p.position_u,
       height_u: p.height_u,
@@ -115,9 +122,28 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
   });
   const { err, fe } = state;
   // The names that others have, said by name: the server says which of the row they are.
-  const taken = (err?.problem.fields ?? []).flatMap((p) => (p.code === "taken" ? (names[Number(/\[(\d+)\]/.exec(p.field)?.[1] ?? -1)] ?? []) : []));
+  const taken = (err?.problem.fields ?? []).flatMap((p) => (p.code === "taken" && !/\.(host_ip|bmc_address)$/.test(p.field) ? (names[Number(/\[(\d+)\]/.exec(p.field)?.[1] ?? -1)] ?? []) : []));
   // Units that somebody took since the racks were looked for: another search is what helps.
   const late = err instanceof ApiError && (err.code === "reserved" || err.code === "overlap" || !!err.problem.fields?.some((p) => p.code === "overlap" || p.code === "reserved"));
+
+  const used = (err?.problem.fields ?? []).flatMap((p) => (p.code === "taken" && /\.(host_ip|bmc_address)$/.test(p.field) ? ((p.field.endsWith("host_ip") ? hosts : bmcs)?.[Number(/\[(\d+)\]/.exec(p.field)?.[1] ?? -1)] ?? []) : []));
+  const address = (key: "host" | "bmc", list: string[] | null, label: string) => (
+    <Field
+      label={label}
+      optional
+      className={asks.host && asks.bmc ? "" : "col-span-2"}
+      error={!list ? t("field.ip") : used.some((x) => list.includes(x)) ? t("rack.many.address_taken", { names: used.filter((x) => list.includes(x)).join(", ") }) : undefined}
+      hint={list && list.length > 1 ? t("rack.many.names", { first: list[0]!, last: list[list.length - 1]! }) : undefined}
+    >
+      {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={f[key]} onChange={(e) => set({ [key]: e.target.value })} aria-invalid={!list || undefined} />}
+    </Field>
+  );
+  const addresses = (
+    <>
+      {asks.host && address("host", hosts, t("rack.many.host"))}
+      {asks.bmc && address("bmc", bmcs, t("rack.many.bmc"))}
+    </>
+  );
 
   const needsNames = as === "add" || (as === "work" && !own);
   const first = (
@@ -144,7 +170,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={!late && (as !== "reserve" || !!f.name.trim()) && (!needsNames || names.length === total) && (as !== "work" || !f.start.trim() || !!at)}
+      canSave={!late && !!hosts && !!bmcs && (as !== "reserve" || !!f.name.trim()) && (!needsNames || names.length === total) && (as !== "work" || !f.start.trim() || !!at)}
       saveLabel={t(as === "reserve" ? "take.reserve.go" : `take.${as}.go`, { n: total })}
     >
       {late && (
@@ -186,12 +212,14 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
           <>
             {first}
             {kind}
+            {addresses}
           </>
         )}
         {as === "work" && (
           <>
             {!own && first}
             {kind}
+            {!own && addresses}
             <Field label={t("take.work.title")} optional error={fe("title")} className="col-span-2">
               {(id) => <input id={id} className="field" maxLength={200} placeholder={title} value={f.title} onChange={(e) => set({ title: e.target.value })} />}
             </Field>
@@ -199,7 +227,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
               {(id) => <Combo id={id} value={f.who} onChange={(v) => set({ who: v })} options={[{ value: null as number | null, label: t("take.work.nobody") }, ...(people.data?.items ?? []).map((p) => ({ value: p.id as number | null, label: p.name, text: `${p.name} ${p.username}` }))]} />}
             </Field>
             <Field label={t("take.work.when")} optional error={f.start.trim() && !at ? t("work.error.time", { example }) : fe("starts_at")}>
-              {(id) => <input id={id} className="field mono" autoComplete="off" placeholder={example} value={f.start} onChange={(e) => set({ start: e.target.value })} />}
+              {(id) => <MomentField id={id} placeholder={example} value={f.start} invalid={!!f.start.trim() && !at} onChange={(v) => set({ start: v })} />}
             </Field>
             <div className="col-span-2">
               <Toggle checked={f.hold} onChange={(v) => set({ hold: v })} label={t(at ? "take.work.hold" : "take.work.hold.open")} />

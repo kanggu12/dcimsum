@@ -183,7 +183,7 @@ export function PanelPairs() {
           <div className="flex flex-wrap items-center gap-3 pb-4">
             <span className="text-ink-2">{t("patch.pairs_unknown")}</span>
             {operator && (
-              <button className="btn btn-sm" onClick={edit}>
+              <button className="btn btn-sm" onClick={() => edit()}>
                 {t("action.edit")}
               </button>
             )}

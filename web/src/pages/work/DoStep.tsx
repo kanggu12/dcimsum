@@ -12,6 +12,7 @@ import { useProblemText } from "../../components/Bits";
 import { Confirm, Dialog, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { changeText, placeOf, type Order, type Step } from "../../lib/work";
+import { OpenEnd, isOpen } from "./OpenEnd";
 import { StepForm } from "./StepForm";
 
 // What a done step can change, besides the work order: the device, its rack, its cables.
@@ -41,6 +42,8 @@ export function useDoStep(
   // over is a step into a place that others have, by their names, and editing one that is changed instead.
   const [over, setOver] = useState<{ step: Step; names: string; reserved?: boolean } | null>(null);
   const [editing, setEditing] = useState<Step | null>(null);
+  // open is a power cable whose other end is asked for before it is done.
+  const [open, setOpen] = useState<Step | null>(null);
   const refresh = () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
   // undo takes a done step back, from the version it was read at.
@@ -111,6 +114,7 @@ export function useDoStep(
   const run = (s: Step) => {
     if (busy) return;
     if (asks(s)) setAsking(s);
+    else if (isOpen(s)) setOpen(s);
     else void send(s, false);
   };
 
@@ -195,6 +199,17 @@ export function useDoStep(
         >
           {t(over.reserved ? "work.over.body.reserved" : "work.over.body", { name: over.step.subject, place: placeOf(over.step.to) })}
         </Dialog>
+      )}
+      {open && (
+        <OpenEnd
+          order={order}
+          step={open}
+          onClose={() => setOpen(null)}
+          onGo={(s) => {
+            setOpen(null);
+            void send(s, false);
+          }}
+        />
       )}
       {editing && <StepForm order={order} step={editing} onClose={() => setEditing(null)} />}
     </>

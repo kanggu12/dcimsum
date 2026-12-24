@@ -43,7 +43,7 @@ export function Fold({ label, words, error, children, start = false }: { label: 
     >
       <button type="button" className="field flex h-auto min-h-[30px] items-center gap-2 py-1 text-left pointer-coarse:min-h-10" aria-expanded={open} aria-controls={id} aria-label={`${label}: ${words}`} aria-invalid={error ? true : undefined} onClick={() => setOpen(!open)}>
         <span className="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]">{words}</span>
-        <ChevronDown size={14} className={`drop-sign transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={14} className="drop-sign" />
       </button>
       {error && <div className="error-text">{error}</div>}
     </Line>

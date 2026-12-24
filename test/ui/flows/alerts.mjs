@@ -163,6 +163,7 @@ export default async function (t) {
     await sheet(page).getByRole("radio", { name: "Racks" }).click();
     await sheet(page).getByRole("button", { name: "Racks", exact: true }).last().click();
     await page.getByRole("option", { name: /RK1/ }).click();
+    await page.keyboard.press("Escape");
     await sheet(page).getByRole("radio", { name: "Set a time" }).first().click();
     const add = sheet(page).getByRole("button", { name: "Add", exact: true });
     await sheet(page).getByLabel("Start").last().fill("soon");

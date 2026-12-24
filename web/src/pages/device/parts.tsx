@@ -22,7 +22,8 @@ export type DeviceCtx = {
   collecting: boolean;
   // collectOff is set when the server said it does not collect at all.
   collectOff: boolean;
-  edit: () => void;
+  // edit opens its form, at a field of it.
+  edit: (at?: "host_ip") => void;
   // enableCollect turns collection of this device on, for a device that has it off.
   enableCollect: () => void;
   // Its photos, which the head of the page counts and its first tab shows.
@@ -169,8 +170,24 @@ export function Why({ cls, detail, source }: { cls: string; detail?: string | nu
     queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: d.id } } })),
     enabled: operator && cls === "not_configured",
   });
-  const since = cls === "not_configured" && !!creds.data?.items.some((c) => c.purpose === source && c.name);
+  // The one that applies is there and has nothing to sign in with, as after a file was imported, which has no passwords in it.
+  const empty = cls === "not_configured" ? /^credential (.+) has no (?:secret|privacy password)$/.exec(detail ?? "")?.[1] : undefined;
+  const since = !empty && cls === "not_configured" && !!creds.data?.items.some((c) => c.purpose === source && c.name);
   if (!cls || cls === "reach_unconfirmed") return null;
+  if (empty)
+    return (
+      <span className="text-ink-2">
+        {t("collect.why.empty", { name: empty })}
+        {can(me, "admin") && (
+          <>
+            {" "}
+            <Link to="/access/credentials" className="whitespace-nowrap text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+              {t("detail.state.access")}
+            </Link>
+          </>
+        )}
+      </span>
+    );
   const own = t(since ? `collect.why.not_configured.since.${source}` : `collect.why.${cls}.${source}`);
   const sentence = own !== `collect.why.${cls}.${source}` ? own : t(`collect.why.${cls}`);
   const known = sentence !== `collect.why.${cls}`;
@@ -323,7 +340,7 @@ export function CollectState({ source, runs, compact }: { source: Way | "any"; r
       tone = "";
       if (operator)
         actions.push(
-          <button key="edit" className="btn" onClick={edit}>
+          <button key="edit" className="btn" onClick={() => edit("host_ip")}>
             {t("action.edit")}
           </button>,
         );
