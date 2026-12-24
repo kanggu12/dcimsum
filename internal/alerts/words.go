@@ -21,7 +21,7 @@ var faultNames = map[string]map[string]string{
 		"array": "RAID degraded", "raid_controller": "RAID controller fault", "psu": "Power supply fault", "gpu_lost": "GPU not detected", "gpu_ecc": "GPU ECC errors",
 		"bmc.other_machine": "BMC of another machine", "gpu_fault": "GPU fault", "dimm": "Memory module fault", "bmc.log": "Hardware error in the BMC log", "kernel.hardware": "Hardware error in the kernel log", "tool.stuck": "Command does not answer", "pci_link": "PCIe lanes reduced",
 		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
-		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "filesystem.filling": "Disk filling up", "memory": "Low memory",
+		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem.hung": "File server does not answer", "filesystem": "Low disk space", "filesystem.filling": "Disk filling up", "memory": "Low memory",
 		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
 		"cluster_node": "Cluster node fault", "cluster_alert": "Prometheus alert",
 		// A fault of a rack, not of a device: it was not checked at the rack in time.
@@ -48,7 +48,7 @@ var faultNames = map[string]map[string]string{
 		"array": "RAID 이상", "raid_controller": "RAID 컨트롤러 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 인식 안 됨", "gpu_ecc": "GPU ECC 오류",
 		"bmc.other_machine": "다른 장비의 BMC", "gpu_fault": "GPU 이상", "dimm": "메모리 모듈 이상", "bmc.log": "BMC 로그에 하드웨어 오류", "kernel.hardware": "커널 로그에 하드웨어 오류", "tool.stuck": "명령 응답 없음", "pci_link": "PCIe 레인 감소",
 		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
-		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "filesystem.filling": "디스크 곧 가득 참", "memory": "메모리 부족",
+		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem.hung": "파일 서버 응답 없음", "filesystem": "디스크 공간 부족", "filesystem.filling": "디스크 곧 가득 참", "memory": "메모리 부족",
 		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
 		"cluster_node": "클러스터 노드 이상", "cluster_alert": "Prometheus 알림",
 		"check.overdue":        "랙 현장 점검 기한 지남",

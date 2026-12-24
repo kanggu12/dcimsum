@@ -94,16 +94,8 @@ absent) sec partitions cat /proc/partitions ;;
 	;;
 esac
 
-# Filesystems with sizes. busybox df may lack -T; then the plain form, without types.
-if stuck df; then
-	hdr df stuck
-else
-	sec df df -P -T -k
-	case $_r in
-	0 | absent) ;;
-	*) sec df-plain df -P -k ;;
-	esac
-fi
+# Filesystems with sizes.
+disks
 
 # Interfaces and addresses. ip -j is iproute2 4.13 and later; -d adds the kind (vlan, bond,
 # bridge), the bond's master and the PCI address behind each port.

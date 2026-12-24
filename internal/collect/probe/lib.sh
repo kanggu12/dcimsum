@@ -111,3 +111,25 @@ sec() {
 	fi
 	return 0
 }
+
+# disks reads how full the file systems are. A file server that is gone holds df for its whole time: then those
+# of the machine itself are read without the others, and each of the others is asked by itself, all at once,
+# which of them it is that does not answer. busybox df may lack -T; then the plain form, without types.
+disks() {
+	if stuck df; then
+		hdr df stuck
+		return 0
+	fi
+	sec df df -P -T -k
+	case $_r in
+	0 | absent) return 0 ;;
+	124 | 137 | 143) ;;
+	*)
+		sec df-plain df -P -k
+		case $_r in 124 | 137 | 143) ;; *) return 0 ;; esac
+		;;
+	esac
+	sec df-local df -l -P -T -k
+	sec mounts-hung sh -c 'n=0; while read -r d m t r; do case $t in nfs | nfs4 | cifs | smb3 | smbfs | lustre | gpfs | mmfs | beegfs | ceph | glusterfs | wekafs | panfs | pvfs2 | orangefs | 9p | fuse.*) n=$((n+1)); [ $n -le 16 ] || break; { $1 stat -f "$m" >/dev/null 2>&1; case $? in 124 | 137 | 143) printf "%s %s %s\n" "$t" "$d" "$m" ;; esac; } & ;; esac; done </proc/self/mounts; wait' sh "${T% 10} 3"
+	return 0
+}

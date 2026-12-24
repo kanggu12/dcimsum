@@ -15,7 +15,7 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "snmp", "bmc.other_machine", "leak.detected", "power.battery_low", "power_off", "power.over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "dimm", "bmc.log", "kernel.hardware", "tool.stuck", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "filesystem.filling", "memory", "link", "ib_port", "gpu_link", "pci_link", "power.single_source",
+  "ssh", "bmc", "snmp", "bmc.other_machine", "leak.detected", "power.battery_low", "power_off", "power.over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "dimm", "bmc.log", "kernel.hardware", "tool.stuck", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem.hung", "filesystem", "filesystem.filling", "memory", "link", "ib_port", "gpu_link", "pci_link", "power.single_source",
   "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support",
 ] as const;
 
@@ -33,7 +33,7 @@ export const groups: { name: string; codes: string[] }[] = [
   { name: "access", codes: ["ssh", "bmc", "snmp", "bmc.other_machine", "power_off", "link", "ib_port"] },
   { name: "hardware", codes: ["drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "gpu_link", "pci_link", "dimm", "bmc.log", "kernel.hardware", "sensor", "bmc_health"] },
   { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "rack.power_over", "cooling.alarm", "leak.detected", "inlet", "gpu_temp"] },
-  { name: "capacity", codes: ["filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low"] },
+  { name: "capacity", codes: ["filesystem.hung", "filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low"] },
   { name: "software", codes: ["cluster_node", "cluster_alert", "tool.stuck", "service", "certificate", "clock"] },
   { name: "warranty", codes: ["life.warranty_ending", "life.end_of_support", "check.overdue"] },
   { name: "dcimsum", codes: ["backup.failed", "server.disk", "server.lost", "alert.failed", "cluster.unreachable", "netbox.failed", "secret_store.error", "secret.old"] },
@@ -60,7 +60,7 @@ export const issueLink = (i: Placed): string => (i.device_id ? issuePath(i.devic
 const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
   "bmc.other_machine": "bmc", gpu_fault: "bmc", dimm: "bmc", "bmc.log": "bmc", "kernel.hardware": "software", "tool.stuck": "software", pci_link: "hardware",
-  bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", "power.single_source": "hardware", "power.failover_over": "hardware", filesystem: "trends", "filesystem.filling": "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
+  bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", "power.single_source": "hardware", "power.failover_over": "hardware", "filesystem.hung": "hardware", filesystem: "trends", "filesystem.filling": "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
   "leak.detected": "bmc", "power.over": "hardware", "power.ups_load": "hardware", "power.on_battery": "hardware", "power.battery_low": "hardware", "cooling.alarm": "hardware",
   // The days of a device stand with what is on record of it, on the first tab.
   "life.warranty_ending": "overview", "life.end_of_support": "overview",
@@ -75,6 +75,7 @@ export const tabOf = (code: string, d?: Pick<S["Device"], "snmp_enabled" | "bmc_
 // The tables of facts whose rows faults are about, with the codes of those faults.
 const rowsOfFaults: Record<string, string[]> = {
   "storage.smart": ["drive"],
+  "storage.filesystems": ["filesystem.hung"],
   "bmc.drives": ["drive"],
   "storage.arrays": ["array"],
   "storage.raid_controllers": ["raid_controller"],

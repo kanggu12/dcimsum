@@ -158,8 +158,15 @@ func TestTheProbeIsToldWhatIsKnown(t *testing.T) {
 	if g := read(); !g.Once || g.Careful {
 		t.Errorf("the second: once %v, careful %v", g.Once, g.Careful)
 	}
+	// That one waited to its end for what hangs, which the next leaves out: it is not put off for having been long.
+	if d := e.m.took[runKey{dev, SourceSSH}]; d != 0 {
+		t.Errorf("a read that was cut off counts as %s", d)
+	}
 	if g := read(); !g.Careful {
 		t.Error("after one that did not end the next did not look for what hangs")
+	}
+	if d := e.m.took[runKey{dev, SourceSSH}]; d == 0 {
+		t.Error("a careful read that is slow all the same is not spared")
 	}
 	now = now.Add(2 * time.Hour)
 	if g := read(); g.Once {

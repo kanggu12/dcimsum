@@ -76,6 +76,8 @@ const (
 	// OtherMachine: what the BMC says of the machine it is in, and what the machine says of itself, are of two
 	// machines: an order to this BMC would reach another one. Subject is the serial number the BMC gives.
 	OtherMachine = "bmc.other_machine"
+	// MountHung: the server of a file system does not answer, and what touches it waits. Subject is the mount.
+	MountHung = "filesystem.hung"
 	// ToolStuck: a command that a read ran hangs in the kernel, as what it asks does not answer. Subject is the command.
 	ToolStuck = "tool.stuck"
 	// PCILink: the link of a disk controller, a network card or the like came up with fewer lanes than card and slot
@@ -99,7 +101,7 @@ const (
 
 // Codes is every kind that a device can have, in the order a list shows faults of the same level. Those of a
 // rack, of a room and of the installation are in own.go.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, OtherMachine, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, Module, BMCLog, KernelLog, ToolStuck, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PCILink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, OtherMachine, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, Module, BMCLog, KernelLog, ToolStuck, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, MountHung, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PCILink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
 
 // ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
 // it, and not from what was read of one device: a device's own check leaves them as they are.
@@ -229,7 +231,7 @@ func (i Issue) Key() string { return i.Code + "\x00" + i.Subject }
 var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "snmp.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
 	"storage.filesystems", "storage.disks", "storage.smart", "storage.arrays", "storage.raid_controllers", "storage.raid_arrays", "storage.raid_disks", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count", "gpu.devices",
 	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "switch.ports", "ib.ports", "time.synchronized", "time.offset_seconds",
-	"bmc.dimms", "bmc.gpus", "system.stuck", "pci.links", "system.serial", "system.uuid", "system.bmc_mac", "bmc.system.serial", "bmc.system.uuid", "bmc.mac", "bmc.nics"}
+	"bmc.dimms", "bmc.gpus", "system.stuck", "storage.hung_mounts", "pci.links", "system.serial", "system.uuid", "system.bmc_mac", "bmc.system.serial", "bmc.system.uuid", "bmc.mac", "bmc.nics"}
 
 // maxOfKind is the most faults of one kind kept for a device: a machine with sixty failed
 // services has one problem, not sixty.
@@ -730,6 +732,19 @@ func (c *checker) system() {
 			if tool == "nvidia-smi" {
 				// Every job on the GPUs hangs with it.
 				i.Level = Critical
+			}
+			c.add(i)
+		}
+	}
+	var hung []string
+	if c.read("storage.hung_mounts", &hung) && !c.silent(NoSSH, c.in.SSH) {
+		for _, mount := range hung {
+			i := Issue{Code: MountHung, Subject: mount, Level: Critical}
+			// Whose server to look at.
+			for _, f := range c.rows("storage.filesystems") {
+				if text(f, "mount") == mount {
+					i.Detail = text(f, "source")
+				}
 			}
 			c.add(i)
 		}

@@ -249,10 +249,14 @@ var pseudoFS = map[string]bool{
 	"shm": true, "none": true, "udev": true, "nfsd": true, "selinuxfs": true,
 }
 
-// parseFilesystems reads df -P -T -k, or df -P -k from a busybox without -T.
+// timedOut are the codes a command ends with that was stopped for taking too long, by one timeout or another.
+var timedOut = map[string]bool{"124": true, "137": true, "143": true}
+
+// parseFilesystems reads df -P -T -k, or df -P -k from a busybox without -T. When a file server held df until it
+// was stopped, it reads the machine's own file systems and names those that do not answer.
 func parseFilesystems(r *run) {
 	name := ""
-	for _, n := range []string{"df", "df-plain"} {
+	for _, n := range []string{"df", "df-plain", "df-local"} {
 		// df exits 1 when one filesystem could not be read (a stale NFS handle); the others
 		// are listed all the same.
 		if s, found := r.out.Get(n); found && (s.OK() || s.Code == "1") && strings.HasPrefix(trimmed(s.Out), "Filesystem") {
@@ -261,11 +265,11 @@ func parseFilesystems(r *run) {
 		}
 	}
 	if name == "" {
-		r.fail([]string{"storage.filesystems"}, "df", "df-plain")
+		r.fail([]string{"storage.filesystems", "storage.hung_mounts"}, "df", "df-plain")
 		return
 	}
 	s, _ := r.out.Get(name)
-	typed := name == "df"
+	typed := name != "df-plain"
 	byMount := map[string]row{}
 	for i, line := range lines(s.Out) {
 		f := strings.Fields(line)
@@ -298,12 +302,34 @@ func parseFilesystems(r *run) {
 			"available_bytes": atoi(rest[2]) * 1024,
 		}
 	}
+	// What does not answer is mounted all the same: it stays in the list, with nothing known of its size.
+	hung := []any{}
+	if h, found := r.out.Get("mounts-hung"); found && name == "df-local" {
+		for _, line := range lines(h.Out) {
+			f := strings.Fields(line)
+			if len(f) != 3 || !strings.HasPrefix(f[2], "/") {
+				continue
+			}
+			mount := unescapeMount(f[2])
+			if byMount[mount] == nil {
+				byMount[mount] = row{"mount": mount, "source": unescapeMount(f[1]), "fstype": f[0], "size_bytes": nil, "used_bytes": nil, "available_bytes": nil}
+			}
+			hung = append(hung, mount)
+		}
+	}
+	slices.SortFunc(hung, func(a, b any) int { return strings.Compare(a.(string), b.(string)) })
 	rows := table{}
 	for _, v := range byMount {
 		rows = append(rows, v)
 	}
 	sortRows(rows, "mount")
 	r.set("storage.filesystems", []any(rows))
+	r.set("storage.hung_mounts", hung)
+}
+
+// unescapeMount is a path as /proc/self/mounts writes it, with a blank as \040.
+func unescapeMount(s string) string {
+	return strings.NewReplacer(`\040`, " ", `\011`, "\t", `\134`, `\`).Replace(s)
 }
 
 // sortRows orders a table by a text column, so that the same machine gives the same value twice

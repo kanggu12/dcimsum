@@ -673,6 +673,8 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 		return m.runStandin(ctx, d, source, scope, jobID)
 	}
 	began := time.Now()
+	k := runKey{id, source}
+	_, careful := m.known(k)
 	var out string
 	switch source {
 	case SourceSSH:
@@ -687,8 +689,13 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	}
 	if scope == Status && (out == OutcomeOK || out == OutcomePartial) {
 		// Of one that did not answer it says how long was waited, and not how hard it works.
+		took := time.Since(began)
 		m.mu.Lock()
-		m.took[runKey{id, source}] = time.Since(began)
+		if source == SourceSSH && !careful && !m.finished[k] {
+			// Something on it hangs, and the next read leaves that out: it is short, and says what hangs.
+			took = 0
+		}
+		m.took[k] = took
 		m.mu.Unlock()
 	}
 	return out

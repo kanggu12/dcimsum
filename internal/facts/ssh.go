@@ -209,6 +209,9 @@ func init() {
 			{Key: "used_bytes", Type: Integer, Unit: "bytes", Volatile: true}, {Key: "available_bytes", Type: Integer, Unit: "bytes", Volatile: true},
 		}},
 
+		// The mounts whose server does not answer: every program that touches one waits until it does.
+		Fact{Key: "storage.hung_mounts", Type: List, Source: "ssh", Group: "storage"},
+
 		// What each disk says of its own health (SMART): ok or critical, how worn an SSD is, and
 		// the counts that go up before a disk fails.
 		Fact{Key: "storage.smart", Type: Table, Source: "ssh", Group: "storage", Root: true, Identity: "name", Columns: []Column{

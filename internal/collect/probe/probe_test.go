@@ -262,3 +262,41 @@ func TestRunTools(t *testing.T) {
 		}
 	}
 }
+
+// TestDeadFileServer: df that hangs is stopped once and not started a second time, and the machine's own file systems
+// are read without it.
+func TestDeadFileServer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for a command to be stopped")
+	}
+	bin := t.TempDir()
+	calls := filepath.Join(bin, "calls")
+	fake := "#!/bin/sh\necho \"$*\" >>" + calls + "\ncase $1 in -l) ;; *) exec sleep 60 ;; esac\n" +
+		"echo 'Filesystem Type 1024-blocks Used Available Capacity Mounted on'\necho '/dev/sda1 ext4 1000 100 900 10% /'\n"
+	if err := os.WriteFile(filepath.Join(bin, "df"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", "-s")
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	cmd.Stdin = bytes.NewReader(Script(Options{Nonce: "t1", Status: true, Once: true}))
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	out := Split(raw, "t1")
+	if s, _ := out.Get("df"); s.Code != "124" && s.Code != "143" {
+		t.Errorf("df ended with %q", s.Code)
+	}
+	if s, ok := out.Get("df-local"); !ok || !s.OK() || !strings.Contains(string(s.Out), "/dev/sda1") {
+		t.Errorf("df-local %+v", s)
+	}
+	if s, ok := out.Get("mounts-hung"); !ok || !s.OK() {
+		t.Errorf("mounts-hung %+v", s)
+	}
+	if b, _ := os.ReadFile(calls); string(b) != "-P -T -k\n-l -P -T -k\n" {
+		t.Errorf("df was run with %q", b)
+	}
+	if !out.Complete {
+		t.Error("the probe did not come to its end")
+	}
+}

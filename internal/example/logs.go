@@ -100,6 +100,7 @@ func (m machine) counted(f map[string]any, at time.Time) {
 	f["pressure.memory_percent"] = round(0.4*wander(m.seed, ofWait+30, at, 13*time.Minute)*busy, 1)
 	f["memory.new_oom_kills"] = int64(0)
 	f["system.stuck"] = []any{}
+	f["storage.hung_mounts"] = []any{}
 	hours := int64(at.Sub(m.booted(at)).Hours())
 	var modules []any
 	for i := range 4 {

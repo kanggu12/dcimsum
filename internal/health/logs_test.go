@@ -63,6 +63,7 @@ func TestPartsAndLinks(t *testing.T) {
 		{"half the lanes", in("pci.devices", `[{"slot":"0000:5e:00.0","class_id":"0108","vendor_id":"144d"},{"slot":"0000:3b:00.0","class_id":"0302","vendor_id":"10de"},{"slot":"0000:00:1c.0","class_id":"0604","vendor_id":"8086"}]`,
 			"pci.links", `[{"slot":"0000:5e:00.0","width":2,"width_max":4},{"slot":"0000:3b:00.0","width":8,"width_max":16},{"slot":"0000:00:1c.0","width":1,"width_max":4}]`), "warning pci_link 0000:5e:00.0 2 (x4)"},
 		{"the driver hangs", in("system.stuck", `["nvidia-smi","df"]`), "critical tool.stuck nvidia-smi; warning tool.stuck df"},
+		{"a file server is gone", in("storage.hung_mounts", `["/home"]`, "storage.filesystems", `[{"mount":"/","source":"/dev/sda1","size_bytes":100,"used_bytes":10,"available_bytes":90},{"mount":"/home","source":"nas1:/home","size_bytes":null,"used_bytes":null,"available_bytes":null}]`), "critical filesystem.hung /home (nas1:/home)"},
 	} {
 		if got := say(Check(c.in)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
