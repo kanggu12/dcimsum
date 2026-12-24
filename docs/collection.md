@@ -110,44 +110,44 @@ Neither is the device itself: write in when yours says something else.
 A PDU gives the watts and amps of the whole, and each of its phases and breakers with its load against its rating where
 the list has one. What it gives of each outlet, and whether it can switch them, is in the table.
 
-| PDUs | Each outlet | Switches | Read from |
-|:---|:---|:---|:---|
-| APC (rPDU2, and the older rPDU) | name, state, and amps and watts where it measures them | yes | recorded answers of AP8853, AP8959EU3, AP7900B |
-| Raritan PX | name, state, amps, watts | yes | recorded answers of PX2, PX3, PX4 |
-| Vertiv Geist | name, state, amps, watts | yes | recorded answers of MN03EDR1, MG02E4W1, GTHD; the outlets from the document |
-| Vertiv Liebert MPH, MPX | name, state, amps, watts | yes | recorded answers of MPH2 |
-| Eaton ePDU G2, G3, several in a chain | name, state, amps, watts | yes | recorded answers of two models |
-| Server Technology Sentry3 | name, state, amps, watts | yes | recorded answers of three models |
-| Server Technology Sentry4, PRO2 | name, state, amps, watts | yes | recorded answers of two models |
-| CyberPower | name, state, amps, watts | yes | recorded answers of PDU81005 |
-| Panduit G5 | name, state, amps, watts | yes | recorded answers of two models; the outlets from the document |
-| Enlogic | name, state, amps, watts | yes | recorded answers of one model; the outlets from the document |
-| Tripp Lite | name, state, amps, watts | yes | recorded answers of PDUMV30HVNETLX |
-| Rittal PDU, at a CMC III | name, state, amps, watts | no | recorded answers of a PDU controller |
+| PDUs | Each outlet | Switches | Read from | Questions, full and short |
+|:---|:---|:---|:---|:---|
+| APC (rPDU2, and the older rPDU) | name, state, and amps and watts where it measures them | yes | recorded answers of AP8853, AP8959EU3, AP7900B | 23 to 37, 2 |
+| Raritan PX | name, state, amps, watts | yes | recorded answers of PX2, PX3, PX4 | 21 to 56, 3 to 9 |
+| Vertiv Geist | name, state, amps, watts | yes | recorded answers of MN03EDR1, MG02E4W1, GTHD; the outlets from the document | 20 to 36, 2 |
+| Vertiv Liebert MPH, MPX | name, state, amps, watts | yes | recorded answers of MPH2 | 46, 4 |
+| Eaton ePDU G2, G3, several in a chain | name, state, amps, watts | yes | recorded answers of two models | 46, 5; three in a chain with 72 outlets 61, 15 |
+| Server Technology Sentry3 | name, state, amps, watts | yes | recorded answers of three models | 28 to 47, 3 or 4 |
+| Server Technology Sentry4, PRO2 | name, state, amps, watts | yes | recorded answers of two models | 47, 3 or 4 |
+| CyberPower | name, state, amps, watts | yes | recorded answers of PDU81005 | 27, 3 |
+| Panduit G5 | name, state, amps, watts | yes | recorded answers of two models; the outlets from the document | 18 to 32, 4 |
+| Enlogic | name, state, amps, watts | yes | recorded answers of one model; the outlets from the document | 18, 3 |
+| Tripp Lite | name, state, amps, watts | yes | recorded answers of PDUMV30HVNETLX | 38, 3 |
+| Rittal PDU, at a CMC III | name, state, amps, watts | no | recorded answers of a PDU controller | 62, 7 |
 
 An order to an outlet was tried on pretend devices alone, whose lists follow the makers' documents.
 
-| UPSes | Beside what UPS-MIB has | Read from |
-|:---|:---|:---|
-| any that speaks UPS-MIB (RFC 1628) | battery, charge, minutes left, input, output, load, alarms, temperature | |
-| APC (PowerNet) | battery to be replaced, temperature, last self-test and its day; all of it where the UPS lacks UPS-MIB | recorded answers of SMT750X, Smart-UPS 1500, Symmetra LX |
-| Eaton, Powerware (XUPS), MGE | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of 9PX, 93PS and two older ones |
-| Vertiv Liebert | battery to be replaced, temperature, last self-test | recorded answers of GXT5, APM |
-| CyberPower | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of two models |
+| UPSes | Beside what UPS-MIB has | Read from | Questions, full and short |
+|:---|:---|:---|:---|
+| any that speaks UPS-MIB (RFC 1628) | battery, charge, minutes left, input, output, load, alarms, temperature | | as those below |
+| APC (PowerNet) | battery to be replaced, temperature, last self-test and its day; all of it where the UPS lacks UPS-MIB | recorded answers of SMT750X, Smart-UPS 1500, Symmetra LX | 18 to 32, 2 |
+| Eaton, Powerware (XUPS), MGE | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of 9PX, 93PS and two older ones | 31 to 37, 3 to 7 |
+| Vertiv Liebert | battery to be replaced, temperature, last self-test | recorded answers of GXT5, APM | 14 to 28, 2 or 3 |
+| CyberPower | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of two models | 13 to 34, 2 or 3 |
 
-| Cooling units | What they give | Read from |
-|:---|:---|:---|
-| APC InRow RC, RD, DX, and Uniflair | mode, supply, return and rack air, humidity, fans, heat removed, leak, alarms | recorded answers of ACRC103, RC, DX, Uniflair SP |
-| Vertiv Liebert | mode, supply and return air, humidity, fans, leak, alarms | recorded answers of one unit behind a web card |
-| Stulz WIB 8000, several units behind one card | mode, supply and return air, humidity, fans, alarms of each unit | recorded answers |
-| Rittal LCP | supply and return air, fans, heat removed, leak | recorded answers of an LCP at a CMC III |
+| Cooling units | What they give | Read from | Questions, full and short |
+|:---|:---|:---|:---|
+| APC InRow RC, RD, DX, and Uniflair | mode, supply, return and rack air, humidity, fans, heat removed, leak, alarms | recorded answers of ACRC103, RC, DX, Uniflair SP | 9 to 50, 3 or 4 |
+| Vertiv Liebert | mode, supply and return air, humidity, fans, leak, alarms | recorded answers of one unit behind a web card | 15, 3 |
+| Stulz WIB 8000, several units behind one card | mode, supply and return air, humidity, fans, alarms of each unit | recorded answers | 30, 4 |
+| Rittal LCP | supply and return air, fans, heat removed, leak | recorded answers of an LCP at a CMC III | 55, 5 |
 
-| Room sensors | What they give | Read from |
-|:---|:---|:---|
-| APC NetBotz, Environmental Manager, and the probes of APC's cards | temperature, humidity, dew point, airflow, water, smoke, door, motion, contacts | recorded answers of NetBotz 750 and 250, an Environmental Manager and a UPS card with a probe |
-| AKCP sensorProbe, securityProbe, sensorProbe+ | temperature, humidity, water, smoke, door, motion, airflow, contacts | recorded answers of a securityProbe; sensorProbe+ from the document |
-| Vertiv Geist Watchdog | temperature, humidity, dew point, airflow, door, water | recorded answers of GTHD; the Watchdog itself from the document |
-| Rittal CMC III | temperature, humidity, water, smoke, door, motion | recorded answers of a CMC III and a CMC III Compact |
+| Room sensors | What they give | Read from | Questions, full and short |
+|:---|:---|:---|:---|
+| APC NetBotz, Environmental Manager, and the probes of APC's cards | temperature, humidity, dew point, airflow, water, smoke, door, motion, contacts | recorded answers of NetBotz 750 and 250, an Environmental Manager and a UPS card with a probe | 29 to 36, 2 to 5 |
+| AKCP sensorProbe, securityProbe, sensorProbe+ | temperature, humidity, water, smoke, door, motion, airflow, contacts | recorded answers of a securityProbe; sensorProbe+ from the document | 56, 11 |
+| Vertiv Geist Watchdog | temperature, humidity, dew point, airflow, door, water | recorded answers of GTHD; the Watchdog itself from the document | 15, 2 |
+| Rittal CMC III | temperature, humidity, water, smoke, door, motion | recorded answers of a CMC III and a CMC III Compact | 32 to 73, 2 to 6 |
 
 The limits that are set on a sensor decide whether its reading is a warning or critical. Water and smoke are critical, and
 a door is a state and no fault. PDUs of Schleifenbauer, Bachmann, Chatsworth, HPE and Dell and the APC Easy PDU have no list
@@ -161,15 +161,10 @@ asks by name for what moves alone, 20 values to a question. After each answer th
 took. When an answer is lost, the question is asked once more after 3 seconds; when a second one is, the reading ends with
 what there is, and goes on from there the next time.
 
-Measured with recorded and pretend devices that took 20 ms over each answer:
-
-| | Full reading | Short reading |
-|:---|:---|:---|
-| A PDU | 18 to 62 questions, 0.7 to 2.6 s | 2 to 5 questions, under 0.2 s |
-| A PDU with 36 outlets or more, or several in a chain | 52 to 61 questions, 2.1 to 2.5 s | 7 to 15 questions, 0.3 to 0.6 s |
-| A UPS | 13 to 37 questions, 0.5 to 1.5 s | 2 to 7 questions, under 0.3 s |
-| A cooling unit | 9 to 55 questions, 0.3 to 2.3 s | 3 to 5 questions, under 0.2 s |
-| A room sensor unit | 15 to 73 questions, 0.6 to 3 s | 2 to 11 questions, under 0.5 s |
+How many questions that takes is in the tables above, as counted with the recorded answers. Against a device that takes
+20 ms over an answer, a full reading of 20 questions lasts 0.8 seconds and one of 62 lasts 2.6, and a short one of 2 to 5
+questions lasts 0.04 to 0.2 seconds; the longest short one, of 72 outlets, 0.6. A switch is not among them: it is asked as
+fast as it answers.
 
 ### A device of another maker
 
