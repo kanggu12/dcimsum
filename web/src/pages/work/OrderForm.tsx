@@ -92,7 +92,7 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
       // A new one is opened, where its steps are planned.
       if (!order) void go(`/work/${w.id}`);
     },
-    words: (field) => (field === "ticket_url" ? t("work.error.ticket") : field === "ends_at" ? t("work.error.order") : undefined),
+    words: (field) => (field === "ticket_url" ? t(trackers.length ? "work.error.ticket.keys" : "work.error.ticket") : field === "ends_at" ? t("work.error.order") : undefined),
   });
 
   // The windows to come and the one this order is in, even when it is over.

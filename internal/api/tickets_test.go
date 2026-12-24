@@ -188,7 +188,9 @@ func TestWorkOrderTickets(t *testing.T) {
 		t.Errorf("%s", r.raw)
 	}
 	change["ticket_url"] = "OPS"
-	o.do("PUT", path, change, "If-Match", `"2"`).want(t, 422, "invalid")
+	if r := o.do("PUT", path, change, "If-Match", `"2"`).want(t, 422, "invalid"); !strings.Contains(string(r.raw), "No alert channel") {
+		t.Errorf("%s", r.raw)
+	}
 
 	// Refused, whoever is no admin hears why in one word, and an admin in the service's.
 	j.Without = []string{"summary"}

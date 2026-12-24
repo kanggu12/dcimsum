@@ -852,6 +852,10 @@ func (s *Server) checkTicket(ctx context.Context, in *model.WorkOrderInput) (*mo
 		return t, nil
 	}
 	if _, err := outbound.CheckURL(in.TicketURL, true); err != nil {
+		if !strings.Contains(in.TicketURL, "/") {
+			// A key, and none of the channels that are on is to a system that has such keys.
+			return nil, fieldProblem("ticket_url", "invalid", "No alert channel that is on opens tickets with such a key. The address of the ticket goes here as well.")
+		}
 		return nil, fieldProblem("ticket_url", "invalid", err.Error())
 	}
 	return nil, nil
