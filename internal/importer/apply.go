@@ -125,7 +125,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		a.f = newFollower(opts.Follow)
 	}
 	d.tidyNames()
-	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.secretStores, a.credentials, a.accessPaths,
+	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.teams, a.racks, a.roomObjects, a.secretStores, a.credentials, a.accessPaths,
 		a.credentialRules, a.models, a.devices, a.rackReservations, a.cables, a.prefixes, a.reservations, a.spares, a.powerSources, a.powerPanels, a.powerCircuits, a.objectDevices}
 	for _, step := range steps {
 		if err := step(d); err != nil {
@@ -643,6 +643,64 @@ func (a *applier) roleID(entity, key, name string) (int64, error) {
 	return id, nil
 }
 
+func (a *applier) teams(d *Document) error {
+	return each(a, d.Teams, func(t Team) (bool, error) { return a.settled("team", t.Name, t.Ref, t) }, func(t Team) error {
+		find := func() (int64, error) {
+			return a.lookup("team", t.Name, t.Ref, func() (int64, error) { return a.st.TeamIDByName(a.ctx, a.tx, t.Name) })
+		}
+		in := model.TeamFields{Name: t.Name, Mark: t.Mark, Description: t.Description}
+		if id, err := find(); err == nil && t.Mark == "" {
+			v, err := a.st.GetTeamFields(a.ctx, a.tx, id)
+			if err != nil {
+				return err
+			}
+			in.Mark = v.Mark
+		}
+		src := source{ref: t.Ref, doc: t, said: says("name", t.Name, "description", t.Description)}
+		_, _, err := a.put("team", t.Name, src, find,
+			func() (int64, error) { return a.st.CreateTeam(a.ctx, a.tx, &model.TeamInput{TeamFields: in}) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetTeamFields(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.TeamFields, nil
+			},
+			func(id, version int64) error { return a.st.UpdateTeamFields(a.ctx, a.tx, id, version, &in) }, &in)
+		return err
+	})
+}
+
+// teamID finds a team, or makes it when missing names may be made.
+func (a *applier) teamID(entity, key, name string) (int64, error) {
+	if id, known := a.named("team", name); known {
+		if id == 0 {
+			return 0, a.lost(entity, key, "team", "team", name)
+		}
+		return id, nil
+	}
+	id, err := a.st.TeamIDByName(a.ctx, a.tx, name)
+	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
+		in := model.TeamFields{Name: name}
+		if !a.valid("team", name, &in) {
+			return 0, nil
+		}
+		if err = a.try(func() (err error) {
+			id, err = a.st.CreateTeam(a.ctx, a.tx, &model.TeamInput{TeamFields: in})
+			return err
+		}); err != nil {
+			return 0, a.fail("team", name, err)
+		}
+		a.count("team").Created++
+		return id, a.env.Audit(a.tx, "team", "create", id, name, nil, in)
+	}
+	if err != nil {
+		a.unknown(entity, key, "team", "team", name, err)
+		return 0, nil
+	}
+	return id, nil
+}
+
 func (a *applier) racks(d *Document) error {
 	// A rack that has to wait for another one keeps the place it was given.
 	given := map[string][2]int64{}
@@ -681,6 +739,15 @@ func (a *applier) racks(d *Document) error {
 		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: deref(k.RowLabel), Rotation: deref(k.Rotation),
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
 			Status: orStr(k.Status, "active"), PowerBudgetW: limit(k.PowerBudgetW), MaxWeightKG: limit(k.MaxWeightKG), Description: k.Description, Tags: orTags(k.Tags), Locked: deref(k.Locked)}
+		src := source{ref: k.Ref, doc: k, said: says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status, "max_weight_kg", k.MaxWeightKG,
+			"description", k.Description, "tags", k.Tags, "team", deref(k.Team))}
+		if k.Team != nil && *k.Team != "" && !a.without(&src, "team", "team", *k.Team, *k.Team) {
+			id, err := a.teamID("rack", key, *k.Team)
+			if err != nil || id == 0 {
+				return err
+			}
+			in.TeamID = &id
+		}
 		stored, err := find()
 		switch {
 		case err == nil:
@@ -707,6 +774,9 @@ func (a *applier) racks(d *Document) error {
 			if k.Locked == nil {
 				in.Locked = v.Locked
 			}
+			if k.Team == nil {
+				in.TeamID = v.TeamID
+			}
 		case !errors.Is(err, store.ErrNotFound) && !errors.Is(err, errDeletedHere):
 			return err
 		}
@@ -727,8 +797,6 @@ func (a *applier) racks(d *Document) error {
 			}
 			return a.st.UpdateRack(a.ctx, a.tx, id, version, &in)
 		}
-		src := source{ref: k.Ref, doc: k, said: says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status, "max_weight_kg", k.MaxWeightKG,
-			"description", k.Description, "tags", k.Tags)}
 		_, _, err = a.put("rack", key, src, find,
 			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -1174,7 +1242,7 @@ func (a *applier) devices(d *Document) error {
 // saysOf are the fields that a source fills of a device, as groups calls them.
 func (v *Device) saysOf() map[string]bool {
 	has := func(field string) bool { return v.Has == nil || v.Has[field] }
-	return map[string]bool{"name": true, "role": has("role") && v.Role != "", "status": has("status") && v.Status != "",
+	return map[string]bool{"name": true, "role": has("role") && v.Role != "", "team": has("team") && v.Team != "", "status": has("status") && v.Status != "",
 		"place": has("rack") && v.Rack != "", "height_u": has("height_u") && v.HeightU != nil, "full_depth": has("full_depth") && v.FullDepth != nil, "weight_kg": has("weight_kg") && v.WeightKG != nil,
 		"host_ip": has("host_ip") && v.HostIP != "", "bmc_address": has("bmc_address") && v.BMCAddress != "",
 		"manufacturer": has("manufacturer") && v.Manufacturer != "", "model": has("model") && v.Model != "", "serial": has("serial") && v.Serial != "",
@@ -1243,6 +1311,17 @@ func (a *applier) device(v Device) error {
 			in.RoleID = &rid
 		}
 	}
+	if has("team") {
+		in.TeamID = nil
+		if v.Team != "" && !a.without(&src, "team", "team", v.Team, v.Team) {
+			id, err := a.teamID("device", key, v.Team)
+			if err != nil {
+				return err
+			}
+			ok = ok && id != 0
+			in.TeamID = &id
+		}
+	}
 	// The place changes only when the file names a rack, or names none at all.
 	if has("rack") {
 		in.RackID = nil
@@ -1253,6 +1332,16 @@ func (a *applier) device(v Device) error {
 			}
 			ok = ok && rid != 0
 			in.RackID = &rid
+		}
+	}
+	if v.row != 0 && in.TeamID != nil && in.RackID != nil && (before == nil || before.TeamID == nil) {
+		// A sheet names the team of the rack for the devices in it as well: they stay of the one that their rack is of.
+		k, err := a.st.GetStoredRack(a.ctx, a.tx, *in.RackID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		if err == nil && k.TeamID != nil && *k.TeamID == *in.TeamID {
+			in.TeamID = nil
 		}
 	}
 	if has("position_u") {

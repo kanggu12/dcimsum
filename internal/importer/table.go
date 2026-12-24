@@ -301,6 +301,7 @@ var TableFields = []Field{
 	{"name", []string{"name", "device", "device name", "node", "node name", "server", "server name", "이름", "별명", "장비", "장비명", "장비 이름", "장비 별명", "서버명", "노드", "노드명"}},
 	{"kind", []string{"kind", "type", "device type", "category", "종류", "유형", "장비 종류", "장비 유형"}},
 	{"role", []string{"role", "function", "purpose", "역할", "용도"}},
+	{"team", []string{"team", "owner", "owner team", "tenant", "department", "customer", "팀", "담당 팀", "담당팀", "소유 팀", "주인 팀", "부서", "고객", "고객사", "테넌트"}},
 	{"status", []string{"status", "state", "상태"}},
 	{"site", []string{"site", "building", "campus", "사이트", "건물", "센터"}},
 	{"room", []string{"room", "hall", "server room", "data hall", "서버룸", "전산실", "서버실", "룸", "홀"}},
@@ -778,7 +779,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			}
 			return true
 		})
-		for field, dst := range map[string]*string{"role": &v.Role, "site": &v.Site, "room": &v.Room, "rack": &v.Rack, "host_ip": &v.HostIP,
+		for field, dst := range map[string]*string{"role": &v.Role, "team": &v.Team, "site": &v.Site, "room": &v.Room, "rack": &v.Rack, "host_ip": &v.HostIP,
 			"bmc_address": &v.BMCAddress, "manufacturer": &v.Manufacturer, "model": &v.Model, "serial": &v.Serial, "hostname": &v.Hostname,
 			"asset_tag": &v.AssetTag, "description": &v.Description} {
 			set(field, func(s string) bool { *dst = s; return true })

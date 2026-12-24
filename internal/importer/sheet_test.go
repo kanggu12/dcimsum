@@ -141,8 +141,8 @@ func TestWriteXLSXOpensElsewhere(t *testing.T) {
 	if formula, _ := f.GetCellFormula("Devices", "A2"); formula != "" {
 		t.Errorf("a name became the formula %q", formula)
 	}
-	if kind, _ := f.GetCellType("Devices", "H3"); get("H3") != "7" || kind == excelize.CellTypeInlineString {
-		t.Errorf("the unit is %q of type %v", get("H3"), kind)
+	if kind, _ := f.GetCellType("Devices", "I3"); get("I3") != "7" || kind == excelize.CellTypeInlineString {
+		t.Errorf("the unit is %q of type %v", get("I3"), kind)
 	}
 	if p, err := f.GetPanes("Devices"); err != nil || !p.Freeze && p.YSplit != 1 {
 		t.Errorf("panes %+v %v", p, err)

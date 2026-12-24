@@ -18,7 +18,9 @@ as `null` to every type, as none of the demo data has one. They were also record
 which the reader asked for later, were not recorded: their pages are made from the demo data's
 tables `dcim_frontport`, `dcim_rearport` and `dcim_portmapping`, in the form NetBox 4.7 answers
 them (the fields the reader asks for, each device nested as in the other answers, the ports of a
-device in the order of their names) in pages of 50 with NetBox's links. Nothing else was changed.
+device in the order of their names) in pages of 50 with NetBox's links. The tenants, and the tenant of each
+rack and device, were asked for later still: they were added from the tables `tenancy_tenant`, `dcim_rack` and
+`dcim_device` in the same way, and are `null` for what was added to the demo data. Nothing else was changed.
 
 The data is NetBox's public demo data for 4.7 (netbox-demo-data, `sql/netbox-demo-v4.7.sql`,
 MIT license, see `LICENSE`), with a few objects added through NetBox's own API so that the answers

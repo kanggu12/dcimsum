@@ -2370,6 +2370,10 @@
             "maxLength": 2000,
             "type": "string"
           },
+          "elsewhere": {
+            "description": "Its other end is at a device that you do not see: it is said that there is one and nothing of it.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -5105,6 +5109,19 @@
             "maxItems": 50,
             "type": "array"
           },
+          "team": {
+            "$ref": "#/components/schemas/TeamRef",
+            "description": "The team it is of, its own or that of its rack; null for none."
+          },
+          "team_id": {
+            "description": "The team it is of; null for none. A device without one is of the team that its rack is of.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -5640,6 +5657,15 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "team_id": {
+            "description": "The team it is of; null for none. A device without one is of the team that its rack is of.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "warranty_ends": {
             "description": "The last day of its warranty, as 2027-03-31; null when nobody has said.",
@@ -7309,6 +7335,27 @@
         ],
         "type": "object"
       },
+      "HasRole": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "operator"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
@@ -7685,6 +7732,14 @@
             "maxItems": 50,
             "type": "array"
           },
+          "place_groups": {
+            "description": "Groups whose people see some sites and rooms and not everything. They count for people in none of the groups of a role above.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceGroup"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
           "saml": {
             "$ref": "#/components/schemas/SAMLAbout",
             "description": "What the settings of a SAML provider come to."
@@ -7872,6 +7927,14 @@
           "operator_groups": {
             "items": {
               "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "place_groups": {
+            "description": "Groups whose people see some sites and rooms and not everything. They count for people in none of the groups of a role above.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceGroup"
             },
             "maxItems": 50,
             "type": "array"
@@ -8279,6 +8342,10 @@
               "null"
             ]
           },
+          "team": {
+            "description": "The team that it is of. Left out, it is of the one that its rack is of.",
+            "type": "string"
+          },
           "warranty_ends": {
             "description": "The last day of its warranty, written as 2027-03-31.",
             "type": "string"
@@ -8416,6 +8483,12 @@
           "spares": {
             "items": {
               "$ref": "#/components/schemas/ImportSpare"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/ImportTeam"
             },
             "type": "array"
           },
@@ -8622,7 +8695,7 @@
             "type": "string"
           },
           "entity": {
-            "description": "The kind of thing: site, room, role, rack, device, cable, prefix, reservation or device_model.",
+            "description": "The kind of thing: site, room, role, team, rack, device, cable, prefix, reservation or device_model.",
             "type": "string"
           },
           "fields": {
@@ -9043,6 +9116,10 @@
               "null"
             ]
           },
+          "team": {
+            "description": "The team that it is of; empty for none. Left out, a rack there already keeps its own.",
+            "type": "string"
+          },
           "width_mm": {
             "format": "int64",
             "type": "integer"
@@ -9388,6 +9465,25 @@
           "room",
           "name",
           "quantity"
+        ],
+        "type": "object"
+      },
+      "ImportTeam": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "mark": {
+            "description": "A few letters for it where its name has no room; left out, a team there already keeps its own.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -10677,6 +10773,9 @@
               "token"
             ],
             "type": "string"
+          },
+          "where": {
+            "$ref": "#/components/schemas/Where"
           }
         },
         "required": [
@@ -10684,7 +10783,8 @@
           "role",
           "via",
           "can_power",
-          "can_console"
+          "can_console",
+          "where"
         ],
         "type": "object"
       },
@@ -12258,6 +12358,10 @@
             "maxLength": 100,
             "type": "string"
           },
+          "everywhere": {
+            "description": "Whether the role holds in every place, as it does when this is left out. Without it, it holds for the racks and devices of their teams, and what they see beside those are the places. An admin is one everywhere.",
+            "type": "boolean"
+          },
           "locale": {
             "enum": [
               "",
@@ -12271,6 +12375,14 @@
             "minLength": 1,
             "type": "string",
             "writeOnly": true
+          },
+          "places": {
+            "description": "Sites and rooms that are given to the user, with what they may do there. With everywhere they add to the role: a viewer who is an operator in one site.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceInput"
+            },
+            "maxItems": 200,
+            "type": "array"
           },
           "role": {
             "enum": [
@@ -14582,6 +14694,26 @@
         ],
         "type": "object"
       },
+      "PageTeam": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Team"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageToken": {
         "additionalProperties": false,
         "properties": {
@@ -14957,6 +15089,45 @@
         },
         "type": "object"
       },
+      "Place": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "description": "What they may do there.",
+            "enum": [
+              "viewer",
+              "operator"
+            ],
+            "type": "string"
+          },
+          "room_id": {
+            "description": "One room.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "room_name": {
+            "description": "Empty for a whole site.",
+            "type": "string"
+          },
+          "site_id": {
+            "description": "A site with all of its rooms, those that are added later among them. Either this or room_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_name": {
+            "description": "The site, also of a room.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_name",
+          "room_name",
+          "role"
+        ],
+        "type": "object"
+      },
       "PlaceGraph": {
         "additionalProperties": false,
         "properties": {
@@ -15005,6 +15176,17 @@
             },
             "type": "array"
           },
+          "present": {
+            "description": "Of a team: how many devices it had.",
+            "items": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
           "step": {
             "format": "int64",
             "type": "integer"
@@ -15012,6 +15194,17 @@
           "to": {
             "format": "date-time",
             "type": "string"
+          },
+          "units": {
+            "description": "Of a team: how many rack units its devices took; null for the time before they were counted.",
+            "items": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": "array"
           },
           "watts": {
             "description": "The average power of each step: what the devices say added up, or for a rack whose PDUs are all metered what those measure.",
@@ -15035,6 +15228,67 @@
           "devices",
           "metered",
           "inlet_c"
+        ],
+        "type": "object"
+      },
+      "PlaceGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The group as the provider names it.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "places": {
+            "description": "The sites and rooms they see. With none they see what is of their teams alone.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceInput"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "role": {
+            "description": "What its people may do with the racks and devices of their teams.",
+            "enum": [
+              "viewer",
+              "operator"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "PlaceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "description": "What they may do there.",
+            "enum": [
+              "viewer",
+              "operator"
+            ],
+            "type": "string"
+          },
+          "room_id": {
+            "description": "One room.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_id": {
+            "description": "A site with all of its rooms, those that are added later among them. Either this or room_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role"
         ],
         "type": "object"
       },
@@ -17002,6 +17256,27 @@
         ],
         "type": "object"
       },
+      "ProviderGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The group as the provider names it, as in the groups of the roles.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "provider_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider_id",
+          "name"
+        ],
+        "type": "object"
+      },
       "ProviderTest": {
         "additionalProperties": false,
         "properties": {
@@ -17335,6 +17610,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "name_only": {
+            "description": "The rack is of others, and is shown for the devices in it that you see: nothing but its name, its place and its units is said of it.",
+            "type": "boolean"
+          },
           "own_health": {
             "description": "The worst issue open on the rack itself and not on a device in it, such as a check at the rack that is overdue (check.overdue), that nobody has said they know of; empty when there is none.",
             "enum": [
@@ -17432,6 +17711,29 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "taken": {
+            "description": "The units that are taken by devices of others, which you do not see. They count in used_u.",
+            "items": {
+              "$ref": "#/components/schemas/TakenUnits"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "team": {
+            "$ref": "#/components/schemas/TeamRef",
+            "description": "The team it is of; null for none."
+          },
+          "team_id": {
+            "description": "The team it is of; null for none. A device without one is of the team that its rack is of.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "unweighed": {
             "description": "How many devices in it have no weight recorded.",
@@ -17983,6 +18285,15 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "team_id": {
+            "description": "The team it is of; null for none. A device without one is of the team that its rack is of.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "width_mm": {
             "default": 600,
@@ -18639,6 +18950,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "unseen": {
+            "description": "It is in a place that you do not see: that it is in the way is all that is said of it.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -23533,6 +23848,357 @@
         ],
         "type": "object"
       },
+      "TakenUnits": {
+        "additionalProperties": false,
+        "properties": {
+          "bay": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "face": {
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position_u",
+          "height_u",
+          "face",
+          "full_depth",
+          "bays",
+          "bay"
+        ],
+        "type": "object"
+      },
+      "Team": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "critical": {
+            "description": "Its devices with a critical issue open.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderGroup"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mark": {
+            "description": "A few letters that stand for it where its name has no room, as in the lists and on the racks.",
+            "maxLength": 6,
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMember"
+            },
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "type": "array"
+          },
+          "power_read": {
+            "description": "How many of its devices say what they draw.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "power_w": {
+            "description": "What its devices draw now; null when none says.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "racks": {
+            "description": "Racks that are the team's.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "racks_in": {
+            "description": "Racks that some device of the team stands in, its own among them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "units_own": {
+            "description": "The units of the racks that are the team's, taken or not.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "units_used": {
+            "description": "The units that its devices take, in whatever racks.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warning": {
+            "description": "Its devices with a warning open and nothing critical.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "members",
+          "groups",
+          "places",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "racks",
+          "racks_in",
+          "devices",
+          "units_used",
+          "units_own",
+          "power_read",
+          "critical",
+          "warning"
+        ],
+        "type": "object"
+      },
+      "TeamInput": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "groups": {
+            "description": "Groups of identity providers whose people are of it as well.",
+            "items": {
+              "$ref": "#/components/schemas/ProviderGroup"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "mark": {
+            "description": "A few letters that stand for it where its name has no room, as in the lists and on the racks.",
+            "maxLength": 6,
+            "type": "string"
+          },
+          "members": {
+            "description": "The ids of its users.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "places": {
+            "description": "Sites and rooms that its people see beside what is the team's own.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceInput"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "TeamMember": {
+        "additionalProperties": false,
+        "properties": {
+          "by_group": {
+            "description": "They are of it by a group of their identity provider.",
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "everywhere": {
+            "description": "Whether their role holds everywhere and not only for what is the team's.",
+            "type": "boolean"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "operator",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "display_name",
+          "role",
+          "everywhere",
+          "by_group"
+        ],
+        "type": "object"
+      },
+      "TeamRef": {
+        "additionalProperties": false,
+        "properties": {
+          "by_group": {
+            "description": "Of a user: they are of it by a group of their identity provider.",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inherited": {
+            "description": "Of a device: it is the team of its rack, and the device has none of its own.",
+            "type": "boolean"
+          },
+          "mark": {
+            "description": "A few letters for it where its name has no room; its name when it has none.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mark"
+        ],
+        "type": "object"
+      },
+      "TeamUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "average_w": {
+            "description": "The average power over those hours; null when nothing was said.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "by_group": {
+            "description": "Of a user: they are of it by a group of their identity provider.",
+            "type": "boolean"
+          },
+          "devices_average": {
+            "description": "How many devices it had on average.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hours": {
+            "description": "In how many of the hours some device said what it draws.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inherited": {
+            "description": "Of a device: it is the team of its rack, and the device has none of its own.",
+            "type": "boolean"
+          },
+          "kwh": {
+            "description": "What its devices drew over the time, in kilowatt-hours, by the hours in which they said it.",
+            "format": "double",
+            "type": "number"
+          },
+          "mark": {
+            "description": "A few letters for it where its name has no room; its name when it has none.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "peak_w": {
+            "description": "The highest power at once.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "units_average": {
+            "description": "The rack units that its devices took on average; null for a time in which they were not counted yet.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kwh",
+          "hours",
+          "id",
+          "name",
+          "mark"
+        ],
+        "type": "object"
+      },
       "TestInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -24173,6 +24839,31 @@
         ],
         "type": "object"
       },
+      "UsageOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TeamUsage"
+            },
+            "type": "array"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "items"
+        ],
+        "type": "object"
+      },
       "User": {
         "additionalProperties": false,
         "properties": {
@@ -24186,6 +24877,10 @@
           "display_name": {
             "type": "string"
           },
+          "everywhere": {
+            "description": "Whether the role holds in every place. Without it, it holds for the racks and devices of their teams, and in places what those say.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -24196,6 +24891,13 @@
           },
           "locale": {
             "type": "string"
+          },
+          "places": {
+            "description": "The sites and rooms that are given to the user, with what they may do there.",
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "type": "array"
           },
           "provider_id": {
             "description": "The identity provider the user signs in with; null for one with a password here.",
@@ -24212,6 +24914,13 @@
               "admin"
             ],
             "type": "string"
+          },
+          "teams": {
+            "description": "The teams they are of.",
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
+            },
+            "type": "array"
           },
           "theme": {
             "enum": [
@@ -24242,6 +24951,9 @@
           "disabled",
           "provider_id",
           "last_login_at",
+          "everywhere",
+          "places",
+          "teams",
           "id",
           "version",
           "created_at",
@@ -24258,6 +24970,18 @@
           "display_name": {
             "maxLength": 100,
             "type": "string"
+          },
+          "everywhere": {
+            "description": "Whether the role holds in every place, as it does when this is left out. Without it, it holds for the racks and devices of their teams, and what they see beside those are the places. An admin is one everywhere.",
+            "type": "boolean"
+          },
+          "places": {
+            "description": "Sites and rooms that are given to the user, with what they may do there. With everywhere they add to the role: a viewer who is an operator in one site.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceInput"
+            },
+            "maxItems": 200,
+            "type": "array"
           },
           "role": {
             "enum": [
@@ -24456,6 +25180,48 @@
         "required": [
           "month",
           "devices"
+        ],
+        "type": "object"
+      },
+      "Where": {
+        "additionalProperties": false,
+        "properties": {
+          "everywhere": {
+            "description": "The role in every place; empty for somebody who is given some places and sees nothing else.",
+            "enum": [
+              "",
+              "viewer",
+              "operator",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/HasRole"
+            },
+            "type": "array"
+          },
+          "sites": {
+            "description": "The sites with all their rooms.",
+            "items": {
+              "$ref": "#/components/schemas/HasRole"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "The teams whose racks and devices they see.",
+            "items": {
+              "$ref": "#/components/schemas/HasRole"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "everywhere",
+          "sites",
+          "rooms",
+          "teams"
         ],
         "type": "object"
       },
@@ -34998,6 +35764,18 @@
             }
           },
           {
+            "description": "Only the devices of a team, with the units that they took.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only the devices of a team, with the units that they took.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "description": "The last so many hours; 24 when neither this nor from is given.",
             "explode": false,
             "in": "query",
@@ -35082,7 +35860,7 @@
             "token": []
           }
         ],
-        "summary": "The power and the hottest inlet of a room, a rack or everything over time",
+        "summary": "The power and the hottest inlet of a room, a rack, a team or everything over time",
         "tags": [
           "Health"
         ]
@@ -48067,6 +48845,477 @@
         "summary": "Look at what the data takes now",
         "tags": [
           "Backups"
+        ]
+      }
+    },
+    "/teams": {
+      "get": {
+        "description": "Needs the viewer role. Somebody who does not see everything gets their own teams, and those that something they see is of.",
+        "operationId": "listTeams",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageTeam"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the teams with what they have",
+        "tags": [
+          "Teams"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "createTeam",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a team",
+        "tags": [
+          "Teams"
+        ]
+      }
+    },
+    "/teams/usage": {
+      "get": {
+        "description": "Needs the viewer role. By the hours that are over. The energy is what the devices say that they draw, or what the PDUs of a rack measure when all of it is of one team.",
+        "operationId": "listTeamUsage",
+        "parameters": [
+          {
+            "description": "A month of the installation's time zone, as 2026-12; the one that is under way when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "A month of the installation's time zone, as 2026-12; the one that is under way when neither this nor from is given.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of a month.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of a month.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What the devices of each team drew and took over a time, to share the costs of a room by",
+        "tags": [
+          "Teams"
+        ]
+      }
+    },
+    "/teams/usage/export": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "exportTeamUsage",
+        "parameters": [
+          {
+            "description": "A month of the installation's time zone, as 2026-12; the one that is under way when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "A month of the installation's time zone, as 2026-12; the one that is under way when neither this nor from is given.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of a month.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of a month.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write what each team drew and took as a spreadsheet",
+        "tags": [
+          "Teams",
+          "Transfer"
+        ]
+      }
+    },
+    "/teams/{id}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteTeam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a team",
+        "tags": [
+          "Teams"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getTeam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a team",
+        "tags": [
+          "Teams"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role.",
+        "operationId": "updateTeam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a team",
+        "tags": [
+          "Teams"
         ]
       }
     },

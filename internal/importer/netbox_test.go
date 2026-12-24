@@ -44,9 +44,9 @@ func TestReadNetBox(t *testing.T) {
 	if read.Version != "4.7.7" {
 		t.Fatalf("version %q", read.Version)
 	}
-	// The status page and 48 pages of lists (19 of them of front ports and 13 of rear ports), every
+	// The status page and 49 pages of lists (19 of them of front ports and 13 of rear ports), every
 	// one with the token as Bearer.
-	if len(nb.Requests) != 49 {
+	if len(nb.Requests) != 50 {
 		t.Fatalf("%d requests: %v", len(nb.Requests), nb.Requests)
 	}
 	for _, h := range nb.Headers {
@@ -54,7 +54,7 @@ func TestReadNetBox(t *testing.T) {
 			t.Fatalf("sent %q", h)
 		}
 	}
-	want := map[string]int{"sites": 24, "locations": 5, "racks": 43, "device_roles": 9, "device_types": 16, "devices": 76,
+	want := map[string]int{"sites": 24, "locations": 5, "racks": 43, "device_roles": 9, "tenants": 11, "device_types": 16, "devices": 76,
 		"cables": 111, "prefixes": 92, "ip_addresses": 183}
 	for k, n := range want {
 		if read.Counts[k] != n {

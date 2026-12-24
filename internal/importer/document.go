@@ -32,6 +32,7 @@ type Document struct {
 	Rooms           []Room           `json:"rooms,omitempty" nullable:"false"`
 	RoomObjects     []RoomObject     `json:"room_objects,omitempty" nullable:"false"`
 	Roles           []Role           `json:"roles,omitempty" nullable:"false"`
+	Teams           []Team           `json:"teams,omitempty" nullable:"false"`
 	Racks           []Rack           `json:"racks,omitempty" nullable:"false"`
 	SecretStores    []SecretStore    `json:"secret_stores,omitempty" nullable:"false"`
 	Credentials     []Credential     `json:"credentials,omitempty" nullable:"false"`
@@ -110,6 +111,15 @@ type Role struct {
 	Description string `json:"description,omitempty"`
 }
 
+// Team is a team that racks and devices are of. Who is in it and which places it is given are of the installation and
+// stay there, as its users do.
+type Team struct {
+	Ref         string `json:"-"`
+	Name        string `json:"name"`
+	Mark        string `json:"mark,omitempty" doc:"A few letters for it where its name has no room; left out, a team there already keeps its own."`
+	Description string `json:"description,omitempty"`
+}
+
 // Rack is a rack in a room.
 type Rack struct {
 	Ref string `json:"-"`
@@ -130,6 +140,7 @@ type Rack struct {
 	Description  string     `json:"description,omitempty"`
 	Tags         model.Tags `json:"tags,omitempty"`
 	Locked       *bool      `json:"locked,omitempty" doc:"Held where it is in the plan editor. Left out, a rack there already stays as it is."`
+	Team         *string    `json:"team,omitempty" doc:"The team that it is of; empty for none. Left out, a rack there already keeps its own."`
 }
 
 // Credential is a credential. Secret and Passphrase are only ever read, never written.
@@ -187,6 +198,7 @@ type Device struct {
 	Kind   string `json:"kind,omitempty"`
 	Role   string `json:"role,omitempty"`
 	Status string `json:"status,omitempty"`
+	Team   string `json:"team,omitempty" doc:"The team that it is of. Left out, it is of the one that its rack is of."`
 	// Site, Room and Rack say where it is mounted; Room and Site may be left out when the rack's
 	// name is the only one of its name.
 	Site      string `json:"site,omitempty"`
@@ -347,6 +359,9 @@ func (d *Document) tidyNames() {
 	for i := range d.RoomObjects {
 		trim(&d.RoomObjects[i].Site, &d.RoomObjects[i].Room)
 	}
+	for i := range d.Teams {
+		trim(&d.Teams[i].Name, &d.Teams[i].Mark)
+	}
 	for i := range d.Roles {
 		trim(&d.Roles[i].Name)
 	}
@@ -382,7 +397,7 @@ func (d *Document) tidyNames() {
 	}
 	for i := range d.Devices {
 		v := &d.Devices[i]
-		trim(&v.Name, &v.Role, &v.Site, &v.Room, &v.Rack, &v.AccessPath, &v.BMCAccessPath)
+		trim(&v.Name, &v.Role, &v.Team, &v.Site, &v.Room, &v.Rack, &v.AccessPath, &v.BMCAccessPath)
 		for purpose, name := range v.Credentials {
 			v.Credentials[purpose] = strings.TrimSpace(name)
 		}
