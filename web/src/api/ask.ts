@@ -8,8 +8,10 @@ import type { paths } from "./schema";
 // QueryOf is what a list takes in its address.
 type QueryOf<P extends keyof paths> = paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
 
+type EventsOf = Omit<QueryOf<"/device-events/graph">, "hours">;
+
 // How many a page of each list has.
-export const sizes = { devices: 50, issues: 50, cables: 50, work: 50, drift: 40, jobs: 100, audit: 100 } as const;
+export const sizes = { devices: 50, issues: 50, cables: 50, work: 50, drift: 40, jobs: 100, audit: 100, labels: 100 } as const;
 
 // The periods of the audit log, in ms.
 export const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;
@@ -65,6 +67,27 @@ export const ask = {
   // The addresses set aside in no network there is.
   outside: () => queryOptions({ queryKey: ["reservations", "outside"], queryFn: () => call(api.GET("/reservations", { params: { query: { outside: true } } })) }),
   work: (query: QueryOf<"/work-orders">) => queryOptions({ queryKey: ["work-orders", query], queryFn: () => call(api.GET("/work-orders", { params: { query } })) }),
+
+  // What the machines wrote of themselves: how much of it over so many hours, and the entries, the newest first.
+  eventsGraph: (what: EventsOf, span: string) => queryOptions({ queryKey: ["device-events", "graph", what, span], queryFn: () => call(api.GET("/device-events/graph", { params: { query: { ...what, hours: Number(span) } } })) }),
+  events: (what: EventsOf, span: string, page: number) =>
+    infiniteQueryOptions({
+      queryKey: ["device-events", "list", what, span, page],
+      queryFn: ({ pageParam }) => call(api.GET("/device-events", { params: { query: { ...what, from: Math.floor(Date.now() / 60_000) * 60_000 - Number(span) * 3_600_000, before: pageParam || undefined, limit: page + 1 } } })),
+      initialPageParam: 0,
+      getNextPageParam: (last) => olderThan(last.items, page),
+    }),
+  // What labels can be made for.
+  labelled: {
+    cables: (query: QueryOf<"/cables">) => queryOptions({ queryKey: ["cables", "labels", query], queryFn: () => call(api.GET("/cables", { params: { query } })) }),
+    racks: (query: QueryOf<"/racks">) => queryOptions({ queryKey: ["racks", "labels", query], queryFn: () => call(api.GET("/racks", { params: { query } })) }),
+    devices: (query: QueryOf<"/devices">) => queryOptions({ queryKey: ["devices", "labels", query], queryFn: () => call(api.GET("/devices", { params: { query } })) }),
+  },
+  example: () => queryOptions({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), retry: false }),
+  netboxes: () => queryOptions({ queryKey: ["netboxes"], queryFn: () => call(api.GET("/netboxes")) }),
+  servers: () => queryOptions({ queryKey: ["servers"], queryFn: () => call(api.GET("/servers")) }),
+  storage: () => queryOptions({ queryKey: ["storage"], queryFn: () => call(api.GET("/storage")) }),
+  backups: () => queryOptions({ queryKey: ["backups"], queryFn: () => call(api.GET("/backups")) }),
 
   credentials: () => queryOptions({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) }),
   rules: () => queryOptions({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) }),

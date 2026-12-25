@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { bytes } from "../lib/format";
@@ -13,7 +14,7 @@ import { Confirm, useToast } from "./Layer";
 import { Sk, SkText, useArrive } from "./Skeleton";
 import { base } from "../lib/base";
 
-export const useBackups = () => useQuery({ queryKey: ["backups"], queryFn: () => call(api.GET("/backups")) });
+export const useBackups = () => useQuery(ask.backups());
 
 // BackupState is how the daily backup goes, for its tile: when the last copy was made, or that the
 // daily one failed, which nobody would notice until the day it is needed.

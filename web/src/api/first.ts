@@ -23,7 +23,10 @@ const pages: Record<string, (me: S["Me"], id: number, part: string) => Asks> = {
   racks: (me, id) => (id ? [get(ask.rack(id)), get(ask.devicesOf(id)), get(ask.roles())] : [get(ask.racksCounted()), get(ask.racksChecked()), get(ask.teams()), get(ask.fields()), get(ask.settings()), can(me, "operator") ? get(ask.rooms()) : undefined]),
   power: () => [get(ask.chain()), get(ask.rooms())],
   devices: (_, id) => (id ? [get(ask.device(id)), get(ask.rooms())] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
-  monitor: (_, _id, side) => [get(ask.rooms()), get(ask.settings()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({}))],
+  monitor: (_, _id, side) => {
+    const what = { source: side === "bmc" ? ("bmc" as const) : ("os" as const), bad: true };
+    return [get(ask.rooms()), get(ask.settings()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", side === "bmc" ? 8 : 12))];
+  },
   issues: () => [get(ask.issues({ state: "open", limit: sizes.issues, offset: 0 })), get(ask.rooms()), get(ask.teams())],
   cables: (_, _id, view) => (view ? [] : [get(ask.cables({ limit: sizes.cables, offset: 0 })), get(ask.drift({ kind: "cable" }))]),
   ip: (_, _id, network) => (network ? [] : [get(ask.networks()), get(ask.outside())]),
@@ -49,7 +52,9 @@ const pages: Record<string, (me: S["Me"], id: number, part: string) => Asks> = {
   teams: (_, id) => (id ? [] : [get(ask.teams())]),
   users: () => [get(ask.users())],
   fields: () => [get(ask.fieldsCounted())],
-  settings: () => [get(ask.settings())],
+  settings: () => [get(ask.settings()), get(ask.servers()), get(ask.storage()), get(ask.backups())],
+  labels: () => [get(ask.labelled.cables({ limit: sizes.labels }))],
+  import: () => [get(ask.rooms()), get(ask.example()), get(ask.netboxes())],
 };
 const drifts = { limit: sizes.drift, offset: 0 };
 

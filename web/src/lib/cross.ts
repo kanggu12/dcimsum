@@ -3,13 +3,13 @@
 // the new one alone left the glass in it without what it blurs until it had ended.
 //
 // While that lasts the browser draws two pictures, and a press on them is one on nothing: Chromium and WebKit say that
-// the document itself was pressed. The first press ends it, and goes to what is there.
+// the document itself was pressed, and Firefox what the bar is in. The first press ends it, and goes to what is there.
 
 // Of a page that takes the place of another, and of the light theme and the dark one.
 type How = "page" | "theme";
 
 let going: ViewTransition | undefined;
-// What the press under way is on, where the browser said that it was on nothing.
+// What the press under way is on, where the browser said that it was on something else.
 let under: Element | null = null;
 let listens = false;
 
@@ -57,7 +57,7 @@ function pass(e: MouseEvent) {
     if (!going) return;
     going.skipTransition();
     const at = document.elementFromPoint(e.clientX, e.clientY);
-    if (at && at !== e.target && (e.target === document.documentElement || e.target === document.body)) under = at;
+    if (at && at !== e.target) under = at;
   }
   if (!under) return;
   const on = under;

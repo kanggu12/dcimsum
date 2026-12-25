@@ -92,7 +92,7 @@ function Tiles() {
   const [limits, setLimits] = useState<LimitsOf | null>(null);
   const settings = useQuery(ask.settings());
   // The servers on one database, looked at again now and then as one that is gone tells nobody.
-  const servers = useQuery({ queryKey: ["servers"], queryFn: () => call(api.GET("/servers")), refetchInterval: 10_000 }).data?.items ?? [];
+  const servers = useQuery({ ...ask.servers(), refetchInterval: 10_000 }).data?.items ?? [];
   const several = servers.length > 1;
   const groups = useMemo(() => {
     const m = new Map<string, Item[]>();

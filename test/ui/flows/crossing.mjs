@@ -89,6 +89,9 @@ export default async function (t) {
     const managed = await page.locator("[role=dialog] [data-to]").evaluateAll((all) => all.map((a) => ({ name: a.textContent, path: a.dataset.to, more: true })));
     await page.keyboard.press("Escape");
     await sleep(300);
+    // From the press on every answer takes its time: what was not asked for by then is still on its way as the page comes.
+    let late = false;
+    await page.route(/\/api\/v1\/(?!events)/, async (r) => (late && (await sleep(500)), r.continue().catch(() => {})));
     const twice = [], waits = [];
     for (const p of [...bar, ...managed]) {
       if (p.more) {
@@ -101,9 +104,11 @@ export default async function (t) {
       await sleep(p.path === "/" ? 700 : 450);
       const ahead = [...asked];
       asked = [];
+      late = true;
       await see(page);
       await at.click();
-      await sleep(700);
+      await sleep(900);
+      late = false;
       const s = await page.evaluate(() => window.__seen);
       if (asked.some((a) => ahead.includes(a))) twice.push(`${p.path}: ${asked.filter((a) => ahead.includes(a)).join(" ")}`);
       // Nothing of it waits as it is drawn for the first time.

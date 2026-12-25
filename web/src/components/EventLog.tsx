@@ -5,10 +5,11 @@ import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-qu
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask } from "../api/ask";
+import type { S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { logAt } from "../lib/health";
-import { olderThan, shownOf } from "../lib/pages";
+import { shownOf } from "../lib/pages";
 import { ErrorNote } from "./Bits";
 import { usePointer } from "./Chart";
 import { Counts, type Part } from "./Counts";
@@ -76,17 +77,13 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   const setBad = (v: boolean) => keep("show", v ? "bad" : "all", shown);
   const what = { source, device, room: room || undefined, kind: kind || undefined, q: part || undefined, bad: bad || undefined };
   const graph = useQuery({
-    queryKey: ["device-events", "graph", what, span],
-    queryFn: () => call(api.GET("/device-events/graph", { params: { query: { ...what, hours: Number(span) } } })),
+    ...ask.eventsGraph(what, span),
     placeholderData: keepPreviousData,
   });
   const g = graph.data;
   const [at, setAt] = usePointer(`${span}${kind}${part}${bad}`);
   const list = useInfiniteQuery({
-    queryKey: ["device-events", "list", what, span, page],
-    queryFn: ({ pageParam }) => call(api.GET("/device-events", { params: { query: { ...what, from: Math.floor(Date.now() / 60_000) * 60_000 - Number(span) * 3_600_000, before: pageParam || undefined, limit: page + 1 } } })),
-    initialPageParam: 0,
-    getNextPageParam: (last) => olderThan(last.items, page),
+    ...ask.events(what, span, page),
     placeholderData: keepPreviousData,
   });
   const items = list.data?.pages.flatMap((p) => shownOf(p.items, page)) ?? [];

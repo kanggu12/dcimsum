@@ -2,6 +2,7 @@
 // each kind of data has of it, and how fast that grows. Shortening a time is seen here a day later.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { ask } from "../api/ask";
 import { api, call } from "../api/client";
 import { ago, useT } from "../i18n";
 import { bytes } from "../lib/format";
@@ -11,8 +12,7 @@ import { Sk, SkText } from "./Skeleton";
 
 export const useStorage = () =>
   useQuery({
-    queryKey: ["storage"],
-    queryFn: () => call(api.GET("/storage")),
+    ...ask.storage(),
     // While the file is written anew the page looks whether that is done, also after it was opened again.
     refetchInterval: (q) => (q.state.data?.compacting ? 2000 : false),
   });
