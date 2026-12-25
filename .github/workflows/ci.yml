@@ -56,12 +56,26 @@ jobs:
         run: make vuln
 
   databases:
-    name: tests on ${{ matrix.image }}
+    name: tests on ${{ matrix.image }}${{ matrix.part && format(', {0}', matrix.part) }}
     strategy:
       fail-fast: false
       matrix:
-        # The oldest and the newest release of each that docs/running.md names.
-        image: ["postgres:14-alpine", "postgres:19-alpine", "mysql:8.0.21", "mysql:26.10", "mariadb:10.11", "mariadb:13.1"]
+        # The oldest and the newest release of each that docs/running.md names. A MySQL takes several times as long as the
+        # others to make a database, of which every test has its own, and is what a release waited for: the tests of the
+        # API are apart there, and the others are all that are not those.
+        include:
+          - image: postgres:14-alpine
+          - image: postgres:19-alpine
+          - image: mysql:8.0.21
+            part: api
+          - image: mysql:8.0.21
+            part: others
+          - image: mysql:26.10
+            part: api
+          - image: mysql:26.10
+            part: others
+          - image: mariadb:10.11
+          - image: mariadb:13.1
     runs-on: ubuntu-latest
     timeout-minutes: 80
     steps:
@@ -73,6 +87,7 @@ jobs:
         env:
           # As a server for Group Replication is often set, which stores nothing in a table without a key.
           FLAGS: ${{ matrix.image == 'mysql:26.10' && '--sql-generate-invisible-primary-key=ON' || '' }}
+          PART: ${{ matrix.part }}
         run: sh scripts/dbtest.sh ${{ matrix.image }}
 
   servers:
