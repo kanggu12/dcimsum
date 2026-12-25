@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
+import { Empty, ErrorNote, Name, PageHead, ProblemLine } from "../components/Bits";
 import { CodeBlock } from "../components/Code";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -257,11 +257,9 @@ function Tokens({ me }: { me: S["Me"] }) {
                   return (
                     <tr key={k.id} className={off ? "text-ink-3" : ""}>
                       <td>
-                        <span className="flex items-center gap-2">
-                          <span className={off ? "" : "font-medium"}>{k.name}</span>
-                          {k.revoked_at && <span className="tag">{t("account.revoked")}</span>}
-                          {!k.revoked_at && expired && <span className="tag tag-bad">{t("account.expired")}</span>}
-                        </span>
+                        <Name title={k.name} className={off ? "" : "font-medium"} beside={off && <span className={k.revoked_at ? "tag" : "tag tag-bad"}>{t(k.revoked_at ? "account.revoked" : "account.expired")}</span>}>
+                          {k.name}
+                        </Name>
                       </td>
                       <td className="mono hidden sm:table-cell">{k.prefix}</td>
                       <td className={off ? "" : "text-ink-2"}>{t(`role.${k.scope}`)}</td>

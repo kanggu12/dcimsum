@@ -327,7 +327,8 @@ function SpareForm({ spare, room, rooms, onClose }: { spare?: Spare; room: numbe
               value={f.room_id}
               onChange={(v) => set("room_id", v)}
               invalid={!!fe("room_id")}
-              options={[...(f.room_id ? [] : [{ value: 0, label: t("spares.field.room.choose") }]), ...rooms.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))]}
+              placeholder={t("spares.field.room.choose")}
+              options={rooms.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))}
             />
           )}
         </Field>

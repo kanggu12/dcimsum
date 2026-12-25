@@ -104,7 +104,7 @@ export default {
     "opendcim.insecure": "자체 서명 인증서 허용",
     "opendcim.ca.hint": "사내 CA로 서명한 인증서를 쓰는 openDCIM에 필요합니다.",
     "opendcim.mode.update": "openDCIM 내용으로 변경",
-    "opendcim.try": "연결 확인",
+    "opendcim.try": "연결 테스트",
     "opendcim.tried": "로그인했습니다. 이 사용자에게 데이터 센터 {n}곳이 보입니다.",
     "opendcim.read": "불러오기",
     "opendcim.reading": "openDCIM에서 불러오는 중입니다. 장비가 많으면 몇 분 걸립니다.",

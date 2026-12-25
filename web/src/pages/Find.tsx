@@ -3,11 +3,11 @@
 // look runs on the server as a job: the page can be left and come back to, and what was found
 // stays until the next look.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, MapPinned, Plus, X } from "lucide-react";
+import { MapPinned, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, Pager, Under } from "../components/Bits";
 import { Segmented, Toggle } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
@@ -104,13 +104,9 @@ export default function Find({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <Link to="/devices" className="font-normal text-ink-3 hover:text-ink">
-              {t("devices.title")}
-            </Link>
-            <ChevronRight size={16} className="text-ink-3" />
+          <Under to="/devices" of={t("devices.title")}>
             {t("find.title")}
-          </span>
+          </Under>
         }
         facts={
           scan ? (

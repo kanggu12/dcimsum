@@ -48,6 +48,11 @@ cut leaves no gap in the graphs.
   its own, a rule that names it, or when it answered over SSH before. With a rule for every device a PDU was a critical
   fault from its first reading on.
 - What the network scan signed in with is given to a device that is added, also where a rule has another one.
+- The list of users has a search and a filter by role, and says where somebody may do more than their role.
+- A form is saved only when something in it was changed.
+- The menu of what is managed is in four parts, and a page under another begins with the way back to that one.
+- Each problem of an imported sheet names its row, `row` in the API.
+- Labels on A4 sheets say how many sheets they take.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
 
@@ -71,6 +76,14 @@ cut leaves no gap in the graphs.
 - An issue of a gateway, a credential, NetBox or a channel took people who do not have those pages to the overview.
 - A key typed into a serial port over IPMI could be lost between two reads.
 - An answer to an agent's `api_call` could be cut in the middle of a row.
+- A time of another year is written with its year: an API token that ends in a year read as one that ends today.
+- One long name in a list of users, credentials, paths, stores, keys, gateways or tokens took the columns beside it, and
+  the button that trusts a new key, out of sight.
+- On a phone a notice covered the menu and the search for as long as it stood, the time of a work order was cut, and some
+  fields were smaller than the others, into which a phone zooms.
+- A time picked alone for something to come could be that of today, already over.
+- Spare parts and teams with numbers in their names come in the order a person counts.
+- The racks of the first room could not be told from its floor in the dark theme.
 - In the demo a console said that the line to its server was lost, again and again, while a slow browser made up the
   weeks before.
 

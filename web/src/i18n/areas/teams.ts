@@ -174,7 +174,7 @@ const words = {
     "teams.field.description": "설명",
     "teams.field.members": "사용자",
     "teams.field.members.hint": "계정의 역할로 이 팀의 랙과 장비를 봅니다.",
-    "teams.field.groups": "인증 제공자의 그룹",
+    "teams.field.groups": "인증 서버의 그룹",
     "teams.field.groups.hint": "이 그룹에 속한 사람은 다음에 로그인하면 팀에 포함됩니다.",
     "teams.field.groups.add": "그룹 추가",
     "teams.people": "팀 사람",

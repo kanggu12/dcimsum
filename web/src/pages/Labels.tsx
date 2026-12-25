@@ -14,6 +14,7 @@ import { Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { at } from "../lib/base";
 import { keep, recall } from "../lib/keep";
+import { APART, MARGIN, sheetsFor } from "../lib/paper";
 
 type Entity = "cable" | "rack" | "device";
 const entities: Entity[] = ["cable", "rack", "device"];
@@ -148,7 +149,7 @@ export default function Labels() {
     const style = document.createElement("style");
     const { w, h } = setup;
     style.textContent = setup.sheet
-      ? `@page { size: A4; margin: 10mm; } [data-print] .print-labels { display: flex; flex-wrap: wrap; gap: 2mm; } [data-print] .print-labels > div { break-inside: avoid; }`
+      ? `@page { size: A4; margin: ${MARGIN}mm; } [data-print] .print-labels { display: flex; flex-wrap: wrap; gap: ${APART}mm; } [data-print] .print-labels > div { break-inside: avoid; }`
       : `@page { size: ${w}mm ${h}mm; margin: 0; } [data-print] .print-labels > div { break-after: page; } [data-print] .print-labels > div:last-child { break-after: auto; }`;
     style.textContent += ` [data-print] .print-labels > div { width: ${w}mm; height: ${h}mm; overflow: hidden; } [data-print] .print-labels img { display: block; width: ${w}mm; height: ${h}mm; }`;
     const list = document.createElement("div");
@@ -175,7 +176,12 @@ export default function Labels() {
     <>
       <PageHead
         title={t("labels.title")}
-        facts={<span>{count ? t("labels.chosen", { n: count, labels: drawn.length || "-" }) : t("labels.chosen_none")}</span>}
+        facts={
+          <>
+            <span>{count ? t("labels.chosen", { n: count, labels: drawn.length || "-" }) : t("labels.chosen_none")}</span>
+            {setup.sheet && drawn.length > 0 && <span>{t("labels.sheets", { n: sheetsFor(drawn.length, setup.w, setup.h) })}</span>}
+          </>
+        }
         actions={
           <>
             {count > 0 && (
@@ -193,7 +199,7 @@ export default function Labels() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section className="panel min-w-0 overflow-hidden">
           {/* Its words' capitals stand 20 px under the pane's edge, as the boxes stand from its sides. */}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-line px-5 pt-[15px] pb-5">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-line px-4 pt-[15px] pb-5 sm:px-5">
             <Field label={t("labels.size")} className="col-span-2 sm:col-span-1">
               {(id) => (
                 <Combo
@@ -316,7 +322,7 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
   const arrive = useArrive(!!list.data);
   return (
     <>
-      <div className="flex flex-col gap-3 border-b border-line p-5">
+      <div className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:px-5">
         <Segmented value={tab} onChange={onTab} label={t("labels.title")} options={entities.map((e) => ({ value: e, label: ids[e].length ? `${t(`labels.tab.${e}`)} ${ids[e].length}` : t(`labels.tab.${e}`) }))} />
         <div className="relative">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
@@ -324,9 +330,7 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
         </div>
       </div>
       {list.error && !list.data ? (
-        <div className="p-5">
-          <ErrorNote error={list.error} retry={() => list.refetch()} />
-        </div>
+        <ErrorNote error={list.error} retry={() => list.refetch()} bare />
       ) : (
         <div className="max-h-[560px] overflow-auto">
           <table className="table">
@@ -381,8 +385,8 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
               ))}
             </tbody>
           </table>
-          {rows && rows.length === 0 && <p className="px-5 py-4 text-ink-2">{t("labels.none_match")}</p>}
-          {rows && total > rows.length && <p className="border-t border-line px-5 py-3 text-ink-3">{t("labels.more", { n: total - rows.length })}</p>}
+          {rows && rows.length === 0 && <p className="px-4 py-4 text-ink-2 sm:px-5">{t(q ? "labels.none_match" : tab === "rack" ? "overview.no_racks" : `${tab}s.none`)}</p>}
+          {rows && total > rows.length && <p className="border-t border-line px-4 py-3 text-ink-3 sm:px-5">{t("labels.more", { n: total - rows.length })}</p>}
         </div>
       )}
     </>

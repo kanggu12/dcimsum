@@ -472,6 +472,7 @@ function CircuitSheet({ circuit, still, onClose }: { circuit: S["PowerCircuit"];
     <EditSheet
       title={circuit.name}
       subtitle={circuit.panel_name}
+      creating={false}
       onClose={onClose}
       still={still}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}

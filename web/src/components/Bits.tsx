@@ -6,6 +6,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
+import { Sk } from "./Skeleton";
 
 // The light each device status shows, like the LED on a front panel.
 export function StatusDot({ status }: { status: string }) {
@@ -59,6 +60,35 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
         {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
     </div>
+  );
+}
+
+// Under is the title of a page that stands under another: the way back to that one, then what this one is of; while that is
+// on its way (waiting) a block stands in its place, and where there is none the way back stands alone.
+export function Under({ to, of, waiting, children }: { to: string; of: string; waiting?: boolean; children?: ReactNode }) {
+  return (
+    <span className="[overflow-wrap:anywhere]">
+      <Link to={to} className="font-normal text-ink-3 hover:text-ink">
+        {of}
+      </Link>
+      {/* Not a slash: a network's own name ends in one ("/24"). */}
+      {(waiting || children) && <ChevronRight size={16} className="relative -top-px mx-2 inline-block align-middle text-ink-3" aria-hidden="true" />}
+      {waiting ? <Sk w={160} h={20} className="inline-block! align-middle" /> : children}
+    </span>
+  );
+}
+
+// Name is what a row of a list is of: whole while the table has the room, and cut before it pushes the columns beside it
+// out of the pane, with all of it in its title. On a phone it goes on once under itself. beside is what stands by it and is
+// never cut, as its tags.
+export function Name({ children, title, beside, className = "" }: { children: ReactNode; title?: string; beside?: ReactNode; className?: string }) {
+  return (
+    <span className="name">
+      <span className={`name-of ${className}`} title={title}>
+        {children}
+      </span>
+      {beside && <span className="name-by">{beside}</span>}
+    </span>
   );
 }
 
@@ -116,7 +146,8 @@ export const lost = (q: { data?: unknown; error: unknown }): boolean =>
   !!q.error && (q.data === undefined || (q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403)));
 
 // ErrorNote shows an error where the thing would have been, with a way to try again.
-export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void }) {
+// bare is for one that stands in a pane already, whose edge it needs none beside.
+export function ErrorNote({ error, retry, bare }: { error: unknown; retry?: () => void; bare?: boolean }) {
   const { t } = useT();
   const text = useProblemText()(error);
   const blockers = error instanceof ApiError ? error.problem.blockers : undefined;
@@ -124,7 +155,7 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
   // box's padding is then one on all sides, counted from the words' capitals at the top and the
   // button (or the words' baseline) at the foot.
   return (
-    <div className={`flex items-start gap-3 rounded-[var(--r-md)] border border-line bg-panel px-4 pt-3 ${retry ? "pb-4" : "pb-2.5"}`}>
+    <div className={`flex items-start gap-3 px-4 pt-3 ${bare ? "sm:px-5" : "rounded-[var(--r-md)] border border-line bg-panel"} ${retry ? (bare ? "pb-5" : "pb-4") : "pb-2.5"}`}>
       {/* Something gone is not a failure: grey for "not there", red for the rest. */}
       <span className={`dot mt-1.5 ${error instanceof ApiError && error.status === 404 ? "" : "dot-bad"}`} />
       <div className="min-w-0 flex-1">

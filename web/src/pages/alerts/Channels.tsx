@@ -107,7 +107,8 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                   </td>
                   <td className="text-right">
                     {admin && <button
-                      className="btn btn-sm btn-icon-phone"
+                      // The two words are of different lengths, and the buttons stand under each other.
+                      className="btn btn-sm btn-icon-phone sm:min-w-[102px]"
                       aria-label={t(opensTickets(c.kind as Kind) ? "alerts.test.list_ticket" : "alerts.test")}
                       disabled={test.isPending}
                       onClick={(e) => {

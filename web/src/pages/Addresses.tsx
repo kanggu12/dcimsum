@@ -3,12 +3,12 @@
 // BMC addresses, what collection saw on interfaces, and reservations made here; an address two
 // things claim is a conflict and is red.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Pencil, Plus, Radar, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Radar, Trash2, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { AddressMap, AddressStrip } from "../components/AddressMap";
-import { Empty, ErrorNote, PageHead, Pager, lost } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, Pager, lost, Under } from "../components/Bits";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -335,7 +335,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   if (!(id > 0) || lost(res)) {
     return (
       <>
-        <PageHead title={<Crumb />} />
+        <PageHead title={<Under to="/ip" of={t("ip.title")} />} />
         <ErrorNote error={id > 0 ? res.error : notThere} retry={id > 0 ? () => res.refetch() : undefined} />
       </>
     );
@@ -347,7 +347,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
     return (
       <>
         <PageHead
-          title={<Crumb waiting />}
+          title={<Under to="/ip" of={t("ip.title")} waiting />}
           facts={<SkText w={280} />}
           actions={
             // Icons only on a phone, as the two buttons are there.
@@ -386,7 +386,11 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   return (
     <>
       <PageHead
-        title={<Crumb cidr={p.cidr} />}
+        title={
+          <Under to="/ip" of={t("ip.title")}>
+            <span className="font-mono text-[20px] tracking-normal">{p.cidr}</span>
+          </Under>
+        }
         facts={
           <>
             {p.name && <span className="text-ink">{p.name}</span>}
@@ -571,23 +575,6 @@ function AddressHead({ operator, columns = 1 }: { operator: boolean; columns?: n
   );
 }
 
-// Crumb is the way back to the networks and the network's own address; waiting, a block stands
-// where the address will be.
-function Crumb({ cidr, waiting }: { cidr?: string; waiting?: boolean }) {
-  const { t } = useT();
-  return (
-    <span className="flex flex-wrap items-baseline gap-x-2">
-      <Link to="/ip" className="text-ink-3 hover:text-ink">
-        {t("ip.title")}
-      </Link>
-      {/* Not a slash: the network's own ends in one ("/24"). */}
-      <ChevronRight size={16} className="self-center text-ink-3" />
-      {cidr && <span className="font-mono text-[20px] tracking-normal">{cidr}</span>}
-      {/* On the words' baseline, about as wide and tall as an address in the title's size. */}
-      {waiting && <Sk w={150} h={20} className="self-center" />}
-    </span>
-  );
-}
 
 // UseOf is one thing that has an address: a device (linked) and how, or a reservation's name.
 function UseOf({ use }: { use: S["AddressUser"] }) {
@@ -815,6 +802,7 @@ function ReserveForm({ reservation, suggest = "", first, prefix, onClose }: { re
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
       canSave={f.address.trim() !== "" && !outside}
+      creating={!reservation}
       saveLabel={reservation ? undefined : t("ip.reserve.action")}
     >
       <FormSection>

@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // The API description the client is generated from: it lists every code a problem can carry,
 // and the server's own test keeps that list to the codes the server really sends.
 import spec from "../../../api/openapi.json?raw";
 import { areas } from "./areas";
-import { translate } from "./index";
+import { formatTime, translate } from "./index";
 
 describe("words", () => {
   it("has every word in both languages", () => {
@@ -89,12 +89,29 @@ describe("the words the pages ask for", () => {
   });
 });
 
+describe("a time", () => {
+  const at = (locale: "en" | "ko", iso: string, style?: "long") => formatTime({ locale, tz: "Asia/Seoul", t: (k) => k }, iso, style);
+  beforeAll(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T09:00:00Z") }));
+  afterAll(() => void vi.useRealTimers());
+  it("of another year has its year", () => {
+    expect(at("ko", "2026-12-25T08:48:00Z")).toBe("12. 25. 17:48");
+    expect(at("ko", "2027-12-25T08:48:00Z")).toBe("2027. 12. 25. 17:48");
+    expect(at("en", "2027-12-25T08:48:00Z")).toBe("25 Dec 2027, 17:48");
+    expect(at("en", "2026-03-25T08:48:00Z")).toBe("25 Mar, 17:48");
+  });
+  it("is of the year it has in the room's time zone", () => {
+    // New Year's Day in Seoul, and still the old year in UTC.
+    expect(at("ko", "2026-12-31T16:00:00Z")).toBe("2027. 01. 01. 01:00");
+    expect(at("ko", "2025-12-31T16:00:00Z")).toBe("01. 01. 01:00");
+  });
+});
+
 describe("two buttons of one page", () => {
   // Trying whether a device answers and an admin's word that its address is right both stand on
   // the device's page: in Korean the two had one name.
   it("do not share a name", () => {
     const words = (l: "en" | "ko", key: string) => areas.map((x) => (x[l] as Record<string, string>)[key]).find(Boolean);
-    for (const l of ["en", "ko"] as const) expect(words(l, "knock.try")).not.toBe(words(l, "reach.confirm"));
+    for (const l of ["en", "ko"] as const) for (const k of ["knock.try", "opendcim.try", "idp.test", "clusters.test"]) expect(words(l, k), k).not.toBe(words(l, "reach.confirm"));
   });
 });
 

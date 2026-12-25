@@ -140,7 +140,8 @@ export default function Models({ me }: { me: S["Me"] }) {
                 <Download size={14} /> {t("devices.file.open")}
               </button>
             )}
-            {operator && (
+            {/* With no model yet, the empty list's own button is the one. */}
+            {operator && all?.length !== 0 && (
               <button className="btn btn-primary" onClick={() => setAdding(true)}>
                 <Plus size={14} /> {t("models.add")}
               </button>
@@ -262,13 +263,19 @@ export default function Models({ me }: { me: S["Me"] }) {
             </table>
             {all && rows.length === 0 && (
               <Empty
-                title={filtered ? t("models.none_match") : t("models.none")}
+                title={t(all.length === 0 ? "models.none" : "models.none_match")}
                 action={
-                  filtered && (
-                    <button className="btn" onClick={clear}>
-                      {t("devices.clear_filters")}
-                    </button>
-                  )
+                  all.length === 0
+                    ? operator && (
+                        <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                          <Plus size={14} /> {t("models.add")}
+                        </button>
+                      )
+                    : filtered && (
+                        <button className="btn" onClick={clear}>
+                          {t("devices.clear_filters")}
+                        </button>
+                      )
                 }
               />
             )}

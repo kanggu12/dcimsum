@@ -10,6 +10,12 @@ import { useT } from "../../i18n";
 import { footprint } from "../../lib/floor";
 import { conditionLight, rackState, rackTrouble } from "./paint";
 
+// Cabinet is a rack in its own frame, in the grey the plan gives one too small for its devices (RackTop.tsx), with its edge
+// drawn: in the black of an empty bay it could not be told from the floor of the dark theme.
+const Cabinet = ({ w, d, px }: { w: number; d: number; px: number }) => (
+  <rect x={-w / 2} y={-d / 2} width={w} height={d} style={{ fill: "var(--face)", stroke: "var(--rim)", strokeWidth: px * 1.2 }} />
+);
+
 // Floor draws a room small, as its plan draws it: the walls round the floor, open where a door is,
 // the corners of the tiles, what stands on it, and the racks as the cabinets they are everywhere
 // else, filled from the front as far as their units are used, in the colour of what is wrong in
@@ -98,7 +104,7 @@ export function Floor({
           const m = marks.get(r.id);
           return (
             <g key={r.id} className="cabinet" transform={`translate(${b.x + b.w / 2} ${b.y + b.d / 2}) rotate(${turn})`}>
-              <rect x={-w / 2} y={-d / 2} width={w} height={d} style={{ fill: "#0e0e0e", stroke: "#4a4a4a", strokeWidth: px * 0.7 }} />
+              <Cabinet w={w} d={d} px={px} />
               {m === "dark" && (
                 <>
                   <rect x={-w / 2} y={-d / 2} width={w} height={d} style={{ fill: "var(--bad-dot)" }} />
@@ -112,7 +118,7 @@ export function Floor({
         const full = r.height_u ? Math.min(1, r.used_u / r.height_u) * d : 0;
         return (
           <g key={r.id} className="cabinet" transform={`translate(${b.x + b.w / 2} ${b.y + b.d / 2}) rotate(${turn})`}>
-            <rect x={-w / 2} y={-d / 2} width={w} height={d} style={{ fill: "#0e0e0e", stroke: "#4a4a4a", strokeWidth: px * 0.7 }} />
+            <Cabinet w={w} d={d} px={px} />
             {full > 0 && <rect x={-w / 2} y={d / 2 - full} width={w} height={full} style={{ fill: light }} />}
           </g>
         );

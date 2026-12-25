@@ -124,6 +124,16 @@ export default async function (t) {
     await ends.fill("");
     const same = await pick("23:30");
     await t.check("controls: an end by its time alone comes after the start", /-04 02:00$/.test(after) && /-03 23:30$/.test(same), `${after}, ${same}`);
+    // A start by its time alone is still to come: midnight is over today, whenever this runs.
+    const starts = sheet(page).getByLabel(/^From/);
+    const day3 = await starts.inputValue();
+    await starts.fill("");
+    await sheet(page).getByRole("button", { name: "Choose a day and a time" }).first().click();
+    await page.getByRole("listbox", { name: "Time" }).getByRole("option", { name: "00:00" }).click();
+    const alone = await starts.inputValue();
+    const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    await t.check("controls: a start by its time alone is not over yet", alone === `${tomorrow} 00:00`, alone);
+    await starts.fill(day3);
     // It is in the sheet, also for a field at its left side.
     await sheet(page).getByRole("button", { name: "Choose a day and a time" }).first().click();
     await sleep(300);

@@ -57,6 +57,10 @@ const ALLOW = [
   { check: "pad", shot: /^overview/, what: /left 15, right 16 \(left set by span\.dot\.hp-critical/ },
   // The head of a log has its choices in it, which are in the middle of the pane's head, as in every head.
   { check: "pad", shot: /^(monitor|device|status)-/, what: /section\.panel\.flex\.min-w-0\.scroll-mt-16.*\(top set by button\.field/ },
+  // Where the bar has no room for a notice it hangs from the bar's foot for some seconds, over the page and the head of
+  // what is open on it, as the bar's menus do.
+  { check: "layer", what: /div\[role=status\] > div\.toast/ },
+  { check: "covered", shot: /^toast/, what: /is under div(\[role=status\] > div)?\.toast/ },
   // The first line of what a BMC is told to do has a button in it, in the middle of the line of its section's name.
   { check: "pad", shot: /^(monitor-device|device-bmc|status-bmc)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
   // A quiet button has a ground only while the pointer is on it, wider than its words, which stand on the panel's line.

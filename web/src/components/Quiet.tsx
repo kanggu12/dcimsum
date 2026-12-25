@@ -235,6 +235,7 @@ function QuietForm({ about, was, rows, any, onClose }: { about?: QuietFor; was?:
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
       canSave={!!f.scope && !!till && !order && !long && (f.scope === "all" || picked.length > 0) && (!f.weekly || f.days.length > 0)}
+      creating={!was}
       saveLabel={was ? undefined : t("action.add")}
     >
       {!was && <section className="mb-4 border-b border-line pb-5">{rows}</section>}

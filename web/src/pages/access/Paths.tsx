@@ -3,9 +3,9 @@
 // a program in another network, and then has no hosts at all or those that are reached from there.
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Router, Trash2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
-import { Empty, ErrorNote } from "../../components/Bits";
+import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field } from "../../components/Fields";
@@ -64,8 +64,12 @@ export function Paths({
                   tabIndex={admin ? 0 : undefined}
                   onKeyDown={admin ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(p) : undefined}
                 >
-                  <td className="font-medium">{p.name}</td>
                   <td>
+                    <Name title={p.name} className="font-medium">
+                      {p.name}
+                    </Name>
+                  </td>
+                  <td className="py-1.5 !whitespace-normal">
                     <Chain gateway={p.gateway_name} hops={p.hops} />
                   </td>
                   <td className="num mono">
@@ -104,26 +108,34 @@ export function Paths({
   );
 }
 
-// Chain is the gateway that it begins at, the hops in order, then the device at the end.
+// Chain is the gateway that it begins at, the hops in order, then the device at the end. From one to the next it goes on
+// under itself where the table is narrow.
 function Chain({ gateway, hops }: { gateway?: string; hops: S["Hop"][] }) {
   const { t } = useT();
+  const next = <ChevronRight size={14} className="mx-1.5 inline-block align-[-2px] text-ink-3" />;
   return (
-    <span className="flex items-center gap-1.5">
+    <span className="max-sm:[overflow-wrap:anywhere]">
       {gateway && (
-        <span className="inline-flex items-center gap-1.5">
-          <Router size={14} className="text-ink-3" role="img" aria-label={t("access.tab.gateways")} />
-          <span>{gateway}</span>
-          <ChevronRight size={14} className="text-ink-3" />
-        </span>
+        <>
+          <span className="sm:whitespace-nowrap">
+            <Router size={14} className="mr-1.5 inline-block align-[-2px] text-ink-3" role="img" aria-label={t("access.tab.gateways")} />
+            {gateway}
+            {next}
+          </span>
+          <wbr />
+        </>
       )}
       {hops.map((h, i) => (
-        <span key={i} className="inline-flex items-center gap-1.5">
-          <span className="mono" title={h.credential_name}>
-            {h.host}
-            {h.port && h.port !== 22 ? <span className="text-ink-3">:{h.port}</span> : null}
+        <Fragment key={i}>
+          <span className="sm:whitespace-nowrap">
+            <span className="mono" title={h.credential_name}>
+              {h.host}
+              {h.port && h.port !== 22 ? <span className="text-ink-3">:{h.port}</span> : null}
+            </span>
+            {next}
           </span>
-          <ChevronRight size={14} className="text-ink-3" />
-        </span>
+          <wbr />
+        </Fragment>
       ))}
       <span className="text-ink-3">{t("access.the_device")}</span>
     </span>
@@ -218,7 +230,9 @@ function PathForm({ path, gateways, creds, onClose }: { path?: Path; gateways: S
       </FormSection>
       <section className="border-b border-line pt-4 pb-5">
         <h2>
-          {t("access.col.hops")} {through && <span className="text-xs font-normal text-ink-3">{t("optional")}</span>}
+          {t("access.col.hops")}
+          {/* As beside the name of a field. */}
+          {through && <span className="ml-1.5 text-[13px] font-normal tracking-normal text-ink-3">{t("optional")}</span>}
         </h2>
         <p className={f.hops.length ? "hint mb-3" : "hint"}>{t(through ? "access.hops.hint.gateway" : "access.hops.hint")}</p>
         <ol className="flex flex-col">

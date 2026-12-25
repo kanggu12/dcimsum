@@ -185,7 +185,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
               </Field>
             )}
             <Field label={t("clusters.form.ca")} hint={t("clusters.form.ca.hint")} error={fe("ca")} optional className="col-span-2">
-              {(id) => <textarea id={id} className="field mono text-[12px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
+              {(id) => <textarea id={id} className="field mono text-[12px] pointer-coarse:text-[16px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
             </Field>
           </>
         )}

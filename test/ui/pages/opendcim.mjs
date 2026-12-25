@@ -70,11 +70,11 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   await sheet.getByLabel(L("openDCIM address", "openDCIM 주소"), { exact: true }).fill(at.url);
   await sheet.getByLabel(L("User", "사용자"), { exact: true }).fill(opendcimUser);
   await secret().fill("not it");
-  await sheet.getByRole("button", { name: L("Test connection", "연결 확인") }).click();
+  await sheet.getByRole("button", { name: L("Test connection", "연결 테스트") }).click();
   await sheet.locator("[aria-invalid=true]").waitFor();
   await take("opendcim-refused");
   await secret().fill(opendcimPassword);
-  await sheet.getByRole("button", { name: L("Test connection", "연결 확인") }).click();
+  await sheet.getByRole("button", { name: L("Test connection", "연결 테스트") }).click();
   await sheet.locator("[role=status]").waitFor();
   await take("opendcim-tried");
   await sheet.getByRole("button", { name: L("Load", "불러오기"), exact: true }).click();

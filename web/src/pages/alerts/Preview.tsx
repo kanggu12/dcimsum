@@ -3,6 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, call, type S } from "../../api/client";
+import { withDays } from "../../components/Code";
 import { Segmented, useDebounced } from "../../components/Fields";
 import { faultLine, ofIssue } from "../../lib/health";
 import { HealthDot } from "../../components/Health";
@@ -121,14 +122,14 @@ function Message({ m, mail, ticket: f }: { m: S["MessagePreview"]; mail: boolean
     <div className="bg-panel-2 p-4">
       {f ? (
         <div className="mb-3 border-b border-line-soft pb-3">
-          <p className="font-medium [overflow-wrap:anywhere]">{m.title}</p>
+          <p className="font-medium [overflow-wrap:anywhere]">{withDays(m.title)}</p>
           {facts && <p className="mt-1 text-xs text-ink-3">{facts}</p>}
         </div>
       ) : mail ? (
-        <p className="mb-3 border-b border-line-soft pb-3 font-medium [overflow-wrap:anywhere]">{m.subject}</p>
+        <p className="mb-3 border-b border-line-soft pb-3 font-medium [overflow-wrap:anywhere]">{withDays(m.subject)}</p>
       ) : (
         <p className="mb-3 font-medium [overflow-wrap:anywhere]">
-          {m.site}: {m.title}
+          {m.site}: {withDays(m.title)}
         </p>
       )}
       {m.body && <p className="mb-3 text-ink-2">{m.body}</p>}
@@ -143,7 +144,7 @@ function Message({ m, mail, ticket: f }: { m: S["MessagePreview"]; mail: boolean
             <li key={`${n}.${i}`} className="border-l-[3px] pl-3" style={{ borderColor: strips[l.tone] }}>
               <p className="[overflow-wrap:anywhere]">
                 {l.level && <span className="mr-2 font-medium">{l.level}</span>}
-                {l.what}
+                {withDays(l.what)}
               </p>
               {l.where && <p className="text-xs text-ink-3">{l.where}</p>}
             </li>

@@ -121,6 +121,7 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
       state={state}
       canSave={ready}
       width={looking ? 640 : 520}
+      creating={!box}
       saveLabel={box ? undefined : t("netbox.form.start")}
       // A new one goes by what it would take in to the button that stores it.
       primary={!box && !looking ? look : undefined}
@@ -171,7 +172,7 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
               {(id) => <SecretField id={id} of={{ entity: "netbox", id: box?.id }} autoComplete="new-password" placeholder={sameDoor ? t("netbox.form.unchanged") : ""} value={f.token} onChange={(token) => set({ token })} aria-invalid={!!fe("token")} />}
             </Field>
             <Field label={t("netbox.form.ca")} hint={t("netbox.form.ca.hint")} error={fe("ca")} optional className="col-span-2">
-              {(id) => <textarea id={id} className="field mono text-[12px]" rows={3} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
+              {(id) => <textarea id={id} className="field mono text-[12px] pointer-coarse:text-[16px]" rows={3} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
             </Field>
             <div className="col-span-2">
               <Toggle checked={f.insecure} onChange={(v) => set({ insecure: v })} label={t("transfer.netbox.insecure")} />

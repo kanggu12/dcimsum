@@ -10,7 +10,8 @@ import { ListBox } from "../../components/ListBox";
 import { MoreMenu } from "../../components/MoreMenu";
 import { monthYear } from "../../components/WarrantyMonths";
 import { useT } from "../../i18n";
-import { kwText, numberText } from "../../lib/facts";
+import { kwTenths, kwText, numberText } from "../../lib/facts";
+import { inOrder } from "../../lib/text";
 import { stepMonth, thisMonth } from "./months";
 
 // useUsage is the use of a month, which is in the address of the page.
@@ -112,7 +113,7 @@ export function Usage({ teams }: { teams: S["Team"][] }) {
   const used = useUsage();
   const { use } = used;
   const mine = new Set(teams.map((x) => x.id));
-  const items = (use.data?.items ?? []).filter((x) => mine.has(x.id)).sort((a, b) => b.kwh - a.kwh);
+  const items = (use.data?.items ?? []).filter((x) => mine.has(x.id)).sort((a, b) => b.kwh - a.kwh || inOrder(a.name, b.name));
   const most = Math.max(0.001, ...items.map((x) => x.kwh));
   const all = items.reduce((n, x) => n + x.kwh, 0);
   const dash = <span className="text-ink-3">-</span>;
@@ -136,7 +137,8 @@ export function Usage({ teams }: { teams: S["Team"][] }) {
             <thead>
               <tr>
                 <th>{t("teams.one")}</th>
-                <th className="w-[36%]">{t("teams.use.kwh")}</th>
+                {/* Over the bars, and over the numbers where a phone has no room for bars. */}
+                <th className="w-[36%] max-sm:!text-right">{t("teams.use.kwh")}</th>
                 <th className="num hidden sm:table-cell">{t("teams.use.average")}</th>
                 <th className="num hidden sm:table-cell">{t("teams.use.peak")}</th>
                 <th className="num max-md:!pr-5">{t("teams.use.units")}</th>
@@ -154,12 +156,12 @@ export function Usage({ teams }: { teams: S["Team"][] }) {
                       <span data-drawing className="hidden h-2.5 min-w-0 flex-1 sm:block" aria-hidden="true">
                         <span className="block h-full rounded-xs bg-[var(--watt)]" style={{ width: `${(100 * x.kwh) / most}%`, minWidth: x.kwh > 0 ? 2 : 0 }} />
                       </span>
-                      <span className="mono w-[76px] flex-none text-right">{x.hours > 0 ? numberText(locale, x.kwh, x.kwh < 100 ? 1 : 0) : dash}</span>
+                      <span className="mono w-[76px] flex-none text-right max-sm:ml-auto">{x.hours > 0 ? numberText(locale, x.kwh, x.kwh < 100 ? 1 : 0) : dash}</span>
                       <span className="mono hidden w-9 flex-none text-right text-ink-3 lg:inline">{all > 0 && x.hours > 0 && items.length > 1 ? `${Math.round((100 * x.kwh) / all)}%` : ""}</span>
                     </span>
                   </td>
-                  <td className="num mono hidden sm:table-cell">{x.average_w != null ? kwText(locale, x.average_w) : dash}</td>
-                  <td className="num mono hidden sm:table-cell">{x.peak_w != null ? kwText(locale, x.peak_w) : dash}</td>
+                  <td className="num mono hidden sm:table-cell">{x.average_w != null ? kwTenths(locale, x.average_w) : dash}</td>
+                  <td className="num mono hidden sm:table-cell">{x.peak_w != null ? kwTenths(locale, x.peak_w) : dash}</td>
                   <td className="num mono max-md:!pr-5">{x.units_average != null ? numberText(locale, x.units_average, 1) : dash}</td>
                   <td className="num mono hidden md:table-cell">{x.devices_average != null ? numberText(locale, x.devices_average, 1) : dash}</td>
                 </tr>

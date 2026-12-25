@@ -29,7 +29,10 @@ export default async function (t) {
     const olive = (await api.get("/users")).items.find((u) => u.username === "olive");
     const { page } = await t.open("admin", "/users");
     await page.locator("tbody tr").filter({ hasText: "olive" }).click();
+    const save = sheetOf(page).getByRole("button", { name: "Save" });
+    const before = await save.isDisabled();
     await sheetOf(page).getByLabel("Display name").fill("Olive Mine");
+    await t.check("user form: there is nothing to save before something is changed", before && (await save.isEnabled()));
     await api.put(`/users/${olive.id}`, { display_name: "", role: "viewer", disabled: false }, olive.version);
     await sheetOf(page).getByRole("button", { name: "Save" }).click();
     await question(page).getByRole("button", { name: "Keep my changes" }).click();

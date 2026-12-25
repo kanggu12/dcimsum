@@ -39,7 +39,7 @@ export default async function (t) {
     const { page } = await t.open("admin", "/fields");
     await page.locator("main").getByRole("button", { name: "Add field" }).click();
     const s = sheet(page);
-    const add = s.getByRole("button", { name: "Add field" });
+    const add = s.getByRole("button", { name: "Create", exact: true });
     await s.getByLabel("Name", { exact: true }).fill("Cost Center");
     await t.check("fields: the key follows the name", (await s.getByLabel("Key", { exact: true }).inputValue()) === "cost_center", await s.getByLabel("Key", { exact: true }).inputValue());
     await s.getByLabel("Key", { exact: true }).fill("Cost Center");

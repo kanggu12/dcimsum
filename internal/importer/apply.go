@@ -50,7 +50,10 @@ type Count struct {
 type Problem struct {
 	Entity string `json:"entity" doc:"The kind of thing: site, room, rack, device, cable and so on."`
 	// Key names it: its name, its place, or for a spreadsheet its row.
-	Key     string `json:"key"`
+	Key string `json:"key"`
+	// Row is said for each problem of a sheet, also of one that is known by the name of its device: whoever puts it
+	// right has the sheet before them.
+	Row     int    `json:"row,omitempty" doc:"The row of the sheet that it is about, for a spreadsheet."`
 	Field   string `json:"field,omitempty"`
 	Code    string `json:"code" doc:"not_found, ambiguous, taken, overlap, invalid, out_of_rack, too_short, in_use; of a cell of a sheet also not_number, not_units (no unit number and no units as 14-15), units_height (the units are more or fewer than the height) and duplicate."`
 	Message string `json:"message"`
@@ -151,6 +154,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		}
 	}
 	a.tellUnfit()
+	d.nameRows(a.res.Problems)
 	a.res.Applied = (len(a.res.Problems) == 0 || opts.Partly) && !opts.DryRun
 	if a.res.Applied {
 		if err := recheck(tx); err != nil {

@@ -5,7 +5,7 @@ import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
-import { Empty, entityHref, ErrorNote, ServerWords, useInSight, useProblemText } from "../../components/Bits";
+import { Empty, entityHref, ErrorNote, Name, ServerWords, useInSight, useProblemText } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, PasswordField } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -96,10 +96,14 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
               {!list.data && <SkeletonRows rows={2} cols={["", "hidden sm:table-cell", "", "num hidden sm:table-cell", ""]} />}
               {items.map((s) => (
                 <tr key={s.id} onClick={admin ? () => setEditing(s) : undefined} tabIndex={admin ? 0 : undefined} onKeyDown={admin ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(s) : undefined}>
-                  <td className="font-medium" title={s.description || undefined}>
-                    {s.name}
+                  <td>
+                    <Name title={[s.name, s.description].filter(Boolean).join("\n")} className="font-medium">
+                      {s.name}
+                    </Name>
                   </td>
-                  <td className="mono hidden sm:table-cell">{s.url}</td>
+                  <td className="mono hidden sm:table-cell">
+                    <Name title={s.url}>{s.url}</Name>
+                  </td>
                   <td className={s.error ? "py-2 max-sm:py-3 max-sm:whitespace-normal" : ""}>
                     {s.error ? (
                       <span className="flex items-start gap-2 whitespace-normal text-bad">
@@ -292,7 +296,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
           {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.namespace} onChange={(e) => set({ namespace: e.target.value })} />}
         </Field>
         <Field label={t("clusters.form.ca")} hint={t("clusters.form.ca.hint")} error={fe("ca")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field mono text-[12px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
+          {(id) => <textarea id={id} className="field mono text-[12px] pointer-coarse:text-[16px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
         </Field>
         <Field label={t("device.description")} optional className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}

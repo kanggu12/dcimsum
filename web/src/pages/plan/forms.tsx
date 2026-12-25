@@ -163,7 +163,7 @@ function FormSheet({
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={busy || !canSave} onClick={onSave}>
+          <button className="btn btn-primary" disabled={busy || !canSave || (!creating && !dirty)} onClick={onSave}>
             {busy ? t("action.saving") : (saveText ?? (creating ? t("action.create") : t("action.save")))}
           </button>
         </>

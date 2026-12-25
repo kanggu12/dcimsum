@@ -147,7 +147,7 @@ export function ScanForm({ scan, ready, running, primary, prefill, path }: { sca
               className="field mono"
               spellCheck={false}
               autoComplete="off"
-              placeholder="192.0.2.0/24, 192.0.2.10-40, web01"
+              placeholder="192.0.2.0/24, 192.0.2.10-40"
               disabled={running}
               value={f.targets}
               onChange={(e) => set("targets", e.target.value)}

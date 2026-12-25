@@ -5,7 +5,7 @@
 // not said, as it is how things are; that they do not is.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { ChevronDown, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -34,24 +34,35 @@ export const main: Item[] = [
   { to: "/drift", key: "nav.drift" },
   { to: "/work", key: "nav.work" },
 ];
-export const more: Item[] = [
-  { to: "/models", key: "nav.models" },
-  { to: "/spares", key: "nav.spares" },
-  { to: "/labels", key: "nav.labels" },
-  { to: "/clusters", key: "nav.clusters" },
-  { to: "/teams", key: "nav.teams" },
-  { to: "/access", key: "nav.access", role: "operator", all: true },
-  // What the server did (collections, power orders, scans), beside what people changed. In the bar as
-  // "Jobs" it was where whoever came to plan work at a rack went, and the work orders were in here.
-  { to: "/jobs", key: "nav.jobs" },
-  { to: "/consoles", key: "nav.consoles", needs: "can_console" },
-  { to: "/audit", key: "nav.audit", role: "operator" },
-  { to: "/import", key: "nav.transfer", role: "operator", all: true },
-  { to: "/alerts", key: "nav.alerts", role: "operator", all: true },
-  { to: "/fields", key: "nav.fields", role: "admin" },
-  { to: "/users", key: "nav.users", role: "admin" },
-  { to: "/settings", key: "nav.settings", role: "admin" },
+// The rest, in parts with a line between them: what the devices are made of, how the server reaches what is outside it,
+// what was done, and who works here and how it is set up. Fourteen in one row were read from the first to the last.
+const parts: Item[][] = [
+  [
+    { to: "/models", key: "nav.models" },
+    { to: "/spares", key: "nav.spares" },
+    { to: "/labels", key: "nav.labels" },
+    { to: "/clusters", key: "nav.clusters" },
+  ],
+  [
+    { to: "/access", key: "nav.access", role: "operator", all: true },
+    { to: "/alerts", key: "nav.alerts", role: "operator", all: true },
+    { to: "/import", key: "nav.transfer", role: "operator", all: true },
+  ],
+  [
+    // What the server did (collections, power orders, scans), beside what people changed. In the bar as
+    // "Jobs" it was where whoever came to plan work at a rack went, and the work orders were in here.
+    { to: "/jobs", key: "nav.jobs" },
+    { to: "/consoles", key: "nav.consoles", needs: "can_console" },
+    { to: "/audit", key: "nav.audit", role: "operator" },
+  ],
+  [
+    { to: "/teams", key: "nav.teams" },
+    { to: "/users", key: "nav.users", role: "admin" },
+    { to: "/fields", key: "nav.fields", role: "admin" },
+    { to: "/settings", key: "nav.settings", role: "admin" },
+  ],
 ];
+export const more: Item[] = parts.flat();
 
 const rank = { viewer: 0, operator: 1, admin: 2 };
 // can is by the highest role of a person, wherever they have it: whether a page of the kind has buttons at all. What may be
@@ -210,7 +221,6 @@ function NavBlock({ pathname }: { pathname: string }) {
     <span
       ref={pill}
       aria-hidden="true"
-      data-toast-hide=""
       className="pointer-events-none absolute top-[10px] h-7 rounded-xs bg-[var(--primary)]"
       style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
     />
@@ -227,7 +237,7 @@ function DemoMark() {
       label={t("demo.mark")}
       width={320}
       button={(open, toggle) => (
-        <button className={`btn btn-sm relative !h-7 flex-none overflow-hidden pointer-coarse:!h-10 ${open ? "bg-[var(--hover)]" : ""}`} onClick={toggle} aria-expanded={open} data-toast-hide="">
+        <button className={`btn btn-sm relative !h-7 flex-none overflow-hidden pointer-coarse:!h-10 ${open ? "bg-[var(--hover)]" : ""}`} onClick={toggle} aria-expanded={open}>
           {t("demo.mark")}
           {/* How much of the server is here, along the button's foot. */}
           {!server.here && server.at !== "failed" && <span className="absolute bottom-0 left-0 h-0.5 bg-[var(--accent)] transition-[width] duration-200" style={{ width: `${server.share}%` }} aria-hidden="true" />}
@@ -302,6 +312,17 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         {t(i.key)}
       </MenuRow>
     ));
+  // The parts that have a page for this person, a line before each but the first.
+  const rest = (close: () => void) =>
+    parts
+      .map((part) => part.filter((i) => mayGo(me, i)))
+      .filter((part) => part.length > 0)
+      .map((part, n) => (
+        <Fragment key={part[0]!.to}>
+          {n > 0 && <MenuLine />}
+          {pages(part, close)}
+        </Fragment>
+      ));
 
   return (
     <header ref={bar} className="bar sticky top-0 z-30 h-12">
@@ -309,7 +330,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
       {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
       <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 min-[1440px]:gap-5">
-        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="">
+        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name}>
           {/* The mark is drawn 2.5 units into its box: pulled back by as much, its baskets stand on the
               page's left edge, over the title. */}
           <span className="-ml-[2.5px] flex-none">
@@ -325,13 +346,13 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         <nav className="relative hidden h-12 flex-none items-center gap-2.5 xl:flex">
           <NavBlock pathname={pathname} />
           {main.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined} data-toast-hide="">
+            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined}>
               {t(i.key)}
             </NavLink>
           ))}
           {/* One page alone, as a viewer has it, needs no menu to be found in. */}
           {items.length === 1 && (
-            <NavLink to={items[0]!.to} className={link({ isActive: isCurrent(items[0]!) })} data-current={isCurrent(items[0]!) || undefined} data-toast-hide="">
+            <NavLink to={items[0]!.to} className={link({ isActive: isCurrent(items[0]!) })} data-current={isCurrent(items[0]!) || undefined}>
               {t(items[0]!.key)}
             </NavLink>
           )}
@@ -344,7 +365,6 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 <button
                   className={`${link({ isActive: items.some(isCurrent) })} gap-1 ${open ? "bg-[var(--hover)]" : ""}`}
                   data-current={items.some(isCurrent) || undefined}
-                  data-toast-hide=""
                   onClick={toggle}
                   aria-expanded={open}
                 >
@@ -352,7 +372,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 </button>
               )}
             >
-              {(close) => <div className="flex flex-col">{pages(items, close)}</div>}
+              {(close) => <div className="flex flex-col">{rest(close)}</div>}
             </MenuSheet>
           )}
         </nav>
@@ -363,7 +383,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
 
         {/* Below a wide screen the menu folds into one button, at the right beside the search:
             after the name it stood alone in the middle of the bar. */}
-        <div className="xl:hidden" data-toast-hide="">
+        <div className="xl:hidden">
           <MenuSheet
             label={t("nav.menu")}
             button={(open, toggle) => (
@@ -376,14 +396,14 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
               <div className="flex flex-col">
                 {pages(main, close)}
                 {items.length > 0 && <MenuLine />}
-                {pages(items, close)}
+                {rest(close)}
               </div>
             )}
           </MenuSheet>
         </div>
 
         {!online && (
-          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")} data-toast-hide="">
+          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")}>
             <WifiOff size={14} />
           </span>
         )}
@@ -395,7 +415,6 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           className={`field @container/search !hidden !h-7 !w-[200px] flex-none ${info?.demo ? "xl:!min-w-9" : "xl:!min-w-[60px]"} xl:shrink-[99999] xl:max-[1440px]:!w-[130px] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex`}
           onClick={onSearch}
           aria-label={t("nav.search")}
-          data-toast-hide=""
         >
           <Search size={14} />
           <span className="flex-1 truncate pt-px xl:max-[1440px]:hidden @max-[84px]/search:!hidden">{t("nav.search")}</span>
@@ -405,7 +424,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
             /
           </span>
         </button>
-        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="">
+        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")}>
           <Search size={16} />
         </button>
 

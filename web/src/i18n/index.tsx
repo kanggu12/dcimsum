@@ -111,16 +111,24 @@ export function useT() {
 }
 
 // Times are shown in the installation's time zone, so that two people in different places
-// read the same clock as the server room's.
+// read the same clock as the server room's. The short one has its year when that is not this
+// one's: a token that ends in a year read as one that ends today.
 export function formatTime(ctx: Ctx, iso: string | null | undefined, style: "short" | "long" = "short"): string {
   if (!iso) return "";
   const d = new Date(iso);
-  const opts: Intl.DateTimeFormatOptions =
-    style === "short"
-      ? // "19 Dec" in English: 12/19 and 19/12 are read both ways.
-        { month: ctx.locale === "ko" ? "2-digit" : "short", day: ctx.locale === "ko" ? "2-digit" : "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ctx.tz }
-      : { year: "numeric", month: ctx.locale === "ko" ? "2-digit" : "short", day: ctx.locale === "ko" ? "2-digit" : "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: ctx.tz };
   try {
+    const year = timeWriter("en", { year: "numeric", timeZone: ctx.tz });
+    const opts: Intl.DateTimeFormatOptions = {
+      ...((style === "long" || year.format(d) !== year.format(new Date())) && { year: "numeric" }),
+      // "19 Dec" in English: 12/19 and 19/12 are read both ways.
+      month: ctx.locale === "ko" ? "2-digit" : "short",
+      day: ctx.locale === "ko" ? "2-digit" : "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(style === "long" && { second: "2-digit" }),
+      hour12: false,
+      timeZone: ctx.tz,
+    };
     return timeWriter(ctx.locale === "ko" ? "ko-KR" : "en-GB", opts).format(d);
   } catch {
     return d.toISOString();

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -417,10 +418,11 @@ const ofTeam = "coalesce(d.team_id, r.team_id)"
 
 // ListTeams lists the teams by name, with what they have.
 func (s *Store) ListTeams(ctx context.Context, q querier) ([]model.Team, error) {
-	out, err := queryAll[model.Team](ctx, q, selectFrom[model.Team]("teams")+" ORDER BY name")
+	out, err := queryAll[model.Team](ctx, q, selectFrom[model.Team]("teams"))
 	if err != nil {
 		return nil, err
 	}
+	slices.SortFunc(out, func(a, b model.Team) int { return cmp.Or(naturalCompare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
 	return out, s.fillTeams(ctx, q, out)
 }
 

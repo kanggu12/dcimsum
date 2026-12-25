@@ -223,7 +223,9 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
-        className={`fixed inset-x-0 top-[60px] bottom-0 z-50 glass-sheet flex flex-col overflow-hidden rounded-t-[var(--r-xl)] outline-none sm:right-3 sm:bottom-3 sm:left-auto sm:w-[min(var(--w),calc(100vw-24px))] sm:rounded-[var(--r-xl)] ${
+        // Clipped and not hidden: what is hidden is still scrolled to bring a field into sight, and the head with the button
+        // that closes it went out at the top of a phone.
+        className={`fixed inset-x-0 top-[60px] bottom-0 z-50 glass-sheet flex flex-col overflow-clip rounded-t-[var(--r-xl)] outline-none sm:right-3 sm:bottom-3 sm:left-auto sm:w-[min(var(--w),calc(100vw-24px))] sm:rounded-[var(--r-xl)] ${
           leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : still ? "" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
         }`}
         style={{ "--w": `${width}px` } as React.CSSProperties}
@@ -430,13 +432,11 @@ export function Confirm({
 }
 
 // Toasts: short notes that something happened. They show in the header bar, where no part of
-// the page lies under them: in the bar's free room on a wide window; where that is too narrow, at the
-// right end of the bar beside the account button, as wide as their words, over the search and as
-// much of the menu as that takes, on two lines if they are many. What a note lies over fades while
-// it shows, and the rest of the bar stays: with all of the menu gone for each device moved, there
-// was no going anywhere. They are drawn over every shade, so an open confirmation or sheet does not
-// hide them. Before there is a bar (the first run, the sign-in) they take a band of their own
-// across the top of the window.
+// the page lies under them: in the bar's free room on a wide window. Where that is too narrow they hang
+// from the bar's foot as its menus do, before the account button, on more lines if they are many: over the
+// bar they took the menu and the search away for as long as they stood, after each thing that was saved.
+// They are drawn over every shade, so an open confirmation or sheet does not hide them. Before there
+// is a bar (the first run, the sign-in) they take a band of their own across the top of the window.
 type Action = { label: string; run: () => void };
 // warn is news that went partly wrong, or waits for someone: amber, read as long as a failure.
 type Toast = { id: number; text: ReactNode; tone: "ok" | "bad" | "warn" | "info"; action?: Action };
@@ -445,23 +445,41 @@ const ToastCtx = createContext<Push>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
 // ToastSlot is where in the header a toast may go: the bar, its free room, and the first and
-// last of what stays in sight (the name and the account button).
+// last of what it has (the name and the account button).
 export type ToastSlot = { bar: HTMLElement; free: HTMLElement; first: HTMLElement; last: HTMLElement };
 const SlotCtx = createContext<(slot: ToastSlot | null) => void>(() => {});
 export const useToastSlot = () => useContext(SlotCtx);
 
-// Where a toast sits in the bar, or in a band of its own; on two lines where lines says so.
-type Place = { left: number; width: number; band?: boolean; lines?: boolean };
-// A note of up to this many pixels keeps to one line, also over some of the menu; a longer one takes
-// two, and half as much of the bar.
-const ONE_LINE = 380;
-// beneath fades what of the bar lies under a note from one place to another, and what lay under the
-// one before comes back.
-function beneath(bar: HTMLElement | undefined, left = 0, right = 0) {
-  for (const el of bar?.querySelectorAll<HTMLElement>("[data-toast-hide]") ?? []) {
-    const b = el.getBoundingClientRect();
-    el.toggleAttribute("data-under", b.width > 0 && b.right > left - 8 && b.left < right);
-  }
+// Where a toast sits: in the bar, hung under it, or in a band of its own where there is no bar.
+type Place = { left: number; width: number; top?: number; band?: boolean };
+// One that hangs under the bar keeps to one line up to this many pixels, and goes on under itself past them.
+const ONE_LINE = 420;
+
+// beside is where a note of this width covers nothing that can be pressed and no title, the nearest to where it wants to
+// be: hung in the middle it lay on a button of a page with many. Where there is no such place it is where it wants to be.
+function beside(note: HTMLElement, want: number, width: number, from: number, to: number, top: number, high: number): number {
+  const taken: [number, number][] = [];
+  const STEP = 8;
+  // What is there is asked of the page, which knows what lies over what; the note, where it shows already, is not in the way.
+  note.style.pointerEvents = "none";
+  for (let x = from; x <= to; x += STEP)
+    for (const y of [top + 4, top + high / 2, top + high - 2])
+      if (document.elementFromPoint(x, y)?.closest("a, button, input, select, textarea, label, [role=button], [role=radio], [role=tab]")) {
+        taken.push([x, x]);
+        break;
+      }
+  note.style.pointerEvents = "";
+  const titles = [...document.querySelectorAll("main h1, [role=dialog] header h2, [role=alertdialog] h2")].map((e) => {
+    const words = document.createRange();
+    words.selectNodeContents(e);
+    return words.getBoundingClientRect();
+  });
+  const words = titles.filter((r) => r.bottom > top && r.top < top + high).map((r): [number, number] => [r.left, r.right]);
+  for (const all of [[...taken, ...words], taken])
+    for (let off = 0; off <= to - from; off += STEP)
+      for (const left of [want - off, want + off])
+        if (left >= from && left + width <= to && !all.some(([a, b]) => b > left - 2 * STEP && a < left + width + 2 * STEP)) return left;
+  return want;
 }
 
 // How long a note stays: a failure is the one that needs reading, and one with a button gives
@@ -524,27 +542,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
     const bar = slot?.bar.isConnected ? slot.bar : null;
     if (!current || !slot || !bar) {
-      beneath(slot?.bar);
       setPlace(current ? { left: 0, width: window.innerWidth, band: true } : null);
       return;
     }
     const free = slot.free.getBoundingClientRect();
-    const last = slot.last.getBoundingClientRect();
-    // The bar's content is a column of its own, centred on a wide window: its padding is where
-    // the bar's words start.
+    if (free.width >= need) {
+      setPlace({ left: free.right - need, width: need });
+      return;
+    }
+    // No room between what the bar has: it hangs from the bar's foot, and the menu and the search stay in reach. About in
+    // the middle, between a page's title and its buttons; on a phone, whose buttons are under the title, before the account
+    // button.
     const row = bar.firstElementChild ?? bar;
     const inner = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).paddingLeft) || 16);
-    // Each sits at the right end of its room, beside the account button, where the eye goes
-    // after pressing something; 16 px keeps it off what stays.
-    const end = last.left - 16;
-    const room = end - free.left;
-    const all = Math.max(0, end - inner);
-    const one = need <= Math.min(all, Math.max(room, ONE_LINE));
-    // Words do not break where the line ends, so two lines hold a little less than twice one.
-    const width = one ? need : Math.min(all, Math.max(room, 260, Math.ceil(need / 1.8)));
-    const p: Place = free.width >= need ? { left: free.right - need, width: need } : { left: end - width, width, lines: !one };
-    beneath(bar, p.left, p.left + p.width);
-    setPlace(p);
+    const end = slot.last.getBoundingClientRect().left - 16;
+    const width = Math.min(need, ONE_LINE, Math.max(0, end - inner));
+    const want = Math.max(inner, Math.min(end - width, window.innerWidth >= 768 ? (window.innerWidth - width) / 2 : end - width));
+    const top = bar.getBoundingClientRect().bottom;
+    // 44 px of one line, and 20 for each that it goes on.
+    const high = 24 + 20 * Math.ceil(need / Math.max(1, width));
+    setPlace({ left: el ? beside(el, want, width, inner, end, top, high) : want, width, top });
   }, [current, slot]);
   useLayoutEffect(fit, [fit]);
   useEffect(() => {
@@ -586,11 +603,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={current.id}
               ref={note}
-              className={`toast toast-row fixed top-0 z-[70] ${place?.lines ? "toast-lines" : ""} ${place?.band ? "toast-band" : ""} ${place ? "" : "invisible"}`}
-              style={place ? { left: place.left, width: place.width } : { left: 0, width: "max-content" }}
+              className={`toast toast-row fixed top-0 z-[70] ${place?.top ? "toast-hung" : ""} ${place?.band ? "toast-band" : ""} ${place ? "" : "invisible"}`}
+              style={place ? { left: place.left, width: place.width, top: place.top } : { left: 0, width: "max-content" }}
               // A note being read stays while the pointer is on it.
               onMouseEnter={() => window.clearTimeout(timer.current)}
               onMouseLeave={() => arm(current, 2000)}
+              // Pressed, it goes: on a phone a long one lies over what is under the bar.
+              onClick={() => drop(current.id)}
             >
               {body(current)}
             </div>

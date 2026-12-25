@@ -55,11 +55,9 @@ function useProblemWords() {
         return { text: t("error.required"), said: p.message };
       case "not_found":
         return { text: p.field ? t("transfer.problem.no_such") : t("error.not_found"), value: p.value || undefined };
-      case "duplicate": {
-        // A sheet's rows with one name: which the others are.
-        const rows = p.message.match(/ on row ([\d, ]+)$/)?.[1];
-        return { text: rows ? t("transfer.problem.same_name", { rows }) : t("transfer.problem.ambiguous"), value: p.value || undefined, said: p.value ? undefined : p.message };
-      }
+      case "duplicate":
+        // A sheet's rows with one name are listed together, with the name under them.
+        return { text: t(p.row ? "transfer.problem.same_name" : "transfer.problem.ambiguous"), value: p.value || undefined, said: p.value ? undefined : p.message };
       case "ambiguous":
         return { text: p.field === "room" || p.field === "site" ? t(`transfer.problem.which_${p.field}`) : t("transfer.problem.ambiguous"), value: p.value || undefined };
       case "changed":
@@ -199,14 +197,14 @@ export function Problems({ problems }: { problems: S["ImportProblem"][] }) {
     return t(key) === key ? p.field : t(key);
   };
   // Where: a sheet's row by its number, the rest by their names.
-  const where = (p: S["ImportProblem"]) => {
-    const row = p.key.match(/^row (\d+)$/)?.[1];
-    return row ? t("transfer.problem.row", { row }) : p.entity === "netbox" ? netboxKey(p.key) : p.entity === "opendcim" ? opendcimKey(p.key) : p.key || t(`transfer.entity.${p.entity}`);
-  };
+  const where = (p: S["ImportProblem"]) =>
+    p.row ? t("transfer.problem.row", { row: String(p.row) }) : p.entity === "netbox" ? netboxKey(p.key) : p.entity === "opendcim" ? opendcimKey(p.key) : p.key || t(`transfer.entity.${p.entity}`);
   // One thing wrong in many places is said once, with the places: a rack that is not there was
   // the same sentence for every device of a sheet.
   const groups = new Map<string, S["ImportProblem"][]>();
-  for (const p of problems) {
+  // A sheet is gone down from its top: what is wrong with a cell and what the installation has against a row come from two
+  // looks at it, one after the other. What is of no row comes last, in the order it came.
+  for (const p of [...problems].sort((a, b) => (a.row || Infinity) - (b.row || Infinity) || 0)) {
     const id = JSON.stringify([p.entity, p.field, p.code, p.value || p.message]);
     groups.set(id, [...(groups.get(id) ?? []), p]);
   }

@@ -3,11 +3,11 @@
 // address, so it can be sent to someone. From a rack the units are reserved, the devices added, or the
 // work planned.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronRight, ClipboardList, Plus } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, Under } from "../components/Bits";
 import { useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { useT } from "../i18n";
@@ -66,13 +66,9 @@ export default function Space({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <Link to="/racks" className="font-normal text-ink-3 hover:text-ink">
-              {t("racks.title")}
-            </Link>
-            <ChevronRight size={16} className="text-ink-3" />
+          <Under to="/racks" of={t("racks.title")}>
             {t("space.title")}
-          </span>
+          </Under>
         }
       />
       <div className="panel grid overflow-clip lg:grid-cols-[320px_minmax(0,1fr)]">

@@ -1,18 +1,35 @@
 // What is typed or read by a machine, told apart from the words around it: a command, a flag, the name
 // of a file.
 import { Check, Copy } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { ownSign } from "../i18n/sign";
 import { copyText } from "../lib/copy";
 
+// withDays keeps a day in words on one line, with the time that follows it: a browser breaks 2026-12-26 09:00 after
+// each of its dashes.
+export function withDays(text: string): ReactNode {
+  const parts = text.split(/(\d{4}-\d\d-\d\d(?: \d\d:\d\d)?)/);
+  if (parts.length === 1) return text;
+  return parts.map((p, i) =>
+    i % 2 ? (
+      <span key={i} className="whitespace-nowrap">
+        {p}
+      </span>
+    ) : (
+      p
+    ),
+  );
+}
+
 // withCode sets what stands between two backticks in words as code: "Set `--public-url`."
 export function withCode(text: ReactNode): ReactNode {
-  if (typeof text !== "string" || !text.includes("`")) return text;
+  if (typeof text !== "string") return text;
+  if (!text.includes("`")) return withDays(text);
   // One in a name that was filled in is a sign of the name.
   const parts = text.replaceAll(ownSign, "\0").split("`").map((p) => p.replaceAll("\0", "`"));
   // So is one without its other.
-  if (parts.length % 2 === 0) return parts.join("`");
+  if (parts.length % 2 === 0) return withDays(parts.join("`"));
   return parts.map((p, i) =>
     i % 2 ? (
       // An option stays on one line: a browser breaks --public-url after its dashes.
@@ -20,7 +37,7 @@ export function withCode(text: ReactNode): ReactNode {
         {p}
       </code>
     ) : (
-      p
+      <Fragment key={i}>{withDays(p)}</Fragment>
     ),
   );
 }

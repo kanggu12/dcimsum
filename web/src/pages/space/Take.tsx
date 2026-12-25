@@ -225,10 +225,11 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
             <Field label={t("take.work.title")} optional error={fe("title")} className="col-span-2">
               {(id) => <input id={id} className="field" maxLength={200} placeholder={title} value={f.title} onChange={(e) => set({ title: e.target.value })} />}
             </Field>
-            <Field label={t("take.work.who")} optional error={fe("assignee_id")}>
+            {/* One over the other on a phone, where half the width cut the last figures of the time. */}
+            <Field label={t("take.work.who")} optional className="max-sm:col-span-2" error={fe("assignee_id")}>
               {(id) => <Combo id={id} value={f.who} onChange={(v) => set({ who: v })} options={[{ value: null as number | null, label: t("take.work.nobody") }, ...(people.data?.items ?? []).map((p) => ({ value: p.id as number | null, label: p.name, text: `${p.name} ${p.username}` }))]} />}
             </Field>
-            <Field label={t("take.work.when")} optional error={f.start.trim() && !at ? t("work.error.time", { example }) : fe("starts_at")}>
+            <Field label={t("take.work.when")} optional className="max-sm:col-span-2" error={f.start.trim() && !at ? t("work.error.time", { example }) : fe("starts_at")}>
               {(id) => <MomentField id={id} placeholder={example} value={f.start} invalid={!!f.start.trim() && !at} onChange={(v) => set({ start: v })} />}
             </Field>
             <div className="col-span-2">

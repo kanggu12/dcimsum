@@ -68,7 +68,7 @@ export default async function (t) {
     await sheet.locator("input[type=url]").fill("http://127.0.0.1:1");
     await sheet.getByLabel("Sign-in", { exact: true }).click();
     await page.getByRole("option", { name: "Bearer token" }).click();
-    await sheet.getByRole("button", { name: "It is in a secret store" }).click();
+    await sheet.getByRole("button", { name: "Read from a secret store" }).click();
     const create = sheet.getByRole("button", { name: "Create" });
     await t.check("cluster: without the place there is nothing to save", await create.isDisabled());
     await sheet.getByLabel("Path of the secret").fill("secret/dc/bmc");

@@ -464,7 +464,7 @@ export function DeviceForm({
               {t("device.save_another")}
             </button>
           )}
-          <button className="btn btn-primary" disabled={busy || seeking || !f.name.trim() || (!loose && !f.rack_id)} onClick={() => save()}>
+          <button className="btn btn-primary" disabled={busy || seeking || !f.name.trim() || (!loose && !f.rack_id) || (!!device && !dirty)} onClick={() => save()}>
             {busy ? t("action.saving") : device || plan?.version !== undefined ? t("action.save") : plan ? t("work.step.plan") : t("action.create")}
           </button>
         </>

@@ -8,6 +8,13 @@ import { device, sleep } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
+  // A rule gives a credential: with none yet its page leads to the first one.
+  await t.step("the rules before there is a credential", async () => {
+    const { page } = await t.open("admin", "/access/rules");
+    await page.locator("main").getByRole("button", { name: "Add credential" }).click();
+    await page.locator("aside[role=dialog]").getByLabel("Password", { exact: true }).waitFor();
+    await t.check("access: the rules lead to the credential that one needs", new URL(page.url()).pathname === "/access/credentials", page.url());
+  });
   const cred = await api.post("/credentials", { name: "ops key", kind: "ssh_password", username: "ops", secret: "made-up-password-7", sudo: "none" });
   const d = await api.post("/devices", device("cn01", { host_ip: "192.0.2.31" }));
   // The last collection found no credential for it, as the server writes that run.

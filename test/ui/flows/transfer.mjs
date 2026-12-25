@@ -41,6 +41,20 @@ export default async function (t) {
     await sheet.waitFor({ state: "hidden" });
   });
 
+  // What cannot be read of a sheet and what the installation refuses are both said by their rows, down the sheet.
+  await t.step("spreadsheet: every problem has its row", async () => {
+    await page.getByRole("button", { name: "Import a spreadsheet" }).click();
+    await sheet.locator("input[type=file]").setInputFiles(csv("c.csv", "name,rack,u,kind\ngamma-1,NOWHERE,1,\ngamma-2,,,\ngamma-2,,,\ngamma-3,,,nonsense\n"));
+    await sheet.getByRole("button", { name: "Next" }).click();
+    const rows = sheet.locator("table", { has: page.getByRole("columnheader", { name: "Location" }) }).locator("tbody tr td:first-child > div:first-child");
+    await rows.first().waitFor();
+    const said = await rows.allInnerTexts();
+    await t.check("spreadsheet: a problem is on its row, from the top down", said.join("; ") === "Row 2; Row 3, Row 4; Row 5", said.join("; "));
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Leave" }).click({ timeout: 1500 }).catch(() => {});
+    await sheet.waitFor({ state: "hidden" });
+  });
+
   await t.step("dcimsum file: another file after a check", async () => {
     const json = (name, sites) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "dcimsum", version: 1, sites: sites.map((n) => ({ name: n })) })) });
     await page.getByRole("button", { name: "Import a file" }).click();
@@ -118,7 +132,7 @@ export default async function (t) {
     await s.getByRole("button", { name: "다음" }).click();
     await found.waitFor();
     const gone = await found.locator("tbody tr").allInnerTexts();
-    await t.check("spreadsheet: a rack that is not there is named, once for its two rows", gone.length === 1 && gone[0].includes("C01") && gone[0].includes("gpu-1, gpu-2"), gone.join(" / ").replace(/\n/g, " | "));
+    await t.check("spreadsheet: a rack that is not there is named, once for its two rows", gone.length === 1 && gone[0].includes("C01") && gone[0].includes("2행, 3행"), gone.join(" / ").replace(/\n/g, " | "));
     await p.keyboard.press("Escape");
     await s.waitFor({ state: "hidden" });
 
