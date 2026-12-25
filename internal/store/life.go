@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -392,11 +393,18 @@ func (s *Store) ListSpares(ctx context.Context, q querier, f SpareFilter) ([]mod
 	for i, c := range cols {
 		list[i] = "p." + c.name
 	}
-	out, err := queryAll[model.Spare](ctx, q, "SELECT "+strings.Join(list, ", ")+" FROM spares p JOIN rooms r ON r.id = p.room_id"+where+" ORDER BY r.name, p.name, p.id", args...)
+	out, err := queryAll[model.Spare](ctx, q, "SELECT "+strings.Join(list, ", ")+" FROM spares p"+where, args...)
 	if err != nil {
 		return nil, err
 	}
-	return out, fillSpares(ctx, q, out)
+	if err := fillSpares(ctx, q, out); err != nil {
+		return nil, err
+	}
+	// Each room's together, also where two sites have one of the same name.
+	slices.SortFunc(out, func(a, b model.Spare) int {
+		return cmp.Or(naturalCompare(a.RoomName, b.RoomName), naturalCompare(a.SiteName, b.SiteName), cmp.Compare(a.RoomID, b.RoomID), naturalCompare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
 }
 
 // fillSpares adds the names of the room and site of each part, and whether it runs low.

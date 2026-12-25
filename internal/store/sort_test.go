@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -68,5 +69,54 @@ func TestEverySortBothWays(t *testing.T) {
 	}
 	if got, want := order("-name"), []string{"b-mid", "a-low", "a-high"}; !slices.Equal(got, want) {
 		t.Errorf("-name: %v, want %v", got, want)
+	}
+}
+
+// Names with numbers in them come in the order a person counts, on every database: "Supply 200 W" before "Supply 1000 W".
+// Spare parts are together by their rooms, also those of two sites with a room of the same name.
+func TestSparesAndTeamsAsAPersonCounts(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		for _, site := range []string{"South", "North"} {
+			sid, err := s.CreateSite(ctx, tx, &model.SiteInput{Name: site})
+			if err != nil {
+				return err
+			}
+			room, err := s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: sid, Name: "Hall 1", WidthMM: 6000, DepthMM: 6000, TileMM: 600})
+			if err != nil {
+				return err
+			}
+			for _, name := range []string{"Supply 1000 W", "supply 200 W", "Fan 10", "Fan 9"} {
+				if _, err := s.CreateSpare(ctx, tx, &model.SpareInput{RoomID: room, Name: name}); err != nil {
+					return err
+				}
+			}
+		}
+		for _, name := range []string{"Lab 10", "Lab 2", "lab 1"} {
+			if _, err := s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: name}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	spares, err := s.ListSpares(ctx, s.Read(), SpareFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range spares {
+		got = append(got, p.SiteName+" "+p.Name)
+	}
+	want := "North Fan 9, North Fan 10, North supply 200 W, North Supply 1000 W, South Fan 9, South Fan 10, South supply 200 W, South Supply 1000 W"
+	if strings.Join(got, ", ") != want {
+		t.Errorf("spares: %v", got)
+	}
+	teams, err := s.ListTeams(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(teams) != 3 || teams[0].Name != "lab 1" || teams[1].Name != "Lab 2" || teams[2].Name != "Lab 10" {
+		t.Errorf("teams: %+v", teams)
 	}
 }
