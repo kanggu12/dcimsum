@@ -78,6 +78,21 @@ func (w *waysOut) of(d *model.Device, source string) (id int64, out *wayOut) {
 	return g.ID, out
 }
 
+// stays is whether the failure of a short reading that was made at a time is still one that somebody has to do something
+// about, so that the device is left alone (needsPerson). One of a gateway that did not go there is of the program that was
+// first then, and of the networks it was started with. For half an hour at most: the other full reads are hours away, and
+// what was put right in a way that is not noticed here is to be found out before that.
+func (w *waysOut) stays(d *model.Device, source, class string, at *model.Millis, now time.Time) bool {
+	if !needsPerson(class) || at == nil || now.Sub(at.Time()) >= fullRetry {
+		return false
+	}
+	if class == GatewayRefused {
+		id, g := w.of(d, source)
+		return g != nil && at.Time().After(w.m.gateways.Since(id))
+	}
+	return true
+}
+
 // open is whether a side of a device can be read now: its gateway is there, and has handed over what it read of it while
 // it was cut off. A reading of now that came before those would have them told as what is newer.
 func (w *waysOut) open(d *model.Device, source string) bool {

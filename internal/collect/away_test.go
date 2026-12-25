@@ -27,7 +27,11 @@ type gates struct {
 	did     []Side
 	// lost says of a reading that is made that the gateway was lost during it.
 	lost bool
+	// since is since when connections go through the program that they go through.
+	since time.Time
 }
+
+func (g *gates) Since(int64) time.Time { g.mu.Lock(); defer g.mu.Unlock(); return g.since }
 
 func (g *gates) Gateway(id int64, name string) *Gateway {
 	return &Gateway{ID: id, Name: name, Watch: func() func() bool {
@@ -663,5 +667,67 @@ func TestOnlyFactsThatThereAre(t *testing.T) {
 	}
 	if len(res.Missing) != 1 || len(res.Addresses) > 10_000 || res.Raw != nil {
 		t.Errorf("%v missing, %d addresses, %d bytes of raw output", res.Missing, len(res.Addresses), len(res.Raw))
+	}
+}
+
+// A device that the gateway did not go to is asked again as soon as connections go through another program, or the same one
+// was started with other networks, and not only once its next full reading is due; until then it is one fault.
+func TestRefusedForAMoment(t *testing.T) {
+	e, _, g, _, server, _, _ := farEnv(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	g.set(func(g *gates) { g.since = now.Add(-time.Hour) })
+	good := func(context.Context, SSHTarget) (*Result, error) {
+		return &Result{Facts: map[string]any{"os.name": "x"}}, nil
+	}
+	// minutes lets time pass, for the store too, until the device was read once more.
+	minutes := func(most int) int {
+		n := len(e.ssh.calls())
+		for i := 1; i <= most; i++ {
+			now = now.Add(time.Minute)
+			e.tick()
+			if len(e.ssh.calls()) > n {
+				return i
+			}
+		}
+		return most + 1
+	}
+	// at has the runs of the store be as of the clock of the test.
+	at := func() {
+		e.sql("UPDATE runs SET started_at = ?, finished_at = ? WHERE id = (SELECT max(id) FROM (SELECT id FROM runs WHERE device_id = ? AND source = 'ssh') r)", now.UnixMilli(), now.UnixMilli(), server)
+	}
+	e.ssh.fn = good
+	e.tick()
+	at()
+	e.ssh.fn = func(context.Context, SSHTarget) (*Result, error) {
+		return nil, Errorf(GatewayRefused, "the gateway Busan does not go to 10.20.0.4")
+	}
+	minutes(10)
+	at()
+	if r := e.runs(server); r[0].ErrorClass != GatewayRefused && r[1].ErrorClass != GatewayRefused {
+		t.Fatalf("%+v", r[:2])
+	}
+	if got := e.issues(server); !slices.Contains(got, "ssh") {
+		t.Errorf("nobody is told: %v", got)
+	}
+	// It stays so while nothing changes, but is looked at now and then all the same.
+	e.ssh.fn = good
+	if n := minutes(20); n <= 20 {
+		t.Errorf("asked again after %d minutes though the gateway is the same", n)
+	}
+	if n := minutes(15); n > 15 {
+		t.Error("not asked for more than half an hour")
+	}
+	// And once more, with the first program back in between.
+	e.ssh.fn = func(context.Context, SSHTarget) (*Result, error) {
+		return nil, Errorf(GatewayRefused, "the gateway Busan does not go to 10.20.0.4")
+	}
+	at()
+	minutes(10)
+	at()
+	e.ssh.fn = good
+	g.set(func(g *gates) { g.since = now.Add(time.Second) })
+	if n := minutes(10); n > 6 {
+		t.Errorf("asked again after %d minutes", n)
 	}
 }

@@ -362,7 +362,7 @@ func (m *Manager) schedule(ctx context.Context) {
 			last, full := news.since(ctx, d, o.LastSSHError, o.LastSSHAt, "ssh"), news.since(ctx, d, o.LastSSHFullError, o.LastSSHFullAt, "ssh")
 			if every := m.interval(d, SettingSSHInterval, DefaultSSHInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, every, now) {
 				m.launch(ctx, d.ID, SourceSSH, Full, now)
-			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !needsPerson(last) && last != AuthFailed &&
+			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !ways.stays(d, SourceSSH, last, o.LastSSHAt, now) && last != AuthFailed &&
 				m.due(k, o.LastSSHAt, soon(d, o.LastSSH, every), now) {
 				m.launch(ctx, d.ID, SourceSSH, Status, now)
 			}
@@ -381,7 +381,7 @@ func (m *Manager) schedule(ctx context.Context) {
 			}
 			if ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) {
 				m.launch(ctx, d.ID, SourceBMC, Full, now)
-			} else if every := m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval); ways.turn(d, k, false, every, now) && !needsPerson(o.LastBMCError) && m.due(k, o.LastBMCAt, every, now) {
+			} else if every := m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval); ways.turn(d, k, false, every, now) && !ways.stays(d, SourceBMC, o.LastBMCError, o.LastBMCAt, now) && m.due(k, o.LastBMCAt, every, now) {
 				m.launch(ctx, d.ID, SourceBMC, Status, now)
 			}
 		}
@@ -390,7 +390,7 @@ func (m *Manager) schedule(ctx context.Context) {
 			last, full := news.since(ctx, d, o.LastSNMPError, o.LastSNMPAt, "snmp"), news.since(ctx, d, o.LastSNMPFullError, o.LastSNMPFullAt, "snmp")
 			if every := m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, every, now) {
 				m.launch(ctx, d.ID, SourceSNMP, Full, now)
-			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !needsPerson(last) && last != AuthFailed &&
+			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !ways.stays(d, SourceSNMP, last, o.LastSNMPAt, now) && last != AuthFailed &&
 				m.due(k, o.LastSNMPAt, soon(d, o.LastSNMP, every), now) {
 				m.launch(ctx, d.ID, SourceSNMP, Status, now)
 			}
@@ -449,8 +449,7 @@ func (n *newSecrets) since(ctx context.Context, d *model.Device, class string, a
 
 // needsPerson tells whether a failure stays until someone does something about it: a credential
 // to set, a key to accept, a change to confirm. Asking the device again every few minutes would
-// only write the same failure again; the full runs go on asking every
-// half hour.
+// only write the same failure again; it is asked every half hour (waysOut.stays).
 func needsPerson(class string) bool {
 	switch class {
 	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported, NoUDP, GatewayRefused:

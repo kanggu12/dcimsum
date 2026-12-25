@@ -535,6 +535,7 @@ func TestTwoPrograms(t *testing.T) {
 		t.Error("readings are made at one of another version")
 	}
 	to := echo(t)
+	since := f.hub.Since(f.id)
 	stop()
 	// At once, without a moment in which there is none.
 	c, err := g.Dial(t.Context(), "tcp", to)
@@ -545,6 +546,9 @@ func TestTwoPrograms(t *testing.T) {
 	until(t, "the second one is shown", func() bool { s := f.state(); return s.Links == 1 && s.Program == "test" && s.Linked })
 	if f.hub.Gateway(f.id, "Busan").Reader == nil {
 		t.Error("no readings are made at the one of the same version")
+	}
+	if !f.hub.Since(f.id).After(since) {
+		t.Error("nobody can tell that connections go through another program")
 	}
 }
 

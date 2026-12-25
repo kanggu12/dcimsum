@@ -74,6 +74,7 @@ func (*hub) Gateway(id int64, name string) *collect.Gateway {
 	return &collect.Gateway{ID: id, Name: name, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) { return nil, noMachine(ctx) }}
 }
 func (*hub) Linked(int64) (bool, time.Time, time.Duration) { return false, time.Time{}, 0 }
+func (*hub) Since(int64) time.Time                         { return time.Time{} }
 func (*hub) Filling(int64, collect.Side) bool              { return false }
 func (*hub) Did(int64, collect.Side)                       {}
 

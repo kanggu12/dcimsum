@@ -171,7 +171,7 @@ func (m *Manager) keepItem(ctx context.Context, d *model.Device, source string, 
 	case SourceSNMP:
 		every, class, at = m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval), d.Observed.LastSNMPError, d.Observed.LastSNMPAt
 	}
-	if path == nil || begins[*path].ID != gateway || !hasWay(d, source) || every <= 0 || needsPerson(class) || news.since(ctx, d, class, at, source) == AuthFailed {
+	if path == nil || begins[*path].ID != gateway || !hasWay(d, source) || every <= 0 || needsPerson(class) && class != GatewayRefused || news.since(ctx, d, class, at, source) == AuthFailed {
 		return nil, nil
 	}
 	it := &KeepItem{Side: Side{d.ID, source}, EverySec: every * 60}

@@ -214,6 +214,9 @@ type Gateways interface {
 	Gateway(id int64, name string) *Gateway
 	// Linked is whether one is connected, and of one that is, since when and how long it was away before.
 	Linked(id int64) (linked bool, back time.Time, away time.Duration)
+	// Since is since when connections go through the program that they go through now: another one with the same token, or
+	// the same one started again, may go to other networks.
+	Since(id int64) time.Time
 	// Filling is whether one still has readings of a side of a device to hand over, which it made while it was cut off.
 	Filling(id int64, of Side) bool
 	// Did tells one that a side of a device was read now, which it goes on from when it is cut off.

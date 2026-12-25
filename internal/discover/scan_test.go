@@ -379,6 +379,7 @@ func (g *gateway) Gateway(id int64, name string) *collect.Gateway {
 		}}
 }
 func (g *gateway) Linked(int64) (bool, time.Time, time.Duration) { return !g.gone, time.Time{}, 0 }
+func (g *gateway) Since(int64) time.Time                         { return time.Time{} }
 func (g *gateway) Filling(int64, collect.Side) bool              { return false }
 func (g *gateway) Did(int64, collect.Side)                       {}
 

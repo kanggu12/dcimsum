@@ -85,6 +85,8 @@ type gate struct {
 	state, written store.GatewayState
 	known          bool
 	noted          time.Time
+	// since is since when the first of them is that.
+	since time.Time
 	// back is when it was connected again after it had been away since away.
 	back, away time.Time
 	// filling are the devices whose readings of the time it was cut off are not all stored yet; all of them while that is
@@ -425,7 +427,9 @@ func (h *Hub) add(ctx context.Context, l *link, conn net.Conn) bool {
 		}
 		g.state.LinkedAt, g.state.HandedOver, g.state.HandedAt = &now, 0, nil
 	}
-	g.links = append(g.links, l)
+	if g.links = append(g.links, l); g.links[0] == l {
+		g.since = time.Now()
+	}
 	if l.state.Waiting > 0 {
 		// Until it is known which they are, none of the devices is read: what comes then is of before.
 		g.fillingAll, g.fills = true, time.Now()
@@ -458,7 +462,9 @@ func (h *Hub) remove(ctx context.Context, l *link) string {
 	close(l.ended)
 	i := slices.Index(g.links, l)
 	if i >= 0 {
-		g.links = slices.Delete(g.links, i, i+1)
+		if g.links = slices.Delete(g.links, i, i+1); i == 0 {
+			g.since = time.Now()
+		}
 		if len(g.links) == 0 {
 			now := model.Now()
 			g.state.LinkedAt, g.state.LostAt, g.state.LostWhy = nil, &now, why
@@ -620,6 +626,16 @@ func (h *Hub) Linked(id int64) (linked bool, back time.Time, away time.Duration)
 		return true, g.back, 0
 	}
 	return true, g.back, g.back.Sub(g.away)
+}
+
+// Since is since when connections go through the program that they go through now.
+func (h *Hub) Since(id int64) time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if g := h.gates[id]; g != nil {
+		return g.since
+	}
+	return time.Time{}
 }
 
 // offline is the failure of what needs a gateway that is not connected.
