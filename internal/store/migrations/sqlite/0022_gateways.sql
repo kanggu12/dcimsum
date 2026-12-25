@@ -68,3 +68,8 @@ CREATE INDEX gateway_taken_device ON gateway_taken (device_id);
 
 -- 1 for a reading that a gateway made while it was cut off, and that came later.
 ALTER TABLE runs ADD COLUMN late INTEGER NOT NULL DEFAULT 0 CHECK (late IN (0, 1));
+
+-- What the page of all BMCs shows of each in words (bmcFacts in monitoring.go, the same keys in the same order, which is
+-- what lets SQLite use this).
+CREATE INDEX facts_bmc ON facts (device_id, key, value)
+  WHERE key IN ('bmc.power_state', 'bmc.health', 'bmc.system.model', 'bmc.firmware', 'bmc.bios.version', 'bmc.clock_offset_seconds');
