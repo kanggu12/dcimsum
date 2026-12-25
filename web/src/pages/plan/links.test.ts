@@ -36,6 +36,9 @@ test("the lines go between the sides that face each other, and out into the aisl
   const beside = linkPath(rack(0, 0, 0), rack(60, 0, 0));
   expect([beside.from, beside.to]).toEqual([{ x: 30, y: 120 }, { x: 90, y: 120 }]);
   expect(beside.note.y).toBeGreaterThan(120);
+  // Off the racks: before the front of each.
+  const off = linkPath(rack(0, 0, 0), rack(60, 0, 0), 5);
+  expect([off.from, off.to]).toEqual([{ x: 30, y: 125 }, { x: 90, y: 125 }]);
 });
 
 test("of two numbers in one place the first is written", () => {

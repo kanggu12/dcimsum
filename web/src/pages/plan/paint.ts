@@ -143,10 +143,10 @@ export const FULL = 0.9;
 
 // Roles without a colour of their own get one of these, in the order of the roles, so the plan
 // can still tell them apart. They are muted, and not the status colours.
-// No violet, magenta or orange among them: an ice blue, a sand yellow, a clear blue, a rose and a
+// No violet, magenta, navy or orange among them: an ice blue, a sand yellow, a deep ice blue, a rose and a
 // leaf green, in an order whose neighbours stay apart for colour-blind eyes too (checked with
 // the dataviz palette check, dark and light). The rack's legend names each one in words.
-const spare = ["oklch(0.66 0.11 225)", "oklch(0.7 0.12 95)", "oklch(0.56 0.15 255)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
+const spare = ["oklch(0.7 0.11 226)", "oklch(0.7 0.12 95)", "oklch(0.51 0.115 240)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
 
 // Kind is what has a colour and a name in the legend: a role, or a team when the racks are painted by whose they are.
 export type Kind = Pick<S["DeviceRole"], "id" | "name"> & { color?: string };

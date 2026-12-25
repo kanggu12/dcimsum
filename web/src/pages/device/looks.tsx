@@ -34,14 +34,14 @@ const num = (v: unknown) => (typeof v === "number" ? v : null);
 
 // Share is part of a whole as a bar with its number. The bar is in the measure's own colour, and
 // in a warning's only where the reading has opened a fault: a GPU at 95 % is doing its work.
-function Share({ pct, code, subject }: { pct: number; code?: string; subject?: string }) {
+function Share({ pct, code, subject, hue = "var(--data)" }: { pct: number; code?: string; subject?: string; hue?: string }) {
   const { device: d } = useDevice();
   const fault = code && d.issues.find((i) => i.code === code && i.subject === subject);
-  const paint = fault ? (fault.level === "critical" ? "bg-[var(--bad-dot)]" : "bg-[var(--warn-dot)]") : "bg-[var(--data)]";
+  const paint = fault ? (fault.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)") : hue;
   return (
     <span className="inline-flex items-center gap-2">
       <span data-drawing className="track block h-1.5 w-20">
-        <span className={`block h-full ${paint}`} style={{ width: `${Math.min(100, pct)}%` }} />
+        <span className="block h-full" style={{ width: `${Math.min(100, pct)}%`, background: paint }} />
       </span>
       <span className="w-9 text-right tabular-nums">{Math.round(pct)}%</span>
       {fault ? <HealthDot state={fault.level} /> : null}
@@ -142,7 +142,7 @@ export const looks: Record<string, Look> = {
         key: "share", after: "mount", label: (t) => t("look.share"),
         cell: (r) => {
           const p = of(r.used_bytes, r.size_bytes);
-          return p === null ? null : <Share pct={p} code="filesystem" subject={String(r.mount)} />;
+          return p === null ? null : <Share pct={p} code="filesystem" subject={String(r.mount)} hue="var(--room)" />;
         },
         sort: (r) => of(r.used_bytes, r.size_bytes) ?? -1,
       },
@@ -167,7 +167,7 @@ export const looks: Record<string, Look> = {
           const p = of(r.memory_used_bytes, r.memory_total_bytes);
           return p === null ? null : (
             <span className="inline-flex items-center gap-2">
-              <Share pct={p} />
+              <Share pct={p} hue="var(--room)" />
               <span className="text-ink-3">{bytes(num(r.memory_used_bytes)!)}</span>
             </span>
           );

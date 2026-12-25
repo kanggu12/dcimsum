@@ -22,7 +22,7 @@ export const READABLE = 8.5;
 export type Shape = { x: number; y: number; w: number; h: number; plate: number; bay: { x: number; y: number; w: number; h: number } | null; named: boolean; note: string | null; under: boolean };
 
 const NAME = 6.8;
-const NOTE = 6.1;
+const NOTE = 7;
 
 // shapeOf lays a rack out in w by h pixels.
 export function shapeOf(x: number, y: number, w: number, h: number, name: string, note: string | undefined, sideways: boolean): Shape {
@@ -41,7 +41,7 @@ export function shapeOf(x: number, y: number, w: number, h: number, name: string
     } else {
       says = shorts.find((n) => long + textWidth(n, NOTE) + 14 <= w) ?? null;
       if (says === null && h >= 62) {
-        says = shorts.find((n) => textWidth(n, NOTE) + 5 <= w) ?? null;
+        says = shorts.find((n) => textWidth(n, NOTE) + 8 <= w) ?? null;
         under = says !== null;
       }
       plate = under ? 29 : 17;

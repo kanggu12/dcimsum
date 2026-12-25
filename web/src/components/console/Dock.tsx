@@ -204,7 +204,7 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
       .then((r) => {
         if (gone) return;
         const found = k.ids.map((id) => r.items.find((c) => c.id === id)).filter((c) => !!c);
-        setTabs((all) => [...found.map(tabOf), ...all]);
+        setTabs((all) => [...found.map((c) => ({ ...tabOf(c), restored: true })), ...all]);
         if (found.length) {
           setActive((a) => a || (found.find((c) => c.id === k.at) ?? found[0]!).id);
           setMode(k.mode);

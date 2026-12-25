@@ -66,8 +66,9 @@ function sides({ box, rotation }: Stood): { at: Point; way: Point }[] {
 // linkPath is how the cables from one rack to another are drawn: between the sides of the two
 // that are nearest, the fronts where it is the same, so that the names in their middles stay to
 // be read. Between racks of one row it bows out into the aisle. note is where their number goes:
-// nearer the far end, as the lines of one rack all start together.
-export function linkPath(a: Stood, b: Stood): { d: string; from: Point; to: Point; note: Point } {
+// nearer the far end, as the lines of one rack all start together. off is how far the ends stand before the sides, so
+// that a mark at an end is on no word of the rack.
+export function linkPath(a: Stood, b: Stood, off = 0): { d: string; from: Point; to: Point; note: Point } {
   let best: { p: { at: Point; way: Point }; q: { at: Point; way: Point }; far: number } | null = null;
   for (const p of sides(a))
     for (const q of sides(b)) {
@@ -75,7 +76,9 @@ export function linkPath(a: Stood, b: Stood): { d: string; from: Point; to: Poin
       // A hair nearer is no nearer: what comes first, the fronts, stays.
       if (!best || far < best.far - 0.5) best = { p, q, far };
     }
-  const { p, q, far } = best!;
+  const { far } = best!;
+  const before = (e: { at: Point; way: Point }) => ({ at: { x: e.at.x + e.way.x * off, y: e.at.y + e.way.y * off }, way: e.way });
+  const [p, q] = [before(best!.p), before(best!.q)];
   const way = { x: (p.way.x + q.way.x) / 2, y: (p.way.y + q.way.y) / 2 };
   const bow = Math.min(60, Math.max(16, far * 0.4));
   const c = { x: (p.at.x + q.at.x) / 2 + way.x * bow, y: (p.at.y + q.at.y) / 2 + way.y * bow };

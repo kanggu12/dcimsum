@@ -41,7 +41,7 @@ function Note({ x, y, children }: { x: number; y: number; children: string }) {
 // thick as there are many and with their number where more than one goes.
 export function CableLines({ view, from, to }: { view: View; from: { box: Box; rotation: number }; to: { key: string; box: Box; rotation: number; count: number; planned: boolean }[] }) {
   const seen = ({ box: b, rotation }: { box: Box; rotation: number }) => ({ box: { x: view.tx + b.x * view.s, y: view.ty + b.y * view.s, w: b.w * view.s, d: b.d * view.s }, rotation });
-  const lines = to.map((l) => ({ ...l, ...linkPath(seen(from), seen(l)) }));
+  const lines = to.map((l) => ({ ...l, ...linkPath(seen(from), seen(l), 5) }));
   const accent = "var(--page-accent)";
   return (
     <g data-cables="" style={{ pointerEvents: "none" }}>

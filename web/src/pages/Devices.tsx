@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleQuestionMark, Diff, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, collectsNothing, type S } from "../api/client";
@@ -639,7 +639,14 @@ export function Devices({ me }: { me: S["Me"] }) {
                           {d.role_name && <span className="hidden text-ink-3 2xl:inline">{d.role_name}</span>}
                           {/* Few devices differ from their record: the mark stands with the name, as a
                               column of its own it was an empty one. */}
-                          {d.drift_count > 0 && <span className="tag tag-warn">{t("devices.drift_tag", { n: d.drift_count })}</span>}
+                          {d.drift_count > 0 && (
+                            <span className="tag tag-warn gap-1" title={t("devices.drift_tag", { n: d.drift_count })}>
+                              {/* In words where there is room: beside them the column took that of what is wrong. */}
+                              <Diff size={12} className="min-[1440px]:hidden" aria-hidden />
+                              <span className="min-[1440px]:hidden" aria-hidden>{d.drift_count}</span>
+                              <span className="max-[1439px]:sr-only">{t("devices.drift_tag", { n: d.drift_count })}</span>
+                            </span>
+                          )}
                           {/* On a phone the column that says it in words is not shown. */}
                           {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
                           <GatewayMark device={d} />

@@ -129,7 +129,7 @@ export function Login({ midway }: { midway?: boolean }) {
       title={t("login.title")}
       foot={
         <>
-          <p className="px-6">{t("login.reset")}</p>
+          <p className="px-6 text-balance">{t("login.reset")}</p>
           <CodeBlock className="mt-2" text={`dcimsum admin reset-password ${/^[\w.@-]+$/.test(username) ? username : t("login.reset.user")}`} />
         </>
       }

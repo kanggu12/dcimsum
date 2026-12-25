@@ -1997,6 +1997,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   // Looking, the same where a small laptop's panel stands open: as words, Edit plan went to a line
   // of its own under the rest.
   const tight = editing ? narrow || frameW - PANEL < 980 : size.w < 900;
+  // Narrower still, as beside the panel of a small tablet: without the zoom in numbers, and with less of the name.
+  const snug = !editing && !slim && size.w < 740;
   // Beside the panel of a small laptop the edit tools are two lines, broken where one group ends:
   // left to wrap, the second line started with the mark between two groups.
   const twoLines = editing && !narrow && frameW - PANEL < 790;
@@ -2430,7 +2432,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
           {/* On a phone the name takes what its line leaves, and editing there the size line goes
               (the room's settings have it), so Done stays on the name's line: a long name took
               lines of its own, and the tools up to four over the plan. */}
-          <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : tight && !editing ? "max-w-[170px]" : "max-w-[260px]"}`} title={room?.name}>
+          <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : snug ? "max-w-[128px]" : tight && !editing ? "max-w-[170px]" : "max-w-[260px]"}`} title={room?.name}>
             {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
             <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
             {/* In the second ink, as the legend's counts: the toolbar is glass, and the third ink
@@ -2469,9 +2471,11 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               >
                 <Minus size={16} />
               </button>
-              <span className="w-11 text-center text-ink-2" title={t("plan.zoom")}>
-                {in3d ? `${Math.round(100 * cam.zoom)}%` : view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
-              </span>
+              {!snug && (
+                <span className="w-11 text-center text-ink-2" title={t("plan.zoom")}>
+                  {in3d ? `${Math.round(100 * cam.zoom)}%` : view && fitted ? `${Math.round((100 * view.s) / fitted.s)}%` : ""}
+                </span>
+              )}
               <button
                 className="btn btn-quiet btn-icon"
                 onClick={() => (in3d ? zoom3d(1.25) : zoomBy(1.25))}

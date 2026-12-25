@@ -34,6 +34,8 @@ export type Tab = {
   // it printed stays, also while the next one is opened.
   id?: string;
   ever?: boolean;
+  // restored is one that was there before the page was read again.
+  restored?: boolean;
   // opener is who opened it, and account what it signed in to the device with.
   opener?: number;
   account?: string;
@@ -145,6 +147,7 @@ export function Pane({ tab, me, shown, on, onPick, strips = 0, look, patch, agai
           id={tab.id}
           label={`${tab.name}, ${t(`console.kind.${tab.kind}`)}`}
           shown={shown}
+          restored={tab.restored}
           line={t("console.reopened", { at: since.get(tab.id ?? "") ?? "" })}
           font={look.font}
           serial={tab.kind === "serial"}

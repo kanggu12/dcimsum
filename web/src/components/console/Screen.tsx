@@ -27,12 +27,13 @@ type ScreenProps = {
   id: string | undefined;
   label: string;
   shown: boolean;
+  restored?: boolean;
   // line stands between the two.
   line: string;
   onTerm: (t: TermHandle | undefined) => void;
 } & Omit<TermOptions, "url" | "there">;
 
-export function Screen({ id, label, shown, line, onTerm, ...on }: ScreenProps) {
+export function Screen({ id, label, shown, restored, line, onTerm, ...on }: ScreenProps) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<TermHandle | undefined>(undefined);
   // What is called is always the newest, though the terminal is made once.
@@ -72,7 +73,9 @@ export function Screen({ id, label, shown, line, onTerm, ...on }: ScreenProps) {
       });
       term.current = t;
       now.current.onTerm(t);
-      t.focus();
+      // One that somebody opened just now takes the keyboard. Those that come back as the page is read again leave it to
+      // the page: a / that was meant for the search went to the shell of a machine.
+      if (!restored) t.focus();
     }, (e) => !gone && now.current.onTold("error", String(e)));
     // A line that comes over the terminal takes its height from it.
     const sized = new ResizeObserver(tall);
