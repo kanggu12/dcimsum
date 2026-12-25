@@ -194,4 +194,4 @@ says.
 ## License
 
 MIT ([LICENSE](LICENSE)). The libraries dcimsum is built from and the fonts in its pages are listed with their licenses
-in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
+in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md), and `dcimsum licenses` prints them all.

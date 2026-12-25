@@ -43,20 +43,45 @@ quote() {
   esac
 }
 
+# unit is whether systemd runs this machine and has a service of that name.
+unit() { [ -d /run/systemd/system ] && [ -e "/etc/systemd/system/$1.service" ]; }
+
+# start_it says how the server is started in a terminal. A machine that has a gateway and no server is
+# there for the gateway alone, and a server beside it is not what an update of that is about.
+start_it() {
+  if unit dcimsum-gateway && ! unit dcimsum; then return 0; fi
+  say "start it with: $1 serve"
+}
+
 # keep_running says how dcimsum goes on when the terminal closes and starts with the machine: on
 # one that systemd runs, "dcimsum service install" does it. With the service there already, the
-# same command gives it the new binary.
+# same command gives it the new binary, and "dcimsum gateway install" does so for a gateway: each
+# goes on with the old one until then.
 keep_running() {
   [ -d /run/systemd/system ] || return 0
   # The whole path: sudo does not look in ~/.local/bin, nor on Red Hat's systems in
   # /usr/local/bin. Someone who is root has no need of sudo, unless only the script was.
-  cmd="$(quote "$bin_dir/dcimsum") service install"
+  cmd=$(quote "$bin_dir/dcimsum")
   [ "$(id -u)" = 0 ] && [ -z "${SUDO_USER:-}" ] || cmd="sudo $cmd"
-  if [ -e /etc/systemd/system/dcimsum.service ]; then
-    say "bring the service up to date with: $cmd"
-  else
-    say "keep it running with: $cmd"
+  if unit dcimsum; then
+    say "bring the service up to date with: $cmd service install"
+  elif ! unit dcimsum-gateway; then
+    say "keep it running with: $cmd service install"
   fi
+  if unit dcimsum-gateway; then say "bring the gateway up to date with: $cmd gateway install"; fi
+}
+
+# get downloads a file of the release into $tmp. A server that is busy for a moment is asked again, and
+# one that does not answer is given up after a minute. The way out may be through a proxy alone: curl
+# takes that from HTTPS_PROXY, and sudo passes none of the terminal's variables on to the script.
+get() {
+  # shellcheck disable=SC2086 # the options are words of their own
+  if curl $from -fsSL --connect-timeout 15 --retry 3 "$base/$version/$1" -o "$tmp/$1"; then return 0; fi
+  why="could not download $1"
+  if [ -n "${SUDO_USER:-}" ] && [ -z "${HTTPS_PROXY:-}${https_proxy:-}" ]; then
+    why="$why; sudo does not pass a proxy on: where there is one, end the command with | sudo HTTPS_PROXY=\"\$HTTPS_PROXY\" sh"
+  fi
+  fail "$why"
 }
 
 # add_to_path puts a folder, written as the shell reads it, on the PATH of the terminals opened
@@ -189,10 +214,8 @@ install_dcimsum() {
   trap 'exit 143' TERM
 
   say "downloading $archive"
-  # shellcheck disable=SC2086 # the options are words of their own
-  curl $from -fsSL "$base/$version/$archive" -o "$tmp/$archive" || fail "could not download $archive"
-  # shellcheck disable=SC2086
-  curl $from -fsSL "$base/$version/$sums" -o "$tmp/$sums" || fail "could not download $sums"
+  get "$archive"
+  get "$sums"
 
   # Refuse a download whose checksum does not match the release's list.
   want=$(grep " $archive\$" "$tmp/$sums" | cut -d' ' -f1)
@@ -218,7 +241,7 @@ install_dcimsum() {
 
   case ":$PATH:" in
     *":$bin_dir:"*)
-      say "start it with: dcimsum serve"
+      start_it dcimsum
       keep_running
       return 0
       ;;
@@ -241,10 +264,10 @@ install_dcimsum() {
   if [ -n "$wrote" ]; then
     say "added $bin_dir to the PATH in$wrote, for terminals opened from now on"
     say "in this terminal, first: $(path_now "$dir")"
-    say "start it with: dcimsum serve"
+    start_it dcimsum
   else
     # Quoted, so that a folder with a space in it can be pasted as it is printed.
-    say "start it with: $(quote "$bin_dir/dcimsum") serve"
+    start_it "$(quote "$bin_dir/dcimsum")"
   fi
   keep_running
 }

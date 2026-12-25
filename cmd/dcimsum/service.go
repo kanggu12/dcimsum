@@ -133,6 +133,8 @@ func serviceInstall(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// The last word, after what it is reached at.
+	defer newerAtHome(stdout, "service")
 	_, port, err := net.SplitHostPort(c.Listen)
 	if err != nil {
 		return err
@@ -169,6 +171,23 @@ var homeBehindSudo = func() string {
 		return ""
 	}
 	return u.HomeDir
+}
+
+// releaseOf is the release a dcimsum in a file is. Tests put one of their own here.
+var releaseOf = version.OfFile
+
+// newerAtHome says so when the person behind sudo has a newer dcimsum in ~/.local/bin than the one that was made the
+// service now. The install script puts it there when it is not run as root, and the command to update a service, typed
+// with the path in /usr/local/bin, has the program that is there install itself once more, and says that all is well.
+func newerAtHome(out io.Writer, command string) {
+	home := homeBehindSudo()
+	if home == "" {
+		return
+	}
+	path := filepath.Join(home, ".local", "bin", "dcimsum")
+	if theirs := releaseOf(path); version.Newer(theirs, version.String()) {
+		fmt.Fprintf(out, "%s is newer, dcimsum %s. To run that one: %s\n", path, theirs, shell.Line("sudo", path, command, "install"))
+	}
 }
 
 // serviceRemove takes the service off this machine.

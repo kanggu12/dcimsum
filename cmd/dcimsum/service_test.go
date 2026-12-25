@@ -10,6 +10,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/service"
 	"github.com/kanggu12/dcimsum/internal/service/servicetest"
+	"github.com/kanggu12/dcimsum/internal/version"
 )
 
 // onMachine has the service commands change a machine of the test's.
@@ -98,6 +99,39 @@ func TestServiceInstallNamesTheDataOfTheTry(t *testing.T) {
 	out, _, code := cli(t, "", "service", "install")
 	if code != 0 || !strings.Contains(out, "\n    sudo cp -a "+tried+"/. /var/lib/dcimsum/\n    sudo chown -R dcimsum: /var/lib/dcimsum\n") {
 		t.Fatalf("%d %s", code, out)
+	}
+}
+
+// The install script leaves a new release in ~/.local/bin when it is not run as root, and a service is then brought up to
+// date with the old one in /usr/local/bin, which says that all went well. Both services say where the newer one is.
+func TestInstallNamesANewerOneAtHome(t *testing.T) {
+	m := onMachine(t)
+	m.Journal = `level=INFO msg="connected to https://dcim.example.com as Busan"`
+	_, token := tokenFile(t)
+	home := t.TempDir()
+	wasHome, wasRelease, wasVersion := homeBehindSudo, releaseOf, version.Version
+	t.Cleanup(func() { homeBehindSudo, releaseOf, version.Version = wasHome, wasRelease, wasVersion })
+	homeBehindSudo = func() string { return home }
+	version.Version = "v0.10.0"
+	theirs := ""
+	releaseOf = func(path string) string {
+		if path != filepath.Join(home, ".local/bin/dcimsum") {
+			t.Errorf("asked of %s", path)
+		}
+		return theirs
+	}
+	for _, c := range []struct{ release, says string }{{"", ""}, {"v0.9.2", ""}, {"v0.10.0", ""}, {"v0.10.1", "yes"}} {
+		theirs = c.release
+		for command, args := range map[string][]string{"service": nil, "gateway": {"--server", "https://dcim.example.com", "--token-file", token}} {
+			out, errs, code := cli(t, "", append([]string{command, "install"}, args...)...)
+			if code != 0 {
+				t.Fatalf("%s: %d %s", command, code, errs)
+			}
+			want := home + "/.local/bin/dcimsum is newer, dcimsum v0.10.1. To run that one: sudo " + home + "/.local/bin/dcimsum " + command + " install\n"
+			if strings.HasSuffix(out, want) != (c.says != "") || strings.Contains(out, "is newer") != (c.says != "") {
+				t.Errorf("%s with %q at home:\n%s", command, c.release, out)
+			}
+		}
 	}
 }
 

@@ -315,9 +315,11 @@ func startGateway(server, version string, again bool, networks []string) string 
 			}
 		}
 	}
-	image := "latest"
+	image, service := "latest", "that has dcimsum installed:\n\n"
 	if v := released.FindStringSubmatch(version); v != nil {
 		image = v[1]
+		// As root, so that it is where the line after it looks for it.
+		service = "with systemd:\n\n  curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v" + v[1] + "/dcimsum-" + v[1] + "-linux-installer.sh | sudo sh\n"
 	}
 	before := ""
 	if again {
@@ -331,9 +333,7 @@ In a container:
     -e DCIMSUM_GATEWAY_TOKEN="$(cat gateway.token)" -v dcimsum-gateway:/data \
     ghcr.io/kanggu12/dcimsum:` + image + ` gateway ` + to + `
 
-Or as a service of a machine that has dcimsum installed:
-
-  sudo /usr/local/bin/dcimsum gateway install ` + to + ` --token-file gateway.token
+Or as a service of a machine ` + service + `  sudo /usr/local/bin/dcimsum gateway install ` + to + ` --token-file gateway.token
 
 Or by hand:
 

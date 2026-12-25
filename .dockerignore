@@ -6,6 +6,9 @@
 !cmd/
 !internal/
 !examples/
+!LICENSE
+!licenses.go
+!docs/THIRD_PARTY_NOTICES.md
 !web/
 
 # Tests are not in the binary, so a change of one builds nothing again.

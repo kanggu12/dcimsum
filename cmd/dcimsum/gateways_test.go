@@ -101,7 +101,9 @@ func TestGatewaysCommands(t *testing.T) {
 // Where the server says what it is and where people open it, the commands are of that version and to that address.
 func TestStartGateway(t *testing.T) {
 	out := startGateway("https://dcim.example.com", "v0.10.0", false, nil)
-	for _, want := range []string{"ghcr.io/kanggu12/dcimsum:0.10.0 gateway --server https://dcim.example.com\n", "dcimsum gateway install --server https://dcim.example.com --token-file gateway.token\n"} {
+	for _, want := range []string{"ghcr.io/kanggu12/dcimsum:0.10.0 gateway --server https://dcim.example.com\n",
+		// The program is where the service's line looks for it only when it was installed as root.
+		"/releases/download/v0.10.0/dcimsum-0.10.0-linux-installer.sh | sudo sh\n  sudo /usr/local/bin/", "dcimsum gateway install --server https://dcim.example.com --token-file gateway.token\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}

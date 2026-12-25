@@ -18,6 +18,7 @@ machine as it is printed, when there is no Ingress.
 - [Backup and restore in a cluster](#backup-and-restore-in-a-cluster)
 - [From the volume to a database in a cluster](#from-the-volume-to-a-database-in-a-cluster)
 - [Removal](#removal)
+- [A gateway in a cluster](#a-gateway-in-a-cluster)
 - [Without the chart](#without-the-chart)
 
 ## One server or several
@@ -266,6 +267,86 @@ The first command leaves the volumes and the Secrets you made, and an install of
 The second deletes the data, or the backups when the data is in a database. One that CloudNativePG made stays as well,
 until `kubectl delete cluster dcimsum-db`. Helm 3 installs beside it without a change to it, so other values for
 `database.cloudnativepg` go in with `kubectl edit cluster dcimsum-db` then.
+
+## A gateway in a cluster
+
+Where what there is in another network is a cluster, the [gateway](gateways.md) of that network runs in it. It needs no
+chart, no Service and no volume of its own: it connects out, and nothing connects to it. Add it under **Access**,
+**Gateways**, put its token into a file, `gateway.token`, and the address of dcimsum and the networks of the devices into
+this one:
+
+```yaml
+# gateway.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: dcimsum-gateway
+spec:
+  serviceName: dcimsum-gateway
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dcimsum-gateway
+  template:
+    metadata:
+      labels:
+        app: dcimsum-gateway
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gateway
+          image: ghcr.io/kanggu12/dcimsum:X.Y.Z
+          args:
+            - gateway
+            - --server=https://dcim.example.com
+            # The networks of the devices. Without this it goes to every private one, and the pods and the
+            # Services of the cluster are in those.
+            - --allow=10.40.0.0/16
+          env:
+            - name: DCIMSUM_GATEWAY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: dcimsum-gateway
+                  key: token
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+```
+
+```sh
+kubectl create secret generic dcimsum-gateway --from-file=token=gateway.token
+kubectl apply -f gateway.yaml
+kubectl logs statefulset/dcimsum-gateway
+```
+
+It is a StatefulSet so that its pod has the same name each time, by which the gateway's page knows it. With `replicas: 2`
+there are two, and [one goes on](gateways.md#two-for-one-place) when the other is gone. A `nodeSelector` keeps it on the
+nodes that have a way to the devices, which see the node's address. What it reads while the line is cut is in `/data`:
+it outlives a restart, and not a move to another node, unless a claim takes the place of the `emptyDir`. There is no port
+for a probe to ask. The program ends by itself where somebody has to put something right, and one that is not connected
+is an issue of dcimsum.
+
+For a new release, after the server has it:
+
+```sh
+kubectl set image statefulset/dcimsum-gateway gateway=ghcr.io/kanggu12/dcimsum:X.Y.Z
+```
 
 ## Without the chart
 

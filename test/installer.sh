@@ -82,6 +82,24 @@ fi
 grep -q "could not download dcimsum-0.0.1-linux-$arch.tar.gz" "$work/out" || fail "the failure did not name the file: $(cat "$work/out")"
 echo "ok   names a release that is not there"
 
+# Under sudo the terminal's proxy is not there, and a download that fails says how to pass it on. It is
+# not said where the script has one, or runs without sudo.
+# shellcheck disable=SC2016 # printed for the terminal to expand
+hint='| sudo HTTPS_PROXY="$HTTPS_PROXY" sh'
+nothing() {
+  if env "$@" DCIMSUM_BASE_URL="$base" DCIMSUM_BIN_DIR="$bin" DCIMSUM_VERSION=0.0.1 sh "$inst/linux-installer.sh" >"$work/out" 2>&1; then
+    fail "a release that is not there was installed"
+  fi
+}
+nothing -u HTTPS_PROXY -u https_proxy SUDO_USER=someone
+grep -qF "$hint" "$work/out" || fail "nothing of the proxy under sudo: $(cat "$work/out")"
+for with in "SUDO_USER=someone HTTPS_PROXY=http://127.0.0.1:1" "-u SUDO_USER"; do
+  # shellcheck disable=SC2086 # several words
+  nothing $with
+  if grep -qF "$hint" "$work/out"; then fail "the proxy is named with $with: $(cat "$work/out")"; fi
+done
+echo "ok   says how a proxy gets past sudo"
+
 # 5. On a full disk the install fails, and the binary there stays whole, with nothing beside it.
 if [ -n "${SMALL:-}" ]; then
   cp "$bin/dcimsum" "$SMALL/dcimsum"
@@ -181,7 +199,18 @@ if [ -d /run/systemd/system ]; then
     : >/etc/systemd/system/dcimsum.service
     got=$(last_line "")
     [ "$got" = "bring the service up to date with: $for_service" ] || fail "with a service the last line is: $got"
+    # A gateway beside it goes on with the old binary too, and has a command of its own.
+    for_gateway="'$work/my bin/dcimsum' gateway install"
+    : >/etc/systemd/system/dcimsum-gateway.service
+    got=$(last_line "")
+    [ "$got" = "bring the gateway up to date with: $for_gateway" ] || fail "with a gateway the last line is: $got"
+    grep -qF "bring the service up to date with: $for_service" "$work/out" || fail "with both only one is named: $(cat "$work/out")"
+    # On a machine that is there for its gateway nobody is told to start a server.
     rm /etc/systemd/system/dcimsum.service
+    got=$(last_line "")
+    [ "$got" = "bring the gateway up to date with: $for_gateway" ] || fail "with a gateway alone the last line is: $got"
+    if grep -qE "serve|service install" "$work/out"; then fail "with a gateway alone a server is offered: $(cat "$work/out")"; fi
+    rm /etc/systemd/system/dcimsum-gateway.service
     rmdir /run/systemd/system
   fi
   echo "ok   names the command that makes it a service"

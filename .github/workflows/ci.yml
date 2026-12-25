@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A newer commit of a branch or of a pull request ends the run of the one before, which nobody waits for any more: a run is
+# seven hours of machines. That of a release's tag goes on to its end.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   check:
     name: lint and tests on ${{ matrix.os == 'ubuntu-latest' && 'x64' || 'arm64' }}
@@ -20,6 +26,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
+    # Longer than the tests of one package may take (Makefile), so that they say which it was.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,12 +56,26 @@ jobs:
         run: make vuln
 
   databases:
-    name: tests on ${{ matrix.image }}
+    name: tests on ${{ matrix.image }}${{ matrix.part && format(', {0}', matrix.part) }}
     strategy:
       fail-fast: false
       matrix:
-        # The oldest and the newest release of each that docs/running.md names.
-        image: ["postgres:14-alpine", "postgres:19-alpine", "mysql:8.0.21", "mysql:26.10", "mariadb:10.11", "mariadb:13.1"]
+        # The oldest and the newest release of each that docs/running.md names. A MySQL takes several times as long as the
+        # others to make a database, of which every test has its own, and is what a release waited for: the tests of the
+        # API are apart there, and the others are all that are not those.
+        include:
+          - image: postgres:14-alpine
+          - image: postgres:19-alpine
+          - image: mysql:8.0.21
+            part: api
+          - image: mysql:8.0.21
+            part: others
+          - image: mysql:26.10
+            part: api
+          - image: mysql:26.10
+            part: others
+          - image: mariadb:10.11
+          - image: mariadb:13.1
     runs-on: ubuntu-latest
     timeout-minutes: 80
     steps:
@@ -65,6 +87,7 @@ jobs:
         env:
           # As a server for Group Replication is often set, which stores nothing in a table without a key.
           FLAGS: ${{ matrix.image == 'mysql:26.10' && '--sql-generate-invisible-primary-key=ON' || '' }}
+          PART: ${{ matrix.part }}
         run: sh scripts/dbtest.sh ${{ matrix.image }}
 
   servers:
@@ -85,6 +108,7 @@ jobs:
   ssh:
     name: SSH against real OpenSSH servers
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,6 +121,7 @@ jobs:
   clusters:
     name: a real Slurm, Prometheus and Alertmanager
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,7 +143,7 @@ jobs:
           go-version: "1.26.x"
           check-latest: true
       # The runner is the one place here with a systemd: "dcimsum service install" and "remove" as
-      # root, and the first run in a terminal between them. No page is opened, so none are built.
+      # root, the same of a gateway beside it, and the first run in a terminal between them. No page is opened, so none are built.
       - name: test/service.sh
         run: |
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/dcimsum" ./cmd/dcimsum
@@ -202,8 +227,9 @@ jobs:
           retention-days: 7
 
   docs:
-    name: third-party notices
+    name: third-party notices, and the release that the guides name
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,10 +246,14 @@ jobs:
       # The notices ship with every release: they must list what it is built from now.
       - name: third-party notices are current
         run: make notices && git diff --exit-code docs/THIRD_PARTY_NOTICES.md
+      # A command that names an older release installs the older one.
+      - name: the guides, the badge and the chart name the newest release
+        run: sh scripts/versions.sh
 
   chart:
     name: Helm chart
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -248,16 +278,30 @@ jobs:
           want=$(sed -n 's/^toolchain go//p' go.mod)
           got=$(sed -n 's/^FROM .*golang:\([0-9.]*\)-.*/\1/p' Dockerfile)
           printf '%s\n%s\n' "$want" "$got" | sort -V -C || { echo "the Dockerfile's Go $got is older than go.mod's $want"; exit 1; }
-          same='^(FROM .*distroless|ENV|USER|EXPOSE|VOLUME|ENTRYPOINT|CMD)'
+          same='^(FROM .*distroless|COPY LICENSE docs|ENV|USER|EXPOSE|VOLUME|ENTRYPOINT|CMD)'
           diff <(grep -E "$same" Dockerfile) <(grep -E "$same" .github/Dockerfile)
       - name: docker build
         run: docker build -t ghcr.io/kanggu12/dcimsum:ci --build-arg VERSION=v0.0.0-ci .
+      # As files, for who looks through the image, and out of the program itself.
+      - name: the licenses are in the image
+        run: |
+          docker create --name look ghcr.io/kanggu12/dcimsum:ci
+          docker cp look:/usr/share/doc/dcimsum - | tar -xp -C "$RUNNER_TEMP"
+          docker rm look
+          # The image runs as a user without rights, who has to be able to look into the folder.
+          test "$(stat -c %a "$RUNNER_TEMP/dcimsum")" = 755
+          cat LICENSE <(echo) docs/THIRD_PARTY_NOTICES.md >"$RUNNER_TEMP/all"
+          cat "$RUNNER_TEMP/dcimsum/LICENSE" <(echo) "$RUNNER_TEMP/dcimsum/THIRD_PARTY_NOTICES.md" | cmp - "$RUNNER_TEMP/all"
+          docker run --rm ghcr.io/kanggu12/dcimsum:ci licenses | cmp - "$RUNNER_TEMP/all"
       # A variable that is not set must not reach the server as an empty one.
       - name: docker compose config
         run: |
           docker compose config --format json | jq -e '.services.dcimsum | .image == "ghcr.io/kanggu12/dcimsum:latest" and ([.environment[]] | all(. == null))'
           DCIMSUM_VERSION=1.2.3 DCIMSUM_PUBLIC_URL=https://dcim.example.com docker compose config --format json |
             jq -e '.services.dcimsum | .image == "ghcr.io/kanggu12/dcimsum:1.2.3" and .environment.DCIMSUM_PUBLIC_URL == "https://dcim.example.com"'
+          # A release that there is not is said to be missing, and not that there is no Dockerfile: only the file for it builds.
+          docker compose config --format json | jq -e '.services.dcimsum | has("build") | not'
+          docker compose -f compose.yaml -f deploy/compose/build.yaml config --format json | jq -e --arg here "$PWD" '.services.dcimsum.build.context == $here'
       # As the guide has it: the link in the log, the API answering, a backup put back.
       - name: docker compose up with the image just built
         env:
@@ -290,6 +334,9 @@ jobs:
           docker compose stop dcimsum
           docker compose run --rm dcimsum restore "${backup##*/}"
           docker compose down --volumes
+      # Another program out of the same image: what connects to dcimsum from another network.
+      - name: test/gateway.sh
+        run: sh test/gateway.sh ghcr.io/kanggu12/dcimsum:ci
       # On a volume that is nearly full the health address fails, so that a monitor sees it, and
       # the one the chart's probes ask does not: the pages are where room is made.
       - name: a nearly full volume
@@ -312,7 +359,7 @@ jobs:
           wait: 120s
       - name: kind load
         run: kind load docker-image ghcr.io/kanggu12/dcimsum:ci --name dcimsum
-      # Installed, set up, its pod deleted, upgraded, restored and removed, as docs/kubernetes.md says.
+      # Installed, set up, its pod deleted, with a gateway beside it, upgraded, restored and removed, as docs/kubernetes.md says.
       - name: test/helm.sh
         run: sh test/helm.sh ghcr.io/kanggu12/dcimsum:ci
       # With the database of an operator and behind a Gateway.
@@ -323,6 +370,7 @@ jobs:
     name: release build
     needs: check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

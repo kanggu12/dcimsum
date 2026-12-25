@@ -33,7 +33,7 @@ so. This is where they are.
 |:---|:---|
 | `internal/app` | Puts the server together and runs it: the database, the key, the settings, the jobs, HTTP. |
 | `internal/config` | How the server is started: flags, `DCIMSUM_` variables, the default data folder. |
-| `internal/service` | The systemd service: the unit, and the steps of `dcimsum service install` and `service remove`. `servicetest` is a machine to try them on that is a folder. |
+| `internal/service` | The systemd services of the server and of a gateway: the units, and the steps of `dcimsum service install`, `gateway install` and the removals. `servicetest` is a machine to try them on that is a folder. |
 | `internal/shell` | Commands written so that they can be pasted into a shell. |
 | `internal/store` | The database. `migrations/` brings one up to date, a numbered file at a time for each kind. The SQL is written once, for SQLite, and `dialect` puts it into the words of PostgreSQL and MySQL. `storetest` has the tests run on any of them. |
 | `internal/model` | The things dcimsum keeps: sites, rooms, racks, devices, cables, credentials and the rest. |
@@ -45,6 +45,7 @@ so. This is where they are.
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
 | `internal/secretstore` | Reads the secrets that credentials have in a HashiCorp Vault or an OpenBao, and keeps them in memory. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
+| `internal/gateway` | The connections of the gateways and what goes over them. `site` is the program in the other network: where it may go, the readings that it makes itself, and what it keeps while the line is cut. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
 | `internal/signs` | What the lines of a BMC's or a kernel's log are signs of: which part, and how bad. |
 | `internal/snmp` | Reading switches, PDUs, UPSes, cooling units and room sensors over SNMP, by the makers' lists or by a definition, and switching PDU outlets. |
@@ -68,6 +69,7 @@ so. This is where they are.
 | `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
 | `internal/example` | What the machines of the example say of themselves, made up from their names and the time. |
 | `internal/settings` | What an admin can set for the whole installation. |
+| `internal/pretend` | Machines that are not there, for the tests: SSH servers and BMCs that answer as they are told. |
 | `internal/webui` | Serves the built pages, which `web/` makes. |
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `cmd/dcimsum-demo`, `web/demo` | [The demo](../docs/architecture.md#the-demo): the server compiled for a browser, what carries the requests of the pages to it, and what puts the site together. What a browser has not is in the files ending in `_js.go`. |
@@ -111,6 +113,7 @@ scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
 scripts/chart.sh                            # the Helm chart, with several versions of Helm
+test/gateway.sh dcimsum:ci                  # a gateway from that image, with the commands of its guide
 test/helm.sh dcimsum:ci                     # the chart on a kind cluster of yours that has this image loaded
 test/operators.sh dcimsum:ci                # the same with CloudNativePG and the Gateway API
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
@@ -124,7 +127,7 @@ The tests that need the lab, real SSH servers, a NetBox or an openDCIM are built
 and `opendcim`; the first lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to
 start the lab.
 
-`test/service.sh` installs and removes the service on a real systemd. It changes the machine it runs on, so it is for
+`test/service.sh` installs and removes the services of the server and of a gateway on a real systemd. It changes the machine it runs on, so it is for
 CI's runners and refuses to run anywhere else.
 
 `make check` is the first job of CI: gofmt, `go mod tidy`, `go vet`, staticcheck, shellcheck, the Go tests and the web
@@ -157,13 +160,18 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
 ## Release
 
 A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is,
-`make badges`, which puts the release into the README's badge and install commands, the lab's guide and the chart,
-a commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
-`.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for x64 and arm64, the
-install script, the container image and the Helm chart, signs a record of where each was built, puts the demo onto
-GitHub Pages, and then installs the release on x64 and on arm64 as people would. Where the registry fails on the chart
-alone, `gh workflow run chart.yml -f version=vX.Y.Z` publishes it, and `demo.yml` does the same for the demo. `make snapshot` builds the same files in `dist/`. Versions follow [semantic
-versioning](https://semver.org/).
+`make badges`, which puts the release into the README's badge, the commands of the guides and the chart, a commit, and
+an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes: `.github/workflows/release.yml`
+refuses a tag without one before it does anything else (`scripts/versions.sh vX.Y.Z` asks the same here). The workflow
+builds the archives for x64 and arm64, the install script, the container image and the Helm chart, signs a record of
+where each was built, puts the demo onto GitHub Pages, and then installs the release on x64 and on arm64 as people
+would. `make snapshot` builds the same files in `dist/`. Versions follow [semantic versioning](https://semver.org/).
+
+Where a part of it fails that has nothing to do with the release, `gh run rerun --failed RUN` goes on from there. What is
+out by then is left as it is: the job that publishes puts out only what is missing, and the records, the chart and the
+demo are jobs of their own. Those three can be started by hand as well, as long after as need be: `gh workflow run
+records.yml --ref vX.Y.Z -f version=vX.Y.Z`, on the tag, as the record names the commit it runs on, and `gh workflow run
+chart.yml -f version=vX.Y.Z` and `demo.yml`.
 
 ## Style
 

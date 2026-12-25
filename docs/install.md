@@ -50,6 +50,9 @@ in, `export PATH="$HOME/.local/bin:$PATH"` does it (for csh the script prints it
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | DCIMSUM_BIN_DIR=/opt/dcimsum/bin sh
 ```
 
+Behind a proxy that is named in `HTTPS_PROXY`, `sudo` has to be given it, as it passes on none of the terminal's
+variables: `| sudo HTTPS_PROXY="$HTTPS_PROXY" sh`.
+
 Then start it with `dcimsum serve` to try it, and open the link it prints ([the first start](#the-first-start)). To keep
 it running, make it [a systemd service](#as-a-systemd-service).
 
@@ -65,9 +68,10 @@ sudo install -m 0755 dcimsum-X.Y.Z-linux-x64/dcimsum /usr/local/bin/dcimsum
 dcimsum version
 ```
 
-The archive also holds the license, the third-party notices, the changelog and `dcimsum.service` for systemd. A signed
-record says which commit and workflow built each file of a release, and the GitHub CLI checks a download against it:
-`gh attestation verify dcimsum-X.Y.Z-linux-x64.tar.gz --repo kanggu12/dcimsum`.
+The archive also holds the license, the third-party notices, the changelog and `dcimsum.service` for systemd. The binary
+has the first two in it as well, for wherever it goes alone: `dcimsum licenses` prints them. A signed record says which
+commit and workflow built each file of a release, and the GitHub CLI checks a download against it: `gh attestation
+verify dcimsum-X.Y.Z-linux-x64.tar.gz --repo kanggu12/dcimsum`.
 
 ## Container
 
@@ -89,7 +93,14 @@ docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.i
 ```
 
 The image has a signed record as the archives do: `gh attestation verify oci://ghcr.io/kanggu12/dcimsum:X.Y.Z --repo
-kanggu12/dcimsum`.
+kanggu12/dcimsum`. It also has a list of what is in it (an SBOM, in the SPDX format) for each processor: the Go modules
+in the program and the Debian packages under it. What the web pages are made of is in the notices, which are in the image
+at `/usr/share/doc/dcimsum`:
+
+```sh
+docker buildx imagetools inspect ghcr.io/kanggu12/dcimsum:X.Y.Z --format '{{json .SBOM}}'
+docker run --rm ghcr.io/kanggu12/dcimsum:X.Y.Z licenses
+```
 
 ## Docker Compose
 
@@ -145,8 +156,8 @@ cd dcimsum
 docker build -t dcimsum --build-arg VERSION=vX.Y.Z .
 ```
 
-`docker compose up -d --build` in the same folder builds it and starts it. For a registry of your own, with both
-processors in one image:
+`docker compose -f compose.yaml -f deploy/compose/build.yaml up -d --build` in the same folder builds it and starts it.
+For a registry of your own, with both processors in one image:
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64 -t registry.example.com/dcimsum:X.Y.Z --build-arg VERSION=vX.Y.Z --push .

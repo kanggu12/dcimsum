@@ -6,15 +6,18 @@
 #
 #   CGO_ENABLED=0 go build -o dcimsum ./cmd/dcimsum
 #   CI=true sh test/service.sh ./dcimsum
+#
+# It asks the API with curl and jq.
 set -eu
 [ "${CI:-}" = true ] ||
   { echo "service.sh changes the machine it runs on: it is for a CI runner (CI=true)" >&2; exit 2; }
 bin=$(realpath "${1:?usage: CI=true sh test/service.sh FILE}")
 unit=/etc/systemd/system/dcimsum.service
+gateway=/etc/systemd/system/dcimsum-gateway.service
 installed=/usr/local/bin/dcimsum
 data=/var/lib/dcimsum
 # A dcimsum that is here is someone's: at the end this removes the data, the user and the program.
-for p in "$unit" "$installed" "$data"; do
+for p in "$unit" "$gateway" "$installed" "$data" "$data-gateway"; do
   [ ! -e "$p" ] || { echo "service.sh: there is a dcimsum here already: $p" >&2; exit 2; }
 done
 
@@ -25,7 +28,7 @@ fail() {
   echo "FAIL: $*" >&2
   [ ! -s "$work/out" ] || { echo "--- the last output" >&2; cat "$work/out" >&2; }
   echo "--- the journal" >&2
-  root journalctl -u dcimsum --no-pager -n 40 >&2 || true
+  root journalctl -u dcimsum -u dcimsum-gateway --no-pager -n 40 >&2 || true
   exit 1
 }
 # service runs "dcimsum service" as root with its output kept, and shows it.
@@ -44,7 +47,7 @@ up() {
   return 1
 }
 info() { curl -fsS "http://127.0.0.1:$1/api/v1/info"; }
-pid() { systemctl show dcimsum -p MainPID | sed 's/^MainPID=//'; }
+pid() { systemctl show "${1:-dcimsum}" -p MainPID | sed 's/^MainPID=//'; }
 of() { root stat -c '%a %U' "$1"; }
 
 # 1. Someone who is not root is given the command that works, with the program's whole path: sudo
@@ -199,7 +202,56 @@ else
 fi
 root rm -rf /etc/dcimsum
 
-# 12. Removed, the service is gone, and the data, the user and the program are not.
+# 12. A gateway beside it, as docs/gateways.md has it: a service of its own, which connects to the server.
+# The command line keeps its sign-in in the home folder, here one that goes again.
+cli() { HOME="$work" XDG_CONFIG_HOME="$work" "$installed" "$@"; }
+cli login http://127.0.0.1:8740 --user admin <"$work/password" >/dev/null || fail "the sign-in of the command line"
+cli gateways add "Plant 2" >"$work/added" || fail "a gateway was not added"
+grep -oE 'dcg_[A-Za-z0-9_-]+' "$work/added" | head -n 1 >"$work/gateway.token"
+[ -s "$work/gateway.token" ] || fail "no token in: $(cat "$work/added")"
+# linked is whether the server has the gateway connected, which it knows a moment after it was gone.
+linked() {
+  for _ in $(seq 100); do
+    [ "$(cli gateways --json | jq '[.. | objects | select(.name? == "Plant 2" and .linked == true)] | length')" = 0 ] || return 0
+    sleep 0.2
+  done
+  return 1
+}
+service "$installed" gateway install --server http://127.0.0.1:8740 --insecure --token-file "$work/gateway.token" --allow 10.20.0.0/16 || fail "the install of a gateway"
+says "It is connected." || fail "the gateway is not connected"
+linked || fail "the server does not know of the gateway"
+systemctl is-enabled --quiet dcimsum-gateway || fail "the gateway does not start with the machine"
+systemd-analyze verify "$gateway" || fail "systemd has something to say about the gateway's unit"
+[ "$(awk '/^Uid:/ { print $3 }' "/proc/$(pid dcimsum-gateway)/status")" = "$(id -u dcimsum-gateway)" ] || fail "the gateway runs as another user than its own"
+rights=$(grep -E '^(CapEff|NoNewPrivs|Seccomp):' "/proc/$(pid dcimsum-gateway)/status" | tr -s '\t\n' ' ')
+[ "$rights" = "CapEff: 0000000000000000 NoNewPrivs: 1 Seccomp: 2 " ] || fail "the gateway's rights are $rights"
+[ "$(of "$data-gateway/token")" = "600 dcimsum-gateway" ] || fail "the token is $(of "$data-gateway/token")"
+if root grep -rqF "$(cut -c 5-14 "$work/gateway.token")" /etc/systemd/system "$work/out"; then fail "the token is in a unit or in what was printed"; fi
+# Killed it comes back, and after an update of the program the command needs no option.
+was=$(pid dcimsum-gateway)
+root systemctl kill -s KILL dcimsum-gateway
+for _ in $(seq 100); do
+  now=$(pid dcimsum-gateway)
+  [ "$now" = "$was" ] || [ "$now" = 0 ] || break
+  sleep 0.2
+done
+[ "$(pid dcimsum-gateway)" != "$was" ] || fail "the gateway was not killed"
+linked || fail "a killed gateway did not connect again"
+service "$installed" gateway install || fail "the install of a gateway that is there"
+says "It is connected." || fail "the gateway is not connected after that"
+grep -qF "10.20.0.0/16" "$gateway.d/settings.conf" || fail "it does not keep its networks: $(cat "$gateway.d/settings.conf")"
+service "$installed" gateway remove || fail "the removal of the gateway"
+if systemctl cat dcimsum-gateway >/dev/null 2>&1; then fail "systemd still knows the gateway"; fi
+[ -z "$(root find "$data-gateway" -name token)" ] || fail "the token is still there"
+if says "$installed"; then fail "the removal of the gateway would take the server's program: $(cat "$work/out")"; fi
+info 8740 >/dev/null || fail "the removal of the gateway ended the server"
+sed -n 's/^  .*  \(sudo .*\)$/\1/p' "$work/out" >"$work/rest"
+sh -e "$work/rest" || fail "a command that the removal of the gateway printed"
+[ ! -e "$data-gateway" ] || fail "$data-gateway is still there"
+if getent passwd dcimsum-gateway; then fail "the gateway's user is still there"; fi
+echo "ok   runs a gateway as a service beside it, and takes it off"
+
+# 13. Removed, the service is gone, and the data, the user and the program are not.
 service "$installed" service remove || fail "the removal"
 if systemctl is-active --quiet dcimsum; then fail "the service still runs"; fi
 if systemctl cat dcimsum >/dev/null 2>&1; then fail "systemd still knows the service"; fi
@@ -215,7 +267,7 @@ service "$installed" service install || fail "the install after a removal"
 info 8740 | grep -qF '"name":"Server room"' || fail "the data was not taken up again: $(info 8740)"
 echo "ok   removes the service and keeps the data"
 
-# 13. What the removal printed for the rest works as it is pasted, and leaves nothing.
+# 14. What the removal printed for the rest works as it is pasted, and leaves nothing.
 service "$installed" service remove || fail "the last removal"
 sed -n 's/^  the [a-z]*  *\(sudo .*\)$/\1/p' "$work/removed" >"$work/rest"
 [ "$(wc -l <"$work/rest")" = 3 ] || fail "the removal names no three commands: $(cat "$work/removed")"

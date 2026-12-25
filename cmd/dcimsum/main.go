@@ -25,6 +25,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/kanggu12/dcimsum"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/app"
 	"github.com/kanggu12/dcimsum/internal/auth"
@@ -69,6 +70,7 @@ Usage:
                                         when the server does
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
+  dcimsum licenses                      print the license, and those of what dcimsum is built from
 
 The rest talk to a server, from any machine that reaches it. A list takes --json for scripts.
   dcimsum login URL [--user NAME] [--days N]
@@ -576,6 +578,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "version", "--version", "-v":
 		if err = noWords(args, stderr); err == nil {
 			fmt.Fprintln(stdout, "dcimsum", version.String())
+		}
+	case "licenses":
+		// In the program itself: the install script and the container image bring nothing else along.
+		if err = noWords(args, stderr); err == nil {
+			_, err = io.WriteString(stdout, dcimsum.License+"\n"+dcimsum.Notices)
 		}
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)

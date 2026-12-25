@@ -7,7 +7,8 @@
 #   scripts/dbtest.sh mysql:8.4 go test ./internal/store             some of them
 #   scripts/dbtest.sh mariadb:10.11
 #
-# FLAGS are more options of the server, as FLAGS=--sql-generate-invisible-primary-key=ON.
+# FLAGS are more options of the server, as FLAGS=--sql-generate-invisible-primary-key=ON. PART=api runs the tests
+# of internal/api, which take longest, and PART=others those of every other package: both together are all.
 #
 # The oldest and the newest release of each that CI runs are in .github/workflows/ci.yml.
 set -eu
@@ -15,7 +16,18 @@ cd "$(dirname "$0")/.."
 image=${1:?usage: scripts/dbtest.sh IMAGE [COMMAND...]}
 shift
 # Making a database with every table takes a server a moment, and the tests make many hundred.
-[ $# -gt 0 ] || set -- go test -count=1 -timeout 75m ./...
+if [ $# = 0 ]; then
+  case ${PART-} in
+    "") set -- go test -count=1 -timeout 75m ./... ;;
+    api) set -- go test -count=1 -timeout 75m ./internal/api ;;
+    others)
+      # The list is made where the tests run, as Go is there, and one that cannot be made ends it.
+      # shellcheck disable=SC2016 # for the shell in the container to expand
+      set -- sh -ec 'all=$(go list ./...); go test -count=1 -timeout 75m $(echo "$all" | grep -vx "$0")' github.com/kanggu12/dcimsum/internal/api
+      ;;
+    *) echo "scripts/dbtest.sh: PART is api or others, not $PART" >&2; exit 2 ;;
+  esac
+fi
 name=dcimsum-dbtest-$$
 # The data is in memory and need not outlive a power cut.
 case $image in

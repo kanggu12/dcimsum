@@ -26,13 +26,24 @@ cut leaves no gap in the graphs.
   are not read.
 - `dcimsum gateways` adds, lists, changes and deletes them; the MCP tools are `list_gateways`, `save_gateway` and
   `delete_gateway`.
+- A gateway runs in a Kubernetes cluster as well: [the manifest](docs/kubernetes.md#a-gateway-in-a-cluster).
 - An access path and a BMC access path are given to several devices at once, under **Change** in the list of devices.
+- `dcimsum licenses` prints dcimsum's license and those of what it is built from, which the container image has in
+  `/usr/share/doc/dcimsum` too. Only the archives had them.
 - The list of devices by access path or by gateway, which the counts under **Access** lead to: `access_path` and
   `gateway` of `GET /devices`.
 
 ### Changed
 
 - An access path can begin at a gateway, and has no jump hosts then or those that are reached from there.
+- `dcimsum service install` says so when the newer dcimsum is the one in your `~/.local/bin`, where the install script puts
+  it when it is not run with `sudo sh`. It installed the old one once more and said that all was well.
+- The install script says how to bring a gateway up to date too, and offers no server on a machine that is there for its
+  gateway.
+- The install script tries a download again when a server is busy, gives up after a minute when none answers, and says
+  how a proxy gets past `sudo`.
+- Compose says of a release that there is not that it is not there. It looked for a Dockerfile to build it from; a build
+  from the source takes `deploy/compose/build.yaml` as well.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
 
