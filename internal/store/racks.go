@@ -869,12 +869,5 @@ func nearest(along, off int64) iter.Seq2[int64, int64] {
 	}
 }
 
-func abs(n int64) int64 {
-	if n < 0 {
-		return -n
-	}
-	return n
-}
-
 // maxModels is the most models listed: a form offers them, and nobody reads past that.
 const maxModels = 1000

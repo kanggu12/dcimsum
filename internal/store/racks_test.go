@@ -502,6 +502,7 @@ func TestNearestPlaces(t *testing.T) {
 	const along, off = 23, 4
 	seen := map[[2]int64]bool{}
 	last := int64(-1)
+	abs := func(n int64) int64 { return max(n, -n) }
 	for a, o := range nearest(along, off) {
 		far := abs(a) + 10*abs(o)
 		if far < last || abs(a) > along || abs(o) > off || seen[[2]int64{a, o}] {

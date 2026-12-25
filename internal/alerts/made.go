@@ -63,10 +63,6 @@ func (m *madeUp) find(context.Context, string) (*store.TicketNow, outcome) {
 	return nil, outcome{Status: http.StatusOK}
 }
 
-func (m *madeUp) get(context.Context, string) (*store.TicketNow, outcome) {
-	return nil, outcome{Status: http.StatusNotFound}
-}
-
 func (m *madeUp) steps(t *model.Ticket, c *change) []func(ctx context.Context) (*store.TicketNow, outcome) {
 	return []func(ctx context.Context) (*store.TicketNow, outcome){func(context.Context) (*store.TicketNow, outcome) {
 		out := outcome{Status: http.StatusOK}

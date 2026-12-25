@@ -25,8 +25,6 @@ type tickets interface {
 	open(ctx context.Context, n *draft) (*store.TicketNow, outcome)
 	// find looks for the one with a mark on it, nil when there is none.
 	find(ctx context.Context, ref string) (*store.TicketNow, outcome)
-	// get reads one by its key or its id, nil when there is none.
-	get(ctx context.Context, key string) (*store.TicketNow, outcome)
 	// steps are the requests that add to one, in their order. A step after the first may come to nothing for good,
 	// which its outcome says, and the message has arrived all the same.
 	steps(t *model.Ticket, c *change) []func(ctx context.Context) (*store.TicketNow, outcome)
