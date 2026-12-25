@@ -31,7 +31,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/hero-still-dark.webp">
-    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 763 devices, 711 kilowatts, the warmest inlet at 35 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
+    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 763 devices, 705 kilowatts, the warmest inlet at 34 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
   </picture>
 </p>
 
@@ -99,7 +99,7 @@ Drag a device to another unit; space, power and weight add up beside it.
 Load, memory, disks and GPUs of every one of them on a page.
 </td>
 <td width="50%" valign="top">
-<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 6,081 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
+<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,877 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
 <b>Look inside one</b><br>
 Each GPU, disk, fan and power supply, now and over 180 days.
 </td>
