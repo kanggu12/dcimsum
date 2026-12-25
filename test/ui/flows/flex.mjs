@@ -198,9 +198,15 @@ export default async function flow(t) {
           return a;
         };
       });
+      await page.evaluate(() => (window.__tops = new Map([...document.querySelectorAll("main .panel")].map((e) => [e, e.getBoundingClientRect().top]))));
       await size(page, to, 1200);
       await sleep(400);
-      const seen = [];
+      // One that glides sets out from where it was seen.
+      const jumped = await page.evaluate(() => {
+        for (const a of window.__held) a.currentTime = 0;
+        return [...document.querySelectorAll("main .panel")].filter((e) => getComputedStyle(e).transform !== "none" && getComputedStyle(e).opacity === "1").map((e) => [e.querySelector("h2")?.textContent, Math.round(e.getBoundingClientRect().top - (window.__tops.get(e) ?? NaN))]).filter(([, d]) => Math.abs(d) > 30);
+      });
+      const seen = jumped.map(([name, d]) => `${name} begins ${d} px off`);
       for (const at of [0, 60, 120, 200])
         seen.push(
           ...(await page.evaluate((at) => {
@@ -355,7 +361,7 @@ export default async function flow(t) {
       await sleep(500);
       const got = await page.evaluate(() => {
         const row = document.querySelector("main h1").parentElement;
-        const [h1, actions] = [row.querySelector("h1").getBoundingClientRect(), row.querySelector(":scope > [data-actions]").getBoundingClientRect()];
+        const [h1, actions] = [row.querySelector("h1").getBoundingClientRect(), [...row.children].find((e) => e.querySelector("button.btn") && e.tagName !== "H1").getBoundingClientRect()];
         const facts = [...row.children].at(-1).getBoundingClientRect();
         const name = row.querySelector("h1 .truncate");
         return { between: actions.top >= h1.bottom - 4 && actions.bottom <= facts.top + 8, cut: name.scrollWidth - name.clientWidth };
@@ -393,9 +399,10 @@ export default async function flow(t) {
     await page.goto(`${t.base}/import`);
     const tiles = page.locator("main section section.panel");
     await tiles.first().waitFor();
+    await sleep(150);
     const first = await tiles.count();
-    await sleep(1200);
-    await t.check("the tiles of the import come together, the example's with them", first === (await tiles.count()) && first >= 5, `${first}, then ${await tiles.count()}`);
+    await sleep(1500);
+    await t.check("the tiles of the import come together, the example's with them", first === (await tiles.count()) && first >= 6, `${first}, then ${await tiles.count()}`);
     await page.close();
   });
 }

@@ -56,8 +56,10 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
   return (
     <div ref={box} className="relative" onPointerMove={point} onPointerLeave={() => setOver(null)} onClick={() => over && go(`/devices/${over.d.id}`)}>
       {/* The rooms share out what rounding the racks left over, so that the last ends with the pane. In several lines they
-          stand as they come: a room would float in the middle of a line, over one that begins at the edge. */}
-      <div className={`flex flex-wrap gap-y-6 ${size.one && size.w < (width > 1800 ? LARGEST : WIDEST) ? "justify-between" : ""}`} style={{ columnGap: ROOM_GAP }}>
+          stand as they come: a room would float in the middle of a line, over one that begins at the edge. In one line they
+          stay in it while the window gets narrower, until they are drawn for it: the last room went under the others for
+          a frame, and the page under it down and up again. */}
+      <div className={`flex gap-y-6 ${size.one ? "[&>*]:flex-none" : "flex-wrap"} ${size.one && size.w < (width > 1800 ? LARGEST : WIDEST) ? "justify-between" : ""}`} style={{ columnGap: ROOM_GAP }}>
         {width > 0 &&
           halls.map((h) => {
             const from = nth;

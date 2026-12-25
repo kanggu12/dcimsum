@@ -81,6 +81,8 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
       const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
       return { x: m.m41, y: m.m42 };
     };
+    // cut is how much of its foot is not let out yet.
+    const cut = (el: HTMLElement) => (running.get(el)?.playState === "running" ? Math.max(0, Number(/inset\(\S+ \S+ (-?[\d.]+)px/.exec(getComputedStyle(el).clipPath)?.[1] ?? 0)) : 0);
     // read is every pane and figure of the page with its place, and in which cell it is of all that it is in.
     const read = () => {
       const page = box.querySelector(".page-in");
@@ -136,7 +138,10 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
       seen = { spots: new Map(all.map((i) => [i.key, { x: i.at.x, y: i.at.y, high: i.at.h }])), cells: new Map(all.map((i) => [i.key, i.cells.join()])) };
       if (now - changed >= AFTER || still.matches) return;
       const leapt = (i: (typeof all)[number]) => (was.cells.get(i.key) ?? i.cells.join()) !== i.cells.join();
-      if (!all.some(leapt)) return;
+      // What a page draws anew comes a frame after its new width: a pane that is on its way by then goes on from where it
+      // is seen to the place that it has now.
+      const elsewhere = panes.some((i) => running.get(i.el)?.playState === "running" && Math.abs(i.at.y - (was.spots.get(i.key)?.y ?? i.at.y)) >= FAR);
+      if (!elsewhere && !all.some(leapt)) return;
       const high = window.innerHeight;
       const top = box.getBoundingClientRect().top;
       const inSight = (y: number, h: number) => y + top < high && y + top + h > 0;
@@ -145,7 +150,7 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
       const ways = waysOf(
         known.map((i) => {
           const old = was.spots.get(i.key)!;
-          return { left: i.at.x, right: i.at.x + i.at.w, from: old.y + away(i.el).y, tall: old.high, to: i.at.y, high: i.at.h, kept: columns(was.cells.get(i.key)!) === columns(i.cells.join()) };
+          return { left: i.at.x, right: i.at.x + i.at.w, from: old.y + away(i.el).y, tall: old.high - cut(i.el), to: i.at.y, high: i.at.h, kept: columns(was.cells.get(i.key)!) === columns(i.cells.join()) };
         }),
         high,
       );
