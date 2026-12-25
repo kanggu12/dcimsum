@@ -167,7 +167,10 @@ func newFront(t *testing.T, before func(f *front)) *front {
 		hash := f.hash
 		f.mu.Unlock()
 		if r.URL.Path != "/api/v1/gateway/link" || r.Header.Get("Authorization") != "Bearer token of "+hash {
+			// As the API says it.
+			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"status":401,"title":"Unauthorized","detail":"This is not the token of a gateway, or it was replaced.","code":"unauthorized"}`)
 			return
 		}
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{gateway.Protocol}})

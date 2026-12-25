@@ -117,7 +117,8 @@ func (h *Hub) read(ctx context.Context, to *collect.Gateway, q ReadRequest) (*co
 	}
 	var tried []*link
 	for {
-		l := h.first(to.ID, tried)
+		// The secret goes to a program of this version alone, which reads the device as the server would.
+		l := h.firstOf(to.ID, h.o.Version, tried)
 		if l == nil {
 			return nil, offline(to.Name)
 		}

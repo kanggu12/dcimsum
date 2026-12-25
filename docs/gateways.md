@@ -111,7 +111,10 @@ too. None is written to a disk there.
 What the gateway sends into its own network is what the protocols are: SNMP 2c has its community in plain text on that
 network, as it would from anywhere.
 
-The token is what a gateway is known by. **Make a new token** ends the one before at once.
+The token is what a gateway is known by, and whoever has it is given the secrets for SNMP and IPMI behind it. **Make a new
+token** ends the one before at once, and a gateway that is not taken any more lets go of every secret it holds, as it
+does after a day without the server. That is for a gateway that does what it is told: once a machine is in someone else's
+hands, change the secrets of the devices behind it as well.
 
 ## Two for one place
 

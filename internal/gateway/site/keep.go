@@ -17,6 +17,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/gateway"
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/snmp"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // keeper makes the readings: those that the server asks for while it is connected, and those that it goes on with while
@@ -43,6 +44,9 @@ type keeper struct {
 	// made and failed count the readings of this cut.
 	made, failed int
 	busy         sync.WaitGroup
+	// going ends with halt, and with it the readings of a plan that is let go of.
+	going context.Context
+	halt  context.CancelFunc
 }
 
 // item is one side of a device that is gone on with.
@@ -56,14 +60,33 @@ type item struct {
 }
 
 func newKeeper(p *Policy, kept *keptLog, log *slog.Logger) *keeper {
-	return &keeper{policy: p, kept: kept, log: log, snmp: snmp.New(), bmcs: hw.NewReader(log), ssh: sshx.New(), look: time.Second, atOnce: make(chan struct{}, 32),
+	going, halt := context.WithCancel(context.Background())
+	return &keeper{going: going, halt: halt, policy: p, kept: kept, log: log, snmp: snmp.New(), bmcs: hw.NewReader(log), ssh: sshx.New(), look: time.Second, atOnce: make(chan struct{}, 32),
 		items: map[collect.Side]*item{}, plan: &collect.KeepPlan{}, last: map[collect.Side]time.Time{}, cut: time.Now()}
 }
 
 // close waits for the readings that go on, which end with the context of run.
 func (k *keeper) close() {
 	k.busy.Wait()
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.halt()
 	k.ssh.Close()
+}
+
+// forget lets go of what is to be gone on with, of the secrets for it and of the connections that were made with them.
+func (k *keeper) forget(why string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.items) == 0 {
+		return
+	}
+	k.log.Warn("the devices are read on no more, and their secrets are let go of", "why", why, "devices", len(k.items))
+	k.items, k.plan = map[collect.Side]*item{}, &collect.KeepPlan{}
+	k.halt()
+	k.going, k.halt = context.WithCancel(context.Background())
+	go k.ssh.Close()
+	k.ssh = sshx.New()
 }
 
 // here is the gateway as the start of a way that begins at it. An address that it does not go to is told with the class
@@ -101,11 +124,16 @@ func (k *keeper) once(ctx context.Context, q *gateway.ReadRequest) (res *collect
 	return nil, collect.Errorf(collect.Unsupported, "this version of the gateway does not make such a reading")
 }
 
+// mostSides is of how many sides of devices it is known when they were read: more than any gateway has.
+const mostSides = 100_000
+
 // did notes when a side of a device was read.
 func (k *keeper) did(s collect.Side, at time.Time) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.last[s] = at
+	if _, known := k.last[s]; known || len(k.last) < mostSides {
+		k.last[s] = at
+	}
 }
 
 // give takes what is to be gone on with, in place of what there was.
@@ -180,6 +208,13 @@ func (k *keeper) due(now time.Time) []*item {
 	if k.cut.IsZero() {
 		return nil
 	}
+	if now.Sub(k.cut) > store.KeptFor && len(k.items) > 0 {
+		// What it read first is let go of by now, and nobody knows whether it is to go on at all.
+		k.mu.Unlock()
+		k.forget("the server has not been there for a day")
+		k.mu.Lock()
+		return nil
+	}
 	var out []*item
 	for s, it := range k.items {
 		every := time.Duration(it.EverySec) * time.Second
@@ -208,10 +243,14 @@ func (k *keeper) due(now time.Time) []*item {
 // keep makes one reading and keeps it.
 func (k *keeper) keep(ctx context.Context, it *item) {
 	k.mu.Lock()
-	plan, once := k.plan, it.once
+	plan, once, over := k.plan, it.once, k.ssh
+	going := k.going
 	k.mu.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(going, cancel)()
 	from := time.Now()
-	run, res, err := k.reading(ctx, it, plan, once)
+	run, res, err := k.reading(ctx, it, plan, once, over)
 	took := time.Since(from)
 	k.mu.Lock()
 	if now := k.items[it.Side]; now != nil {
@@ -250,7 +289,7 @@ func (k *keeper) keep(ctx context.Context, it *item) {
 }
 
 // reading makes one, and says what its run is kept under.
-func (k *keeper) reading(ctx context.Context, it *item, plan *collect.KeepPlan, once bool) (run string, res *collect.Result, err error) {
+func (k *keeper) reading(ctx context.Context, it *item, plan *collect.KeepPlan, once bool, over *sshx.Collector) (run string, res *collect.Result, err error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cmp.Or(plan.TimeoutSec, collect.DefaultTimeout))*time.Second)
 	defer cancel()
 	// Before it is made, so that one that stumbles is known by it too.
@@ -282,14 +321,14 @@ func (k *keeper) reading(ctx context.Context, it *item, plan *collect.KeepPlan, 
 		path := collect.Path{Gateway: from, Hops: it.Hops}
 		keys := trusted{plan: plan}
 		t := *it.BMC
-		t.Dial = k.ssh.Dialer(path, keys)
+		t.Dial = over.Dialer(path, keys)
 		t.Pins = pins{plan: plan, via: collect.Chain(path)}
 		res, err = k.bmcs.Redfish().Read(ctx, t, collect.Status)
 		return run, res, err
 	case it.SSH != nil:
 		t := *it.SSH
 		t.Gateway, t.Scope, t.Once = from, collect.Status, once
-		res, err = k.ssh.Collect(ctx, t, trusted{plan: plan})
+		res, err = over.Collect(ctx, t, trusted{plan: plan})
 		return run, res, err
 	}
 	return run, nil, collect.Errorf(collect.Unsupported, "this version of the gateway does not make such a reading")

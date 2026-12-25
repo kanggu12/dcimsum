@@ -63,6 +63,8 @@ type Hub struct {
 	// over is set when the hub is closed, and serving counts the connections.
 	over    bool
 	serving sync.WaitGroup
+	// greeting are the connections of which it is not known yet who is there, with the gateway whose token let them in.
+	greeting map[net.Conn]int64
 	// keeper has what the gateways go on with while they are cut off (kept.go).
 	keeper Keeper
 	// came is told when a gateway is connected, which is to have its plan at once.
@@ -131,7 +133,7 @@ func NewHub(o Options) *Hub {
 	if o.Changed == nil {
 		o.Changed = func(int64) {}
 	}
-	return &Hub{o: o, ping: PingEvery, silent: SilentAfter, noted: noteEvery, plans: planEvery, waits: takeWait, gates: map[int64]*gate{}, came: make(chan struct{}, 1)}
+	return &Hub{o: o, ping: PingEvery, silent: SilentAfter, noted: noteEvery, plans: planEvery, waits: takeWait, gates: map[int64]*gate{}, greeting: map[net.Conn]int64{}, came: make(chan struct{}, 1)}
 }
 
 // Quicken has the hub ask whether the gateways are there, wait for their answers and write down how they are at other
@@ -221,8 +223,17 @@ func (l *link) end(why string) {
 	l.conn.Close()
 }
 
-// Drop ends the connections of a gateway: it was deleted, or has another token.
+// Drop ends the connections of a gateway: it was deleted, or has another token. So it does those that have not said yet
+// who they are: whoever has the token before could keep one waiting for this moment.
 func (h *Hub) Drop(id int64) {
+	h.mu.Lock()
+	for c, of := range h.greeting {
+		if of == id {
+			delete(h.greeting, c)
+			defer c.Close()
+		}
+	}
+	h.mu.Unlock()
 	h.endAll(func(l *link) string {
 		if l.g.id == id {
 			return model.GatewayToken
@@ -256,8 +267,10 @@ func (h *Hub) Serve(ctx context.Context, id int64, hash, from string, conn net.C
 		return
 	}
 	h.serving.Add(1)
+	h.greeting[conn] = id
 	h.mu.Unlock()
 	defer h.serving.Done()
+	defer func() { h.mu.Lock(); delete(h.greeting, conn); h.mu.Unlock() }()
 
 	l, reqs, name, err := h.greet(ctx, id, hash, from, conn)
 	if err != nil {
@@ -266,7 +279,7 @@ func (h *Hub) Serve(ctx context.Context, id int64, hash, from string, conn net.C
 	}
 	defer l.conn.Close()
 	go l.hear(reqs)
-	if !h.add(ctx, l) {
+	if !h.add(ctx, l, conn) {
 		return
 	}
 	h.o.Log.Info("a gateway is connected", "gateway", name, "from", from, "host", l.said.Host, "version", l.said.Version)
@@ -366,15 +379,24 @@ func (l *link) hear(reqs <-chan *ssh.Request) {
 }
 
 // add takes a connection among those of its gateway, and says whether it is one of them.
-func (h *Hub) add(ctx context.Context, l *link) bool {
+func (h *Hub) add(ctx context.Context, l *link, conn net.Conn) bool {
 	g := l.g
 	was, err := h.o.Store.GatewayStateOf(ctx, h.o.Store.Read(), g.id)
+	var hashes map[int64]string
+	if err == nil {
+		// Its token was looked at when it connected, and it may have taken its time since.
+		hashes, err = h.o.Store.GatewayHashes(ctx, h.o.Store.Read())
+	}
+	if err == nil && hashes[g.id] != l.hash {
+		return false
+	}
 	if err != nil {
 		h.o.Log.Warn("reading how a gateway was", "gateway", g.id, "error", err)
 		return false
 	}
 	h.mu.Lock()
-	if h.over {
+	if _, waits := h.greeting[conn]; h.over || !waits {
+		// It was dropped after that.
 		h.mu.Unlock()
 		return false
 	}
@@ -569,12 +591,15 @@ func (l *link) there() bool {
 }
 
 // first is the connection of a gateway that was there first of those that are left, past the ones in tried.
-func (h *Hub) first(id int64, tried []*link) *link {
+func (h *Hub) first(id int64, tried []*link) *link { return h.firstOf(id, "", tried) }
+
+// firstOf is first of those of a version, empty for any.
+func (h *Hub) firstOf(id int64, version string, tried []*link) *link {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if g := h.gates[id]; g != nil {
 		for _, l := range g.links {
-			if !slices.Contains(tried, l) {
+			if !slices.Contains(tried, l) && (version == "" || l.said.Version == version) {
 				return l
 			}
 		}

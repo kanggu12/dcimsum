@@ -194,6 +194,8 @@ func (s *site) connect(ctx context.Context) {
 			next++
 			wait = min(wait*2, retryMost)
 			if errors.Is(err, errRefused) {
+				// Its token was replaced or it was deleted: what it was told is not for it any more.
+				s.keep.forget("the server does not take the token")
 				pause = max(pause, refusedRetry)
 			}
 			if len(s.o.Servers) > 1 && next%len(s.o.Servers) != 0 {
@@ -301,13 +303,14 @@ func dialed(res *http.Response, err error) error {
 		}
 		return err
 	}
-	var p struct{ Detail string }
+	var p struct{ Detail, Code string }
 	if res.Body != nil {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		_ = json.Unmarshal(b, &p)
 	}
 	switch {
-	case res.StatusCode == http.StatusUnauthorized:
+	case res.StatusCode == http.StatusUnauthorized && p.Code == "unauthorized":
+		// In the words of dcimsum. Something on the way may ask for a sign-in too, and says nothing of the token.
 		return errRefused
 	case res.StatusCode/100 == 3:
 		return fmt.Errorf("the server sends on to %q: give that address", res.Header.Get("Location"))
