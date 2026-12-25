@@ -211,6 +211,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return "/access/rules";
     case "access_path":
       return "/access/paths";
+    case "gateway":
+      return "/access/gateways";
     case "host_key":
     case "tls_pin":
       return "/access/keys";

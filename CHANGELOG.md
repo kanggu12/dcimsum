@@ -5,6 +5,38 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Added
+
+- **Gateways**: `dcimsum gateway` runs in another site or a management network and connects out to the server, which then
+  reaches the devices there from where it stands, over SSH, Redfish, IPMI and SNMP, with their consoles, screens and
+  power and the search for new ones. No firewall has to let anything in. One is added under **Access**, **Gateways**,
+  which gives the command to start it with, for Docker or as a service, and says when it is connected
+  ([Gateways](docs/gateways.md)).
+- A gateway reads SNMP and IPMI itself, so that a long line costs one round trip and not hundreds: a PDU took 0.3 seconds
+  and not 11.7 with 100 ms there and back.
+- While its line is cut a gateway goes on reading, for a day and up to 64 MiB, and hands over what it read, each at its own
+  time. SSH and Redfish are read on too where that is turned on for the gateway.
+- One issue for a gateway that is not connected, and none for the devices behind it, which say on their pages why they are
+  not read.
+- `dcimsum gateways` adds, lists, changes and deletes them; the MCP tools are `list_gateways`, `save_gateway` and
+  `delete_gateway`.
+
+### Changed
+
+- An access path can begin at a gateway, and has no jump hosts then or those that are reached from there.
+- The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
+  50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
+
+### Fixed
+
+- A connection test gives how long each answer took, which was always 0 ms.
+- A key typed into a serial port over IPMI could be lost between two reads.
+- An answer to an agent's `api_call` could be cut in the middle of a row.
+- In the demo a console said that the line to its server was lost, again and again, while a slow browser made up the
+  weeks before.
+
 ## [0.9.2] - 2026-12-25
 
 Fixes for circuits that are added one after the other, and for commands that need the database for themselves.

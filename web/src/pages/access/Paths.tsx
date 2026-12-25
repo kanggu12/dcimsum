@@ -1,7 +1,8 @@
 // Access paths: the hosts dcimsum goes through, in order, to reach devices it cannot reach
-// straight (a jump host into the management network, and maybe another behind it).
+// straight (a jump host into the management network, and maybe another behind it). One may begin at a gateway,
+// a program in another network, and then has no hosts at all or those that are reached from there.
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Router, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote } from "../../components/Bits";
@@ -19,6 +20,7 @@ const MAX_HOPS = 8;
 export function Paths({
   me,
   list,
+  gateways,
   creds,
   adding,
   onAdd,
@@ -26,6 +28,7 @@ export function Paths({
 }: {
   me: S["Me"];
   list: ListQ<Path>;
+  gateways: S["Gateway"][];
   creds: S["Credential"][];
   adding: boolean;
   onAdd: () => void;
@@ -46,7 +49,7 @@ export function Paths({
             <thead>
               <tr>
                 <th>{t("access.col.name")}</th>
-                <th>{t("access.col.hops")}</th>
+                <th>{t("access.col.way")}</th>
                 <th className="num">{t("access.col.devices")}</th>
               </tr>
             </thead>
@@ -62,7 +65,7 @@ export function Paths({
                 >
                   <td className="font-medium">{p.name}</td>
                   <td>
-                    <Chain hops={p.hops} />
+                    <Chain gateway={p.gateway_name} hops={p.hops} />
                   </td>
                   <td className="num mono">{p.devices || <span className="text-ink-3">0</span>}</td>
                 </tr>
@@ -86,6 +89,7 @@ export function Paths({
       {(adding || editing) && (
         <PathForm
           path={editing ?? undefined}
+          gateways={gateways}
           creds={creds.filter((c) => kindsFor.ssh.includes(c.kind))}
           onClose={() => {
             setEditing(null);
@@ -97,11 +101,18 @@ export function Paths({
   );
 }
 
-// Chain is the hops in order, then the device at the end.
-function Chain({ hops }: { hops: S["Hop"][] }) {
+// Chain is the gateway that it begins at, the hops in order, then the device at the end.
+function Chain({ gateway, hops }: { gateway?: string; hops: S["Hop"][] }) {
   const { t } = useT();
   return (
     <span className="flex items-center gap-1.5">
+      {gateway && (
+        <span className="inline-flex items-center gap-1.5">
+          <Router size={14} className="text-ink-3" role="img" aria-label={t("access.tab.gateways")} />
+          <span>{gateway}</span>
+          <ChevronRight size={14} className="text-ink-3" />
+        </span>
+      )}
       {hops.map((h, i) => (
         <span key={i} className="inline-flex items-center gap-1.5">
           <span className="mono" title={h.credential_name}>
@@ -122,10 +133,11 @@ type In = S["AccessPathInput"];
 const pathShape = (path?: Path): In => ({
   name: path?.name ?? "",
   description: path?.description ?? "",
+  gateway_id: path?.gateway_id ?? null,
   hops: path?.hops.map((h) => ({ host: h.host, port: h.port || 22, credential_id: h.credential_id })) ?? [{ host: "", port: 22, credential_id: 0 }],
 });
 
-function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"][]; onClose: () => void }) {
+function PathForm({ path, gateways, creds, onClose }: { path?: Path; gateways: S["Gateway"][]; creds: S["Credential"][]; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -161,7 +173,18 @@ function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"
     },
   });
   const fe = state.fe;
-  const ready = f.name.trim() !== "" && f.hops.length > 0 && f.hops.every((h) => h.host.trim() !== "" && h.credential_id > 0);
+  const through = f.gateway_id != null;
+  const ready = f.name.trim() !== "" && (through || f.hops.length > 0) && f.hops.every((h) => h.host.trim() !== "" && h.credential_id > 0);
+  // From a gateway the devices are most often reached straight: the empty host that a new path has goes.
+  const begin = (gateway_id: number | null) =>
+    setF((x) => {
+      const written = x.hops.filter((h) => h.host.trim() || h.credential_id);
+      return { ...x, gateway_id, hops: gateway_id != null || written.length ? written : [{ host: "", port: 22, credential_id: 0 }] };
+    });
+  const starts = [
+    { value: null as number | null, label: t("access.path.here") },
+    ...gateways.map((g) => ({ value: g.id as number | null, label: g.name, text: g.name, hint: g.linked ? undefined : t(`gateways.state.${g.lost_at ? "lost" : "never"}`) })),
+  ];
   const credOptions = creds.map((c) => ({ value: c.id, label: c.name, text: c.name, hint: c.username }));
   return (
     <EditSheet
@@ -184,10 +207,17 @@ function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"
         <Field label={t("access.col.name")} error={fe("name")} className="col-span-2">
           {(id) => <input id={id} className="field" autoFocus={!path} placeholder={t("access.path.placeholder")} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} aria-invalid={!!fe("name")} />}
         </Field>
+        {(gateways.length > 0 || through) && (
+          <Field label={t("access.path.from")} error={fe("gateway_id")} className="col-span-2">
+            {(id) => <Combo<number | null> id={id} value={f.gateway_id ?? null} onChange={begin} options={starts} invalid={!!fe("gateway_id")} />}
+          </Field>
+        )}
       </FormSection>
       <section className="border-b border-line pt-4 pb-5">
-        <h2>{t("access.col.hops")}</h2>
-        <p className="hint mb-3">{t("access.hops.hint")}</p>
+        <h2>
+          {t("access.col.hops")} {through && <span className="text-xs font-normal text-ink-3">{t("optional")}</span>}
+        </h2>
+        <p className={f.hops.length ? "hint mb-3" : "hint"}>{t(through ? "access.hops.hint.gateway" : "access.hops.hint")}</p>
         <ol className="flex flex-col">
           {f.hops.map((h, i) => (
             <li key={i} className="border-t border-line pt-4 pb-5 first:border-t-0 first:pt-0 last:pb-0">
@@ -209,7 +239,7 @@ function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"
                 <button
                   type="button"
                   className="btn btn-quiet btn-sm btn-icon"
-                  disabled={f.hops.length === 1}
+                  disabled={f.hops.length === 1 && !through}
                   onClick={() => setF((x) => ({ ...x, hops: x.hops.filter((_, j) => j !== i) }))}
                   aria-label={t("access.hop.remove")}
                   title={t("access.hop.remove")}

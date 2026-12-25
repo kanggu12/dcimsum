@@ -6,6 +6,7 @@
 | see everything it does, part by part | [What dcimsum does](features.md) |
 | install, set up or remove it | [Installing dcimsum](install.md), [on Kubernetes](kubernetes.md) |
 | prepare servers, BMCs, switches, PDUs and sensors, see what a read costs, or find out why one is not read | [Reading your machines](collection.md) |
+| read the machines of another site or of a management network, without a way in through its firewall | [Gateways](gateways.md) |
 | change its settings, use PostgreSQL, MySQL or MariaDB, run several servers, put it behind HTTPS, back it up, upgrade it | [Running dcimsum](running.md) |
 | send alerts, open tickets in Jira or ServiceNow, ask clusters about their nodes, follow a NetBox, move from openDCIM | [Connecting dcimsum](connections.md) |
 | let people sign in with Keycloak, Entra ID, SAML, Active Directory or LDAP | [Sign-in](sign-in.md) |

@@ -36,6 +36,7 @@ const entities = [
   "snmp_definition",
   "credential_rule",
   "access_path",
+  "gateway",
   "host_key",
   "tls_pin",
   "user",

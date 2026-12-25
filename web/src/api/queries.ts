@@ -130,7 +130,9 @@ export const affects: Record<string, string[]> = {
   secret_store: ["secret-stores", "credentials"],
   snmp_definition: ["snmp-definitions"],
   credential_rule: ["credential-rules", "device-credentials"],
-  access_path: ["access-paths", "devices", "compare"],
+  access_path: ["access-paths", "gateways", "devices", "compare"],
+  // Whether one is connected stands on the devices behind it.
+  gateway: ["gateways", "access-paths", "devices", "device"],
   host_key: ["host-keys"],
   tls_pin: ["tls-pins"],
   // The views somebody shared go with their account.

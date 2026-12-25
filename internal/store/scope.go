@@ -706,15 +706,11 @@ var tableRules = map[string]rule{
 	// The chain of the power: the panels of a room with their circuits, and by name what feeds them.
 	"power_panels":   {needs: []string{"my_rooms"}, sql: "SELECT * FROM @power_panels WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"power_circuits": {needs: []string{"power_panels"}, sql: "SELECT * FROM @power_circuits WHERE panel_id IN (SELECT id FROM power_panels)"},
-	"power_sources": {needs: []string{"power_panels", "my_rooms", "my_devices", "shared_pdus"}, sql: "SELECT {*} FROM @power_sources t WHERE 1 = 0/*seen*/ OR id IN (SELECT source_id FROM power_panels)/*end*/",
+	"power_sources": {needs: []string{"power_panels", "my_rooms", "my_devices"}, sql: "SELECT {*} FROM @power_sources t WHERE 1 = 0/*seen*/ OR id IN (SELECT source_id FROM power_panels)/*end*/",
 		told:  "id name kind side version created_at updated_at",
 		shows: "NOT " + sourceShared("t.id"), empty: map[string]string{"description": "''", "rated_w": "NULL", "device_id": "NULL"},
 		// Which UPS it is they are told when they see that.
 		when: map[string]string{"device_id": "EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"}},
-	// The PDUs that the person does not see, and those that feed something which they do not see: what these carry, and what
-	// is above them in the chain, is of others as well.
-	"shared_pdus": {needs: []string{"my_devices"}, sql: "SELECT l.device_id AS id FROM @pdu_circuits l WHERE NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = l.device_id)" +
-		" UNION SELECT a.device_id FROM " + cordsOfOthers},
 
 	"spares":            {needs: []string{"my_rooms"}, sql: "SELECT * FROM @spares WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"rack_reservations": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_reservations WHERE rack_id IN (SELECT id FROM my_racks)"},
@@ -726,7 +722,7 @@ var tableRules = map[string]rule{
 
 	// Faults of what the person sees whole. Those of dcimsum itself are for whoever runs it. A fault of the power names a
 	// part of the chain, which can hang in another room, and says what it carries for others as well.
-	"issues": {needs: []string{"my_racks", "my_rooms", "my_devices", "shared_pdus"},
+	"issues": {needs: []string{"my_racks", "my_rooms", "my_devices"},
 		sql: "SELECT {*} FROM @issues t WHERE " + issueSeen,
 		// is_open is there in MySQL alone, for its index of the faults that are not over.
 		told: "id device_id rack_id room_id code level limit_value unit opened_at closed_at acked_at acked_by ack_note part_level part_id other_level other_id is_open",
@@ -739,7 +735,7 @@ var tableRules = map[string]rule{
 	"ticket_issues": {needs: []string{"issues"}, sql: "SELECT * FROM @ticket_issues WHERE issue_id IN (SELECT id FROM issues)"},
 	// A ticket can be of faults in more places than one, and its title names them: also one that is deleted since, which is
 	// in linked alone.
-	"tickets": {needs: []string{"issues", "work_orders", "my_racks", "my_rooms", "my_devices", "shared_pdus"}, sql: "SELECT {*} FROM @tickets t WHERE EXISTS (SELECT 1 FROM @ticket_issues i JOIN issues f ON f.id = i.issue_id WHERE i.ticket_id = t.id) OR id IN (SELECT ticket_id FROM work_orders)",
+	"tickets": {needs: []string{"issues", "work_orders", "my_racks", "my_rooms", "my_devices"}, sql: "SELECT {*} FROM @tickets t WHERE EXISTS (SELECT 1 FROM @ticket_issues i JOIN issues f ON f.id = i.issue_id WHERE i.ticket_id = t.id) OR id IN (SELECT ticket_id FROM work_orders)",
 		told:  "id channel_id kind ref remote_id ticket_key url state state_id phase back_to gone linked created_by created_at changed_at checked_at check_at",
 		shows: "max(t.linked, (SELECT count(*) FROM @ticket_issues l WHERE l.ticket_id = t.id)) = (SELECT count(*) FROM @ticket_issues l JOIN (SELECT t.id FROM @issues t WHERE (" + issueSeen + ") AND " + issueWhole + ") f ON f.id = l.issue_id WHERE l.ticket_id = t.id)",
 		empty: map[string]string{"title": "''"}},
@@ -859,11 +855,18 @@ const deviceSeen = "rack_id IN (SELECT id FROM room_racks) OR rack_id IS NULL AN
 const cordsOfOthers = "@cable_ends a JOIN @cables c ON c.id = a.cable_id AND c.kind = 'power' AND c.status <> 'planned' JOIN @cable_ends b ON b.cable_id = a.cable_id AND b.side <> a.side" +
 	" JOIN @devices d ON d.id = b.device_id AND d.kind NOT IN ('pdu', 'ups') WHERE NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = d.id)"
 
+// pduShared is the condition for a PDU that the person does not see, or that feeds something which they do not see: what it
+// carries, and what is above it in the chain, is of others as well. It is asked of one PDU after the other: worked out for
+// all of them at once, the list of the few sources took 350 ms with 20,000 devices in SQLite, and twice that in MySQL.
+func pduShared(id string) string {
+	return "(NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = " + id + ") OR EXISTS (SELECT 1 FROM " + cordsOfOthers + " AND a.device_id = " + id + "))"
+}
+
 // sourceShared is the condition for a source that feeds something which the person does not see, whatever it stands for
 // itself: of one that is not they are told what it can give and what it carries.
 func sourceShared(id string) string {
 	return "(EXISTS (SELECT 1 FROM @power_panels p LEFT JOIN @power_circuits c ON c.panel_id = p.id LEFT JOIN @pdu_circuits l ON l.circuit_id = c.id" +
-		" WHERE p.source_id = " + id + " AND (p.room_id NOT IN (SELECT id FROM my_rooms) OR l.device_id IN (SELECT id FROM shared_pdus)))" +
+		" WHERE p.source_id = " + id + " AND (p.room_id NOT IN (SELECT id FROM my_rooms) OR l.device_id IS NOT NULL AND " + pduShared("l.device_id") + "))" +
 		// What is plugged into its UPS straight.
 		" OR EXISTS (SELECT 1 FROM " + cordsOfOthers + " AND a.device_id = (SELECT s.device_id FROM @power_sources s WHERE s.id = " + id + ")))"
 }
@@ -893,9 +896,9 @@ func partSeen(which string) string {
 
 // partAlone is the condition for a fault of a part that feeds nothing which the person does not see: they are told what
 // it carries.
-var partAlone = "NOT (t.part_level = 'pdu' AND t.part_id IN (SELECT id FROM shared_pdus)" +
-	" OR t.part_level = 'circuit' AND EXISTS (SELECT 1 FROM @pdu_circuits l WHERE l.circuit_id = t.part_id AND l.device_id IN (SELECT id FROM shared_pdus))" +
-	" OR t.part_level = 'panel' AND EXISTS (SELECT 1 FROM @power_circuits c JOIN @pdu_circuits l ON l.circuit_id = c.id WHERE c.panel_id = t.part_id AND l.device_id IN (SELECT id FROM shared_pdus))" +
+var partAlone = "NOT (t.part_level = 'pdu' AND " + pduShared("t.part_id") +
+	" OR t.part_level = 'circuit' AND EXISTS (SELECT 1 FROM @pdu_circuits l WHERE l.circuit_id = t.part_id AND " + pduShared("l.device_id") + ")" +
+	" OR t.part_level = 'panel' AND EXISTS (SELECT 1 FROM @power_circuits c JOIN @pdu_circuits l ON l.circuit_id = c.id WHERE c.panel_id = t.part_id AND " + pduShared("l.device_id") + ")" +
 	" OR t.part_level = 'source' AND " + sourceShared("t.part_id") + " OR t.part_level = '')"
 
 // issueWhole is the condition for a fault of which nothing is left out.

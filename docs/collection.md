@@ -11,6 +11,7 @@ work. Nothing is installed on any of them: each needs an account and a way throu
   - [How little a device is asked](#how-little-a-device-is-asked)
   - [A device of another maker](#a-device-of-another-maker)
 - [Behind a jump host](#behind-a-jump-host)
+- [Behind a gateway](#behind-a-gateway)
 - [Giving dcimsum the accounts](#giving-dcimsum-the-accounts)
 - [What a read costs](#what-a-read-costs)
 - [When a collection does not work](#when-a-collection-does-not-work)
@@ -222,10 +223,16 @@ lab](../lab/README.md#the-devices-of-the-other-makers):
 
 Under **Access**, **Paths**, a path names the hosts to go through in their order, each with the account to sign in
 there. Give it to the devices behind them. SSH, Redfish and the consoles go through. IPMI and SNMP do not, as they are
-UDP: where only those are spoken, run a dcimsum that reaches them itself. The serial console of such a BMC goes over its
-SSH, for the makers in [The serial port behind a jump host](connections.md#the-serial-port-behind-a-jump-host).
+UDP: those take a [gateway](#behind-a-gateway). The serial console of such a BMC goes over its SSH, for the makers in
+[The serial port behind a jump host](connections.md#the-serial-port-behind-a-jump-host).
 
 The jump host needs nothing but `AllowTcpForwarding yes`, which is the default of OpenSSH.
+
+## Behind a gateway
+
+A gateway is dcimsum's own program in another network. It connects out to the server, so no firewall has to let anything
+in, and it takes IPMI and SNMP as well as the rest. [Gateways](gateways.md) has how one is started, what it may reach and
+what happens while its line is cut.
 
 ## Giving dcimsum the accounts
 
@@ -315,7 +322,9 @@ The device's page says why its last collection failed, and **Issues** lists ever
 | Connection not confirmed | Someone who is not an admin changed the address or the credential | An admin confirms it on the device's page. A password goes only where an admin has let it |
 | Timed out | It was too slow for the time a collection has, 90 seconds | One slow disk or a busy BMC. What was read is kept. **Time limit per device** in Settings gives it more |
 | Not configured | No credential fits the device, or SNMP is off for it | A rule that fits it, or SNMP turned on |
-| Not possible through a jump host | SNMP or IPMI to a device behind one | An address the dcimsum server reaches itself |
+| Not possible through a jump host | SNMP or IPMI to a device behind one | A [gateway](gateways.md) there, or an address the dcimsum server reaches itself |
+| Gateway not connected | The program in the other network does not run, or does not reach the server | Its state and the reason are under **Access**, **Gateways** |
+| Not allowed by the gateway | The address is in none of the networks that the gateway goes to | `--allow` with the network of the device, where the gateway is started |
 | Jump host connection limit reached | Up to 8 devices are read through one path at a time, and the others before this one took all of its time | A second path for some of the devices, or a longer **Time limit per device** |
 | Invalid response, Not supported | Something else is at that address, or the BMC does not speak what the device says it does | The address, and **BMC protocol** on the device's form |
 

@@ -8,8 +8,8 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
   made of](#what-the-data-is-made-of)
 - What happens in it: [One read of a device](#one-read-of-a-device), [What the record is and what was
   seen](#what-the-record-is-and-what-was-seen), [From an issue to a ticket](#from-an-issue-to-a-ticket)
-- Who gets at it: [The ways in](#the-ways-in), [Consoles](#consoles), [Who sees what](#who-sees-what), [Trust and
-  secrets](#trust-and-secrets)
+- Who gets at it: [The ways in](#the-ways-in), [Another network](#another-network), [Consoles](#consoles), [Who sees
+  what](#who-sees-what), [Trust and secrets](#trust-and-secrets)
 - What it keeps, and what it withstands: [What is kept, and where](#what-is-kept-and-where), [Size and
   load](#size-and-load), [Availability](#availability)
 - And besides: [The demo](#the-demo), [Design decisions](#design-decisions)
@@ -34,6 +34,7 @@ of that folder, for those who run one or want several servers of dcimsum on it.
 | Pages | A React app, built ahead and served from inside the program. It uses the API and nothing else. |
 | API | Every operation, described in OpenAPI 3.1. The pages, the command line, the MCP tools and scripts all go through it, so a role or a check is in one place. |
 | Scheduler and collectors | Decide when each device is due, and read it over SSH, Redfish, IPMI or SNMP. |
+| Gateways | The same program in other networks, each with one connection to the server that leads. Connections to devices begin there, and SNMP and IPMI are read there. |
 | Clusters, NetBoxes and openDCIMs | Ask each Kubernetes, Slurm and Prometheus every minute how its nodes are, take in what is new in a NetBox on its schedule, and read an openDCIM when asked. |
 | Consoles | Hold the connections to shells and serial ports, with the last of what each printed, for whoever looks at them, and pass the screen of a BMC on to the browser. |
 | Health and alerts | Turn what was read into issues, tell the channels that want to know, and read back the states of the tickets that were opened, in one request for all of a channel each five minutes at most. |
@@ -224,6 +225,34 @@ The API has a few rules that hold everywhere, and [api/openapi.json](../api/open
   of them unless told otherwise, and 5,000 at most.
 - **A write from a page** also carries a value of the session in a header, which another website cannot read.
 - **A server that is busy** answers 429 or 503, with the seconds to wait in `Retry-After` where they are known.
+
+## Another network
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/gateway-dark.webp">
+    <img alt="On the left the dcimsum server, which decides what is read and when, keeps the credentials, has the consoles and stores what comes back. A firewall stands between it and another site, and nothing comes in through it. On the right a gateway in that site, which connects out over HTTPS. It carries SSH, Redfish, consoles and BMC screens, reads SNMP and IPMI itself and sends what they said, and goes only to the networks it was given. Below, an hour of a PDU's power: the line is cut for 18 minutes, and the bars of that time are those that the gateway read meanwhile." src="assets/gateway-light.webp" width="100%">
+  </picture>
+</p>
+
+A [gateway](gateways.md) is the program `dcimsum gateway` in a network that the server does not reach. It opens one
+WebSocket to the server, and on that runs one connection of SSH's own protocol, in which each connection to a device is
+a stream with a window of its own: a console that prints much does not hold up a reading. A packet of UDP is sent with
+its length in a stream for each port.
+
+The server decides all there is to decide. An access path can begin at a gateway, and then the first connection of a
+reading, a console, a power order or a scan is made there, by the same code that makes it at the server. The keys of
+devices are kept by gateway, since one private address behind two of them is two machines. SSH and TLS end at the server
+and at the device, so a gateway sees neither passwords nor what is said.
+
+SNMP and IPMI are the exception, as they wait for an answer to each of some hundred questions. The gateway is sent what
+to read with the secret for it, reads by the server's own code and answers with the result. That takes the same version
+at both ends; with two the server asks through the gateway, which is slower and not wrong.
+
+The connection ends at the server that leads, as that one collects and has the consoles; another one passes it on. When
+the leader is gone, the gateway comes to the next one by itself. What a gateway read while it was cut off it numbers and
+keeps until the server says that it is stored. The server stores each number once, at the time of the reading, and works
+out the issues from the last one, so that nobody is told of a fault that was over by then.
 
 ## Consoles
 

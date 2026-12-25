@@ -1,5 +1,5 @@
-// Access: how dcimsum gets into devices. Six parts under one head: the credentials it signs in
-// with, the rules that give credentials to devices, the hosts it goes through, the host keys and
+// Access: how dcimsum gets into devices. Seven parts under one head: the credentials it signs in
+// with, the rules that give credentials to devices, the hosts it goes through, the gateways in other networks, the host keys and
 // certificates it trusts, the stores that secrets may be in, and how SNMP devices of other makers are read. Operators read all of it; only admins change it.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -12,6 +12,7 @@ import { can } from "../components/Header";
 import { Tabs } from "../components/Tabs";
 import { useT } from "../i18n";
 import { Credentials, purposes } from "./access/Credentials";
+import { Gateways } from "./access/Gateways";
 import { Keys } from "./access/Keys";
 import { Paths } from "./access/Paths";
 import { Paused, usePaused } from "./access/Paused";
@@ -20,7 +21,7 @@ import { Definitions, ImportButton } from "./access/Definitions";
 import { Stores } from "./access/Stores";
 import type { Input as DefinitionInput } from "../lib/snmpdefs";
 
-const parts = ["credentials", "rules", "paths", "keys", "stores", "snmp"] as const;
+const parts = ["credentials", "rules", "paths", "gateways", "keys", "stores", "snmp"] as const;
 type Part = (typeof parts)[number];
 
 // Count is a quiet number beside a tab's name.
@@ -54,6 +55,7 @@ export default function Access({ me }: { me: S["Me"] }) {
   const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
   const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
+  const gateways = useQuery({ queryKey: ["gateways"], queryFn: () => call(api.GET("/gateways")) });
   const hostKeys = useQuery({ queryKey: ["host-keys"], queryFn: () => call(api.GET("/host-keys")) });
   const stores = useQuery({ queryKey: ["secret-stores"], queryFn: () => call(api.GET("/secret-stores")) });
   const definitions = useQuery({ queryKey: ["snmp-definitions"], queryFn: () => call(api.GET("/snmp/definitions")) });
@@ -67,8 +69,10 @@ export default function Access({ me }: { me: S["Me"] }) {
   const pausedOn = new Set(paused.map((p) => p.device_id)).size;
   // A store that does not give what credentials have in it stops the collection with them.
   const silent = (stores.data?.items ?? []).filter((x) => x.error).length;
+  // A gateway that is away keeps the devices behind it from being read.
+  const away = (gateways.data?.items ?? []).filter((g) => !g.linked && g.devices > 0).length;
   // The list of the part open, whose length decides the head's button.
-  const partList = part === "credentials" ? creds : part === "rules" ? rules : part === "stores" ? stores : part === "snmp" ? definitions : paths;
+  const partList = part === "credentials" ? creds : part === "rules" ? rules : part === "stores" ? stores : part === "snmp" ? definitions : part === "gateways" ? gateways : paths;
 
   return (
     <>
@@ -120,6 +124,7 @@ export default function Access({ me }: { me: S["Me"] }) {
           { to: "/access/credentials", label: t("access.tab.credentials"), badge: <Count n={creds.data?.items.length} /> },
           { to: "/access/rules", label: t("access.tab.rules"), badge: <Count n={rules.data?.items.length} /> },
           { to: "/access/paths", label: t("access.tab.paths"), badge: <Count n={paths.data?.items.length} /> },
+          { to: "/access/gateways", label: t("access.tab.gateways"), badge: away > 0 ? <span className="tag tag-bad">{away}</span> : <Count n={gateways.data?.items.length} /> },
           {
             to: "/access/keys",
             label: t("access.tab.keys"),
@@ -141,7 +146,8 @@ export default function Access({ me }: { me: S["Me"] }) {
           path="rules"
           element={<Rules me={me} list={rules} creds={creds.data?.items ?? []} adding={adding === "rules"} aim={aim.device ? aim : undefined} onAdded={added} onAdd={() => setAdding("rules")} />}
         />
-        <Route path="paths" element={<Paths me={me} list={paths} creds={creds.data?.items ?? []} adding={adding === "paths"} onAdded={() => setAdding(null)} onAdd={() => setAdding("paths")} />} />
+        <Route path="paths" element={<Paths me={me} list={paths} gateways={gateways.data?.items ?? []} creds={creds.data?.items ?? []} adding={adding === "paths"} onAdded={() => setAdding(null)} onAdd={() => setAdding("paths")} />} />
+        <Route path="gateways" element={<Gateways me={me} list={gateways} adding={adding === "gateways"} onAdded={() => setAdding(null)} onAdd={() => setAdding("gateways")} />} />
         <Route path="stores" element={<Stores me={me} list={stores} adding={adding === "stores"} onAdded={() => setAdding(null)} onAdd={() => setAdding("stores")} />} />
         <Route
           path="snmp"

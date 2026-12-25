@@ -4,10 +4,11 @@
 // point a device at a machine of their own and read an admin's password off the wire. Here are
 // the mark a list row shows, the note on the device's page, and the admin's confirmation.
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { ShieldAlert } from "lucide-react";
+import { Router, ShieldAlert } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
-import { useT } from "../i18n";
+import { ago, useT } from "../i18n";
 import { ProblemLine } from "./Bits";
 import { Dialog, useToast } from "./Layer";
 
@@ -28,6 +29,30 @@ export function ReachMark({ iconOnly = false, className = "" }: { iconOnly?: boo
       <ShieldAlert size={14} className="flex-none" aria-hidden />
       {t("reach.mark")}
     </span>
+  );
+}
+
+// GatewayNote says that nothing is read of a device because the gateway on the way to it is not connected, in place of
+// readings that only get older. Not where people had its collection turned off anyway.
+export function GatewayNote({ device: d }: { device: S["Device"] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const away = d.collect_enabled ? d.gateways.filter((g) => !g.linked) : [];
+  if (!away.length) return null;
+  return (
+    <div className="panel mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:px-5 sm:py-[18px]" role="status">
+      <div className="-my-[3px] flex min-w-0 flex-[1_1_auto] flex-col gap-1">
+        {away.map((g) => (
+          <p key={g.id} className="flex items-start gap-2.5">
+            <Router size={14} className="mt-[3px] flex-none text-bad" aria-hidden />
+            <span className="min-w-0">{g.lost_at ? t("gateway.note.lost", { name: g.name, at: ago(ctx, g.lost_at) }) : t("gateway.note.never", { name: g.name })}</span>
+          </p>
+        ))}
+      </div>
+      <Link className="btn" to="/access/gateways">
+        {t("gateway.note.open")}
+      </Link>
+    </div>
   );
 }
 

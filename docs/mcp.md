@@ -223,6 +223,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `start_scan` | admin | looks for machines on networks |
 | `get_scan` | operator | what the last scan found |
 | `add_found` | operator | records the machines it found |
+| `list_gateways` | viewer | the gateways in other networks: whether each is connected, from where, and what is reached through it |
+| `save_gateway` | admin | adds a gateway or changes one; its token is made on the page or with `dcimsum gateways` |
+| `delete_gateway` | admin | deletes a gateway that no access path begins at |
 | **SNMP devices of other makers** | | |
 | `list_snmp_definitions` | operator | how devices are read that dcimsum has no list for, one with its entries, and what an object can be |
 | `walk_snmp` | admin | what a device answers below a place in its tree, 200 values at a time |

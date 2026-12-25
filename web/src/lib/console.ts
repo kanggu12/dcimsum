@@ -47,6 +47,9 @@ const LOOK = 1000;
 // How long the server may take to answer whether a console is there, and to open its stream: over a
 // line that swallows what it is given, neither ever ends.
 const ANSWER = 8000;
+// The server of the demo is in the browser too: there is no line to it that can break, and while it works out the weeks
+// before it is silent for longer than a server with a line may be (web/demo).
+const inPage = () => "dcimsumDemo" in globalThis;
 
 const utf8 = new TextEncoder();
 
@@ -94,7 +97,7 @@ export class Wire {
     ws.binaryType = "arraybuffer";
     // One that does not open is given up, as it says nothing itself.
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.gone(ws), ANSWER);
+    if (!inPage()) this.timer = setTimeout(() => this.gone(ws), ANSWER);
     ws.onopen = () => {
       if (this.ws !== ws) return;
       clearTimeout(this.timer);
@@ -184,13 +187,15 @@ export class Wire {
       return;
     }
     if (m.type === "alive") {
+      this.run = m.run ?? "";
+      const took = m.typed ?? 0;
+      this.way = this.way.filter((p) => p.end > took);
+      // Not answered either, as the server drops what comes late from a page that answers.
+      if (inPage()) return;
       this.beats = true;
       // Answered from here and not by a timer, which a browser slows down in a page behind others. The
       // server drops what comes after a silence: this page has said of it that it was not sent.
       this.tell({ type: "alive" });
-      this.run = m.run ?? "";
-      const took = m.typed ?? 0;
-      this.way = this.way.filter((p) => p.end > took);
     } else if (m.type === "state") this.hooks.seen({ typing: m.typing ?? "", mine: !!m.mine, watching: m.watching ?? 1, waiting: !!m.waiting, cols: m.cols ?? 80, rows: m.rows ?? 24 });
     else if (m.type === "live") this.hooks.live();
     else if (m.type === "end") this.finish({ why: m.why ?? "device", detail: m.detail ?? "" });

@@ -200,10 +200,10 @@ found by its MAC address, in the tables of the switches. A switch that nothing i
 
 ### Network scan
 
-Give a network and dcimsum lists the SSH servers and BMCs that answer there, also behind jump hosts. With a credential
-picked for it, it signs in once to each and knows the model and the serial, puts a server and its BMC together, and
-says which are recorded already and which moved to another address. The rest are named, given a role and added at
-once, with the height and the weight of their [model](#models).
+Give a network and dcimsum lists the SSH servers and BMCs that answer there, also behind jump hosts and gateways. With a
+credential picked for it, it signs in once to each and knows the model and the serial, puts a server and its BMC
+together, and says which are recorded already and which moved to another address. The rest are named, given a role and
+added at once, with the height and the weight of their [model](#models).
 
 ## Collection
 
@@ -216,7 +216,15 @@ reads what it can as the account it signs in with, and uses sudo for the rest wh
 it. BMCs are read over Redfish or IPMI: power, health, power supplies, memory modules, GPUs, drives, firmware and the
 event log. How little that asks of a machine is measured in [What a read costs](collection.md#what-a-read-costs). SSH
 and Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP
-are UDP, which SSH does not carry: those need a way from the dcimsum server itself.
+are UDP, which SSH does not carry: those go through a gateway.
+
+### Gateways
+
+A gateway is dcimsum's own program in another site or a management network. It connects out to the server, which then
+reads the devices there and opens their consoles through it, with no way in through the firewall. SNMP and IPMI are read
+at the gateway, so that a long line does not slow them down: a PDU took 0.3 seconds and not 11.7 at 100 ms there and
+back. While the line is cut the gateway goes on reading, and the graphs have no gap afterwards. One that is away is one
+issue, and not one for each device behind it. [Gateways](gateways.md) has the rest.
 
 ### Switches and PDUs
 
