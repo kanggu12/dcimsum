@@ -157,10 +157,11 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
         </div>
         {f.when === "set" && (
           <>
-            <Field label={t("work.field.start")} hint={zone} error={wrong(f.start, from, left.start) ?? state.fe("starts_at")}>
+            {/* One over the other on a phone: beside each other the last figures of a time were cut. */}
+            <Field label={t("work.field.start")} className="max-sm:col-span-2" hint={zone} error={wrong(f.start, from, left.start) ?? state.fe("starts_at")}>
               {(id) => <MomentField id={id} placeholder={example} value={f.start} invalid={!!(wrong(f.start, from, left.start) ?? state.fe("starts_at"))} onChange={(v) => set({ start: v })} onLeave={() => setLeft((x) => ({ ...x, start: true }))} />}
             </Field>
-            <Field label={t("work.field.end")} optional error={wrong(f.end, till, left.end) ?? (order_ && left.end ? t("work.error.order") : undefined) ?? state.fe("ends_at")}>
+            <Field label={t("work.field.end")} optional className="max-sm:col-span-2" error={wrong(f.end, till, left.end) ?? (order_ && left.end ? t("work.error.order") : undefined) ?? state.fe("ends_at")}>
               {(id) => <MomentField id={id} placeholder="" after={f.start} value={f.end} invalid={!!(wrong(f.end, till, left.end) ?? state.fe("ends_at")) || (order_ && left.end)} onChange={(v) => set({ end: v })} onLeave={() => setLeft((x) => ({ ...x, end: true }))} />}
             </Field>
           </>
