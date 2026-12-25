@@ -44,10 +44,10 @@ cp -R test/ui/pages "$work/pages"
 tar -c -C "$work" dcimsum shots.mjs measure.mjs defects.html netbox.mjs opendcim.mjs vault.mjs opendcim-answers.json opendcim-refusals.json pages | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FILTER="${2-}" -e AREAS="${AREAS-}" -e WIDTHS="${WIDTHS-}" -e THEMES="${THEMES-}" -e SELFTEST="${SELFTEST-}" -e BROWSER="${BROWSER-}" \
-  mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
+  mcr.microsoft.com/playwright:v1.66.1-noble sh -c '
     set -e
     mkdir /w && cd /w && tar -x
-    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >&2
+    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.66.1 >&2
     # No collection: the pictures show what the pages planted, and a scheduled run that cannot
     # reach the made-up devices would change it halfway through.
     ./dcimsum serve --data /w/data --listen 127.0.0.1:8740 --log-level warn --no-collect >/w/server.log 2>&1 &

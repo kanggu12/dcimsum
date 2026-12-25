@@ -8,8 +8,9 @@ import { useT } from "../i18n";
 import { copyText } from "../lib/copy";
 
 // extra is another button for the same value, before this one: it is always seen, and after it the
-// hidden one leaves no gap.
-export function Copyable({ text, children, extra, className = "" }: { text: string; children?: ReactNode; extra?: ReactNode; className?: string }) {
+// hidden one leaves no gap. With wraps it is words, which go under the value before that is broken: an
+// address cut in the middle of a number is another one.
+export function Copyable({ text, children, extra, wraps, className = "" }: { text: string; children?: ReactNode; extra?: ReactNode; wraps?: boolean; className?: string }) {
   const { t } = useT();
   const [done, setDone] = useState(false);
   const timer = useRef(0);
@@ -21,7 +22,7 @@ export function Copyable({ text, children, extra, className = "" }: { text: stri
     timer.current = window.setTimeout(() => setDone(false), 1600);
   };
   return (
-    <span className={`group/copy inline-flex max-w-full items-center gap-1 ${className}`}>
+    <span className={`group/copy inline-flex max-w-full items-center gap-1 ${wraps ? "flex-wrap gap-y-0" : ""} ${className}`}>
       <span className="min-w-0 break-words">{children ?? text}</span>
       {extra}
       <button

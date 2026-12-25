@@ -129,7 +129,7 @@ export async function run({ page, base, ko, width, shot }) {
   await shot("find-first");
 
   // At work: some found, the rest to come.
-  report = { scan: scanOf({ state: "running", done: 97, finished_at: null, ssh_credential_id: 1, bmc_credential_id: 2 }), machines: machines.slice(0, 5), waiting: 2 };
+  report = { scan: scanOf({ state: "running", done: 97, finished_at: null, ssh_credential_id: 1, bmc_credential_id: 2 }), machines: machines.slice(0, 5).map((m) => ({ ...m, pending: true })), waiting: 2 };
   await page.goto(base + "/devices/find");
   await page.locator("table tbody tr").nth(4).waitFor();
   await shot("find-running");

@@ -109,7 +109,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                   <td className="text-right">
                     {admin && <button
                       // The two words are of different lengths, and the buttons stand under each other.
-                      className="btn btn-sm btn-icon-phone sm:min-w-[102px]"
+                      className="btn btn-sm btn-icon-phone lg:min-w-[102px]"
                       aria-label={t(opensTickets(c.kind as Kind) ? "alerts.test.list_ticket" : "alerts.test")}
                       disabled={test.isPending}
                       onClick={(e) => {
@@ -117,8 +117,8 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                         test.mutate(c);
                       }}
                     >
-                      {/* On a phone the mark alone: with the words the button was past the edge. */}
-                      <Send size={14} /> <span className="max-sm:hidden">{t(opensTickets(c.kind as Kind) ? "alerts.test.list_ticket" : "alerts.test")}</span>
+                      {/* On a phone and a tablet the mark alone: with the words the button was past the edge. */}
+                      <Send size={14} /> <span className="max-lg:hidden">{t(opensTickets(c.kind as Kind) ? "alerts.test.list_ticket" : "alerts.test")}</span>
                     </button>}
                   </td>
                 </tr>
