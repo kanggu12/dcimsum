@@ -51,6 +51,12 @@ cut leaves no gap in the graphs.
 - The list of users has a search and a filter by role, and says where somebody may do more than their role.
 - A form is saved only when something in it was changed.
 - The menu of what is managed is in four parts, and a page under another begins with the way back to that one.
+- A window is used at any width. The menu gives up its words one at a time, into a list beside **Manage**, and the page
+  that is open stays in it; one button for all of it is there only on a phone. Figures, panes and filters stand in as
+  many columns as leave none alone in the last line, and a pane that goes to another place glides there.
+- A window wider than 1680 pixels is filled, up to 3200: the four panes of the overview stand in one row, monitoring has
+  its log and a rack its power and its links beside the drawings, and the list of devices has the BMC address, the
+  serial number and the operating system.
 - Each problem of an imported sheet names its row, `row` in the API.
 - Labels on A4 sheets say how many sheets they take.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
@@ -87,6 +93,9 @@ cut leaves no gap in the graphs.
   fields were smaller than the others, into which a phone zooms.
 - A time picked alone for something to come could be that of today, already over.
 - Spare parts and teams with numbers in their names come in the order a person counts.
+- In a window made narrower than 1024 pixels the overview stayed as wide as it had been and ran out of it, and the cells
+  of a device were cut on a phone that was turned.
+- On a phone the button that saves a sheet was under the keys of the screen, and bars at the foot under its own line.
 - The racks of the first room could not be told from its floor in the dark theme.
 - In the demo a console said that the line to its server was lost, again and again, while a slow browser made up the
   weeks before.
