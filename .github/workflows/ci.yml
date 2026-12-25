@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A newer commit of a branch or of a pull request ends the run of the one before, which nobody waits for any more: a run is
+# seven hours of machines. That of a release's tag goes on to its end.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   check:
     name: lint and tests on ${{ matrix.os == 'ubuntu-latest' && 'x64' || 'arm64' }}
@@ -20,6 +26,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
+    # Longer than the tests of one package may take (Makefile), so that they say which it was.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,6 +93,7 @@ jobs:
   ssh:
     name: SSH against real OpenSSH servers
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,6 +106,7 @@ jobs:
   clusters:
     name: a real Slurm, Prometheus and Alertmanager
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -204,6 +214,7 @@ jobs:
   docs:
     name: third-party notices, and the release that the guides name
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -227,6 +238,7 @@ jobs:
   chart:
     name: Helm chart
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -340,6 +352,7 @@ jobs:
     name: release build
     needs: check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
