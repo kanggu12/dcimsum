@@ -93,6 +93,9 @@ const SILL = 70;
 const HEAD = 95;
 const BACK = 36;
 
+// byHand is whether what draws is a program in the place of a graphics card, by the name that it gives itself.
+export const byHand = (renderer: string) => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer);
+
 // openHall makes a hall on a canvas, or null where the browser has no WebGL or would do it without
 // a graphics card: there the plain drawing is faster, and a server room is often looked at from a
 // remote desktop.
@@ -101,6 +104,14 @@ export function openHall(canvas: HTMLCanvasElement, anyway = false): Hall | null
   try {
     const context = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: !anyway });
     if (!context) return null;
+    // Newer versions of Chromium draw without a card and do not say so: the name of what draws does.
+    if (!anyway) {
+      const named = context.getExtension("WEBGL_debug_renderer_info");
+      if (byHand(String(context.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : context.RENDERER)))) {
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+        return null;
+      }
+    }
     gl = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   } catch {
     return null;
