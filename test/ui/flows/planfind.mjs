@@ -98,7 +98,7 @@ export default async function (t) {
         const near = await size();
         await t.check("plan 3D: opened with a rack picked it goes there", parseInt(near) > 150 && (await within(page, tag)), near);
         await page.keyboard.press("-");
-        await sleep(300);
+        await sleep(900);
         const by = await size();
         await page.keyboard.press("v");
         await drawn(page, racks.G11).waitFor();
@@ -129,6 +129,7 @@ export default async function (t) {
     // In 2D and in 3D, near, with a rack under the right side of the window.
     await page.mouse.move(paper.x + paper.width * 0.25, paper.y + paper.height / 2);
     for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -120);
+    await sleep(900);
     const carry = async (by) => {
       await page.mouse.move(400, 500);
       await page.mouse.down();
@@ -152,6 +153,7 @@ export default async function (t) {
     await sleep(1000);
     await page.mouse.move(640, 420);
     for (let i = 0; i < 9; i++) await page.mouse.wheel(0, -120);
+    await sleep(900);
     await page.keyboard.down("Shift");
     await carry(420);
     await page.keyboard.up("Shift");

@@ -65,6 +65,8 @@ themselves for any width of a window.
 - A window wider than 1680 pixels is filled, up to 3200: the four panes of the overview stand in one row, monitoring has
   its log and a rack its power and its links beside the drawings, and the list of devices has the BMC address, the
   serial number and the operating system.
+- The plan and its 3D view are zoomed, turned and fitted to the window softly. Each notch of the wheel was a leap of a
+  sixth, and one with Ctrl held made the room almost three times as large at once.
 - A plan on a phone that lies on its side has the height of the window, beside its tools.
 - Each problem of an imported sheet names its row, `row` in the API.
 - Labels on A4 sheets say how many sheets they take.

@@ -72,7 +72,7 @@ export default async function (t) {
     await sleep(600);
     await page.mouse.move(640, 420);
     for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -120);
-    await sleep(300);
+    await sleep(900);
     const a = await paper(page);
     for (let i = 0; i < 10; i++) await page.mouse.wheel(8, 0);
     await sleep(300);
@@ -86,16 +86,68 @@ export default async function (t) {
     await page.mouse.wheel(0, -40);
     await page.keyboard.up("Control");
     await sleep(300);
-    await t.check("trackpad: drawn apart they zoom", (await paper(page)).width > c.width * 1.2);
+    await t.check("trackpad: drawn apart they zoom", (await paper(page)).width > c.width * 1.15);
     // The notch of a mouse's wheel zooms again.
     await page.evaluate(() => {
       const e = new WheelEvent("wheel", { deltaY: -100, clientX: 640, clientY: 420, bubbles: true, cancelable: true });
       Object.defineProperty(e, "wheelDeltaY", { value: 120 });
       document.elementFromPoint(640, 420).dispatchEvent(e);
     });
+    await sleep(600);
     const d = await paper(page);
-    await sleep(300);
-    await t.check("trackpad: the wheel of a mouse zooms after it", (await paper(page)).width >= d.width - 1 && d.width > c.width * 1.3, `${c.width} to ${d.width}`);
+    await t.check("trackpad: the wheel of a mouse zooms after it", d.width > c.width * 1.3, `${c.width} to ${d.width}`);
+  });
+
+  // A notch of the wheel is a step that is seen on its way: no frame has more than a small part of it, none goes back, and
+  // what the pointer is on stays under it.
+  await t.step("a zoom is soft", async () => {
+    const { page } = await t.open("admin", `/plan/${room.id}`);
+    await drawn(page, racks.A01).waitFor();
+    await sleep(900);
+    // watch gives how big the drawing was in each frame of the next ms, and where a rack was.
+    const watch = (ms) =>
+      page.evaluate(
+        ({ ms, key }) =>
+          new Promise((done) => {
+            const seen = [];
+            const t0 = performance.now();
+            const f = () => {
+              const el = document.querySelector(`svg [data-key="${key}"]`);
+              const b = el.getBoundingClientRect();
+              // The size by the paper: a rack's box has its lines in it, which are as thin at any size.
+              seen.push({ w: document.querySelector("[data-paper]").getBoundingClientRect().width, x: b.x + b.width / 2, y: b.y + b.height / 2 });
+              if (performance.now() - t0 < ms) requestAnimationFrame(f);
+              else done(seen);
+            };
+            requestAnimationFrame(f);
+          }),
+        { ms, key: `rack:${racks.A05.id}` },
+      );
+    const b = await drawn(page, racks.A05).boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    const soft = async (name, act, most) => {
+      const looks = watch(1100);
+      await sleep(60);
+      await act();
+      const s = await looks;
+      const leaps = s.slice(1).map((v, i) => Math.abs(Math.log(v.w / s[i].w)));
+      const all = Math.abs(Math.log(s.at(-1).w / s[0].w));
+      const up = s.at(-1).w > s[0].w;
+      const back = s.slice(1).filter((v, i) => (up ? v.w < s[i].w * 0.997 : v.w > s[i].w * 1.003)).length;
+      const steps = leaps.filter((x) => x > 0.0005).length;
+      await t.check(`zoom: ${name} is soft`, all > 0.03 && all < most && steps >= 4 && Math.max(...leaps) < all * 0.6 && back === 0, `by ${Math.exp(all).toFixed(3)} in ${steps} frames, the largest ${(Math.max(...leaps) / all).toFixed(2)} of it, ${back} back`);
+      return s;
+    };
+    const s = await soft("a notch of the wheel", () => page.mouse.wheel(0, -120), 0.16);
+    await t.check("zoom: what the pointer is on stays under it", Math.hypot(s.at(-1).x - s[0].x, s.at(-1).y - s[0].y) < 1.5, JSON.stringify([s[0], s.at(-1)]));
+    await soft("a notch back", () => page.mouse.wheel(0, 120), 0.16);
+    await page.keyboard.down("Control");
+    await soft("a notch with Ctrl held", () => page.mouse.wheel(0, -120), 0.23);
+    await page.keyboard.up("Control");
+    await soft("the button", () => page.getByRole("button", { name: "Zoom in" }).click(), 0.24);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await soft("the way back to all of the room", () => page.keyboard.press("f"), 2);
+    await page.context().close();
   });
 
   // What stands on the floor beside the racks may come last on a slow line, and the drawing with it: it moves by

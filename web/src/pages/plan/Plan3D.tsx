@@ -11,11 +11,11 @@
 // to put together on every frame: 70 ms a frame without a graphics card, as on the jump hosts
 // and remote desktops a server room is often looked at from, and half a second for a step of a
 // zoom.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { besideGaps, gapsIn } from "../../lib/draw";
-import { byPad, clamp, footprint, wheelZoom, type Pos } from "../../lib/floor";
+import { aimed, byPad, clamp, footprint, nearer, PINCH, share, SOFT, wheelZoom, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Lens, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
@@ -29,6 +29,8 @@ import { unitLine, type Unit } from "./plant";
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
 // straight down by pitch (degrees), zoomed, and moved by pan (pixels).
 export type Cam = { yaw: number; pitch: number; zoom: number; panX: number; panY: number };
+// Hand is what the view is told to do from outside: to zoom about its middle, to turn, and to show all of the room again.
+export type Hand = { zoom: (by: number) => void; turn: (yaw: number, pitch: number) => void; home: () => void };
 export const camHome: Cam = { yaw: -30, pitch: 47, zoom: 1, panX: 0, panY: 0 };
 
 // How tall the things of a room stand, in millimetres: a rack by its units (44.45 mm each, with
@@ -138,6 +140,7 @@ export function Plan3D({
   maxZoom,
   cam,
   setCam,
+  hand,
   onPick,
   onHover,
   onOpen,
@@ -168,6 +171,8 @@ export function Plan3D({
   maxZoom: number;
   cam: Cam;
   setCam: (f: (c: Cam) => Cam) => void;
+  // hand is given what the keys and the buttons beside the view do to it.
+  hand: RefObject<Hand | null>;
   // onPick is a press on a thing, or on nothing; with more it is one with Shift or Ctrl, that picks it
   // along with the others.
   onPick: (key: string | null, more: boolean) => void;
@@ -290,7 +295,6 @@ export function Plan3D({
     const key = drawnAt(x, y);
     return lensNow().to.under(x, y, (key && solids.find((s) => s.item.key === key)?.h) || 0);
   };
-  const zoomed = (c: Cam, by: number): Cam => ({ ...c, zoom: clamp(c.zoom * by, 0.3, maxZoom) });
 
   // rgba is a colour as four numbers, which the graphics card is given: the browser is asked for
   // it, as the app's colours are written in more ways than one would want to read here.
@@ -771,16 +775,17 @@ export function Plan3D({
   const wheel = useRef((_: WheelEvent) => {});
   wheel.current = (e) => {
     e.preventDefault();
-    land();
     pad.current = byPad(e as WheelEvent & { wheelDeltaY?: number }, pad.current);
-    if (pad.current && !e.ctrlKey) return setCam((c) => ({ ...c, panX: c.panX - e.deltaX, panY: c.panY - e.deltaY }));
+    if (pad.current && !e.ctrlKey) {
+      land();
+      return setCam((c) => ({ ...c, panX: c.panX - e.deltaX, panY: c.panY - e.deltaY }));
+    }
     const r = frame.current!.getBoundingClientRect();
     const [x, y] = [e.clientX - r.left, e.clientY - r.top];
     const was = aim.current;
     const on = was && was.x === x && was.y === y && e.timeStamp - was.t < 400 ? was.on : pointAt(x, y);
     aim.current = { x, y, on, t: e.timeStamp };
-    const by = wheelZoom(e);
-    setCam((c) => (on ? onto(zoomed(c, by), on, x, y) : zoomed(c, by)));
+    chase({ zoom: wheelZoom(e), about: on ? { on, x, y } : null, soft: e.ctrlKey ? PINCH : SOFT });
   };
   useEffect(() => {
     const el = frame.current;
@@ -800,19 +805,78 @@ export function Plan3D({
   const land = () => {
     cancelAnimationFrame(flight.current);
     goal.current = null;
+    after.current = null;
   };
-  useEffect(() => () => cancelAnimationFrame(flight.current), []);
-  const fly = (to: Cam) => {
+  // What the view is after: a size, with the point of the room that stays where it is, and how it is turned. It gets there
+  // by a share of what is left in every frame, as the drawing does (lib/floor.ts).
+  const after = useRef<{ zoom?: number; yaw?: number; pitch?: number; about?: { on: Point3; x: number; y: number } | null; soft: number } | null>(null);
+  const arrive = useRef(() => {});
+  // chase asks for more of it: by how much bigger, about what (null: as it is, left out: the middle), and turned by how much.
+  const chase = (more: { zoom?: number; about?: { on: Point3; x: number; y: number } | null; yaw?: number; pitch?: number; soft?: number }) => {
+    const [c, was] = [camNow.current, after.current];
+    const next = { ...was, soft: more.soft ?? SOFT };
+    if (more.zoom) [next.zoom, next.about] = [aimed(c.zoom, was?.zoom, more.zoom, 0.3, maxZoom), more.about];
+    if (more.yaw || more.pitch) [next.yaw, next.pitch] = [(was?.yaw ?? c.yaw) + (more.yaw ?? 0), clamp((was?.pitch ?? c.pitch) + (more.pitch ?? 0), 0, 72)];
+    // One frame of it, ms after the last; without one there is nothing in between.
+    const go = (ms?: number) => {
+      const [at, to] = [camNow.current, after.current!];
+      let now = { ...at };
+      const part = ms === undefined ? 1 : share(ms, to.soft);
+      const turn = (a: number, b: number | undefined) => (b === undefined ? a : Math.abs(b - a) < 0.05 ? b : a + (b - a) * part);
+      [now.yaw, now.pitch] = [turn(at.yaw, to.yaw), turn(at.pitch, to.pitch)];
+      if (to.zoom !== undefined) {
+        now.zoom = ms === undefined ? to.zoom : nearer(at.zoom, to.zoom, ms, to.soft);
+        // About the middle what it was moved by grows with the rest.
+        if (to.about === undefined) [now.panX, now.panY] = [(at.panX * now.zoom) / at.zoom, (at.panY * now.zoom) / at.zoom];
+        else if (to.about) now = onto(now, to.about.on, to.about.x, to.about.y);
+      }
+      camNow.current = now;
+      setCam(() => now);
+      return now.zoom === (to.zoom ?? now.zoom) && now.yaw === (to.yaw ?? now.yaw) && now.pitch === (to.pitch ?? now.pitch);
+    };
+    after.current = next;
+    arrive.current = () => void go();
+    if (calm()) {
+      go();
+      return land();
+    }
+    if (was) return;
     cancelAnimationFrame(flight.current);
-    if (calm()) return setCam(() => to);
-    goal.current = to;
+    goal.current = null;
+    let last = performance.now();
+    const step = (now: number) => {
+      if (!after.current) return;
+      const there = go(Math.max(1, now - last));
+      last = now;
+      if (there) after.current = null;
+      else flight.current = requestAnimationFrame(step);
+    };
+    flight.current = requestAnimationFrame(step);
+  };
+  useImperativeHandle(hand, () => ({ zoom: (by) => chase({ zoom: by }), turn: (yaw, pitch) => chase({ yaw, pitch }), home: () => fly({ ...camHome, yaw: camHome.yaw + 360 * Math.round((camNow.current.yaw - camHome.yaw) / 360) }, camHome) }));
+  // The view that a flight ends in; one that is left in the middle of it is there when it is opened again.
+  const ends = useRef<Cam>(cam);
+  const setLast = useRef(setCam);
+  setLast.current = setCam;
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(flight.current);
+      if (goal.current) setLast.current(() => ends.current);
+      if (after.current) arrive.current();
+    },
+    [],
+  );
+  const fly = (to: Cam, end = to) => {
+    land();
+    if (calm()) return setCam(() => end);
+    [goal.current, ends.current] = [to, end];
     const from = camNow.current;
     const t0 = performance.now();
     const step = (now: number) => {
       const p = Math.min(1, Math.max(0, (now - t0) / 420));
       const e = 1 - (1 - p) ** 4;
       const at = (k: keyof Cam) => from[k] + (to[k] - from[k]) * e;
-      setCam(() => (p < 1 ? { yaw: at("yaw"), pitch: at("pitch"), zoom: at("zoom"), panX: at("panX"), panY: at("panY") } : to));
+      setCam(() => (p < 1 ? { yaw: at("yaw"), pitch: at("pitch"), zoom: at("zoom"), panX: at("panX"), panY: at("panY") } : end));
       if (p < 1) flight.current = requestAnimationFrame(step);
       else goal.current = null;
     };

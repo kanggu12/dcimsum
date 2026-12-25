@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, besideOf, clearAlong } from "./floor";
+import { aimed, nearer, SOFT, atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, besideOf, clearAlong } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -17,6 +17,31 @@ describe("floor", () => {
     // With Shift the wheel may be told as turned sideways.
     expect(turn({ shiftKey: true, deltaX: -100, deltaY: 0 })).toBeCloseTo(turn({ shiftKey: true }));
     expect(turn({ deltaX: -100, deltaY: 0 })).toBe(1);
+    // A notch is a step, also with Ctrl held, and never a leap.
+    expect(turn({ deltaY: -120 })).toBeLessThan(1.16);
+    expect(turn({ deltaY: -120, ctrlKey: true })).toBeLessThan(1.25);
+    expect(turn({ deltaY: -2000 })).toBeLessThan(1.5);
+    // Fingers that pinch are followed.
+    expect(turn({ deltaY: -8, ctrlKey: true })).toBeCloseTo(Math.exp(0.08));
+  });
+
+  it("goes to a size by a share of what is left, at any number of frames", () => {
+    const run = (ms: number) => {
+      const seen = [1];
+      for (let i = 0; i < 2000 && seen.at(-1) !== 2; i++) seen.push(nearer(seen.at(-1)!, 2, ms, SOFT));
+      return seen;
+    };
+    const [slow, quick] = [run(33), run(4)];
+    expect(slow.at(-1)).toBe(2);
+    expect(quick.at(-1)).toBe(2);
+    // Never back, never past it, and as far after as many milliseconds.
+    for (const l of [slow, quick]) expect(l.every((v, i) => i === 0 || (v > l[i - 1]! && v <= 2))).toBe(true);
+    expect(quick[33]!).toBeCloseTo(slow[4]!, 3);
+    // More of it while it is on its way adds up, as far as the eye can follow.
+    expect(aimed(1, undefined, 1.1, 0.1, 9)).toBeCloseTo(1.1);
+    expect(aimed(1.05, 1.1, 1.1, 0.1, 9)).toBeCloseTo(1.21);
+    expect(aimed(1, 2.1, 1.5, 0.1, 9)).toBeCloseTo(3);
+    expect(aimed(1, 1, 0.5, 0.8, 9)).toBe(0.8);
   });
 
   it("finds the stored corner for a footprint corner", () => {

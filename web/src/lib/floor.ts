@@ -230,12 +230,34 @@ export function gridLines(length: number, step: number): number[] {
   return out;
 }
 
-// wheelZoom is how much a step of the wheel zooms: with Shift three times as fast, to cross a hall,
-// and with Alt a quarter, to settle on a rack. A pinch on a trackpad arrives as a wheel with ctrl;
-// its steps are small, so they count more. With Shift some systems turn the wheel sideways.
+// wheelZoom is how much a step of the wheel zooms, a tenth or so for a notch: with Shift three times as fast, to cross a
+// hall, and with Alt a quarter, to settle on a rack. A pinch on a trackpad arrives as a wheel with ctrl; its steps are
+// small, so they count more, up to a fifth for one: a notch of a mouse with Ctrl held was three times the size at once.
+// With Shift some systems turn the wheel sideways.
 export function wheelZoom(e: { deltaX: number; deltaY: number; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): number {
   const by = e.deltaY || (e.shiftKey ? e.deltaX : 0);
-  return Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0015) * (e.shiftKey ? 3 : e.altKey ? 0.25 : 1));
+  const step = e.ctrlKey ? clamp(by * 0.01, -0.2, 0.2) : clamp(by * 0.0011, -0.35, 0.35);
+  return Math.exp(-step * (e.shiftKey ? 3 : e.altKey ? 0.25 : 1));
+}
+
+// A zoom goes to its end by a share of what is left in every frame, so that notches that come while it is on its way make
+// it go on and not begin again. SOFT is how long it takes for two thirds of the way, in ms, and PINCH the same for fingers,
+// which it stays close to.
+export const SOFT = 85;
+export const PINCH = 30;
+// How far it may be behind: a wheel that spins freely was still zooming when the hand had long left it.
+const BEHIND = 3;
+
+// aimed is the size that a zoom goes to, from the one it is at and the one it was going to already.
+export const aimed = (at: number, goal: number | undefined, by: number, least: number, most: number) => clamp(clamp((goal ?? at) * by, at / BEHIND, at * BEHIND), least, most);
+
+// share is how much of what is left a frame of ms goes; one that came late does not leap over all of it.
+export const share = (ms: number, soft: number) => 1 - Math.exp(-Math.min(ms, 160) / soft);
+
+// nearer is the size a frame of ms later, and the goal itself once nobody sees the difference.
+export function nearer(at: number, goal: number, ms: number, soft: number): number {
+  const next = at * (goal / at) ** share(ms, soft);
+  return Math.abs(Math.log(goal / next)) < 0.0008 ? goal : next;
 }
 
 // byPad is whether a turn of the wheel is two fingers on a trackpad, which move the plan as they

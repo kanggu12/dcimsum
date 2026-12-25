@@ -102,13 +102,13 @@ import {
   type Point,
   type Rotation,
 } from "../../lib/draw";
-import { bounds, byPad, clamp, fit, footprint, freeSpot, nextRack, overlaps, rowSpot, sticksOut, tileName, toFloor, turnGroup, wheelZoom, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { bounds, byPad, clamp, fit, footprint, freeSpot, nextRack, overlaps, rowSpot, sticksOut, tileName, toFloor, turnGroup, wheelZoom, within, zoomAt, aimed, nearer, MAX_SCALE, MIN_SCALE, PINCH, SOFT, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { frameOf, type Quarter } from "../../lib/frame";
 import { useHeat } from "../../lib/heat";
 import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
 import { useGone, useSeen } from "../../lib/recent";
-import { Plan3D, camHome, type Cam } from "./Plan3D";
+import { Plan3D, camHome, type Cam, type Hand } from "./Plan3D";
 import { Drawing, Minimap, levelOf, nameOf, notesShown } from "./Drawing";
 import { DeviceForm } from "../../components/DeviceForm";
 import { RackForm, RoomForm } from "./forms";
@@ -443,6 +443,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const glide = useRef(0);
   // Where a glide under way is going, or null.
   const goal = useRef<View | null>(null);
+  // The zoom under way: to which size, about which point, and how softly.
+  const zoom = useRef<{ s: number; x: number; y: number; soft: number } | null>(null);
   // base is the view the plan is drawn for while the view moves (Drawing's base): it is drawn anew
   // once nothing has moved the view for a moment, and what is asked of it by then comes first.
   const [base, setBase] = useState<View | null>(null);
@@ -459,13 +461,39 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   // its next frame would take the wheel's step back. on is a step of a movement that goes on.
   const look = useCallback((to: View | null | ((v: View | null) => View | null), on = false) => {
     cancelAnimationFrame(glide.current);
-    goal.current = null;
+    goal.current = zoom.current = null;
     if (on) moving();
     setView(to);
   }, [moving]);
   const fitView = useCallback(() => fitted && look(fitted), [fitted, look]);
+  // zoomTo makes the plan so much bigger about a point of the area, softly: a notch of the wheel at a time it leapt from
+  // size to size.
+  const zoomTo = useCallback((by: number, x: number, y: number, soft = SOFT) => {
+    const from = viewNow.current;
+    if (!from) return;
+    const s = aimed(from.s, zoom.current?.s, by, MIN_SCALE, MAX_SCALE);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return look(zoomAt(from, s / from.s, x, y), true);
+    const going = zoom.current !== null;
+    zoom.current = { s, x, y, soft };
+    if (going) return;
+    cancelAnimationFrame(glide.current);
+    goal.current = null;
+    let last = performance.now();
+    const step = (now: number) => {
+      const [at, to] = [viewNow.current, zoom.current];
+      if (!at || !to) return;
+      const next = nearer(at.s, to.s, Math.max(1, now - last), to.soft);
+      last = now;
+      moving();
+      setView((viewNow.current = zoomAt(at, next / at.s, to.x, to.y)));
+      if (next !== to.s) glide.current = requestAnimationFrame(step);
+      else zoom.current = null;
+    };
+    glide.current = requestAnimationFrame(step);
+  }, [look, moving]);
   const glideTo = useCallback((to: View) => {
     cancelAnimationFrame(glide.current);
+    zoom.current = null;
     const from = viewNow.current;
     if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return look(to);
     goal.current = to;
@@ -489,7 +517,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   useEffect(() => {
     const was = lastFit.current;
     lastFit.current = fitted;
-    if (!fitted || !was || !view) return;
+    if (!fitted || !was || !view || zoom.current) return;
     // On the way to a fit that has changed meanwhile (the toolbar's lines come after the panel)
     // it is the fit it was going to that counts, not where it is: it stopped short of both.
     const at = goal.current ?? view;
@@ -1473,23 +1501,22 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
       pad.current = byPad(e as WheelEvent & { wheelDeltaY?: number }, pad.current);
       // Two fingers that pinch come with Ctrl.
       if (pad.current && !e.ctrlKey) return look((v) => (v ? { ...v, tx: v.tx - e.deltaX, ty: v.ty - e.deltaY } : v), true);
-      look((v) => (v ? zoomAt(v, wheelZoom(e), e.clientX - r.left, e.clientY - r.top) : v), true);
+      zoomTo(wheelZoom(e), e.clientX - r.left, e.clientY - r.top, e.ctrlKey ? PINCH : SOFT);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [laidOut, look]);
+  }, [laidOut, look, zoomTo]);
 
-  const zoomBy = (f: number) => look((v) => (v ? zoomAt(v, f, size.w / 2, size.h / 2) : v));
+  const zoomBy = (f: number) => zoomTo(f, size.w / 2, size.h / 2);
   // The 3D view zooms from a third of the fitted room to as close as the drawing goes (0.6 px a
   // millimetre, a rack 360 px wide), however big the room: at six times the fit a big hall's
   // racks stayed too small to name.
   const zoom3dMax = room ? Math.max(6, 0.6 / ((Math.min(size.w, Math.max(120, size.h - toolsBottom - 116) * 1.5) * 0.8) / Math.hypot(room.width_mm, room.depth_mm))) : 6;
-  // About the middle of the view: what it was moved by grows with the rest.
-  const zoom3d = (f: number) =>
-    setCam((c) => {
-      const zoom = Math.min(zoom3dMax, Math.max(0.3, c.zoom * f));
-      return { ...c, zoom, panX: (c.panX * zoom) / c.zoom, panY: (c.panY * zoom) / c.zoom };
-    });
+  // What the keys and the buttons do to the 3D view, which it does itself as it does what the wheel asks for.
+  const hand3d = useRef<Hand>(null);
+  const zoom3d = (f: number) => hand3d.current?.zoom(f);
+  // All of the room again, wherever one is.
+  const fitAgain = () => (in3d ? hand3d.current?.home() : fitted && glideTo(fitted));
 
   // save sends the whole drawing in one request, and says whether it was saved: a refusal or a
   // conflict leaves it to be saved. It is given the draft when that was just remade, as after a
@@ -1815,7 +1842,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         e.preventDefault();
         return menuByKey();
       }
-      if (!mod && (k === "f" || k === "0")) return in3d ? setCam(() => camHome) : fitView();
+      if (!mod && (k === "f" || k === "0")) return void fitAgain();
       if (!mod && (k === "+" || k === "=")) return in3d ? zoom3d(1.25) : zoomBy(1.25);
       if (!mod && (k === "-" || k === "_")) return in3d ? zoom3d(0.8) : zoomBy(0.8);
       if (!mod && k === "v") return changeView(in3d ? "2d" : "3d");
@@ -1842,7 +1869,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         const d = turn[k];
         if (d) {
           e.preventDefault();
-          return setCam((c) => ({ ...c, yaw: c.yaw + d[0], pitch: Math.min(72, Math.max(0, c.pitch + d[1])) }));
+          return hand3d.current?.turn(d[0], d[1]);
         }
       }
       // On the drawing the arrows go from rack to rack, and Enter opens the picked one's page. While
@@ -2071,7 +2098,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         : [
             ...(hand ? [paste, { label: t("plan.menu.all"), icon: <SquareDashedMousePointer size={14} />, keys: "Ctrl+A", onPick: pickAll }, null] : []),
             operator && !editing && { label: t("plan.edit"), icon: <PencilRuler size={14} />, keys: "E", onPick: startEditing },
-            { label: t("plan.fit"), icon: <Maximize size={14} />, keys: "F", onPick: () => (in3d ? setCam(() => camHome) : fitView()) },
+            { label: t("plan.fit"), icon: <Maximize size={14} />, keys: "F", onPick: () => void fitAgain() },
           ]),
     ].filter((i) => i !== false);
   };
@@ -2355,6 +2382,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               maxZoom={zoom3dMax}
               cam={cam}
               setCam={setCam}
+              hand={hand3d}
               onPick={(key, more) => (more ? pickMore(key) : setSelected(key ? new Set([key]) : new Set()))}
               onHover={(key) => (over3d.current = key)}
               onOpen={openRack}
@@ -2489,7 +2517,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               </button>
             </>
           )}
-          {!(editing && slim) && <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => (in3d ? setCam(() => camHome) : fitView())} title={t("plan.fit")} aria-label={t("plan.fit")}>
+          {!(editing && slim) && <button className={`btn btn-quiet ${slim || tight ? "btn-icon" : ""}`} onClick={() => void fitAgain()} title={t("plan.fit")} aria-label={t("plan.fit")}>
             <Maximize size={16} /> {!slim && !tight && t("plan.fit")}
           </button>}
           {/* 3D is turned by the hand. */}
