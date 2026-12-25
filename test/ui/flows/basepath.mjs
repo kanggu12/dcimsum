@@ -59,6 +59,7 @@ export default async function (t) {
 
       // A link of the app, and the same page after a reload.
       await page.getByRole("navigation").first().getByRole("link", { name: "Devices" }).click();
+      await page.getByRole("heading", { name: "Devices", exact: true }).waitFor();
       await page.getByText("web-01").first().waitFor();
       await t.check(`${how}: the app's links stay below the path`, new URL(page.url()).pathname === "/dcim/devices", page.url());
       await page.reload();
