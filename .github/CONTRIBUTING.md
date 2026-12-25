@@ -33,7 +33,7 @@ so. This is where they are.
 |:---|:---|
 | `internal/app` | Puts the server together and runs it: the database, the key, the settings, the jobs, HTTP. |
 | `internal/config` | How the server is started: flags, `DCIMSUM_` variables, the default data folder. |
-| `internal/service` | The systemd service: the unit, and the steps of `dcimsum service install` and `service remove`. `servicetest` is a machine to try them on that is a folder. |
+| `internal/service` | The systemd services of the server and of a gateway: the units, and the steps of `dcimsum service install`, `gateway install` and the removals. `servicetest` is a machine to try them on that is a folder. |
 | `internal/shell` | Commands written so that they can be pasted into a shell. |
 | `internal/store` | The database. `migrations/` brings one up to date, a numbered file at a time for each kind. The SQL is written once, for SQLite, and `dialect` puts it into the words of PostgreSQL and MySQL. `storetest` has the tests run on any of them. |
 | `internal/model` | The things dcimsum keeps: sites, rooms, racks, devices, cables, credentials and the rest. |
@@ -45,6 +45,7 @@ so. This is where they are.
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
 | `internal/secretstore` | Reads the secrets that credentials have in a HashiCorp Vault or an OpenBao, and keeps them in memory. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
+| `internal/gateway` | The connections of the gateways and what goes over them. `site` is the program in the other network: where it may go, the readings that it makes itself, and what it keeps while the line is cut. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
 | `internal/signs` | What the lines of a BMC's or a kernel's log are signs of: which part, and how bad. |
 | `internal/snmp` | Reading switches, PDUs, UPSes, cooling units and room sensors over SNMP, by the makers' lists or by a definition, and switching PDU outlets. |
@@ -68,6 +69,7 @@ so. This is where they are.
 | `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
 | `internal/example` | What the machines of the example say of themselves, made up from their names and the time. |
 | `internal/settings` | What an admin can set for the whole installation. |
+| `internal/pretend` | Machines that are not there, for the tests: SSH servers and BMCs that answer as they are told. |
 | `internal/webui` | Serves the built pages, which `web/` makes. |
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `cmd/dcimsum-demo`, `web/demo` | [The demo](../docs/architecture.md#the-demo): the server compiled for a browser, what carries the requests of the pages to it, and what puts the site together. What a browser has not is in the files ending in `_js.go`. |

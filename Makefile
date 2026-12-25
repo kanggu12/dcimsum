@@ -5,9 +5,9 @@ STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 GORELEASER := github.com/goreleaser/goreleaser/v2@v2.19.0
 
-# The tests that need something running beside them: the lab, real sshd servers, a NetBox.
+# The tests that need something running beside them: the lab, real sshd servers, a NetBox, an openDCIM.
 # Vetted and linted with the rest, so that they still build; run by their own scripts.
-TAGS := lab,ssh,netbox,vault,sso,messenger,jira
+TAGS := lab,ssh,netbox,opendcim,vault,sso,messenger,jira
 
 .PHONY: build web check fmt tidy vet lint test webcheck throwaway vuln notices badges snapshot clean
 
