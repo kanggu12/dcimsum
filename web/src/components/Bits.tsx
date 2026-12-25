@@ -2,7 +2,7 @@
 import { withCode } from "./Code";
 import { Logo } from "./Logo";
 import { ChevronLeft, ChevronRight, Power } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
@@ -47,21 +47,54 @@ export function PowerMark({ state, stale, sign, size = 12 }: { state?: string; s
 
 // PageHead is a page's title, a line of facts, and the page's actions on the right.
 export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const under = useUnder(row, !!actions);
   return (
     <div className="pt-[21px] pb-4">
       {/* 21 px over the row: the title's capitals then stand as far under the bar as the first
           pane stands under their foot (26 px each). */}
       {/* The title and the actions on one row, their middles on one line; the title takes the
           room left by the actions, but never less than 240 px. The facts under both; on a narrow
-          screen they follow the title, which they belong to, and the actions come last. */}
-      <div className="flex flex-wrap items-center gap-x-6">
+          screen, or where the actions take the title's room, they follow the title, which they belong to, and the
+          actions come last. */}
+      <div ref={row} className="flex flex-wrap items-center gap-x-6">
         <h1 className="min-h-[30px] min-w-0 flex-[1_1_240px] content-center">{title}</h1>
-        {actions && <div className="order-3 mt-3 flex basis-full flex-wrap items-center gap-3 md:order-none md:mt-0 md:basis-auto">{actions}</div>}
+        {actions && <div data-actions className={`order-3 mt-3 flex basis-full flex-wrap items-center gap-3 ${under ? "" : "md:order-none md:mt-0 md:basis-auto"}`}>{actions}</div>}
         {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
     </div>
   );
 }
+
+// useUnder is whether the actions of a head have to stand under its facts: beside the title they would leave it too little
+// to be read in. Put where they broke by themselves, they stood between the title and the facts.
+function useUnder(row: RefObject<HTMLElement | null>, some: boolean): boolean {
+  const [under, setUnder] = useState(false);
+  useLayoutEffect(() => {
+    const box = row.current;
+    const actions = box?.querySelector<HTMLElement>(":scope > [data-actions]");
+    const h1 = box?.querySelector("h1");
+    if (!box || !actions || !h1) return;
+    const read = () => {
+      const buttons = [...actions.children].map((c) => c.getBoundingClientRect().width).filter((w) => w > 0);
+      const wide = buttons.reduce((a, w) => a + w + 12, -12);
+      // The title as long as it is, of which a name that is cut says only a part.
+      const words = document.createRange();
+      words.selectNodeContents(h1);
+      const cut = [...h1.querySelectorAll<HTMLElement>("*")].reduce((a, e) => Math.max(a, getComputedStyle(e).textOverflow === "ellipsis" ? e.scrollWidth - e.clientWidth : 0), 0);
+      const title = Math.min(MOST_TITLE, Math.max(240, words.getBoundingClientRect().width + cut));
+      setUnder(box.clientWidth < wide + 24 + title);
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    // Words that come later make either of them wider.
+    [box, h1, actions].forEach((e) => ro.observe(e));
+    return () => ro.disconnect();
+  }, [row, some]);
+  return under;
+}
+// A longer name than this is cut beside the actions too.
+const MOST_TITLE = 420;
 
 // Under is the title of a page that stands under another: the way back to that one, then what this one is of; while that is
 // on its way (waiting) a block stands in its place, and where there is none the way back stands alone.

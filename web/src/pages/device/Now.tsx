@@ -437,6 +437,7 @@ export function Now() {
   const rows = rowsOf(cells);
   const both = doubled(rows.map((r) => r.cell));
   const one = cells.reduce((a, c) => a + (c.wide ? 2 : 1), 0);
+  const row = inOne[one];
   if (cells.length === 0 && d.issues.length === 0 && d.nodes.length === 0 && !silent && !unlisted) return null;
   return (
     <section className="panel @container mb-4 overflow-hidden">
@@ -462,9 +463,9 @@ export function Now() {
       )}
       {/* Cells of one ruled grid: each draws the line at its right and its foot, and the last ones'
           fall outside the pane and are cut. */}
-      <ul hidden={cells.length === 0} data-flow className={`-mr-px -mb-px grid border-t border-line-soft @min-[560px]:grid-cols-2 @min-[1100px]:grid-cols-12 ${one <= 8 ? "@min-[2000px]:grid-cols-(--one)" : ""}`} style={{ "--one": `repeat(${one}, minmax(0, 1fr))` } as CSSProperties}>
+      <ul hidden={cells.length === 0} data-flow className={`-mr-px -mb-px grid border-t border-line-soft @min-[560px]:grid-cols-2 @min-[1180px]:grid-cols-12 ${row?.grid ?? ""}`} style={{ "--one": `repeat(${one}, minmax(0, 1fr))` } as CSSProperties}>
         {rows.map(({ cell: c, span }, i) => (
-          <li key={c.key} className={`border-r border-b border-line-soft ${spans[span]} ${both[i] ? "@min-[560px]:@max-[1100px]:col-span-2" : ""} ${one <= 8 ? (c.wide ? "@min-[2000px]:col-span-2" : "@min-[2000px]:col-span-1") : ""}`}>
+          <li key={c.key} className={`border-r border-b border-line-soft ${spans[span]} ${both[i] ? "@min-[560px]:@max-[1180px]:col-span-2" : ""} ${row ? (c.wide ? row.two : row.one) : ""}`}>
             {/* Most lead to their graphs, and one without any to the table it is out of. */}
             <Link to={c.to.startsWith("../") ? `/devices/${d.id}/${c.to.slice(3)}` : `/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
               <span className="flex items-center gap-2 text-ink-3">
@@ -516,7 +517,16 @@ function Air({ v, way, colour }: { v: number; way: string; colour: string }) {
 }
 
 // How many of the twelve columns of a wide screen a cell takes.
-const spans: Record<number, string> = { 2: "@min-[1100px]:col-span-2", 3: "@min-[1100px]:col-span-3", 4: "@min-[1100px]:col-span-4", 6: "@min-[1100px]:col-span-6", 12: "@min-[1100px]:col-span-12" };
+const spans: Record<number, string> = { 2: "@min-[1180px]:col-span-2", 3: "@min-[1180px]:col-span-3", 4: "@min-[1180px]:col-span-4", 6: "@min-[1180px]:col-span-6", 12: "@min-[1180px]:col-span-12" };
+
+// From which width on so many columns stand in one row: 350 px for each, which the dial of the processors needs with its
+// words beside it in one line.
+const inOne: Record<number, { grid: string; one: string; two: string } | undefined> = {
+  5: { grid: "@min-[1750px]:grid-cols-(--one)", one: "@min-[1750px]:col-span-1", two: "@min-[1750px]:col-span-2" },
+  6: { grid: "@min-[2100px]:grid-cols-(--one)", one: "@min-[2100px]:col-span-1", two: "@min-[2100px]:col-span-2" },
+  7: { grid: "@min-[2450px]:grid-cols-(--one)", one: "@min-[2450px]:col-span-1", two: "@min-[2450px]:col-span-2" },
+  8: { grid: "@min-[2800px]:grid-cols-(--one)", one: "@min-[2800px]:col-span-1", two: "@min-[2800px]:col-span-2" },
+};
 
 // Rate is a way's traffic as a figure, with a block in the colour the way has in the graph.
 function Rate({ v, way, colour }: { v: number; way: string; colour: string }) {
