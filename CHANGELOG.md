@@ -39,6 +39,8 @@ cut leaves no gap in the graphs.
   it when it is not run with `sudo sh`. It installed the old one once more and said that all was well.
 - The install script says how to bring a gateway up to date, and offers no server on a machine that is there for its
   gateway.
+- The install script tries a download again when a server is busy, gives up after a minute when none answers, and says
+  how a proxy gets past `sudo`.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
 

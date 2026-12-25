@@ -71,6 +71,19 @@ keep_running() {
   if unit dcimsum-gateway; then say "bring the gateway up to date with: $cmd gateway install"; fi
 }
 
+# get downloads a file of the release into $tmp. A server that is busy for a moment is asked again, and
+# one that does not answer is given up after a minute. The way out may be through a proxy alone: curl
+# takes that from HTTPS_PROXY, and sudo passes none of the terminal's variables on to the script.
+get() {
+  # shellcheck disable=SC2086 # the options are words of their own
+  if curl $from -fsSL --connect-timeout 15 --retry 3 "$base/$version/$1" -o "$tmp/$1"; then return 0; fi
+  why="could not download $1"
+  if [ -n "${SUDO_USER:-}" ] && [ -z "${HTTPS_PROXY:-}${https_proxy:-}" ]; then
+    why="$why; sudo does not pass a proxy on: where there is one, end the command with | sudo HTTPS_PROXY=\"\$HTTPS_PROXY\" sh"
+  fi
+  fail "$why"
+}
+
 # add_to_path puts a folder, written as the shell reads it, on the PATH of the terminals opened
 # from now on: a line in the start-up file of each shell that may open one. The PATH of the
 # terminal the script runs in is not the script's to change. The line
@@ -201,10 +214,8 @@ install_dcimsum() {
   trap 'exit 143' TERM
 
   say "downloading $archive"
-  # shellcheck disable=SC2086 # the options are words of their own
-  curl $from -fsSL "$base/$version/$archive" -o "$tmp/$archive" || fail "could not download $archive"
-  # shellcheck disable=SC2086
-  curl $from -fsSL "$base/$version/$sums" -o "$tmp/$sums" || fail "could not download $sums"
+  get "$archive"
+  get "$sums"
 
   # Refuse a download whose checksum does not match the release's list.
   want=$(grep " $archive\$" "$tmp/$sums" | cut -d' ' -f1)

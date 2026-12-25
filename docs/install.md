@@ -50,6 +50,9 @@ in, `export PATH="$HOME/.local/bin:$PATH"` does it (for csh the script prints it
 curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/vX.Y.Z/dcimsum-X.Y.Z-linux-installer.sh | DCIMSUM_BIN_DIR=/opt/dcimsum/bin sh
 ```
 
+Behind a proxy that is named in `HTTPS_PROXY`, `sudo` has to be given it, as it passes on none of the terminal's
+variables: `| sudo HTTPS_PROXY="$HTTPS_PROXY" sh`.
+
 Then start it with `dcimsum serve` to try it, and open the link it prints ([the first start](#the-first-start)). To keep
 it running, make it [a systemd service](#as-a-systemd-service).
 
