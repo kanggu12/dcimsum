@@ -86,11 +86,27 @@ func (w *waysOut) stays(d *model.Device, source, class string, at *model.Millis,
 	if !needsPerson(class) || at == nil || now.Sub(at.Time()) >= fullRetry {
 		return false
 	}
-	if class == GatewayRefused {
+	switch class {
+	case GatewayRefused:
 		id, g := w.of(d, source)
 		return g != nil && at.Time().After(w.m.gateways.Since(id))
+	case ReachUnconfirmed:
+		return d.ReachUnconfirmed
 	}
 	return true
+}
+
+// confirmed is whether the last reading of a side was not made for want of an admin who confirms how the device is
+// reached, and one has since. Whoever pressed the button is waiting: it is read at the next look, and not once it is due.
+func (m *Manager) confirmed(d *model.Device, k runKey, class string, at *model.Millis) bool {
+	if class != ReachUnconfirmed || d.ReachUnconfirmed || at == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, busy := m.running[k]
+	// The one that failed is the last that was started, unless another one is on its way or could not be stored.
+	return !busy && m.started[k].UnixMilli() <= int64(*at)
 }
 
 // open is whether a side of a device can be read now: its gateway is there, and has handed over what it read of it while
