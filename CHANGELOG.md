@@ -27,6 +27,8 @@ cut leaves no gap in the graphs.
 - `dcimsum gateways` adds, lists, changes and deletes them; the MCP tools are `list_gateways`, `save_gateway` and
   `delete_gateway`.
 - An access path and a BMC access path are given to several devices at once, under **Change** in the list of devices.
+- `dcimsum licenses` prints dcimsum's license and those of what it is built from, which the container image has in
+  `/usr/share/doc/dcimsum` too. Only the archives had them.
 - The list of devices by access path or by gateway, which the counts under **Access** lead to: `access_path` and
   `gateway` of `GET /devices`.
 

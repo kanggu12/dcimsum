@@ -32,6 +32,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 # The modules and what was compiled stay in the builder's cache, not in a layer.
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
+# The licenses, which the program prints.
+COPY licenses.go LICENSE ./
+COPY docs/THIRD_PARTY_NOTICES.md docs/
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY examples/ examples/
@@ -65,6 +68,8 @@ LABEL org.opencontainers.image.title="dcimsum" \
 # what is in it, into a new folder with mode 0755.
 COPY --from=data --chown=65532:65532 /out/ /
 COPY --from=build /out/dcimsum /usr/local/bin/dcimsum
+# Where those of the packages of the image below are, for who looks through its files.
+COPY LICENSE docs/THIRD_PARTY_NOTICES.md /usr/share/doc/dcimsum/
 ENV DCIMSUM_DATA=/data
 USER 65532:65532
 EXPOSE 8740

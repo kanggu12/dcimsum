@@ -248,10 +248,21 @@ jobs:
           want=$(sed -n 's/^toolchain go//p' go.mod)
           got=$(sed -n 's/^FROM .*golang:\([0-9.]*\)-.*/\1/p' Dockerfile)
           printf '%s\n%s\n' "$want" "$got" | sort -V -C || { echo "the Dockerfile's Go $got is older than go.mod's $want"; exit 1; }
-          same='^(FROM .*distroless|ENV|USER|EXPOSE|VOLUME|ENTRYPOINT|CMD)'
+          same='^(FROM .*distroless|COPY LICENSE docs|ENV|USER|EXPOSE|VOLUME|ENTRYPOINT|CMD)'
           diff <(grep -E "$same" Dockerfile) <(grep -E "$same" .github/Dockerfile)
       - name: docker build
         run: docker build -t ghcr.io/kanggu12/dcimsum:ci --build-arg VERSION=v0.0.0-ci .
+      # As files, for who looks through the image, and out of the program itself.
+      - name: the licenses are in the image
+        run: |
+          docker create --name look ghcr.io/kanggu12/dcimsum:ci
+          docker cp look:/usr/share/doc/dcimsum - | tar -xp -C "$RUNNER_TEMP"
+          docker rm look
+          # The image runs as a user without rights, who has to be able to look into the folder.
+          test "$(stat -c %a "$RUNNER_TEMP/dcimsum")" = 755
+          cat LICENSE <(echo) docs/THIRD_PARTY_NOTICES.md >"$RUNNER_TEMP/all"
+          cat "$RUNNER_TEMP/dcimsum/LICENSE" <(echo) "$RUNNER_TEMP/dcimsum/THIRD_PARTY_NOTICES.md" | cmp - "$RUNNER_TEMP/all"
+          docker run --rm ghcr.io/kanggu12/dcimsum:ci licenses | cmp - "$RUNNER_TEMP/all"
       # A variable that is not set must not reach the server as an empty one.
       - name: docker compose config
         run: |

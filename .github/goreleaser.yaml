@@ -80,6 +80,10 @@ checksum:
 dockers_v2:
   - ids: [linux]
     dockerfile: .github/Dockerfile
+    # The licenses, which have to go along with the program.
+    extra_files:
+      - LICENSE
+      - docs/THIRD_PARTY_NOTICES.md
     images:
       - ghcr.io/kanggu12/dcimsum
     tags:

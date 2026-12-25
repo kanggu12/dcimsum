@@ -27,7 +27,7 @@ web:
 check: fmt tidy vet lint test webcheck
 
 fmt:
-	@out=$$(gofmt -l cmd internal examples scripts); if [ -n "$$out" ]; then echo "not gofmt'ed:"; echo "$$out"; exit 1; fi
+	@out=$$(gofmt -l *.go cmd internal examples scripts); if [ -n "$$out" ]; then echo "not gofmt'ed:"; echo "$$out"; exit 1; fi
 
 # go.mod and go.sum name what the code uses, and nothing is changed here.
 tidy:

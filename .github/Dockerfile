@@ -1,5 +1,5 @@
 # The release image, built by goreleaser (.github/goreleaser.yaml) from the binaries it built:
-# its build context holds linux/amd64/dcimsum and linux/arm64/dcimsum, and nothing else.
+# its build context holds linux/amd64/dcimsum and linux/arm64/dcimsum and the licenses, and nothing else.
 #
 #   docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum
 #   docker logs dcimsum        the link that sets it up
@@ -25,6 +25,8 @@ ARG TARGETPLATFORM
 # what is in it, into a new folder with mode 0755.
 COPY --from=data --chown=65532:65532 /out/ /
 COPY $TARGETPLATFORM/dcimsum /usr/local/bin/dcimsum
+# Where those of the packages of the image below are, for who looks through its files.
+COPY LICENSE docs/THIRD_PARTY_NOTICES.md /usr/share/doc/dcimsum/
 ENV DCIMSUM_DATA=/data
 USER 65532:65532
 EXPOSE 8740

@@ -214,6 +214,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"remove-example", "-h"}, "Usage: dcimsum remove-example [flags]"},
 		{[]string{"version", "-h"}, "Usage: dcimsum version"},
 		{[]string{"openapi", "--help"}, "Usage: dcimsum openapi"},
+		{[]string{"licenses", "-h"}, "Usage: dcimsum licenses"},
 	} {
 		var out, errOut strings.Builder
 		code := run(c.args, strings.NewReader(""), &out, &errOut)
@@ -236,9 +237,9 @@ func TestEveryCommandsHelp(t *testing.T) {
 			t.Errorf("admin %s wrote %q", h, out.String())
 		}
 	}
-	// A word after version or openapi was passed over, and the command did something else
+	// A word after version, openapi or licenses was passed over, and the command did something else
 	// than was asked; now it is refused, and nothing is printed on standard output.
-	for _, cmd := range []string{"version", "openapi"} {
+	for _, cmd := range []string{"version", "openapi", "licenses"} {
 		var out, errOut strings.Builder
 		code := run([]string{cmd, "--json"}, strings.NewReader(""), &out, &errOut)
 		if code == 0 || out.Len() > 0 || !strings.Contains(errOut.String(), `"--json" is one more word`) {
