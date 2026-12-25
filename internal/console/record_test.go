@@ -23,6 +23,20 @@ type book struct {
 	fails int
 }
 
+// A port behind a gateway that is away is open again soon after that is back: what a machine prints as it starts is what
+// the log is for, and to ask a gateway that is not there costs nothing.
+func TestPauseOfAGateway(t *testing.T) {
+	away := collect.Errorf(collect.GatewayOffline, "the gateway Busan is not connected")
+	for _, n := range []int{1, 5, 100} {
+		if got := pauseAfter(away, n); got > 15*time.Second {
+			t.Errorf("after %d tries it rests for %s", n, got)
+		}
+	}
+	if got := pauseAfter(collect.Errorf(collect.Unreachable, "no answer"), 100); got < 5*time.Minute {
+		t.Errorf("one that does not answer is asked every %s", got)
+	}
+}
+
 func newBook(t *testing.T, w *world) *book {
 	t.Helper()
 	b := &book{got: map[int64]string{}}
