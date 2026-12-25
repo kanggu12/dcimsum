@@ -41,6 +41,8 @@ cut leaves no gap in the graphs.
   gateway.
 - The install script tries a download again when a server is busy, gives up after a minute when none answers, and says
   how a proxy gets past `sudo`.
+- Compose says of a release that there is not that it is not there. It looked for a Dockerfile to build it from; a build
+  from the source takes `deploy/compose/build.yaml` as well.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
 

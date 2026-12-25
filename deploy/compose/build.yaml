@@ -1,0 +1,11 @@
+# Beside compose.yaml at the top of the repository, for a dcimsum built from the source there:
+#
+#   docker compose -f compose.yaml -f deploy/compose/build.yaml up -d --build
+#
+# It is not in that file, which is used without the source: Compose would try to build what it cannot
+# pull, and would say of a release that there is not that it finds no Dockerfile.
+
+services:
+  dcimsum:
+    # The folder of the first file.
+    build: .

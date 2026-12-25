@@ -269,6 +269,9 @@ jobs:
           docker compose config --format json | jq -e '.services.dcimsum | .image == "ghcr.io/kanggu12/dcimsum:latest" and ([.environment[]] | all(. == null))'
           DCIMSUM_VERSION=1.2.3 DCIMSUM_PUBLIC_URL=https://dcim.example.com docker compose config --format json |
             jq -e '.services.dcimsum | .image == "ghcr.io/kanggu12/dcimsum:1.2.3" and .environment.DCIMSUM_PUBLIC_URL == "https://dcim.example.com"'
+          # A release that there is not is said to be missing, and not that there is no Dockerfile: only the file for it builds.
+          docker compose config --format json | jq -e '.services.dcimsum | has("build") | not'
+          docker compose -f compose.yaml -f deploy/compose/build.yaml config --format json | jq -e --arg here "$PWD" '.services.dcimsum.build.context == $here'
       # As the guide has it: the link in the log, the API answering, a backup put back.
       - name: docker compose up with the image just built
         env:

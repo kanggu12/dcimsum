@@ -12,10 +12,9 @@
 #   DCIMSUM_SECRET_KEY=...                            from `openssl rand -base64 32`
 #   DCIMSUM_DATABASE_URL=postgres://...               the data in PostgreSQL, MySQL or MariaDB
 #
-# deploy/compose/postgres.yaml is one with a PostgreSQL of its own.
-#
-# With the source beside it, `docker compose up -d --build` runs what the source says instead of
-# a release. docs/install.md and docs/running.md have the rest: every setting, updates, backups and restoring one.
+# deploy/compose/postgres.yaml is one with a PostgreSQL of its own, and deploy/compose/build.yaml runs
+# what the source beside it says instead of a release. docs/install.md and docs/running.md have the rest:
+# every setting, updates, backups and restoring one.
 
 # The name the volume and the container get, whatever the folder this file is in is called.
 name: dcimsum
@@ -23,8 +22,6 @@ name: dcimsum
 services:
   dcimsum:
     image: ghcr.io/kanggu12/dcimsum:${DCIMSUM_VERSION:-latest}
-    # Used only with --build, or when the image is nowhere to be had.
-    build: .
     ports:
       # 127.0.0.1:8740:8740 behind a reverse proxy on this machine: Docker opens a port to every
       # network otherwise, past the rules of most host firewalls.

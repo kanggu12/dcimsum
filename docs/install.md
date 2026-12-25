@@ -149,8 +149,8 @@ cd dcimsum
 docker build -t dcimsum --build-arg VERSION=vX.Y.Z .
 ```
 
-`docker compose up -d --build` in the same folder builds it and starts it. For a registry of your own, with both
-processors in one image:
+`docker compose -f compose.yaml -f deploy/compose/build.yaml up -d --build` in the same folder builds it and starts it.
+For a registry of your own, with both processors in one image:
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64 -t registry.example.com/dcimsum:X.Y.Z --build-arg VERSION=vX.Y.Z --push .
