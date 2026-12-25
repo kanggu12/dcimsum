@@ -264,12 +264,16 @@ func TestGatewayRenamesItsPath(t *testing.T) {
 	if r := a.do("GET", fmt.Sprintf("/access-paths/%d", own), nil); r.body["version"] != 1.0 {
 		t.Errorf("a change of the notes changed the path: %s", r.raw)
 	}
+	call("plant 2")
+	if got := names(); got != "plant 2, Behind the plant" {
+		t.Errorf("written in small letters: %s", got)
+	}
 	call("Plant 2, management")
 	if got := names(); got != "Plant 2, management, Behind the plant" {
 		t.Errorf("renamed: %s", got)
 	}
 	log := string(a.do("GET", "/audit?action=update", nil).want(t, 200).raw)
-	if strings.Count(log, `"entity":"access_path"`) != 1 || !strings.Contains(log, `"action":"access_path.update"`) {
+	if strings.Count(log, `"entity":"access_path"`) != 2 || !strings.Contains(log, `"action":"access_path.update"`) {
 		t.Errorf("the audit log: %s", log)
 	}
 	// The name is taken by another path: both stay.

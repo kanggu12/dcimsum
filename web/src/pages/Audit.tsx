@@ -248,7 +248,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
                 {!log.data && <SkeletonRows rows={12} cols={[{ w: 110 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
                 {items.map((e) => (
                   <tr key={e.id} className="cursor-default" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && setOpen(e)}>
-                    <td className="text-ink-2" title={formatTime(ctx, e.at, "long")}>
+                    <td className="text-ink-2 max-lg:max-w-[88px] max-lg:!whitespace-normal" title={formatTime(ctx, e.at, "long")}>
                       {formatTime(ctx, e.at)}
                     </td>
                     <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor || <span className="text-ink-3">{t("audit.system")}</span>}</td>

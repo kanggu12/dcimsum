@@ -218,14 +218,15 @@ function AddGateway({ names, onClose }: { names: string[]; onClose: () => void }
   const [withPath, setWithPath] = useState(true);
   const [made, setMade] = useState<Made | null>(null);
   // The one that was made when what comes after it failed: pressed again, it goes on from there.
-  const begun = useRef<Gateway | null>(null);
-  const taken = names.some((n) => n.toLowerCase() === f.name.trim().toLowerCase() && n !== begun.current?.name);
+  const begun = useRef<{ gateway: Gateway; sent: string } | null>(null);
+  const taken = names.some((n) => n.toLowerCase() === f.name.trim().toLowerCase() && n !== begun.current?.gateway.name);
   const state = useSave<Made>({
     run: async () => {
       const body = { ...f, name: f.name.trim(), description: f.description.trim() };
       const was = begun.current;
-      const gateway = was ? await call(api.PUT("/gateways/{id}", { params: { path: { id: was.id } }, body, headers: ifMatch(was.version) })) : await call(api.POST("/gateways", { body }));
-      begun.current = gateway;
+      // As it was sent before it is saved already, whatever became of the answer about its token.
+      const gateway = !was ? await call(api.POST("/gateways", { body })) : JSON.stringify(body) === was.sent ? was.gateway : await call(api.PUT("/gateways/{id}", { params: { path: { id: was.gateway.id } }, body, headers: ifMatch(was.gateway.version) }));
+      begun.current = { gateway, sent: JSON.stringify(body) };
       const { token } = await call(api.POST("/gateways/{id}/token", { params: { path: { id: gateway.id } } }));
       let path: Made["path"];
       // The gateway is there by now, and its token is shown this once: a path that cannot be made does not take that away.
@@ -413,6 +414,8 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
   const [first] = useState(g);
   const start = useMemo(() => shape(first), [first]);
   const [f, setF] = useState(start);
+  // What the next change is made from: one that went through and was not followed by its token moves it on.
+  const version = useRef(first.version);
   const [asking, setAsking] = useState<"delete" | "token" | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const again = () => void qc.invalidateQueries({ queryKey: ["gateways"] });
@@ -475,7 +478,7 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
   );
   async function renew() {
     // What was changed in the sheet is saved with it, as the sheet gives way to the command.
-    if (JSON.stringify(f) !== JSON.stringify(start)) await call(api.PUT("/gateways/{id}", { params: { path: { id: g.id } }, body: { ...f, name: f.name.trim(), description: f.description.trim() }, headers: ifMatch(first.version) }));
+    if (JSON.stringify(f) !== JSON.stringify(start)) version.current = (await call(api.PUT("/gateways/{id}", { params: { path: { id: g.id } }, body: { ...f, name: f.name.trim(), description: f.description.trim() }, headers: ifMatch(version.current) }))).version;
     const { token } = await call(api.POST("/gateways/{id}/token", { params: { path: { id: g.id } } }));
     again();
     setAsking(null);

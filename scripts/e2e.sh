@@ -41,10 +41,10 @@ tar -c -C "$work" dcimsum firstrun.mjs | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
   --network dcimsum-lab-mgmt \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 \
-  mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
+  mcr.microsoft.com/playwright:v1.66.1-noble sh -c '
     set -e
     mkdir /w && cd /w && tar -x
-    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >/dev/null 2>&1
+    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.66.1 >/dev/null 2>&1
     mkdir -p /w/out
     node firstrun.mjs >&2 || touch /w/out/FAILED
     tar -c -C /w/out .

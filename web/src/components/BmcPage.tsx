@@ -10,7 +10,7 @@ export function BmcPage({ device: d }: { device: S["Device"] }) {
   const { t } = useT();
   if (behindHosts(d))
     return (
-      <span className="ml-1 truncate font-sans text-xs text-ink-3" title={t("bmcctl.web.behind", { path: d.bmc_access_path_name })}>
+      <span className="min-w-0 truncate font-sans text-xs text-ink-3" title={t("bmcctl.web.behind", { path: d.bmc_access_path_name })}>
         {t("bmcctl.web.via", { path: d.bmc_access_path_name })}
       </span>
     );
