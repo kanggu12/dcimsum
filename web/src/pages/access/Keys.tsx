@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, call, type S } from "../../api/client";
-import { Empty, ErrorNote } from "../../components/Bits";
+import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
@@ -150,8 +150,10 @@ function KeyTable({
                   return (
                     <tr key={k.id}>
                       <td className={`mono max-lg:py-2 ${k.via ? "py-1.5" : ""} ${changed ? "text-bad" : ""}`}>
-                        {k.address}
-                        <span className="text-ink-3">:{k.port}</span>
+                        <Name title={`${k.address}:${k.port}`}>
+                          {k.address}
+                          <span className="text-ink-3">:{k.port}</span>
+                        </Name>
                         {k.via && <div className="text-xs text-ink-3">{t("access.keys.via", { via: wayOf(k) })}</div>}
                         {/* A phone or a tablet has no room for a column of it, and trusting a new key shows
                             both whole before it asks. */}

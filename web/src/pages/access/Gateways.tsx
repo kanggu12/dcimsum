@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useInfo } from "../../api/queries";
-import { Empty, ErrorNote } from "../../components/Bits";
+import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { CodeBlock, withCode } from "../../components/Code";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Field, Segmented, Toggle } from "../../components/Fields";
@@ -85,9 +85,10 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
               {!list.data && <SkeletonRows rows={2} cols={["", "", "hidden md:table-cell", "hidden xl:table-cell", last, "num hidden min-[1400px]:table-cell"]} />}
               {items.map((g) => (
                 <tr key={g.id} {...opens(g)}>
-                  {/* A long name is cut, or goes on once under itself on a phone: the state beside it is what the list is for. */}
-                  <td className="font-medium max-sm:py-2.5 max-sm:!whitespace-normal" title={[g.name.length > 14 && g.name, g.description].filter(Boolean).join("\n") || undefined}>
-                    <span className="break-words max-sm:line-clamp-2 max-sm:w-[108px] sm:block sm:max-w-[170px] sm:truncate lg:max-w-[240px] 2xl:max-w-[340px]">{g.name}</span>
+                  <td>
+                    <Name title={[g.name, g.description].filter(Boolean).join("\n")} className="font-medium">
+                      {g.name}
+                    </Name>
                   </td>
                   <td className="max-sm:py-2.5">
                     <span className="flex items-baseline gap-2.5">

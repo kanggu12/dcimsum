@@ -1963,6 +1963,53 @@
   .table :is(th, td):last-child {
     padding-right: var(--edge, 10px);
   }
+  /* What a row is of (Name, Bits.tsx). The column asks for all of the name and can do with little of it: the table
+     gives it what the others leave, and a short name stands as in any other column. The least it is cut to is the
+     cell's, more where something stands beside the name. */
+  .table td:has(> .name) {
+    min-width: 116px;
+  }
+  .table td:has(> .name > .name-by) {
+    min-width: 190px;
+  }
+  .name {
+    display: grid;
+    grid-template-columns: minmax(0, max-content);
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    align-items: center;
+    column-gap: 8px;
+  }
+  .name-of {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .name-by {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  @media (max-width: 639px) {
+    .name {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+      white-space: normal;
+    }
+    .table td:has(> .name),
+    .table td:has(> .name > .name-by) {
+      min-width: 104px;
+    }
+    .table td > .name:only-child {
+      padding-block: 8px;
+    }
+    .name-of {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+    }
+  }
   /* Numbers end where the words of the next column begin: with the room of two columns alone the two
      read as one, beside gaps five times as wide. What stands in the middle of its column has it already. */
   .table :is(th, td).num + :is(th, td):not(.num, .text-center) {

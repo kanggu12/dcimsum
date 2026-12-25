@@ -2,9 +2,9 @@
 // secret was last changed; a secret never comes back from the server, so the form can only replace one.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
-import { Empty, ErrorNote } from "../../components/Bits";
+import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, PasswordField } from "../../components/Fields";
@@ -46,8 +46,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
   const usedBy = (c: S["Credential"]) =>
     ([["rules", c.used_by_rules], ["devices", c.used_by - c.used_by_rules - c.used_by_paths], ["paths", c.used_by_paths]] as const)
       .filter(([, n]) => n > 0)
-      .map(([k, n]) => t(`access.used.${k}`, { n }))
-      .join(", ");
+      .map(([k, n]) => t(`access.used.${k}`, { n }));
   // Where each is kept is said only where one is kept elsewhere.
   const elsewhere = items.some((c) => c.store_id);
   // The credentials fade in where the skeleton stood, the first time they come.
@@ -81,13 +80,14 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                   onKeyDown={admin ? (e) => e.key === "Enter" && setEditing(c) : undefined}
                 >
                   <td>
-                    <span className="flex items-center gap-2">
-                      <span className="font-medium">{c.name}</span>
-                      {!c.has_secret && !(c.kind === "snmp_v3" && !c.auth_protocol) && <span className="tag tag-warn">{t(c.kind === "ssh_key" ? "access.no_key" : "access.no_secret")}</span>}
-                    </span>
+                    <Name title={c.name} className="font-medium" beside={!c.has_secret && !(c.kind === "snmp_v3" && !c.auth_protocol) && <span className="tag tag-warn">{t(c.kind === "ssh_key" ? "access.no_key" : "access.no_secret")}</span>}>
+                      {c.name}
+                    </Name>
                   </td>
                   <td className="text-ink-2">{t(`access.kind.${c.kind}`)}</td>
-                  <td className="mono hidden sm:table-cell">{c.username}</td>
+                  <td className="mono hidden sm:table-cell">
+                    <Name title={c.username}>{c.username}</Name>
+                  </td>
                   <td className="hidden text-ink-2 lg:table-cell">{c.kind.startsWith("ssh") ? t(`access.sudo.${c.sudo || "none"}`) : ""}</td>
                   {elsewhere && (
                     <td className="hidden max-w-[280px] text-ink-2 xl:table-cell">
@@ -103,7 +103,18 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                       )}
                     </td>
                   )}
-                  <td className="text-ink-2">{usedBy(c) || <span className="text-ink-3">{t("access.used.none")}</span>}</td>
+                  <td className="text-ink-2 max-lg:py-2 max-lg:!whitespace-normal">
+                    {/* Where the table is narrow it goes on under itself, between two of its counts and not within one. */}
+                    {usedBy(c).map((x, i, all) => (
+                      <Fragment key={x}>
+                        <span className="whitespace-nowrap">
+                          {x}
+                          {i < all.length - 1 && ","}
+                        </span>{" "}
+                      </Fragment>
+                    ))}
+                    {!usedBy(c).length && <span className="text-ink-3">{t("access.used.none")}</span>}
+                  </td>
                   <td className="hidden text-ink-2 md:table-cell">{c.last_used_at ? ago(ctx, c.last_used_at) : <span className="text-ink-3">{t("access.never_used")}</span>}</td>
                   <td className={`hidden md:table-cell ${c.old ? "text-warn" : "text-ink-2"}`}>{c.secret_at ? ago(ctx, c.secret_at) : ""}</td>
                 </tr>

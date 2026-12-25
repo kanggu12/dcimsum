@@ -6,6 +6,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
+import { Sk } from "./Skeleton";
 
 // The light each device status shows, like the LED on a front panel.
 export function StatusDot({ status }: { status: string }) {
@@ -59,6 +60,35 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
         {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
     </div>
+  );
+}
+
+// Under is the title of a page that stands under another: the way back to that one, then what this one is of; while that is
+// on its way (waiting) a block stands in its place, and where there is none the way back stands alone.
+export function Under({ to, of, waiting, children }: { to: string; of: string; waiting?: boolean; children?: ReactNode }) {
+  return (
+    <span className="[overflow-wrap:anywhere]">
+      <Link to={to} className="font-normal text-ink-3 hover:text-ink">
+        {of}
+      </Link>
+      {/* Not a slash: a network's own name ends in one ("/24"). */}
+      {(waiting || children) && <ChevronRight size={16} className="relative -top-px mx-2 inline-block align-middle text-ink-3" aria-hidden="true" />}
+      {waiting ? <Sk w={160} h={20} className="inline-block! align-middle" /> : children}
+    </span>
+  );
+}
+
+// Name is what a row of a list is of: whole while the table has the room, and cut before it pushes the columns beside it
+// out of the pane, with all of it in its title. On a phone it goes on once under itself. beside is what stands by it and is
+// never cut, as its tags.
+export function Name({ children, title, beside, className = "" }: { children: ReactNode; title?: string; beside?: ReactNode; className?: string }) {
+  return (
+    <span className="name">
+      <span className={`name-of ${className}`} title={title}>
+        {children}
+      </span>
+      {beside && <span className="name-by">{beside}</span>}
+    </span>
   );
 }
 
