@@ -50,6 +50,8 @@ export function Screen({ id, label, shown, restored, line, onTerm, ...on }: Scre
   };
   useEffect(() => {
     let gone = false;
+    // The keyboard waits here for the terminal, which takes a moment to come.
+    if (!restored && shown) host.current?.focus({ preventScroll: true });
     // With its typeface there before it measures a character.
     const faces = Promise.all(["400 13px", "500 13px"].map((f) => document.fonts.load(`${f} "JetBrains Mono"`, "A\u2502"))).catch(() => {});
     void Promise.all([loadTerm(), faces]).then(([m]) => {
@@ -103,5 +105,5 @@ export function Screen({ id, label, shown, restored, line, onTerm, ...on }: Scre
     term.current?.fit();
     term.current?.focus();
   }, [shown]);
-  return <div ref={host} role="region" aria-label={label} className="term min-h-0 min-w-0 flex-1 overflow-auto" />;
+  return <div ref={host} role="region" aria-label={label} tabIndex={-1} className="term min-h-0 min-w-0 flex-1 overflow-auto outline-none" onFocus={(e) => e.target === e.currentTarget && term.current?.focus()} />;
 }

@@ -229,8 +229,8 @@ function Shell({ me }: { me: S["Me"] }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      // A console has every key: Ctrl-K there cuts the rest of a line.
-      if (el.closest(".term")) return;
+      // A console has every key: Ctrl-K there cuts the rest of a line. So has one that is on its way.
+      if (el.closest(".term, [data-opening]")) return;
       const k = keyOf(e);
       if (k === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         e.preventDefault();

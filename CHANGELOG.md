@@ -41,6 +41,8 @@ cut leaves no gap in the graphs.
 
 - Two servers that were added while the network scan was still to sign in to them became four devices, each named by an
   address.
+- What was typed right after a press on **SSH console** pressed it again. That opened several consoles, and one with a
+  wrong password put the device's credential out of use at once.
 - A connection test gives how long each answer took, which was always 0 ms.
 - A device is read as soon as an admin has confirmed how it is reached. It waited for the next full reading, hours
   later.
