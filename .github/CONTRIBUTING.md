@@ -113,6 +113,7 @@ scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
 scripts/chart.sh                            # the Helm chart, with several versions of Helm
+test/gateway.sh dcimsum:ci                  # a gateway from that image, with the commands of its guide
 test/helm.sh dcimsum:ci                     # the chart on a kind cluster of yours that has this image loaded
 test/operators.sh dcimsum:ci                # the same with CloudNativePG and the Gateway API
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
@@ -126,7 +127,7 @@ The tests that need the lab, real SSH servers, a NetBox or an openDCIM are built
 and `opendcim`; the first lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to
 start the lab.
 
-`test/service.sh` installs and removes the service on a real systemd. It changes the machine it runs on, so it is for
+`test/service.sh` installs and removes the services of the server and of a gateway on a real systemd. It changes the machine it runs on, so it is for
 CI's runners and refuses to run anywhere else.
 
 `make check` is the first job of CI: gofmt, `go mod tidy`, `go vet`, staticcheck, shellcheck, the Go tests and the web

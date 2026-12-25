@@ -143,7 +143,7 @@ jobs:
           go-version: "1.26.x"
           check-latest: true
       # The runner is the one place here with a systemd: "dcimsum service install" and "remove" as
-      # root, and the first run in a terminal between them. No page is opened, so none are built.
+      # root, the same of a gateway beside it, and the first run in a terminal between them. No page is opened, so none are built.
       - name: test/service.sh
         run: |
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/dcimsum" ./cmd/dcimsum
@@ -334,6 +334,9 @@ jobs:
           docker compose stop dcimsum
           docker compose run --rm dcimsum restore "${backup##*/}"
           docker compose down --volumes
+      # Another program out of the same image: what connects to dcimsum from another network.
+      - name: test/gateway.sh
+        run: sh test/gateway.sh ghcr.io/kanggu12/dcimsum:ci
       # On a volume that is nearly full the health address fails, so that a monitor sees it, and
       # the one the chart's probes ask does not: the pages are where room is made.
       - name: a nearly full volume
@@ -356,7 +359,7 @@ jobs:
           wait: 120s
       - name: kind load
         run: kind load docker-image ghcr.io/kanggu12/dcimsum:ci --name dcimsum
-      # Installed, set up, its pod deleted, upgraded, restored and removed, as docs/kubernetes.md says.
+      # Installed, set up, its pod deleted, with a gateway beside it, upgraded, restored and removed, as docs/kubernetes.md says.
       - name: test/helm.sh
         run: sh test/helm.sh ghcr.io/kanggu12/dcimsum:ci
       # With the database of an operator and behind a Gateway.
