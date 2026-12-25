@@ -13,15 +13,24 @@ let going: ViewTransition | undefined;
 let under: Element | null = null;
 let listens = false;
 
+// How the parts of a page come that stands there already: a graph is drawn from its first reading on, a bar grows. In a page
+// that comes in whole they are whole as well: one motion at a time, and each of forty bars was a layer of its own to draw.
+const entrances = new Set(["wipe", "stand", "grow"]);
+
 // cross makes a change, softly.
 export function cross(change: () => void, how: How) {
   const root = document.documentElement;
   if (!("startViewTransition" in document) || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
   listen();
-  root.dataset.cross = how;
+  // A mark on the whole page has every element of it styled anew, and the theme has them all anyway.
+  if (how === "theme") root.dataset.cross = how;
   // The bar stands still over both, but for one that has something over it: that goes with the page.
-  root.toggleAttribute("data-bar", how === "page" && !document.querySelector("[aria-modal=true], .toast"));
-  const t = document.startViewTransition(change);
+  const bar = how === "page" && !document.querySelector("[aria-modal=true], .toast") ? document.querySelector(".bar") : null;
+  bar?.setAttribute("data-still", "");
+  const t = document.startViewTransition(() => {
+    change();
+    if (how === "page") for (const a of document.getAnimations()) if (entrances.has((a as CSSAnimation).animationName)) a.finish();
+  });
   going = t;
   // One that another change or a press ended early is no failure.
   t.ready.catch(() => {});
@@ -29,7 +38,7 @@ export function cross(change: () => void, how: How) {
     if (going !== t) return;
     going = undefined;
     delete root.dataset.cross;
-    root.removeAttribute("data-bar");
+    document.querySelector(".bar[data-still]")?.removeAttribute("data-still");
   };
   t.finished.then(over, over);
 }

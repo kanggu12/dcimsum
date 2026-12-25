@@ -225,7 +225,7 @@ function NavBlock({ pathname }: { pathname: string }) {
       ref={pill}
       aria-hidden="true"
       className="pointer-events-none absolute top-[10px] h-7 rounded-xs bg-[var(--primary)]"
-      style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
+      style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 260ms var(--glide), width 260ms var(--glide)" : "none" } : { display: "none" }}
     />
   );
 }

@@ -20,7 +20,7 @@ export default async function (t) {
         if (window.__seen !== s) return;
         const main = document.querySelector("main");
         s.frames++;
-        if (document.documentElement.dataset.cross === "page") s.crossed = true;
+        if (document.documentElement.matches(":active-view-transition")) s.crossed = true;
         if (!main?.innerText.trim()) s.bare++;
         const blocks = [...(main?.querySelectorAll(".skeleton") ?? [])].filter((x) => x.offsetWidth && Number(getComputedStyle(x).opacity) > 0.05).length;
         if (blocks) s.blocks++;
@@ -125,10 +125,10 @@ export default async function (t) {
     await page.locator("main h1").first().waitFor();
     await sleep(2500);
     // As long as a page takes to come over the other, that there is a middle to press in on a slow machine.
-    await page.addStyleTag({ content: "html[data-cross]::view-transition-old(root), html[data-cross]::view-transition-new(root) { animation-duration: 4s !important }" });
+    await page.addStyleTag({ content: "::view-transition-old(root), ::view-transition-new(root) { animation-duration: 4s !important }" });
     const middle = async (go) => {
       await go();
-      const on = await waitFor(() => page.evaluate(() => !!document.documentElement.dataset.cross && document.getAnimations().some((a) => a.effect?.pseudoElement?.startsWith("::view-transition") && a.currentTime > 0)), 3000);
+      const on = await waitFor(() => page.evaluate(() => document.getAnimations().some((a) => a.effect?.pseudoElement?.startsWith("::view-transition") && a.currentTime > 0)), 3000);
       return on || !(await can(page));
     };
     const press = async (locator) => {

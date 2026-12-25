@@ -512,9 +512,11 @@
     visibility: visible;
     opacity: 1;
   }
-  /* With the page that it belongs to, whose crossing has the desk in it. */
-  html[data-cross="page"] :is(.desk, .desk::after) {
-    transition: none;
+  /* With the page that it belongs to, where the one comes in over the other (lib/cross.ts). */
+  @supports (view-transition-name: none) {
+    .desk {
+      transition: none;
+    }
   }
   .desk[data-desk="units"] {
     background-image: var(--desk-units);
@@ -550,8 +552,10 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  /* Selected text in the ice of what is picked. */
-  ::selection {
+  /* Selected text in the ice of what is picked. Said of the body and not of everything: of the root as well, Chromium
+     styles every element anew whenever the root's own style changes, as at both ends of a crossing (lib/cross.ts). */
+  body::selection,
+  body ::selection {
     background: var(--ring);
   }
   :focus-visible {
@@ -2763,7 +2767,11 @@ a:hover > .logo .logo-lid {
   width: 30%;
   border-radius: 999px;
   background: var(--brand);
-  animation: fetching 1.1s var(--glide) infinite;
+  animation: fetching 1.1s var(--glide) infinite paused;
+}
+/* Not while it cannot be seen: the browser drew frame after frame for it. */
+.fetching[data-on="true"]::after {
+  animation-play-state: running;
 }
 @keyframes fetching {
   from {
@@ -2781,16 +2789,16 @@ a:hover > .logo .logo-lid {
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 360ms;
-  animation-timing-function: var(--glide);
-}
-html[data-cross="page"]::view-transition-old(root),
-html[data-cross="page"]::view-transition-new(root) {
   animation-duration: 200ms;
   animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
 }
+html[data-cross="theme"]::view-transition-old(root),
+html[data-cross="theme"]::view-transition-new(root) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--glide);
+}
 /* The bar is the same for all pages: over the two it is the one there is, with its block of ink on its way. */
-html[data-bar] .bar {
+.bar[data-still] {
   view-transition-name: bar;
 }
 ::view-transition-group(bar),

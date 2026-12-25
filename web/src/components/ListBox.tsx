@@ -7,10 +7,13 @@ import { useLocation, useNavigationType } from "react-router";
 // Where a list was, for each place in the history: going back to it goes there, as it does in a page that scrolls whole
 // (lib/softly.ts).
 const places = new Map<string, number>();
+// What stood above and under a list the last time, by its page: begun with that, the page is laid out once and not twice.
+const takenOf = new Map<string, number>();
 
 export function ListBox({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const [taken, setTaken] = useState(288);
+  const { key, pathname } = useLocation();
+  const [taken, setTaken] = useState(() => takenOf.get(pathname) ?? 288);
   useLayoutEffect(() => {
     const el = box.current;
     const panel = el?.parentElement;
@@ -20,7 +23,9 @@ export function ListBox({ children }: { children: ReactNode }) {
       const r = el.getBoundingClientRect();
       const above = r.top + window.scrollY;
       const under = panel.getBoundingClientRect().bottom - r.bottom;
-      setTaken(Math.round(above + under + 8));
+      const all = Math.round(above + under + 8);
+      takenOf.set(pathname, all);
+      setTaken(all);
     };
     measure();
     // What stands above the list has the page grow or shrink when it changes, and what stands
@@ -29,8 +34,7 @@ export function ListBox({ children }: { children: ReactNode }) {
     seen.observe(page);
     seen.observe(panel);
     return () => seen.disconnect();
-  }, []);
-  const { key } = useLocation();
+  }, [pathname]);
   const back = useNavigationType() === "POP";
   useLayoutEffect(() => {
     const el = box.current!;
