@@ -41,7 +41,8 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     const running = new Map<HTMLElement, Animation>();
     let seen = new Map<unknown, Seen>();
-    let width = box.clientWidth;
+    // Of the window with its scroll bar: one that comes with the rows of a page moves nothing to another place.
+    let width = window.innerWidth;
     let changed = -AFTER;
 
     const read = () => {
@@ -74,7 +75,7 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
     };
     const look = () => {
       const now = performance.now();
-      const wide = box.clientWidth;
+      const wide = window.innerWidth;
       if (wide !== width) changed = now;
       width = wide;
       const all = read();
