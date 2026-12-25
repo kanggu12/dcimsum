@@ -93,7 +93,14 @@ docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.i
 ```
 
 The image has a signed record as the archives do: `gh attestation verify oci://ghcr.io/kanggu12/dcimsum:X.Y.Z --repo
-kanggu12/dcimsum`.
+kanggu12/dcimsum`. It also has a list of what is in it (an SBOM, in the SPDX format) for each processor: the Go modules
+in the program and the Debian packages under it. What the web pages are made of is in the notices, which are in the image
+at `/usr/share/doc/dcimsum`:
+
+```sh
+docker buildx imagetools inspect ghcr.io/kanggu12/dcimsum:X.Y.Z --format '{{json .SBOM}}'
+docker run --rm ghcr.io/kanggu12/dcimsum:X.Y.Z licenses
+```
 
 ## Docker Compose
 
