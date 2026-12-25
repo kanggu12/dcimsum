@@ -3,18 +3,19 @@
 // lost theirs, and turn accounts off; what a provider says of its people is not changed here. The
 // server keeps at least one admin with a password here, and nobody can delete themselves.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
+import { Empty, ErrorNote, Name, PageHead, ProblemLine } from "../components/Bits";
 import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
-import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
+import { Combo, Field, PasswordField, SearchField, Segmented, Toggle } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
 import { InTeams, Places, Where, inOf, placeName, placesOf, type PlaceIn } from "../components/Where";
 import { ago, useT } from "../i18n";
+import { useListQuery } from "../lib/listquery";
 import { useProviders } from "./users/ProviderForm";
 import { Providers } from "./users/Providers";
 
@@ -29,56 +30,93 @@ export default function Users({ me }: { me: S["Me"] }) {
   const providers = useProviders();
   const from = (id: number | null) => providers.data?.items.find((p) => p.id === id)?.name;
   const list = useQuery({ queryKey: ["users"], queryFn: () => call(api.GET("/users")) });
-  const items = list.data?.items ?? [];
-  const admins = items.filter((u) => u.role === "admin" && !u.disabled).length;
+  const all = list.data?.items ?? [];
+  const admins = all.filter((u) => u.role === "admin" && !u.disabled).length;
+  const { params, q, text, setText, update, clear } = useListQuery();
+  const role = roles.find((r) => r === params.get("role")) ?? "";
+  const items = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    // By a role that somebody has in some place too: who may change something is looked for by it.
+    const has = (u: S["User"]) => !role || u.role === role || u.places.some((p) => p.role === role);
+    return all.filter((u) => has(u) && words.every((w) => `${u.display_name} ${u.username}`.toLowerCase().includes(w)));
+  }, [all, q, role]);
   // The people fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
   const people =
     list.error && !list.data ? (
       <ErrorNote error={list.error} retry={() => list.refetch()} />
     ) : (
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t("users.col.name")}</th>
-                <th>{t("users.col.role")}</th>
-                <th className="hidden lg:table-cell">{t("where.col")}</th>
-                <th className="hidden sm:table-cell">{t("users.col.last_login")}</th>
-                <th className="hidden md:table-cell">{t("users.col.language")}</th>
-              </tr>
-            </thead>
-            <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden lg:table-cell", "hidden sm:table-cell", "hidden md:table-cell"]} />}
-              {items.map((u) => (
-                <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
-                  <td>
-                    <span className="flex items-center gap-2.5">
-                      <span className={`font-medium ${u.disabled ? "text-ink-3" : ""}`}>{u.display_name || u.username}</span>
-                      {u.display_name && <span className="mono hidden text-ink-3 sm:inline">{u.username}</span>}
-                      {u.id === me.user.id && <span className="tag">{t("users.you")}</span>}
-                      {u.provider_id && <span className="tag">{from(u.provider_id) ?? t("idp.one")}</span>}
-                      {u.disabled && <span className="tag">{t("users.disabled")}</span>}
-                    </span>
-                  </td>
-                  <td className={u.disabled ? "text-ink-3" : "text-ink-2"}>{t(`role.${u.role}`)}</td>
-                  <td className="hidden lg:table-cell">
-                    <Seen user={u} />
-                  </td>
-                  <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
-                    {u.last_login_at ? ago(ctx, u.last_login_at) : <span className="text-ink-3">{t("users.never")}</span>}
-                  </td>
-                  <td className="hidden text-ink-2 md:table-cell">
-                    {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("users.browser_language")}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {list.data && items.length === 0 && <Empty title={t("users.none")} />}
+      <>
+        <div className="mb-3 flex flex-wrap items-center gap-2.5">
+          <SearchField label={t("users.search")} text={text} setText={setText} className="w-full" />
+          <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none">
+            <Combo value={role} label={t("users.col.role")} onChange={(v) => update({ role: v })} options={[{ value: "" as typeof role, label: t("users.any_role") }, ...roles.map((r) => ({ value: r as typeof role, label: t(`role.${r}`) }))]} />
+          </div>
+          {(q || role) && (
+            <button className="btn btn-quiet" onClick={clear}>
+              <X size={14} /> {t("devices.clear_filters")}
+            </button>
+          )}
         </div>
-      </div>
+        <div className="panel overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t("users.col.name")}</th>
+                  <th>{t("users.col.role")}</th>
+                  <th className="hidden lg:table-cell">{t("where.col")}</th>
+                  <th className="hidden sm:table-cell">{t("users.col.last_login")}</th>
+                  <th className="hidden md:table-cell">{t("users.col.language")}</th>
+                </tr>
+              </thead>
+              <tbody className={arrive}>
+                {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden lg:table-cell", "hidden sm:table-cell", "hidden md:table-cell"]} />}
+                {items.map((u) => (
+                  <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
+                    <td>
+                      <Name
+                        title={[u.display_name, u.username].filter(Boolean).join("\n")}
+                        beside={
+                          (u.id === me.user.id || u.provider_id || u.disabled) && (
+                            <>
+                              {u.id === me.user.id && <span className="tag">{t("users.you")}</span>}
+                              {u.provider_id && <span className="tag">{from(u.provider_id) ?? t("idp.one")}</span>}
+                              {u.disabled && <span className="tag">{t("users.disabled")}</span>}
+                            </>
+                          )
+                        }
+                      >
+                        <span className={`font-medium ${u.disabled ? "text-ink-3" : ""}`}>{u.display_name || u.username}</span>
+                        {u.display_name && <span className="mono ml-2.5 text-ink-3 max-sm:hidden">{u.username}</span>}
+                      </Name>
+                    </td>
+                    <td className={`${u.disabled ? "text-ink-3" : "text-ink-2"} ${there(u).length ? "max-lg:py-1.5" : ""}`}>
+                      {t(`role.${u.role}`)}
+                      {/* Where there is no room for the places, that somebody may do something else in some of them. */}
+                      {there(u).map(([r, n]) => (
+                        <div key={r} className="text-xs text-ink-3 lg:hidden">
+                          {t("users.role_in", { role: t(`role.${r}`), n })}
+                        </div>
+                      ))}
+                    </td>
+                    <td className="hidden lg:table-cell">
+                      <Seen user={u} />
+                    </td>
+                    <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
+                      {u.last_login_at ? ago(ctx, u.last_login_at) : <span className="text-ink-3">{t("users.never")}</span>}
+                    </td>
+                    <td className="hidden text-ink-2 md:table-cell">
+                      {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("users.browser_language")}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {list.data && items.length === 0 && <Empty title={t(all.length ? "users.none_match" : "users.none")} />}
+          </div>
+        </div>
+      </>
     );
   return (
     <>
@@ -91,7 +129,7 @@ export default function Users({ me }: { me: S["Me"] }) {
             !list.error && <SkText w={120} />
           ) : (
             <>
-              <span>{t("users.count", { n: items.length })}</span>
+              <span>{t("users.count", { n: all.length })}</span>
               <span>{t("users.admins", { n: admins })}</span>
             </>
           )
@@ -131,10 +169,16 @@ export default function Users({ me }: { me: S["Me"] }) {
   );
 }
 
-// Seen is what somebody sees: everything, or the places and the teams that they are given.
+// there are the other roles that somebody has in some places, each with the number of them.
+function there(u: S["User"]): [role: string, n: number][] {
+  return roles.map((r): [string, number] => [r, u.places.filter((p) => p.role === r && r !== u.role).length]).filter(([, n]) => n > 0);
+}
+
+// Seen is what somebody sees: everything, or the places and the teams that they are given. A place where they may do
+// something else than the role beside it says so.
 function Seen({ user: u }: { user: S["User"] }) {
   const { t } = useT();
-  const names = [...u.places.map((p) => `${placeName(p)}${u.everywhere ? ` (${t(`role.${p.role}`)})` : ""}`), ...(u.everywhere ? [] : u.teams.map((x) => t("where.team", { name: x.name })))];
+  const names = [...u.places.map((p) => `${placeName(p)}${u.everywhere || p.role !== u.role ? ` (${t(`role.${p.role}`)})` : ""}`), ...(u.everywhere ? [] : u.teams.map((x) => t("where.team", { name: x.name })))];
   const all = u.everywhere ? [t("where.all"), ...names] : names;
   if (!all.length) return <span className="text-ink-3">{t("where.nothing")}</span>;
   return (
