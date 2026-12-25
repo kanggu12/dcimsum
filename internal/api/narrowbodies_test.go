@@ -192,7 +192,7 @@ func replacements(w *world, issue, order, step, found int64) []change {
 		{op: "createDevice", method: "POST", path: "/devices", body: server("nd", 30)},
 		{op: "createDevices", method: "POST", path: "/devices/batch", body: m("reservations", list(), "items", list(server("ne", 31)))},
 		{op: "moveDevices", method: "POST", path: "/devices/move", body: m("reservations", list(), "items", list(m("id", device, "version", 0, "rack_id", open, "position_u", 20)))},
-		{op: "bulkUpdateDevices", method: "POST", path: "/devices/bulk", body: m("items", list(m("id", device, "version", 0)), "set", m("team_id", nil, "access_path_id", nil))},
+		{op: "bulkUpdateDevices", method: "POST", path: "/devices/bulk", body: m("items", list(m("id", device, "version", 0)), "set", m("team_id", nil, "access_path_id", nil, "bmc_access_path_id", nil))},
 		{op: "createWorkOrder", method: "POST", path: "/work-orders", body: m("title", "nw", "assignee_id", nil, "quiet_time_id", nil)},
 		{op: "createQuietTime", method: "POST", path: "/quiet-times", body: m("device_ids", list(device), "rack_ids", list(open), "room_ids", list(hall), "ends_at", soon(), "reason", "r")},
 		{op: "createQuietTime", method: "POST", path: "/quiet-times", body: m("device_id", device, "ends_at", soon(), "reason", "r")},

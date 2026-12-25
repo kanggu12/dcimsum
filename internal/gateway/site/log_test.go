@@ -87,8 +87,9 @@ func TestLogKeeps(t *testing.T) {
 		t.Errorf("another reading than was kept: %v", err)
 	}
 	put(t, l, 3, now)
-	if s := l.state(); s.Waiting != 5 || s.WaitingFrom != now.UnixMilli() {
-		t.Errorf("%+v", s)
+	// Since when is worked out from how long the machine is up, and may be off by the moment between the two clocks.
+	if s := l.state(); s.Waiting != 5 || time.UnixMilli(s.WaitingFrom).Sub(now).Abs() > 100*time.Millisecond {
+		t.Errorf("%+v, and not since %d", s, now.UnixMilli())
 	}
 	for _, f := range files(t, dir) {
 		if b, _ := os.ReadFile(f); bytes.Contains(b, []byte("never kept")) {
