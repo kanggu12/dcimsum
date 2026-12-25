@@ -62,7 +62,11 @@ func (r *Reader) Answers(ctx context.Context, t collect.BMCTarget) bool {
 	if err != nil {
 		return false
 	}
-	conn, err := (&net.Dialer{Timeout: exchangeTimeout}).DialContext(ctx, "udp", net.JoinHostPort(host, strconv.Itoa(port)))
+	dial := (&net.Dialer{Timeout: exchangeTimeout}).DialContext
+	if t.Gateway != nil {
+		dial = t.Gateway.Dial
+	}
+	conn, err := dial(ctx, "udp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return false
 	}

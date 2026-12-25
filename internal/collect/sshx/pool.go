@@ -51,7 +51,7 @@ const (
 // chain is the connections through one list of hosts.
 type chain struct {
 	key   string
-	hops  []collect.Hop
+	path  collect.Path
 	slots chan struct{}
 	// lock is held while connecting, so that the devices waiting for a chain connect it once.
 	// It is a channel and not a mutex so that a run waits for it only as long as its own time.
@@ -71,11 +71,15 @@ func newPool() *pool {
 	return &pool{chains: map[string]*chain{}, fails: map[string]failure{}, dial: d.DialContext, idle: IdleClose, slots: ChannelsPerChain}
 }
 
-// chainKey names a chain by its hosts and who signs in to them. The secrets are hashed into
+// chainKey names a chain by where it begins, its hosts and who signs in to them. The secrets are hashed into
 // it: a fixed credential is a new chain, so a remembered failure of the old one does not apply.
-func chainKey(hops []collect.Hop) string {
+func chainKey(p collect.Path) string {
 	h := sha256.New()
-	for _, hop := range hops {
+	if p.Gateway != nil {
+		// The same address is another machine behind another gateway.
+		h.Write([]byte("gateway:" + strconv.FormatInt(p.Gateway.ID, 10) + "\n"))
+	}
+	for _, hop := range p.Hops {
 		for _, part := range [][]byte{[]byte(hop.Address), []byte(strconv.Itoa(hop.Port)), []byte(hop.Auth.Username),
 			[]byte(hop.Auth.Password), hop.Auth.PrivateKey, hop.Auth.Passphrase} {
 			// The length first, so that no two lists of parts write the same bytes.
@@ -125,9 +129,17 @@ func (ch *chain) close() {
 	ch.clients = nil
 }
 
-// take gets the chain for hosts and holds it, connected; put gives it back.
-func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKeys) (*chain, *ssh.Client, error) {
-	key := chainKey(hops)
+// first opens the TCP connection that a way begins with: from its gateway, or from here.
+func (p *pool) first(ctx context.Context, g *collect.Gateway, address string) (net.Conn, error) {
+	if g != nil {
+		return g.Dial(ctx, "tcp", address)
+	}
+	return p.dial(ctx, "tcp", address)
+}
+
+// take gets the chain for the hosts of a path and holds it, connected; put gives it back.
+func (p *pool) take(ctx context.Context, path collect.Path, keys collect.HostKeys) (*chain, *ssh.Client, error) {
+	key := chainKey(path)
 	p.mu.Lock()
 	if f, ok := p.fails[key]; ok {
 		if time.Now().Before(f.until) {
@@ -138,7 +150,7 @@ func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKe
 	}
 	ch := p.chains[key]
 	if ch == nil {
-		ch = &chain{key: key, hops: hops, slots: make(chan struct{}, p.slots), lock: make(chan struct{}, 1)}
+		ch = &chain{key: key, path: path, slots: make(chan struct{}, p.slots), lock: make(chan struct{}, 1)}
 		p.chains[key] = ch
 	}
 	ch.users++
@@ -177,11 +189,13 @@ func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKe
 		p.put(ch)
 		return nil, nil, f.err
 	}
-	clients, seen, err := p.connect(ctx, hops, keys)
+	lost := path.Gateway.Noted()
+	clients, seen, err := p.connect(ctx, path, keys)
 	if err != nil {
 		p.put(ch)
-		// A run that was stopped says nothing about the host: it is not remembered.
-		if ctx.Err() == nil {
+		// A run that was stopped says nothing about the host: it is not remembered. Neither does one whose gateway was
+		// away or was lost meanwhile.
+		if ctx.Err() == nil && collect.ClassOf(err) != collect.GatewayOffline && !lost() {
 			memory := otherFailureMemory
 			if collect.ClassOf(err) == collect.AuthFailed || collect.ClassOf(err) == collect.HostKeyChanged {
 				memory = authFailureMemory
@@ -241,7 +255,8 @@ func (ch *chain) drop(last *ssh.Client) {
 }
 
 // connect signs in to each host in turn, each through the one before.
-func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.HostKeys) ([]*ssh.Client, []*seenKey, error) {
+func (p *pool) connect(ctx context.Context, path collect.Path, keys collect.HostKeys) ([]*ssh.Client, []*seenKey, error) {
+	hops := path.Hops
 	var clients []*ssh.Client
 	var seen []*seenKey
 	fail := func(i int, err error) ([]*ssh.Client, []*seenKey, error) {
@@ -257,7 +272,7 @@ func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.Hos
 		// sign-in; the chain as a whole has the run's time.
 		if i == 0 {
 			dial = func(ctx context.Context) (net.Conn, error) {
-				return dialWithin(ctx, dialTimeout, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
+				return dialWithin(ctx, dialTimeout, func(ctx context.Context) (net.Conn, error) { return p.first(ctx, path.Gateway, target) })
 			}
 		} else {
 			prev := clients[i-1]
@@ -266,7 +281,7 @@ func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.Hos
 			}
 		}
 		// Each host's key is checked as reached through the hosts before it.
-		key := &seenKey{HostKeys: collect.KeysVia(keys, hops[:i])}
+		key := &seenKey{HostKeys: collect.KeysVia(keys, path.Part(i))}
 		var check collect.HostKeys = key
 		if key.HostKeys == nil {
 			check = nil
@@ -293,7 +308,7 @@ func (ch *chain) trusted(ctx context.Context, keys collect.HostKeys) (bool, erro
 		if k.HostKeys == nil {
 			continue
 		}
-		if yes, err := trusted(ctx, collect.KeysVia(keys, ch.hops[:i]), ch.hops[i].Address, ch.hops[i].Port, k.keyType, k.key); err != nil || !yes {
+		if yes, err := trusted(ctx, collect.KeysVia(keys, ch.path.Part(i)), ch.path.Hops[i].Address, ch.path.Hops[i].Port, k.keyType, k.key); err != nil || !yes {
 			return false, err
 		}
 	}
@@ -310,9 +325,9 @@ func (ch *chain) end() {
 // dialThrough opens a TCP connection to address through a chain, holding one of its slots until
 // the connection is closed. A chain whose connection died since it was last used is connected
 // again once.
-func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect.HostKeys, address string) (net.Conn, error) {
+func (p *pool) dialThrough(ctx context.Context, path collect.Path, keys collect.HostKeys, address string) (net.Conn, error) {
 	for attempt := 0; ; attempt++ {
-		ch, last, err := p.take(ctx, hops, keys)
+		ch, last, err := p.take(ctx, path, keys)
 		if err != nil {
 			return nil, err
 		}

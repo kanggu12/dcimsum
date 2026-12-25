@@ -160,7 +160,21 @@ func dialAs(ctx context.Context, t collect.SNMPTarget, vlan string) (*client, fu
 			g.ContextName = "vlan-" + vlan
 		}
 	}
-	if err := g.Connect(); err != nil {
+	if t.Gateway != nil {
+		// The library makes its own socket and has no other way to begin. One towards this machine sends nothing, and the
+		// one that is asked over takes its place.
+		conn, err := t.Gateway.Dial(ctx, "udp", net.JoinHostPort(t.Address, strconv.Itoa(t.Port)))
+		if err != nil {
+			return nil, nil, failure(err, nil)
+		}
+		g.Target = "127.0.0.1"
+		if err := g.Connect(); err != nil {
+			conn.Close()
+			return nil, nil, failure(err, nil)
+		}
+		g.Conn.Close()
+		g.Target, g.Conn = t.Address, conn
+	} else if err := g.Connect(); err != nil {
 		return nil, nil, failure(err, nil)
 	}
 	c := &client{ctx: ctx, g: g, conn: &listener{Conn: g.Conn}, rows: manyRows}

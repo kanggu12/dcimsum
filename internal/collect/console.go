@@ -252,7 +252,7 @@ func (m *Manager) bmcShell(t *bmcTarget, port int) (*SSHTarget, error) {
 	if err != nil || len(ways) == 0 {
 		return nil, Errorf(NotConfigured, "the BMC address of %s is not an address", t.target.Name)
 	}
-	return &SSHTarget{DeviceID: t.target.DeviceID, Name: t.target.Name, Address: ways[0].Host, Port: port, Hops: t.hops,
+	return &SSHTarget{DeviceID: t.target.DeviceID, Name: t.target.Name, Address: ways[0].Host, Port: port, Gateway: t.path.Gateway, Hops: t.path.Hops,
 		Auth: Auth{Username: t.target.Username, Password: t.target.Password}, Sudo: "none"}, nil
 }
 

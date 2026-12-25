@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -26,8 +27,8 @@ type bmcTarget struct {
 	target         BMCTarget
 	credential     int64
 	hopCredentials []int64
-	// hops are the hosts to go through, for the BMC's SSH side; the target itself has a Dialer.
-	hops []Hop
+	// path is the way there, for the BMC's SSH side; the target itself has a Dialer.
+	path Path
 }
 
 // way is a device and how one of its sources reaches it, all as it was at one moment.
@@ -40,6 +41,8 @@ type way struct {
 	snmp           SNMPTarget
 	snmpCredential int64
 	err            error
+	// gateway is where the way begins, nil for here.
+	gateway *Gateway
 	// onlySNMP is said of the source SSH: see the function of that name.
 	onlySNMP bool
 }
@@ -120,11 +123,16 @@ func (m *Manager) wayTo(ctx context.Context, id int64, source string) (*way, err
 		}
 		switch source {
 		case SourceSSH:
-			w.ssh, w.err = m.resolveSSH(ctx, q, w.d)
+			if w.ssh, w.err = m.resolveSSH(ctx, q, w.d); w.err == nil {
+				w.gateway = w.ssh.target.Gateway
+			}
 		case SourceSNMP:
 			w.snmp, w.snmpCredential, w.err = m.resolveSNMP(ctx, q, w.d)
+			w.gateway = w.snmp.Gateway
 		default:
-			w.bmc, w.err = m.resolveBMC(ctx, q, w.d)
+			if w.bmc, w.err = m.resolveBMC(ctx, q, w.d); w.err == nil {
+				w.gateway = w.bmc.path.Gateway
+			}
 		}
 		return nil
 	})
@@ -199,20 +207,51 @@ func authOf(c *model.Credential, sec vault.Secret) (Auth, error) {
 	return a, nil
 }
 
-// hops reads an access path's hosts with their credentials.
-func (m *Manager) hops(ctx context.Context, q store.Querier, pathID int64) ([]Hop, []int64, error) {
-	p, err := m.store.GetAccessPath(ctx, q, pathID)
+// Gateways gives the gateways that access paths begin at, and says which are there; the hub of the gateway package is
+// one.
+type Gateways interface {
+	// Gateway is one as the start of a way. It is given also when it is not connected, and says so when it is dialed.
+	Gateway(id int64, name string) *Gateway
+	// Linked is whether one is connected, and of one that is, since when and how long it was away before.
+	Linked(id int64) (linked bool, back time.Time, away time.Duration)
+	// Filling is whether one still has readings of a side of a device to hand over, which it made while it was cut off.
+	Filling(id int64, of Side) bool
+	// Did tells one that a side of a device was read now, which it goes on from when it is cut off.
+	Did(id int64, side Side)
+}
+
+// SetGateways has the ways that begin at a gateway begin there. Call it before Start.
+func (m *Manager) SetGateways(g Gateways) { m.gateways = g }
+
+// accessPath reads an access path as it is on record, and the gateway it begins at.
+func (m *Manager) accessPath(ctx context.Context, q store.Querier, id int64) (*model.AccessPath, *Gateway, error) {
+	p, err := m.store.GetAccessPath(ctx, q, id)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil, Errorf(NotConfigured, "access path %d does not exist", pathID)
+		return nil, nil, Errorf(NotConfigured, "access path %d does not exist", id)
 	}
 	if err != nil {
 		return nil, nil, &Error{Class: Internal, Detail: "reading an access path", Err: err}
 	}
-	if len(p.Hops) == 0 {
-		return nil, nil, Errorf(NotConfigured, "access path %s has no hosts", p.Name)
+	if p.GatewayID == nil {
+		return p, nil, nil
 	}
-	var hops []Hop
-	var creds []int64
+	if m.gateways == nil {
+		return nil, nil, Errorf(GatewayOffline, "the way begins at the gateway %s, and this server has no connection to it", p.GatewayName)
+	}
+	return p, m.gateways.Gateway(*p.GatewayID, p.GatewayName), nil
+}
+
+// path reads an access path with the credentials of its hosts, in their order.
+func (m *Manager) path(ctx context.Context, q store.Querier, id int64) (Path, []int64, error) {
+	p, gateway, err := m.accessPath(ctx, q, id)
+	if err != nil {
+		return Path{}, nil, err
+	}
+	if len(p.Hops) == 0 && gateway == nil {
+		return Path{}, nil, Errorf(NotConfigured, "access path %s has no hosts", p.Name)
+	}
+	hops := []Hop{}
+	creds := []int64{}
 	for i, h := range p.Hops {
 		_, a, err := m.open(ctx, q, h.CredentialID, "ssh_password", "ssh_key")
 		if err != nil {
@@ -221,7 +260,7 @@ func (m *Manager) hops(ctx context.Context, q store.Querier, pathID int64) ([]Ho
 			if errors.As(err, &e) {
 				e.Detail = "access path " + p.Name + ", host " + h.Host + ": " + e.Detail
 			}
-			return nil, nil, &HopError{Hop: i, Address: h.Host, Err: err}
+			return Path{Gateway: gateway}, nil, &HopError{Hop: i, Address: h.Host, Err: err}
 		}
 		port := int(h.Port)
 		if port == 0 {
@@ -230,7 +269,7 @@ func (m *Manager) hops(ctx context.Context, q store.Querier, pathID int64) ([]Ho
 		hops = append(hops, Hop{Address: h.Host, Port: port, Auth: a})
 		creds = append(creds, h.CredentialID)
 	}
-	return hops, creds, nil
+	return Path{Gateway: gateway, Hops: hops}, creds, nil
 }
 
 // resolveSSH works out how to reach a device over SSH: its address and port, the hosts to go
@@ -266,10 +305,11 @@ func (m *Manager) sshWith(ctx context.Context, q store.Querier, d *model.Device,
 		t.target.Sudo = "none"
 	}
 	if d.AccessPathID != nil {
-		t.target.Hops, t.hopCredentials, err = m.hops(ctx, q, *d.AccessPathID)
+		p, creds, err := m.path(ctx, q, *d.AccessPathID)
 		if err != nil {
 			return nil, err
 		}
+		t.target.Gateway, t.target.Hops, t.hopCredentials = p.Gateway, p.Hops, creds
 	}
 	return t, nil
 }
@@ -296,7 +336,7 @@ func (m *Manager) resolveSNMP(ctx context.Context, q store.Querier, d *model.Dev
 
 // resolveSNMPAs is resolveSNMP with the credential of a purpose: snmp to read, snmp_write to set.
 func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.Device, purpose string) (SNMPTarget, int64, error) {
-	t, err := snmpTarget(d)
+	t, err := m.snmpTarget(ctx, q, d)
 	if err != nil {
 		return t, 0, err
 	}
@@ -323,16 +363,23 @@ func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.D
 }
 
 // snmpTarget is where a device is asked over SNMP, before a credential.
-func snmpTarget(d *model.Device) (SNMPTarget, error) {
+func (m *Manager) snmpTarget(ctx context.Context, q store.Querier, d *model.Device) (SNMPTarget, error) {
 	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind}
 	address := snmpAddress(d)
 	if !d.SNMPEnabled || address == "" {
 		return t, Errorf(NotConfigured, "SNMP is not turned on for %s, or it has no address", d.Name).lacks(model.SwitchNoSNMP)
 	}
-	// An address of its own is one this server reaches straight. The host's is behind the jump
-	// hosts on record, and they pass on no UDP.
-	if own := d.SNMPAddress; d.AccessPathID != nil && (own == nil || strings.TrimSpace(*own) == "") {
-		return t, Errorf(NoUDP, "%s is reached through jump hosts, and SSH does not pass on UDP, which SNMP needs", d.Name)
+	if d.AccessPathID != nil {
+		p, gateway, err := m.accessPath(ctx, q, *d.AccessPathID)
+		if err != nil {
+			return t, err
+		}
+		// An address of its own is one that is reached without the jump hosts, from where the way begins: from the
+		// gateway, or straight from this server. The host's is behind them, and they pass on no UDP.
+		if own := d.SNMPAddress; len(p.Hops) > 0 && (own == nil || strings.TrimSpace(*own) == "") {
+			return t, Errorf(NoUDP, "%s is reached through jump hosts, and SSH does not pass on UDP, which SNMP needs", d.Name)
+		}
+		t.Gateway = gateway
 	}
 	var ok bool
 	if t.Address, t.Port, ok = store.SNMPEndpoint(address); !ok {
@@ -384,18 +431,22 @@ func (m *Manager) bmcWith(ctx context.Context, q store.Querier, d *model.Device,
 	t.target = BMCTarget{DeviceID: d.ID, Name: d.Name, Address: strings.TrimSpace(*d.BMCAddress), Protocol: protocol, TLS: tls,
 		Username: a.Username, Password: a.Password, Pins: m.pins}
 	if d.BMCAccessPathID != nil {
-		hops, creds, err := m.hops(ctx, q, *d.BMCAccessPathID)
+		p, creds, err := m.path(ctx, q, *d.BMCAccessPathID)
 		if err != nil {
 			return nil, err
 		}
-		tun, ok := m.ssh.(Tunneler)
-		if !ok {
-			return nil, Errorf(NotConfigured, "%s's BMC is behind jump hosts, and this server has no SSH side to go through them", d.Name)
+		if len(p.Hops) == 0 {
+			t.target.Dial, t.target.Gateway = p.Gateway.Dial, p.Gateway
+		} else {
+			tun, ok := m.ssh.(Tunneler)
+			if !ok {
+				return nil, Errorf(NotConfigured, "%s's BMC is behind jump hosts, and this server has no SSH side to go through them", d.Name)
+			}
+			t.target.Dial = tun.Dialer(p, m.keys)
 		}
-		t.target.Dial = tun.Dialer(hops, m.keys)
-		// The BMC's certificate is pinned for the BMC as reached through these hosts.
-		t.target.Pins = m.pins.Via(Chain(hops))
-		t.hopCredentials, t.hops = creds, hops
+		// The BMC's certificate is pinned for the BMC as reached this way.
+		t.target.Pins = m.pins.Via(Chain(p))
+		t.hopCredentials, t.path = creds, p
 	}
 	return t, nil
 }

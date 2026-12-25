@@ -93,6 +93,10 @@ type run struct {
 // Read reads a device. A device that falls silent halfway gives what it said before, with the
 // error; the facts it did not get to are kept as they were.
 func (rd *Reader) Read(ctx context.Context, t collect.SNMPTarget) (*collect.Result, error) {
+	if t.Gateway != nil && t.Gateway.Reader != nil {
+		// A switch is asked some hundred questions, one after the other, and the gateway stands beside it.
+		return t.Gateway.Reader.ReadSNMP(ctx, t)
+	}
 	c, end, err := dial(ctx, t)
 	if err != nil {
 		return nil, err

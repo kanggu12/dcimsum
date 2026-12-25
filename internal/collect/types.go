@@ -8,10 +8,13 @@
 package collect
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"time"
 
@@ -149,6 +152,79 @@ type Result struct {
 	BootID string
 }
 
+// MarshalJSON leaves out what no JSON can hold, as the store does: one such number would cost all that was read.
+func (r Result) MarshalJSON() ([]byte, error) {
+	type plain Result
+	r.Facts, _ = jsonable(r.Facts).(map[string]any)
+	return json.Marshal(plain(r))
+}
+
+func jsonable(v any) any {
+	switch t := v.(type) {
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) {
+			return nil
+		}
+	case []any:
+		out := make([]any, len(t))
+		for i := range t {
+			out[i] = jsonable(t[i])
+		}
+		return out
+	case []map[string]any:
+		out := make([]any, len(t))
+		for i := range t {
+			out[i] = jsonable(t[i])
+		}
+		return out
+	case map[string]any:
+		if t == nil {
+			return t
+		}
+		out := make(map[string]any, len(t))
+		for k := range t {
+			out[k] = jsonable(t[k])
+		}
+		return out
+	}
+	return v
+}
+
+// UnmarshalJSON reads whole numbers as those and not as fractions: a counter of bytes has more digits than a fraction
+// keeps.
+func (r *Result) UnmarshalJSON(b []byte) error {
+	type plain Result
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	if err := d.Decode((*plain)(r)); err != nil {
+		return err
+	}
+	for k, v := range r.Facts {
+		r.Facts[k] = numbered(v)
+	}
+	return nil
+}
+
+func numbered(v any) any {
+	switch t := v.(type) {
+	case json.Number:
+		if n, err := t.Int64(); err == nil {
+			return n
+		}
+		f, _ := t.Float64()
+		return f
+	case []any:
+		for i := range t {
+			t[i] = numbered(t[i])
+		}
+	case map[string]any:
+		for k := range t {
+			t[k] = numbered(t[k])
+		}
+	}
+	return v
+}
+
 // SELRef names an entry of an IPMI event log, however it was read: by its number and its time by the BMC's own clock,
 // as numbers begin again once a log is cleared. at is zero for an entry from before that clock was set.
 func SELRef(id uint16, at time.Time) string {
@@ -195,9 +271,10 @@ type SSHTarget struct {
 	Name     string
 	Address  string
 	Port     int
-	// Hops are the hosts to go through, in order; none to connect straight.
-	Hops []Hop
-	Auth Auth
+	// Gateway is where the way begins, nil for here, and Hops are the hosts to go through from there, in order.
+	Gateway *Gateway `json:"-"`
+	Hops    []Hop
+	Auth    Auth
 	// Sudo is how sudo works for the account: none, nopasswd, or password (the account's own
 	// password, sent to sudo -S).
 	Sudo string
@@ -212,6 +289,9 @@ type SSHTarget struct {
 	// Patience is how long it may take to answer at all, 0 for as long as any.
 	Patience time.Duration
 }
+
+// Path is the way to the device.
+func (t *SSHTarget) Path() Path { return Path{Gateway: t.Gateway, Hops: t.Hops} }
 
 // KeepIdle is how long a connection that is kept waits for the next run. A device that is read less often signs in
 // each time.
@@ -236,8 +316,8 @@ type TLSPins interface {
 	Check(ctx context.Context, address string, port int, cert *x509.Certificate) error
 }
 
-// Dialer opens TCP connections, straight or through an access path; the BMC side uses it to
-// reach a BMC that only a jump host can reach.
+// Dialer opens connections, straight or through an access path; the BMC side uses it to
+// reach a BMC that only a jump host can reach. One through jump hosts opens TCP alone.
 type Dialer func(ctx context.Context, network, address string) (net.Conn, error)
 
 // BMCTarget is everything needed to read a device's BMC.
@@ -251,9 +331,12 @@ type BMCTarget struct {
 	TLS      string // pin, verify or insecure
 	Username string
 	Password string
-	// Dial reaches the BMC; nil is a plain dial. IPMI over UDP cannot go through an SSH hop.
-	Dial Dialer
-	Pins TLSPins
+	// Dial reaches the BMC; nil is a plain dial.
+	Dial Dialer  `json:"-"`
+	Pins TLSPins `json:"-"`
+	// Gateway is set when the way begins at one and goes through no host after it: IPMI then goes from there, as it
+	// cannot through an SSH hop, and is read there where the gateway makes readings.
+	Gateway *Gateway `json:"-"`
 }
 
 // SNMPTarget is everything needed to read a device over SNMP.
@@ -265,6 +348,8 @@ type SNMPTarget struct {
 	Kind    string
 	Address string
 	Port    int
+	// Gateway is where the way begins, and where the reading is made when it makes some; nil for here.
+	Gateway *Gateway `json:"-"`
 	// Community is version 2c's password, sent as it is. User is a user of version 3; one of the
 	// two is set.
 	Community string

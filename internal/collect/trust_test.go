@@ -52,7 +52,7 @@ func TestHostKeyStore(t *testing.T) {
 	}
 	// The same address behind a jump host is another machine: its own key is trusted, and the
 	// key trusted for the address reached straight stays as it was.
-	behind := KeysVia(h, []Hop{{Address: "198.51.100.7"}})
+	behind := KeysVia(h, Path{Hops: []Hop{{Address: "198.51.100.7"}}})
 	if err := behind.Check(ctx, "192.0.2.10", 22, "ssh-ed25519", []byte("key five")); err != nil {
 		t.Fatalf("the same address behind a jump host: %v", err)
 	}
@@ -65,8 +65,8 @@ func TestHostKeyStore(t *testing.T) {
 	if keys, _ := e.s.HostKeysFor(ctx, e.s.Read(), "", "192.0.2.10", 22); len(keys) != 1 || string(keys[0].PublicKey) != "key one" {
 		t.Fatalf("straight %+v", keys)
 	}
-	if Chain([]Hop{{Address: "198.51.100.7"}, {Address: "fd00::1", Port: 2222}}) != "198.51.100.7:22>[fd00::1]:2222" {
-		t.Fatal(Chain([]Hop{{Address: "198.51.100.7"}, {Address: "fd00::1", Port: 2222}}))
+	if Chain(Path{Hops: []Hop{{Address: "198.51.100.7"}, {Address: "fd00::1", Port: 2222}}}) != "198.51.100.7:22>[fd00::1]:2222" {
+		t.Fatal(Chain(Path{Hops: []Hop{{Address: "198.51.100.7"}, {Address: "fd00::1", Port: 2222}}}))
 	}
 }
 

@@ -84,8 +84,8 @@ func Look(ctx context.Context, dial collect.Dialer, address string, port int, ke
 
 // Reach connects the jump hosts, so that a fault of theirs is known before anything behind them is
 // asked for, and the first of those does not wait for the sign-ins.
-func (c *Collector) Reach(ctx context.Context, hops []collect.Hop, keys collect.HostKeys) error {
-	ch, _, err := c.pool.take(ctx, hops, keys)
+func (c *Collector) Reach(ctx context.Context, p collect.Path, keys collect.HostKeys) error {
+	ch, _, err := c.pool.take(ctx, p, keys)
 	if err != nil {
 		return err
 	}
@@ -93,14 +93,13 @@ func (c *Collector) Reach(ctx context.Context, hops []collect.Hop, keys collect.
 	return nil
 }
 
-// onTheWay is the failure of a connection when it was not the address's: a jump host's, a full
-// chain's or the scan's own end. An address that does not answer is no failure of a scan.
+// onTheWay is the failure of a connection when it was not the address's (collect.OnTheWay), or the scan's own
+// end. An address that does not answer is no failure of a scan.
 func onTheWay(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	var hop *collect.HopError
-	if errors.As(err, &hop) || collect.ClassOf(err) == collect.Busy {
+	if collect.OnTheWay(err) {
 		return err
 	}
 	return nil
@@ -150,9 +149,9 @@ func (c *Collector) Identify(ctx context.Context, t collect.SSHTarget, keys, hop
 	target := hostPort(t.Address, t.Port)
 	dial := func(ctx context.Context) (net.Conn, error) {
 		if len(t.Hops) == 0 {
-			return dialWithin(ctx, dialTimeout, func(ctx context.Context) (net.Conn, error) { return c.pool.dial(ctx, "tcp", target) })
+			return dialWithin(ctx, dialTimeout, func(ctx context.Context) (net.Conn, error) { return c.pool.first(ctx, t.Gateway, target) })
 		}
-		return c.pool.dialThrough(ctx, t.Hops, hopKeys, target)
+		return c.pool.dialThrough(ctx, t.Path(), hopKeys, target)
 	}
 	client, err := handshake(ctx, dial, t.Address, t.Port, config(ctx, t.Auth.Username, auth, keys, t.Address, t.Port, hostKeyAlgos(ctx, keys, t.Address, t.Port)))
 	if err != nil {

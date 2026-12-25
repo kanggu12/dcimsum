@@ -129,17 +129,17 @@ func open(ctx context.Context, p *pool, t collect.SSHTarget, keys collect.HostKe
 	var conn net.Conn
 	dial := func(ctx context.Context) (c net.Conn, err error) {
 		if len(t.Hops) == 0 {
-			c, err = dialWithin(ctx, patience(ctx), func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
+			c, err = dialWithin(ctx, patience(ctx), func(ctx context.Context) (net.Conn, error) { return p.first(ctx, t.Gateway, target) })
 		} else {
 			// Through jump hosts, the sign-ins to the hosts and the wait for a free slot of the
 			// chain have the run's time; the chain bounds each of its own steps.
-			c, err = p.dialThrough(ctx, t.Hops, keys, target)
+			c, err = p.dialThrough(ctx, t.Path(), keys, target)
 		}
 		conn = c
 		return c, err
 	}
 	// The device's key is checked as reached through its jump hosts.
-	seen := &seenKey{HostKeys: collect.KeysVia(keys, t.Hops)}
+	seen := &seenKey{HostKeys: collect.KeysVia(keys, t.Path())}
 	var check collect.HostKeys = seen
 	if seen.HostKeys == nil {
 		check = nil

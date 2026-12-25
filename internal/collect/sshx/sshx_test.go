@@ -427,10 +427,10 @@ func TestDialer(t *testing.T) {
 	j := newServer(t, "jump", "j")
 	c := New()
 	defer c.Close()
-	if c.Dialer(nil, newTrust()) != nil {
+	if c.Dialer(collect.Path{}, newTrust()) != nil {
 		t.Fatal("a dialer with no hosts must be nil, a plain dial")
 	}
-	d := c.Dialer([]collect.Hop{j.hop()}, newTrust())
+	d := c.Dialer(collect.Path{Hops: []collect.Hop{j.hop()}}, newTrust())
 	conn, err := d(ctx(t), "tcp", echo.Addr().String())
 	if err != nil {
 		t.Fatal(err)

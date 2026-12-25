@@ -35,6 +35,10 @@ const (
 	KnockJumpHost = "jump_host"
 	// KnockNoWay: IPMI and SNMP are UDP, which no SSH host forwards.
 	KnockNoWay = NoUDP
+	// KnockGatewayOffline: the way begins at a gateway that is not connected. KnockGatewayRefused: it is, and does not go
+	// to the address.
+	KnockGatewayOffline = GatewayOffline
+	KnockGatewayRefused = GatewayRefused
 )
 
 // knockTime is how long one connection may take. A jump host has to be signed in to first.
@@ -61,8 +65,9 @@ type WayFinder interface {
 type ConnCheck struct {
 	Source  string   `json:"source" enum:"ssh,redfish,ipmi,snmp" doc:"What the connection is for."`
 	Address string   `json:"address" doc:"The address and port tried."`
+	Gateway string   `json:"gateway" doc:"The gateway it was opened from, empty for this server."`
 	Via     []string `json:"via" nullable:"false" doc:"The jump hosts it went through, in order."`
-	State   string   `json:"state" enum:"open,refused,no_answer,no_route,no_name,jump_host,udp_through_jump_host" doc:"How it came out."`
+	State   string   `json:"state" enum:"open,refused,no_answer,no_route,no_name,jump_host,udp_through_jump_host,gateway_offline,gateway_refused" doc:"How it came out."`
 	TookMS  int64    `json:"took_ms" doc:"How long it took, in milliseconds."`
 	Says    string   `json:"says,omitempty" doc:"What an SSH server calls itself."`
 	Detail  string   `json:"detail,omitempty" doc:"The failure in the words of the system or the jump host."`
@@ -85,7 +90,7 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 		for _, p := range []*int64{d.AccessPathID, d.BMCAccessPathID} {
 			if p != nil && paths[*p] == nil {
 				r := &route{}
-				r.hops, r.credentials, r.err = m.hops(ctx, q, *p)
+				r.Path, r.credentials, r.err = m.path(ctx, q, *p)
 				paths[*p] = r
 			}
 		}
@@ -108,6 +113,8 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 	type door struct {
 		Way
 		path *int64
+		// own is an address that is reached from where the path begins, without its hosts.
+		own bool
 	}
 	var doors []door
 	if d.HostIP != nil && strings.TrimSpace(*d.HostIP) != "" {
@@ -115,7 +122,7 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 		if port == 0 {
 			port = 22
 		}
-		doors = append(doors, door{Way{Source: SourceSSH, Network: "tcp", Host: strings.TrimSpace(*d.HostIP), Port: port}, d.AccessPathID})
+		doors = append(doors, door{Way{Source: SourceSSH, Network: "tcp", Host: strings.TrimSpace(*d.HostIP), Port: port}, d.AccessPathID, false})
 	}
 	if finder, ok := m.bmc.(WayFinder); ok && d.BMCAddress != nil && strings.TrimSpace(*d.BMCAddress) != "" && d.BMCProtocol != "none" {
 		ways, err := finder.Ways(strings.TrimSpace(*d.BMCAddress), d.BMCProtocol)
@@ -123,7 +130,7 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 			return nil, &Error{Class: NotConfigured, Detail: err.Error()}
 		}
 		for _, w := range ways {
-			doors = append(doors, door{w, d.BMCAccessPathID})
+			doors = append(doors, door{w, d.BMCAccessPathID, false})
 		}
 	}
 	if hasWay(d, SourceSNMP) && m.snmp != nil {
@@ -132,11 +139,7 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 			return nil, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name)
 		}
 		w := Way{Source: SourceSNMP, Network: "udp", Host: host, Port: port}
-		var path *int64
-		if d.SNMPAddress == nil || strings.TrimSpace(*d.SNMPAddress) == "" {
-			path = d.AccessPathID
-		}
-		doors = append(doors, door{w, path})
+		doors = append(doors, door{w, d.AccessPathID, d.SNMPAddress != nil && strings.TrimSpace(*d.SNMPAddress) != ""})
 	}
 	if len(doors) == 0 {
 		return nil, Errorf(NotConfigured, "%s has no address to connect to", d.Name)
@@ -148,13 +151,14 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if w.Source == SourceSNMP && w.path == nil {
-				out[i] = m.knockSNMP(ctx, &snmp, w.Way)
-				return
-			}
 			var r *route
 			if w.path != nil {
 				r = paths[*w.path]
+			}
+			// SNMP goes from where the way begins, unless the hosts after that are in between.
+			if w.Source == SourceSNMP && (r == nil || w.own || r.err == nil && len(r.Hops) == 0) {
+				out[i] = m.knockSNMP(ctx, &snmp, w.Way, r)
+				return
 			}
 			out[i] = m.knock(ctx, d.ID, w.Way, r)
 		}()
@@ -163,9 +167,9 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 	return out, nil
 }
 
-// route is an access path as it was read: its hosts with their credentials, or why it has none.
+// route is an access path as it was read: its gateway and its hosts with their credentials, or why it has none.
 type route struct {
-	hops        []Hop
+	Path
 	credentials []int64
 	err         error
 }
@@ -178,18 +182,26 @@ func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) C
 	limit := knockTime
 	dial := outbound.Any(&net.Dialer{}).DialContext
 	if path != nil {
-		hops, creds, err := path.hops, path.credentials, path.err
+		hops, err := path.Hops, path.err
+		if path.Gateway != nil {
+			c.Gateway = path.Gateway.Name
+		}
 		for _, h := range hops {
 			c.Via = append(c.Via, h.Address)
 		}
 		if err != nil {
-			c.State, c.Detail = KnockJumpHost, err.Error()
+			c.State, c.Detail = knockWay(err)
 			return c
 		}
-		if w.Network == "udp" {
+		if len(hops) == 0 {
+			dial, limit = path.Gateway.Dial, knockThroughTime
+		} else if w.Network == "udp" {
 			c.State = KnockNoWay
 			return c
 		}
+	}
+	if path != nil && len(path.Hops) > 0 {
+		creds := path.credentials
 		tun, ok := m.ssh.(Tunneler)
 		if !ok {
 			c.State, c.Detail = KnockJumpHost, "this server has no SSH side to go through jump hosts"
@@ -199,7 +211,7 @@ func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) C
 			c.State, c.Detail = KnockJumpHost, "a jump host refused its credential too often; collect once by hand to try it again"
 			return c
 		}
-		through := tun.Dialer(hops, m.keys)
+		through := tun.Dialer(path.Path, m.keys)
 		dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 			conn, err := through(ctx, network, address)
 			// Only a refusal is counted. A door that opens says nothing about the device's own
@@ -236,13 +248,22 @@ func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) C
 // knockSNMP asks a device one thing over SNMP. An agent does not answer a community it does not
 // know, so the question is asked with the device's own credential; without one it is what version 3
 // tells anybody.
-func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way) ConnCheck {
+func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way, path *route) ConnCheck {
 	d, t, cred, err := snmp.d, snmp.snmp, snmp.snmpCredential, snmp.err
 	c := ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}, State: KnockOpen}
 	start := time.Now()
 	defer func() { c.TookMS = time.Since(start).Milliseconds() }()
+	var from *Gateway
+	if path != nil {
+		if from = path.Gateway; from != nil {
+			c.Gateway = from.Name
+		} else if ClassOf(path.err) == GatewayOffline {
+			c.State, c.Detail = knockWay(path.err)
+			return c
+		}
+	}
 	if err != nil || m.isPaused(d.ID, cred, nil) {
-		t = SNMPTarget{DeviceID: d.ID, Name: d.Name, Address: w.Host, Port: w.Port}
+		t = SNMPTarget{DeviceID: d.ID, Name: d.Name, Address: w.Host, Port: w.Port, Gateway: from}
 	}
 	ctx, cancel := context.WithTimeout(ctx, knockTime)
 	defer cancel()
@@ -261,12 +282,25 @@ func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way) ConnCheck {
 		c.State, c.Detail = KnockNoName, err.Error()
 	case errors.Is(err, syscall.ECONNREFUSED):
 		c.State = KnockRefused
+	case ClassOf(err) == GatewayOffline, ClassOf(err) == GatewayRefused:
+		c.State, c.Detail = knockWay(err)
 	case ClassOf(err) == Unreachable, ClassOf(err) == Timeout:
 		c.State = KnockNoAnswer
 	default:
 		c.State, c.Detail = KnockNoRoute, err.Error()
 	}
 	return c
+}
+
+// knockWay says of a way that could not be begun where it stopped.
+func knockWay(err error) (string, string) {
+	switch ClassOf(err) {
+	case GatewayOffline:
+		return KnockGatewayOffline, err.Error()
+	case GatewayRefused:
+		return KnockGatewayRefused, err.Error()
+	}
+	return KnockJumpHost, err.Error()
 }
 
 // knockFailure says how a connection failed, and the failure in its own words.
@@ -277,6 +311,8 @@ func knockFailure(err error) (string, string) {
 	var open *ssh.OpenChannelError
 	detail := err.Error()
 	switch {
+	case ClassOf(err) == GatewayOffline, ClassOf(err) == GatewayRefused:
+		return knockWay(err)
 	case errors.As(err, &hop):
 		return KnockJumpHost, detail
 	case errors.As(err, &open):

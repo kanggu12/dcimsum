@@ -142,7 +142,7 @@ func TestKnockNothing(t *testing.T) {
 // refusing is an SSH side whose jump host turns the credential down.
 type refusing struct{ *fakeSSH }
 
-func (refusing) Dialer([]Hop, HostKeys) Dialer {
+func (refusing) Dialer(Path, HostKeys) Dialer {
 	return func(context.Context, string, string) (net.Conn, error) {
 		return nil, &HopError{Hop: 0, Address: "jump.example", Err: Errorf(AuthFailed, "refused the credential")}
 	}

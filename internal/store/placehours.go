@@ -57,6 +57,34 @@ func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
+// reopenHours has the hours from one on added up again: something was stored in them after they were over.
+func (s *Store) reopenHours(ctx context.Context, tx *sql.Tx, hour int64) error {
+	first, last, err := s.rolledHours(ctx, tx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case first > last || hour > last:
+	case hour <= first:
+		if _, err := tx.ExecContext(ctx, "DELETE FROM meta WHERE key = '"+placesRolled+"'"); err != nil {
+			return err
+		}
+	default:
+		if err := s.SetMeta(ctx, tx, placesRolled, strconv.FormatInt(first, 10)+" "+strconv.FormatInt(hour-1, 10)); err != nil {
+			return err
+		}
+	}
+	// The highest of each device, which is looked for in the same hours (peaks.go).
+	v, err := s.GetMeta(ctx, tx, peaksRolled)
+	if err != nil {
+		return err
+	}
+	if seen, err := strconv.ParseInt(v, 10, 64); err == nil && seen >= hour {
+		return s.SetMeta(ctx, tx, peaksRolled, strconv.FormatInt(hour-1, 10))
+	}
+	return nil
+}
+
 // area is a rack, a room or everything (id 0).
 type area struct {
 	kind string

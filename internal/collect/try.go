@@ -54,7 +54,7 @@ func (m *Manager) TryCredential(ctx context.Context, device int64, c *model.Cred
 		case "bmc":
 			bmc, reach = m.resolveBMCAs(ctx, q, d, &a)
 		case "snmp_v2c", "snmp_v3":
-			if snmp, reach = snmpTarget(d); reach == nil {
+			if snmp, reach = m.snmpTarget(ctx, q, d); reach == nil {
 				snmp.as(c, a)
 			}
 		default:

@@ -181,7 +181,7 @@ func TestShellsTakeNoPlaceOfARun(t *testing.T) {
 		defer term.Close()
 		readTo(t, term, "$ ")
 	}
-	conn, err := c.Dialer(tg.Hops, newTrust())(ctx(t), "tcp", hostPort(tg.Address, tg.Port))
+	conn, err := c.Dialer(tg.Path(), newTrust())(ctx(t), "tcp", hostPort(tg.Address, tg.Port))
 	if err != nil {
 		t.Fatal("a run beside three shells:", err)
 	}

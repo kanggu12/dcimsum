@@ -554,9 +554,10 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		g.InletC = factFloat(f, "bmc.inlet_temp_c")
 	}
 	// The last run of each way: SSH, SNMP, and the BMC's (Redfish or IPMI, whichever ran last),
-	// full ones and short ones apart.
+	// full ones and short ones apart. One that somebody asked for while the gateway on the way was away says nothing of
+	// the device.
 	rows, err = q.QueryContext(ctx, `SELECT device_id, source, scope, outcome, error_class, finished_at FROM runs
-		WHERE id IN (SELECT max(id) FROM runs WHERE device_id IN `+in+` AND finished_at IS NOT NULL
+		WHERE id IN (SELECT max(id) FROM runs WHERE device_id IN `+in+` AND finished_at IS NOT NULL AND error_class <> 'gateway_offline'
 		GROUP BY device_id, `+wayOf+`, scope) ORDER BY id`, ids...)
 	if err != nil {
 		return err
