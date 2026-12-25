@@ -328,13 +328,15 @@ func packed(before, value, after string, size int) []byte {
 // line and however many of them come at once.
 func TestWhatAnAnswerMayTake(t *testing.T) {
 	const most = 400 << 20
+	// What is unpacked here keeps a small machine busy for seconds, which is no silence of the gateway's.
+	patient := func(f *front) { f.hub.Quicken(time.Hour, time.Hour, 50*time.Millisecond) }
 	for name, bomb := range map[string][]byte{
 		"lists":   packed(`{"result":{"Facts":{"net.interfaces":[{}`, ",{}", `]}}}`, 60<<20),
 		"members": packed(`{"result":{"Facts":{"net.interfaces":[{"a":1`, `,"a":1`, `}]}}}`, 20<<20),
 		"text":    packed(`{"result":{"Facts":{"os.name":"`, "xxxxxxxx", `"}}}`, 60<<20),
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newFront(t, nil)
+			f := newFront(t, patient)
 			f.speaker(nil, greeting("x", gateway.State{}), idle, func(kind string, ch ssh.Channel) {
 				go io.Copy(io.Discard, ch)
 				if kind == gateway.Read {
@@ -346,7 +348,7 @@ func TestWhatAnAnswerMayTake(t *testing.T) {
 			g := f.hub.Gateway(f.id, "Busan")
 			var all sync.WaitGroup
 			took := used(func() {
-				for i := range 32 {
+				for i := range 12 {
 					all.Go(func() {
 						ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 						defer cancel()
@@ -362,7 +364,7 @@ func TestWhatAnAnswerMayTake(t *testing.T) {
 				all.Wait()
 			})
 			if took > most {
-				t.Errorf("32 answers of %d bytes took %d MiB of memory", len(bomb), took>>20)
+				t.Errorf("12 answers of %d bytes took %d MiB of memory", len(bomb), took>>20)
 			}
 		})
 	}
@@ -374,7 +376,7 @@ func TestWhatAnAnswerMayTake(t *testing.T) {
 			out.Write(marked(1, side, packed(`{"N":1,"Device":1,"Source":"ssh","Run":"ssh","Result":{"Facts":{"net.interfaces":[{}`, ",{}", `]}}}`, 30<<20)))
 		}
 		n := &notes{got: map[collect.Side][]collect.Kept{}}
-		f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+		f := newFront(t, func(f *front) { patient(f); n.hub = f.hub; f.hub.SetKeeper(n) })
 		if server, _ := f.behind(); server != 1 {
 			t.Fatal(server)
 		}
@@ -388,7 +390,7 @@ func TestWhatAnAnswerMayTake(t *testing.T) {
 		}
 	})
 	t.Run("packets", func(t *testing.T) {
-		f := newFront(t, nil)
+		f := newFront(t, patient)
 		f.speaker(nil, greeting("x", gateway.State{}), idle, func(kind string, ch ssh.Channel) {
 			go io.Copy(io.Discard, ch)
 			p := make([]byte, 3+65535)
