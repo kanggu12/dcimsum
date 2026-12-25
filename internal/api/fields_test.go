@@ -104,7 +104,7 @@ func TestCustomFields(t *testing.T) {
 		t.Fatalf("the columns are taken for %v", guess)
 	}
 	tried := o.do("POST", "/import/table", map[string]any{"filename": "x.csv", "file": sheet, "mapping": guess, "mode": "update"}).want(t, 200)
-	if !strings.Contains(string(tried.raw), `"key":"row 3","field":"fields.grade","code":"invalid"`) || !strings.Contains(string(tried.raw), `"applied":false`) {
+	if !strings.Contains(string(tried.raw), `"key":"row 3","row":3,"field":"fields.grade","code":"invalid"`) || !strings.Contains(string(tried.raw), `"applied":false`) {
 		t.Errorf("a wrong value in a sheet: %s", tried.raw)
 	}
 
