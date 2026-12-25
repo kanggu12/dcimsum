@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -160,5 +161,86 @@ func TestTrustGoesAlong(t *testing.T) {
 	change(far, func(in *model.DeviceInput) { in.AccessPathID, in.BMCAccessPathID = &jump, &jump })
 	if got := trusted(t, s, chain(busan, "10.0.0.1:22")); !slices.Contains(got, "10.30.0.4 key of far") {
 		t.Errorf("a key that was trusted there was written over: %q", got)
+	}
+}
+
+// A path that many devices are reached on is given another way in a few statements, however many they are: nobody else
+// writes meanwhile. What is trusted there already stays, for the port that it is of.
+func TestPathOfManyDevices(t *testing.T) {
+	s := open(t)
+	ctx := AsSystem(context.Background(), "test")
+	const many = 1200
+	var g, path, cred int64
+	host := func(i int) string { return "10.20." + itoa(i/250) + "." + itoa(i%250+1) }
+	bmc := func(i int) string { return "10.21." + itoa(i/250) + "." + itoa(i%250+1) }
+	const was = "10.0.0.1:22"
+	began := time.Now()
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if g, err = s.CreateGateway(ctx, tx, &model.GatewayInput{Name: "Busan"}); err != nil {
+			return err
+		}
+		if cred, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "jump", Kind: "ssh_password", Username: "ops", Sudo: "none"}); err != nil {
+			return err
+		}
+		if path, err = s.CreateAccessPath(ctx, tx, &model.AccessPathInput{Name: "way", Hops: []model.Hop{{Host: "10.0.0.1", Port: 22, CredentialID: cred}}}); err != nil {
+			return err
+		}
+		is := model.Chain(g, []string{was})
+		for i := range many {
+			// The address of a BMC may be a URL.
+			at := bmc(i)
+			if i%2 == 1 {
+				at = "https://" + at + ":8443"
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO devices (name, kind, status, host_ip, ssh_port, access_path_id, bmc_address, bmc_access_path_id, bmc_protocol, version, created_at, updated_at) VALUES (?, 'server', 'active', ?, 22, ?, ?, ?, 'redfish', 1, 1, 1)",
+				"n"+itoa(i), host(i), path, at, path); err != nil {
+				return err
+			}
+			if err := s.TrustHostKey(ctx, tx, was, host(i), 22, "ssh-ed25519", "SHA256:x", []byte("key")); err != nil {
+				return err
+			}
+			if err := s.TrustTLSPin(ctx, tx, was, bmc(i), 443, "aa", "bmc"); err != nil {
+				return err
+			}
+		}
+		// Two kinds of key at one address go along together; an address where another is trusted there keeps that one, but
+		// for the ports that it says nothing of.
+		if err := s.TrustHostKey(ctx, tx, was, host(0), 22, "ssh-rsa", "SHA256:y", []byte("key")); err != nil {
+			return err
+		}
+		if err := s.TrustHostKey(ctx, tx, was, host(1), 2222, "ssh-ed25519", "SHA256:z", []byte("key")); err != nil {
+			return err
+		}
+		if err := s.TrustTLSPin(ctx, tx, is, bmc(1), 443, "bb", "bmc"); err != nil {
+			return err
+		}
+		return s.TrustHostKey(ctx, tx, is, host(1), 22, "ssh-rsa", "SHA256:there", []byte("key"))
+	})
+	made, began := time.Since(began), time.Now()
+	write(t, s, func(tx *sql.Tx) error {
+		return s.UpdateAccessPath(ctx, tx, path, 1, &model.AccessPathInput{Name: "way", GatewayID: &g, Hops: []model.Hop{{Host: "10.0.0.1", Port: 22, CredentialID: cred}}})
+	})
+	// One statement for each address took longer than to make all of this, and one for some hundred of them takes a
+	// twentieth of that, on whatever machine this is.
+	if took := time.Since(began); took > made/2 {
+		t.Errorf("to make them took %s, and to give them another way %s", made, took)
+	}
+	is := model.Chain(g, []string{was})
+	for _, c := range []struct {
+		query string
+		want  int
+	}{
+		// 1,199 as they were, both kinds of the first one, and the other port of the second one beside its own.
+		{"SELECT count(*) FROM host_keys WHERE via = ?", many - 1 + 1 + 2},
+		{"SELECT count(*) FROM host_keys WHERE via = ? AND fingerprint = 'SHA256:there' AND state = 'trusted'", 1},
+		{"SELECT count(*) FROM host_keys WHERE via = ? AND port = 22 AND address = '" + host(1) + "'", 1},
+		{"SELECT count(*) FROM host_keys WHERE via = ? AND public_key IS NOT NULL AND first_seen_at > 0", many - 1 + 1 + 2},
+		{"SELECT count(*) FROM tls_pins WHERE via = ?", many},
+		{"SELECT count(*) FROM tls_pins WHERE via = ? AND fingerprint = 'bb'", 1},
+	} {
+		var n int
+		if err := s.Read().QueryRowContext(ctx, c.query, is).Scan(&n); err != nil || n != c.want {
+			t.Errorf("%s: %d and not %d (%v)", c.query, n, c.want, err)
+		}
 	}
 }

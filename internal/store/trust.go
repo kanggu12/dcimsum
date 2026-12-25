@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -182,8 +183,32 @@ func (s *Store) carryPath(ctx context.Context, tx *sql.Tx, path int64, was via) 
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	for _, h := range hosts {
-		if err := s.carry(ctx, tx, spot{via: was.whole(), address: h}, spot{via: is.whole(), address: h}); err != nil {
+	slices.Sort(hosts)
+	hosts = slices.DeleteFunc(slices.Compact(hosts), func(h string) bool { return h == "" })
+	return s.carryAll(ctx, tx, was.whole(), is.whole(), hosts)
+}
+
+// carryAtOnce is how many addresses are carried in one statement.
+const carryAtOnce = 500
+
+// carryAll is carry for many addresses, each with all its ports as they are: some thousand devices may be reached on one
+// path, and nobody else writes meanwhile.
+func (s *Store) carryAll(ctx context.Context, tx *sql.Tx, from, to string, hosts []string) error {
+	for some := range slices.Chunk(hosts, carryAtOnce) {
+		args := []any{to, from, to}
+		for _, h := range some {
+			args = append(args, h)
+		}
+		in := "(?" + strings.Repeat(", ?", len(some)-1) + ")"
+		// A key of any kind that is trusted there already stays the one of its port.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO host_keys (via, address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at, state)
+			SELECT ?, k.address, k.port, k.key_type, k.fingerprint, k.public_key, k.first_seen_at, k.last_seen_at, 'trusted' FROM host_keys k
+			WHERE k.via = ? AND NOT EXISTS (SELECT 1 FROM host_keys h WHERE h.via = ? AND h.address = k.address AND h.port = k.port) AND k.address IN `+in, args...); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tls_pins (via, address, port, fingerprint, subject, first_seen_at, last_seen_at, state)
+			SELECT ?, p.address, p.port, p.fingerprint, p.subject, p.first_seen_at, p.last_seen_at, 'trusted' FROM tls_pins p
+			WHERE p.via = ? AND NOT EXISTS (SELECT 1 FROM tls_pins t WHERE t.via = ? AND t.address = p.address AND t.port = p.port) AND p.address IN `+in, args...); err != nil {
 			return err
 		}
 	}
