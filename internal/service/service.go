@@ -329,14 +329,16 @@ func sameFile(src *os.File, info fs.FileInfo, path string) (bool, error) {
 
 // makeUser makes the system user that the server runs as, and a group of the same name: the unit
 // names both.
-func (s *System) makeUser() error {
-	_, noGroup := s.Run("getent", "group", User)
-	if _, err := s.Run("getent", "passwd", User); err == nil {
+func (s *System) makeUser() error { return s.makeUserOf(User, DataDir) }
+
+func (s *System) makeUserOf(user, home string) error {
+	_, noGroup := s.Run("getent", "group", user)
+	if _, err := s.Run("getent", "passwd", user); err == nil {
 		if noGroup != nil {
-			if _, err := s.Run("groupadd", "--system", User); err != nil {
+			if _, err := s.Run("groupadd", "--system", user); err != nil {
 				return err
 			}
-			s.say("Made the system group %s.", User)
+			s.say("Made the system group %s.", user)
 		}
 		return nil
 	}
@@ -352,13 +354,13 @@ func (s *System) makeUser() error {
 	// refuses to make one that is there.
 	group := []string{"--user-group"}
 	if noGroup == nil {
-		group = []string{"--gid", User}
+		group = []string{"--gid", user}
 	}
-	args := append([]string{"--system", "--home-dir", DataDir, "--shell", nologin}, group...)
-	if _, err := s.Run("useradd", append(args, User)...); err != nil {
+	args := append([]string{"--system", "--home-dir", home, "--shell", nologin}, group...)
+	if _, err := s.Run("useradd", append(args, user)...); err != nil {
 		return err
 	}
-	s.say("Made the system user %s.", User)
+	s.say("Made the system user %s.", user)
 	return nil
 }
 
@@ -448,7 +450,9 @@ func (s *System) keep(path, text string, ours func(string) bool) error {
 
 // makeData makes the data folder for the service's user, closed to others. A folder that has
 // something in it keeps its owner: what is in it may not be dcimsum's.
-func (s *System) makeData(data string) error {
+func (s *System) makeData(data string) error { return s.makeDataOf(data, User) }
+
+func (s *System) makeDataOf(data, user string) error {
 	entries, err := os.ReadDir(s.path(data))
 	// What mkfs leaves in the root of a disk does not count.
 	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return e.Name() == "lost+found" })
@@ -458,7 +462,7 @@ func (s *System) makeData(data string) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the data folder: %w", err)
 	}
-	if _, err := s.Run("install", "-d", "-m", "0700", "-o", User, "-g", User, "--", data); err != nil {
+	if _, err := s.Run("install", "-d", "-m", "0700", "-o", user, "-g", user, "--", data); err != nil {
 		return err
 	}
 	s.say("Made the data folder %s.", data)
@@ -504,8 +508,10 @@ func (s *System) systemd() int {
 
 // state is what systemd says of the service: ActiveState, SubState and MainPID. It says inactive
 // of a service there is none of, and nothing when it cannot be asked.
-func (s *System) state() map[string]string {
-	out, _ := s.Run("systemctl", "show", name, "-p", "ActiveState", "-p", "SubState", "-p", "MainPID")
+func (s *System) state() map[string]string { return s.stateOf(name) }
+
+func (s *System) stateOf(unit string) map[string]string {
+	out, _ := s.Run("systemctl", "show", unit, "-p", "ActiveState", "-p", "SubState", "-p", "MainPID")
 	st := map[string]string{}
 	for _, line := range strings.Split(out, "\n") {
 		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
@@ -654,7 +660,10 @@ func (s *System) Remove() error {
 		s.say("  the data      sudo rm -rf %s", shell.Line(files...))
 	}
 	s.say("  the user      sudo userdel %s", User)
-	s.say("  the program   sudo rm %s", BinaryPath)
+	// The gateway's service runs the same program (gateway.go).
+	if text, _ := read(s.path(gatewayPath)); text == "" {
+		s.say("  the program   sudo rm %s", BinaryPath)
+	}
 	for _, pattern := range []string{unitPath + ".old*", dropInDir + "/*"} {
 		found, _ := filepath.Glob(s.path(pattern))
 		for _, p := range found {

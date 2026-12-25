@@ -1,0 +1,305 @@
+package main
+
+// The gateway: this program as it runs in another site or a management network, from where it connects to the server and
+// lets it reach the devices there. Which gateways there are is dcimsum gateways (gateways.go).
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+
+	"github.com/kanggu12/dcimsum/internal/app"
+	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/gateway/site"
+	"github.com/kanggu12/dcimsum/internal/outbound"
+	"github.com/kanggu12/dcimsum/internal/service"
+	"github.com/kanggu12/dcimsum/internal/version"
+)
+
+const gatewayUsage = `Usage:
+  dcimsum gateway --server URL --token-file FILE [--allow NETWORK]...
+                                        connect to a dcimsum server from another site or a management
+                                        network, and let it reach the devices there. Nothing has to
+                                        be let in: the connection goes out to the server, as that of
+                                        a browser does
+  dcimsum gateway install --server URL --token-file FILE [--allow NETWORK]...
+                                        run it as a systemd service, started with the machine. Run
+                                        again after an update or with other flags, it brings the
+                                        service up to date
+  dcimsum gateway remove                stop the service and take it out of systemd
+The token is made on the page of the gateways, or with dcimsum gateways add. It can also be in
+DCIMSUM_GATEWAY_TOKEN, and each flag in DCIMSUM_GATEWAY_ and its name, as DCIMSUM_GATEWAY_SERVER;
+--data, --log-format and --log-level are in DCIMSUM_DATA, DCIMSUM_LOG_FORMAT and DCIMSUM_LOG_LEVEL.
+
+`
+
+// several is a flag that may be given several times, or once with commas.
+type several []string
+
+func (w *several) String() string { return strings.Join(*w, ",") }
+func (w *several) Set(s string) error {
+	for _, one := range strings.Split(s, ",") {
+		if one = strings.TrimSpace(one); one != "" {
+			*w = append(*w, one)
+		}
+	}
+	return nil
+}
+
+// gatewayFlags are the settings of a gateway.
+type gatewayFlags struct {
+	servers, allow             several
+	token, tokenFile, ca, data string
+	insecure                   bool
+	format, level              string
+}
+
+func (g *gatewayFlags) add(fs *flag.FlagSet) {
+	fs.Var(&g.servers, "server", "address that people open dcimsum at, like https://dcim.example.com; given several times, the next is tried when one does not answer")
+	fs.StringVar(&g.tokenFile, "token-file", "", "file with the token of this gateway (DCIMSUM_GATEWAY_TOKEN is the token itself)")
+	fs.Var(&g.allow, "allow", "network that it goes to, like 10.20.0.0/16, given once for each (default the private ones: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and fc00::/7); it never goes to this machine itself, to link-local addresses or to where a cloud keeps credentials")
+	fs.StringVar(&g.ca, "ca-file", "", "file with the certificate, in PEM, of the authority that signed the server's, or the server's own, where the system does not trust it")
+	fs.BoolVar(&g.insecure, "insecure", false, "let the server be at an http:// address, where whoever is on the way reads along")
+	fs.StringVar(&g.format, "log-format", "text", "log as text or json")
+	fs.StringVar(&g.level, "log-level", "info", "debug, info, warn or error")
+}
+
+// sharedNames are the flags whose variables a gateway has in common with the server.
+var sharedNames = []string{"data", "log-format", "log-level"}
+
+// env takes what no flag was given for out of an environment. A variable of a gateway that is not known stops the
+// start, as a typing mistake would otherwise leave a setting out without a word.
+func (g *gatewayFlags) env(fs *flag.FlagSet, env []string) error {
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		name, ours := strings.CutPrefix(k, "DCIMSUM_")
+		if !ours {
+			continue
+		}
+		name, own := strings.CutPrefix(name, "GATEWAY_")
+		if own && name == "TOKEN" {
+			g.token = strings.TrimSpace(v)
+			continue
+		}
+		name = strings.ToLower(strings.ReplaceAll(name, "_", "-"))
+		if shared := slices.Contains(sharedNames, name); own == shared || fs.Lookup(name) == nil {
+			if own {
+				return fmt.Errorf("%s is not a setting of a gateway (dcimsum gateway -h lists them)", k)
+			}
+			// One of the server's, in an environment that both have.
+			continue
+		}
+		if given[name] {
+			continue
+		}
+		if err := fs.Set(name, v); err != nil {
+			return fmt.Errorf("%s: %w", k, err)
+		}
+	}
+	return nil
+}
+
+// readToken is the token as it is now: of a file, which may have another one by the next time.
+func (g *gatewayFlags) readToken() (string, error) {
+	text := g.token
+	if g.tokenFile != "" {
+		b, err := os.ReadFile(g.tokenFile)
+		if err != nil {
+			return "", fmt.Errorf("reading the token: %w", err)
+		}
+		text = strings.TrimSpace(string(b))
+	}
+	if _, _, err := auth.SplitGatewayToken(text); err != nil {
+		// Not with the text: it may be the token with a letter missing.
+		return "", errors.New("what is given as the token is not that of a gateway, which begins with dcg_")
+	}
+	return text, nil
+}
+
+// options checks the settings together.
+func (g *gatewayFlags) options() (*site.Options, error) {
+	if len(g.servers) == 0 {
+		return nil, errors.New("name the server to connect to: --server https://dcim.example.com")
+	}
+	for _, s := range g.servers {
+		if err := site.CheckServer(s, g.insecure); err != nil {
+			return nil, err
+		}
+	}
+	if g.token != "" && g.tokenFile != "" {
+		return nil, errors.New("DCIMSUM_GATEWAY_TOKEN and --token-file both give the token: use one of them")
+	}
+	if g.token == "" && g.tokenFile == "" {
+		return nil, errors.New("give the token that was made for this gateway, in a file: --token-file FILE, or in DCIMSUM_GATEWAY_TOKEN")
+	}
+	if _, err := g.readToken(); err != nil {
+		return nil, err
+	}
+	allow, err := site.ParseNetworks(g.allow)
+	if err != nil {
+		return nil, fmt.Errorf("--allow: %w", err)
+	}
+	o := &site.Options{Servers: g.servers, Token: g.readToken, Allow: allow, Insecure: g.insecure, Data: g.data, Version: version.String()}
+	if g.ca != "" {
+		b, err := os.ReadFile(g.ca)
+		if err != nil {
+			return nil, fmt.Errorf("reading the certificate to trust: %w", err)
+		}
+		o.CA = string(b)
+		if _, err := outbound.Trust(o.CA, ""); err != nil {
+			return nil, fmt.Errorf("%s: %w", g.ca, err)
+		}
+	}
+	if !slices.Contains([]string{"text", "json"}, g.format) {
+		return nil, fmt.Errorf("--log-format is text or json, not %q", g.format)
+	}
+	if !slices.Contains([]string{"debug", "info", "warn", "error"}, g.level) {
+		return nil, fmt.Errorf("--log-level is debug, info, warn or error, not %q", g.level)
+	}
+	return o, nil
+}
+
+// gatewaySet are the flags of a gateway that is run.
+func gatewaySet() (*flag.FlagSet, *gatewayFlags) {
+	fs, g := flag.NewFlagSet("dcimsum gateway", flag.ContinueOnError), &gatewayFlags{}
+	g.add(fs)
+	fs.StringVar(&g.data, "data", config.DefaultData(), "folder for what it reads while the connection is cut, up to 64 MiB of a day at most; no secret is written there")
+	return fs, g
+}
+
+// gatewayCmd runs a gateway, or makes it a service of this machine.
+func gatewayCmd(args []string, stdout, stderr io.Writer) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "install":
+			return gatewayInstall(args[1:], stdout, stderr)
+		case "remove":
+			return gatewayRemove(args[1:], stdout, stderr)
+		}
+	}
+	fs, g := gatewaySet()
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, gatewayUsage, "Flags:\n")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("gateway takes flags, install or remove, not %q", fs.Arg(0))
+	}
+	if err := g.env(fs, os.Environ()); err != nil {
+		return err
+	}
+	o, err := g.options()
+	if err != nil {
+		return err
+	}
+	o.Log = app.Logger(&config.Config{LogFormat: g.format, LogLevel: g.level}, stderr)
+	slog.SetDefault(o.Log)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	o.Log.Info("dcimsum gateway started", "version", o.Version, "servers", strings.Join(o.Servers, ", "), "networks", strings.Join(site.NewPolicy(o.Allow).Networks(), ", "), "data", g.data)
+	return site.Run(ctx, *o)
+}
+
+// gatewayInstall makes a gateway a service of this machine, or brings the one there is up to date.
+func gatewayInstall(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum gateway install", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var g gatewayFlags
+	g.add(fs)
+	if err := parseOnlyFlags(fs, args); err != nil {
+		return err
+	}
+	s := machine(stdout)
+	if err := readyFor(s, "gateway", append([]string{"install"}, args...)...); err != nil {
+		return err
+	}
+	kept, err := s.KeptGateway()
+	if err != nil {
+		return err
+	}
+	in := &service.Gateway{Binary: "/proc/self/exe", Version: version.String(), Given: fs.NFlag() > 0}
+	// Looked into before anything is changed: what is given is copied to where the service can read it.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if err := g.env(fs, kept); err != nil {
+		return fmt.Errorf("the settings of the earlier install: %w", err)
+	}
+	root := func(p string) string { return filepath.Join(s.Root, p) }
+	if given["token-file"] {
+		if in.Token, err = g.readToken(); err != nil {
+			return err
+		}
+	} else {
+		// That of the install before.
+		g.token, g.tokenFile = "", root(service.GatewayToken)
+		if !exists(g.tokenFile) {
+			return errors.New("give the token that was made for this gateway, in a file: --token-file FILE")
+		}
+	}
+	if given["ca-file"] && g.ca != "" {
+		b, err := os.ReadFile(g.ca)
+		if err != nil {
+			return fmt.Errorf("reading the certificate to trust: %w", err)
+		}
+		in.CA = string(b)
+	} else if g.ca != "" {
+		g.ca = root(service.GatewayCA)
+	}
+	if _, err := g.options(); err != nil {
+		return err
+	}
+	for _, kv := range kept {
+		// A variable that is not dcimsum's, such as HTTPS_PROXY, was put there by someone.
+		if !strings.HasPrefix(kv, "DCIMSUM_") {
+			in.Env = append(in.Env, kv)
+		}
+	}
+	fs.VisitAll(func(f *flag.Flag) {
+		v := f.Value.String()
+		if v == f.DefValue || v == "" {
+			return
+		}
+		switch f.Name {
+		case "token-file":
+			// The unit names where it is.
+		case "ca-file":
+			in.Env = append(in.Env, "DCIMSUM_GATEWAY_CA_FILE="+service.GatewayCA)
+		case "log-format", "log-level":
+			in.Env = append(in.Env, "DCIMSUM_"+strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))+"="+v)
+		default:
+			in.Env = append(in.Env, "DCIMSUM_GATEWAY_"+strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))+"="+v)
+		}
+	})
+	slices.Sort(in.Env)
+	return s.InstallGateway(in)
+}
+
+// gatewayRemove takes the service off this machine.
+func gatewayRemove(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum gateway remove", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	if err := parseOnlyFlags(fs, args); err != nil {
+		return err
+	}
+	s := machine(stdout)
+	if err := readyFor(s, "gateway", "remove"); err != nil {
+		return err
+	}
+	return s.RemoveGateway()
+}

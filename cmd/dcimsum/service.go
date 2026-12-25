@@ -49,11 +49,18 @@ func serviceCmd(args []string, stdout, stderr io.Writer) error {
 
 // ready is whether the machine's services may be changed, in words that say what to do when not.
 // args are the command's own, for the line that runs it as root.
-func ready(s *service.System, args ...string) error {
+func ready(s *service.System, args ...string) error { return readyFor(s, "service", args...) }
+
+// readyFor is ready for a command of service or of gateway.
+func readyFor(s *service.System, command string, args ...string) error {
 	err := s.Ready()
+	run := "dcimsum serve"
+	if command == "gateway" {
+		run = "dcimsum gateway"
+	}
 	switch {
 	case errors.Is(err, service.ErrNoSystemd):
-		return fmt.Errorf("%w, so it has no services to add dcimsum to. Run dcimsum serve from whatever starts programs here, or use the container image: "+
+		return fmt.Errorf("%w, so it has no services to add dcimsum to. Run "+run+" from whatever starts programs here, or use the container image: "+
 			"https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#container", err)
 	case errors.Is(err, service.ErrNotRoot):
 		// With the program's whole path: sudo looks in folders of its own, and ~/.local/bin is in
@@ -62,7 +69,7 @@ func ready(s *service.System, args ...string) error {
 		if xerr != nil {
 			exe = "dcimsum"
 		}
-		return fmt.Errorf("%w. As root it is:\n\n    %s", err, shell.Line(append([]string{"sudo", exe, "service"}, args...)...))
+		return fmt.Errorf("%w. As root it is:\n\n    %s", err, shell.Line(append([]string{"sudo", exe, command}, args...)...))
 	}
 	return err
 }

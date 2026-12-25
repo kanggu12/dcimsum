@@ -410,6 +410,9 @@ func maintain(ctx context.Context, st *store.Store, ev *events.Broker, sc *setti
 		if _, err := st.Prune(ctx, store.Ends{ShortRuns: model.Millis(time.Now().Add(-time.Duration(sc.Int("retention.short_runs_hours", 24)) * time.Hour).UnixMilli())}); err != nil && ctx.Err() == nil {
 			log.Warn("deleting old short reads", "error", err)
 		}
+		if err := st.PruneTaken(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("deleting the numbers of readings that no gateway has any more", "error", err)
+		}
 		// Racks that went past the days a check may be due, and the days since in those that did.
 		if err := st.Write(ctx, func(tx *sql.Tx) error {
 			_, err := st.RecheckOverdue(ctx, tx, sc.Int("health.rack_check_days", 0))

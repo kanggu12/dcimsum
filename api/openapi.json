@@ -4027,6 +4027,10 @@
             "description": "The failure in the words of the system or the jump host.",
             "type": "string"
           },
+          "gateway": {
+            "description": "The gateway it was opened from, empty for this server.",
+            "type": "string"
+          },
           "says": {
             "description": "What an SSH server calls itself.",
             "type": "string"
@@ -4050,7 +4054,9 @@
               "no_route",
               "no_name",
               "jump_host",
-              "udp_through_jump_host"
+              "udp_through_jump_host",
+              "gateway_offline",
+              "gateway_refused"
             ],
             "type": "string"
           },
@@ -4070,6 +4076,7 @@
         "required": [
           "source",
           "address",
+          "gateway",
           "via",
           "state",
           "took_ms"

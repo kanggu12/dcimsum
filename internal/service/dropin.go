@@ -16,18 +16,29 @@ import (
 // signature starts the first line of a file this package wrote. The rest of the line is the hash of
 // what follows it, which tells a file that is as it was written, and can be written again, from one
 // that someone changed since.
-const signature = `# Written by "dcimsum service install". SHA-256 of what follows: `
+const (
+	signature = `# Written by "dcimsum service install". SHA-256 of what follows: `
+	// byGateway is the same of the files of a gateway.
+	byGateway = `# Written by "dcimsum gateway install". SHA-256 of what follows: `
+)
 
 // signed puts the signature over a text.
-func signed(text string) string {
+func signed(text string) string { return signedBy(signature, text) }
+
+func signedBy(signature, text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return signature + hex.EncodeToString(sum[:]) + "\n" + text
 }
 
-// untouched is whether a file is one that signed made and nobody changed.
+// untouched is whether a file is one that signed or signedBy made and nobody changed.
 func untouched(file string) bool {
 	_, text, _ := strings.Cut(file, "\n")
-	return strings.HasPrefix(file, signature) && file == signed(text)
+	for _, by := range []string{signature, byGateway} {
+		if strings.HasPrefix(file, by) {
+			return file == signedBy(by, text)
+		}
+	}
+	return false
 }
 
 // settingsNote is at the top of the settings drop-in, for who opens it. systemd reads drop-ins in

@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/gateway"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -21,13 +22,10 @@ import (
 type Gateways interface {
 	// Serve talks to a program that connected as a gateway, whose token has a hash, until the connection ends. from is
 	// the address it came from.
-	Serve(ctx context.Context, gateway int64, hash, from string, conn net.Conn)
+	Serve(ctx context.Context, id int64, hash, from string, conn net.Conn)
 	// Drop ends the connections of a gateway: it was deleted, or has another token.
-	Drop(gateway int64)
+	Drop(id int64)
 }
-
-// gatewayProtocol is what the two ends of the WebSocket speak, by which one that speaks another way is told so.
-const gatewayProtocol = "dcimsum-gateway.1"
 
 // GatewayToken is a token that was just made.
 type GatewayToken struct {
@@ -155,14 +153,14 @@ func (s *Server) serveGateway(hctx huma.Context) {
 		return
 	}
 	// The token is the proof of who it is: a page of another site has none to send.
-	c, err := accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled, Subprotocols: []string{gatewayProtocol}})
+	c, err := accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled, Subprotocols: []string{gateway.Protocol}})
 	if err != nil {
 		s.log.Debug("the connection of a gateway did not begin", "error", err)
 		return
 	}
 	defer c.CloseNow()
-	if c.Subprotocol() != gatewayProtocol {
-		c.Close(websocket.StatusPolicyViolation, "this server speaks "+gatewayProtocol)
+	if c.Subprotocol() != gateway.Protocol {
+		c.Close(websocket.StatusPolicyViolation, "this server speaks "+gateway.Protocol)
 		return
 	}
 	s.gateways.Serve(ctx, id, hash, request(ctx).IP, websocket.NetConn(ctx, c, websocket.MessageBinary))
