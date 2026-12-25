@@ -5,6 +5,16 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.9.3] - 2026-12-25
+
+A fix for the pages in Chrome 150 and later, and in the browsers built on it.
+
+### Fixed
+
+- Closing a sheet took the page with it: "This page could not be displayed", with "TypeError: l is not a function" under
+  it. The same came of leaving a rack check, a work order taken step by step, and a device's page at one of its values.
+  A read of the page again brought it back.
+
 ## [0.9.2] - 2026-12-25
 
 Fixes for circuits that are added one after the other, and for commands that need the database for themselves.
