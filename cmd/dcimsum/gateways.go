@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -268,21 +269,61 @@ func (c *apiClient) gatewayToken(one *gateway, out string, stdout io.Writer) err
 		}
 		return err
 	}
-	server := strings.TrimSuffix(c.base, "/api/v1")
 	if file != nil {
 		if _, err := file.WriteString(got.Token + "\n"); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "Its token is in %s. Start the gateway in the other network with that file:\n", visible(out))
+		fmt.Fprintf(stdout, "Its token is in %s. Take that to the other network as gateway.token, and start the gateway there", visible(out))
 	} else {
-		fmt.Fprintf(stdout, "Its token, which is shown this once:\n\n  %s\n\nPut it into a file in the other network, and start the gateway there:\n", got.Token)
+		fmt.Fprintf(stdout, "Its token, which is shown this once:\n\n  %s\n\nPut it into a file gateway.token in the other network, and start the gateway there", got.Token)
 	}
-	insecure := ""
-	if !strings.HasPrefix(server, "https://") {
-		insecure = " --insecure"
+	// At the address that people open it at, which this machine may have another one for.
+	server := strings.TrimSuffix(c.base, "/api/v1")
+	var info struct {
+		Version   string `json:"version"`
+		PublicURL string `json:"public_url"`
 	}
-	fmt.Fprintf(stdout, "\n  dcimsum gateway --server %s --token-file gateway.token%s\n", server, insecure)
+	if _, err := c.do(http.MethodGet, "/info", nil, &info); err == nil && info.PublicURL != "" {
+		server = strings.TrimSuffix(info.PublicURL, "/")
+	}
+	fmt.Fprint(stdout, startGateway(visible(server), info.Version, one.HasToken))
 	return nil
+}
+
+// released is a version that there is an image of.
+var released = regexp.MustCompile(`^v?(\d+\.\d+\.\d+)$`)
+
+// startGateway are the commands that start a gateway with the token in gateway.token, as on its page. again is one that
+// had a token before, whose container is in the way of the new one.
+func startGateway(server, version string, again bool) string {
+	to := "--server " + server
+	if !strings.HasPrefix(server, "https://") {
+		to += " --insecure"
+	}
+	image := "latest"
+	if v := released.FindStringSubmatch(version); v != nil {
+		image = v[1]
+	}
+	before := ""
+	if again {
+		before = "  docker rm -f dcimsum-gateway\n"
+	}
+	return `.
+
+In a container:
+
+` + before + `  docker run -d --name dcimsum-gateway --restart unless-stopped \
+    -e DCIMSUM_GATEWAY_TOKEN="$(cat gateway.token)" -v dcimsum-gateway:/data \
+    ghcr.io/kanggu12/dcimsum:` + image + ` gateway ` + to + `
+
+Or as a service of a machine that has dcimsum installed:
+
+  sudo /usr/local/bin/dcimsum gateway install ` + to + ` --token-file gateway.token
+
+Or by hand:
+
+  dcimsum gateway ` + to + ` --token-file gateway.token
+`
 }
 
 // gatewaysSet changes what a flag is given for.

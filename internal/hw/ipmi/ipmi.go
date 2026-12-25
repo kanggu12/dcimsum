@@ -183,7 +183,7 @@ func (r *Reader) connectOver(ctx context.Context, t collect.BMCTarget, host stri
 			_ = c.Close(cctx)
 			cancel()
 			var way *collect.Error
-			if errors.As(err, &way) && (way.Class == collect.GatewayOffline || way.Class == collect.GatewayRefused) {
+			if errors.As(err, &way) && (way.Class == collect.GatewayOffline || collect.NotAllowed(way.Class)) {
 				// The BMC was never reached.
 				return nil, 0, way
 			}

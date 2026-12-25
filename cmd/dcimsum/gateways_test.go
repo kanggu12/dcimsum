@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,7 +30,12 @@ func TestGatewaysCommands(t *testing.T) {
 		}
 	}
 	out := ok("gateways", "add", "Busan", "--description", "the hall by the sea")
-	has(out, "Added Busan, and an access path of that name", "dcimsum gateway --server http", "--token-file gateway.token --insecure")
+	// The ways of the page to start it: a container, a service and by hand. sudo on Red Hat does not look where dcimsum is.
+	has(out, "Added Busan, and an access path of that name", "docker run -d --name dcimsum-gateway --restart unless-stopped", `-e DCIMSUM_GATEWAY_TOKEN="$(cat gateway.token)" -v dcimsum-gateway:/data`,
+		"ghcr.io/kanggu12/dcimsum:latest gateway --server http", "sudo /usr/local/bin/dcimsum gateway install --server http", "\n  dcimsum gateway --server http", "--insecure --token-file gateway.token")
+	if strings.Contains(out, "docker rm") || strings.Count(out, "dcg_") != 1 {
+		t.Errorf("a container that there is not is taken away, or the token is there twice:\n%s", out)
+	}
 	if !regexp.MustCompile(`(?m)^  dcg_[a-z2-7]{10}_[A-Za-z0-9_-]{43}$`).MatchString(out) {
 		t.Errorf("no token in:\n%s", out)
 	}
@@ -39,8 +45,9 @@ func TestGatewaysCommands(t *testing.T) {
 
 	// Into a file, which is not written over and is for its owner alone.
 	file := filepath.Join(t.TempDir(), "gateway.token")
-	if out := ok("gateways", "token", "BUSAN", "--out", file); strings.Contains(out, "dcg_") {
-		t.Errorf("the token is on the screen as well: %s", out)
+	if out := ok("gateways", "token", "BUSAN", "--out", file); strings.Contains(out, "dcg_") || !strings.Contains(out, "docker rm -f dcimsum-gateway\n") {
+		// The container with the token before has the name.
+		t.Errorf("the token is on the screen as well, or the container before is in the way: %s", out)
 	}
 	if b, err := os.ReadFile(file); err != nil || !strings.HasPrefix(string(b), "dcg_") {
 		t.Errorf("%q %v", b, err)
@@ -89,4 +96,37 @@ func TestGatewaysCommands(t *testing.T) {
 	wantError(t, []string{"gateways", "remove", "alone"}, "nobody answered")
 	has(ok("gateways", "remove", "alone", "--yes"), "Deleted Alone.")
 	wantError(t, []string{"gateways", "token", "alone"}, "there is no gateway")
+}
+
+// Where the server says what it is and where people open it, the commands are of that version and to that address.
+func TestStartGateway(t *testing.T) {
+	out := startGateway("https://dcim.example.com", "v0.10.0", false)
+	for _, want := range []string{"ghcr.io/kanggu12/dcimsum:0.10.0 gateway --server https://dcim.example.com\n", "dcimsum gateway install --server https://dcim.example.com --token-file gateway.token\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "--insecure") || strings.Contains(out, "docker rm") {
+		t.Error(out)
+	}
+	for _, version := range []string{"dev", "0.10.0-rc1", "dev-1234567", ""} {
+		if out := startGateway("https://dcim.example.com", version, false); !strings.Contains(out, "dcimsum:latest ") {
+			t.Errorf("%q: %s", version, out)
+		}
+	}
+}
+
+// Two programs with one token are both on the list, and one that is not connected has nothing said of it.
+func TestGatewayNotes(t *testing.T) {
+	var g gateway
+	if err := json.Unmarshal([]byte(`{"name":"Busan","linked":true,"programs":[{"host":"gw-1","address":"198.51.100.7"},{"host":"gw-2","address":"198.51.100.8"}]}`), &g); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.notes(); got != "2 programs with its token: gw-1 198.51.100.7, gw-2 198.51.100.8" {
+		t.Errorf("%q", got)
+	}
+	g.Programs = g.Programs[:1]
+	if got := g.notes(); got != "" {
+		t.Errorf("%q", got)
+	}
 }

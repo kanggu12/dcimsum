@@ -132,7 +132,7 @@ func (h *Hub) read(ctx context.Context, to *collect.Gateway, q ReadRequest) (*co
 			return nil, l.told(err, to.Name, "udp", "")
 		}
 		res, err := l.g.exchange(ctx, ch, q)
-		if e := (*collect.Error)(nil); errors.As(err, &e) && e.Class == collect.GatewayRefused {
+		if e := (*collect.Error)(nil); errors.As(err, &e) && collect.NotAllowed(e.Class) {
 			// It does not say its name, which is what the server calls it.
 			if why, ok := strings.CutPrefix(e.Detail, "the gateway "); ok {
 				e.Detail = "the gateway " + to.Name + " " + why

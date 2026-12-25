@@ -86,11 +86,11 @@ func (w *waysOut) stays(d *model.Device, source, class string, at *model.Millis,
 	if !needsPerson(class) || at == nil || now.Sub(at.Time()) >= fullRetry {
 		return false
 	}
-	switch class {
-	case GatewayRefused:
+	switch {
+	case NotAllowed(class):
 		id, g := w.of(d, source)
 		return g != nil && at.Time().After(w.m.gateways.Since(id))
-	case ReachUnconfirmed:
+	case class == ReachUnconfirmed:
 		return d.ReachUnconfirmed
 	}
 	return true

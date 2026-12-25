@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -823,4 +825,40 @@ func TestReadOnceItIsConfirmed(t *testing.T) {
 	if got := asked() - was; got != 3 {
 		t.Errorf("%d readings a minute later", got)
 	}
+}
+
+// A connection that is tried through a gateway names it whatever comes of it: a name is looked up there and not here, and
+// what one does next is done there.
+func TestKnockNamesTheGateway(t *testing.T) {
+	e, f, g, gateway, server, pdu, near := farEnv(t)
+	check := func(dev int64, state string) {
+		t.Helper()
+		all, err := e.m.Knock(e.ctx, dev)
+		if err != nil || len(all) == 0 {
+			t.Fatal(all, err)
+		}
+		for _, c := range all {
+			if c.State != state || c.Gateway != "Busan" {
+				t.Errorf("%+v, want %s", c, state)
+			}
+		}
+	}
+	for state, err := range map[string]error{
+		KnockOpen: nil, KnockRefused: syscall.ECONNREFUSED, KnockNoAnswer: Errorf(Timeout, "no answer"), KnockNoRoute: Errorf(Protocol, "no route"), KnockNoName: &net.DNSError{Err: "no such host", Name: "pdu.example"},
+		KnockGatewayOffline: Errorf(GatewayOffline, "the gateway Busan is not connected"), KnockGatewayRefused: Errorf(GatewayRefused, "the gateway Busan does not go to 10.20.2.4"),
+		KnockGatewayItself: Errorf(GatewayItself, "the gateway Busan does not go to 10.20.2.4: it is the gateway itself"),
+	} {
+		f.knock = err
+		check(pdu, state)
+	}
+	f.knock = nil
+	// A server that has no connection to gateways knows which one it is all the same.
+	e.m.SetGateways(nil)
+	check(server, KnockGatewayOffline)
+	check(pdu, KnockGatewayOffline)
+	e.m.SetGateways(g)
+	if all, err := e.m.Knock(e.ctx, near); err != nil || all[0].Gateway != "" {
+		t.Errorf("%+v %v", all, err)
+	}
+	_ = gateway
 }

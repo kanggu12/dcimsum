@@ -63,6 +63,8 @@ const (
 	GatewayOffline = "gateway_offline"
 	// GatewayRefused: the gateway does not go to the address, as it is in none of the networks that it was started with.
 	GatewayRefused = "gateway_refused"
+	// GatewayItself: the address is that of the machine that the gateway runs on, which it goes to in no case.
+	GatewayItself = "gateway_itself"
 	// SecretStore: the credential's secret is in a store that did not give it; nothing was sent to the
 	// device.
 	SecretStore = "secret_store"
@@ -106,10 +108,16 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
+// ErrorClass is the class, for whoever keeps an error with a word for programs (package jobs).
+func (e *Error) ErrorClass() string { return e.Class }
+
 // Errorf makes an *Error of a class.
 func Errorf(class, format string, args ...any) *Error {
 	return &Error{Class: class, Detail: fmt.Sprintf(format, args...)}
 }
+
+// NotAllowed is whether a class says that a gateway does not go to an address.
+func NotAllowed(class string) bool { return class == GatewayRefused || class == GatewayItself }
 
 // ClassOf is the class of an error, Internal for one that has none.
 func ClassOf(err error) string {

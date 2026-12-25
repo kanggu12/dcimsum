@@ -844,6 +844,8 @@ func (l *link) told(err error, name, network, target string) error {
 		return failed(&net.DNSError{Err: "no such host", Name: host, IsNotFound: true})
 	case Denied:
 		return collect.Errorf(collect.GatewayRefused, "the gateway %s does not go to %s: %s", name, host, words)
+	case Itself:
+		return collect.Errorf(collect.GatewayItself, "the gateway %s does not go to %s: %s", name, host, words)
 	}
 	return &collect.Error{Class: collect.Unreachable, Detail: "the gateway " + name + " could not connect", Err: errors.New(plain(refused.Message))}
 }

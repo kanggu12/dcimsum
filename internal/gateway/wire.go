@@ -128,6 +128,8 @@ const (
 	NoName      = "no_name"
 	// Denied is an address that the gateway does not go to.
 	Denied = "denied"
+	// Itself is an address of the machine that the gateway runs on.
+	Itself = "itself"
 	Failed = "failed"
 )
 

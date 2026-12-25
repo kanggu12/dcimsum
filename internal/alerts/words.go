@@ -210,6 +210,7 @@ var collectWords = map[string]map[string]string{
 		"reach_unconfirmed": "Connection not confirmed", "unsupported": "Not supported", "internal": "Internal error",
 		"interrupted": "Cut off: server stopped", "udp_through_jump_host": "Not possible through a jump host",
 		"gateway_offline": "Gateway not connected", "gateway_refused": "Address not allowed by the gateway",
+		"gateway_itself": "Machine that the gateway runs on",
 	},
 	"ko": {
 		"unreachable": "연결 실패", "auth": "로그인 거부", "host_key_changed": "SSH 호스트 키 변경됨",
@@ -218,6 +219,7 @@ var collectWords = map[string]map[string]string{
 		"reach_unconfirmed": "연결 확인 대기", "unsupported": "지원 안 함", "internal": "dcimsum 내부 오류",
 		"interrupted": "서버 종료로 중단됨", "udp_through_jump_host": "경유 호스트 사용 불가",
 		"gateway_offline": "게이트웨이 연결 안 됨", "gateway_refused": "게이트웨이가 허용하지 않는 주소",
+		"gateway_itself": "게이트웨이가 실행되는 서버의 주소",
 	},
 }
 

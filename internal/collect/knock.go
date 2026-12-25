@@ -36,9 +36,10 @@ const (
 	// KnockNoWay: IPMI and SNMP are UDP, which no SSH host forwards.
 	KnockNoWay = NoUDP
 	// KnockGatewayOffline: the way begins at a gateway that is not connected. KnockGatewayRefused: it is, and does not go
-	// to the address.
+	// to the address. KnockGatewayItself: that is the address of its own machine.
 	KnockGatewayOffline = GatewayOffline
 	KnockGatewayRefused = GatewayRefused
+	KnockGatewayItself  = GatewayItself
 )
 
 // knockTime is how long one connection may take. A jump host has to be signed in to first.
@@ -65,9 +66,9 @@ type WayFinder interface {
 type ConnCheck struct {
 	Source  string   `json:"source" enum:"ssh,redfish,ipmi,snmp" doc:"What the connection is for."`
 	Address string   `json:"address" doc:"The address and port tried."`
-	Gateway string   `json:"gateway" doc:"The gateway it was opened from, empty for this server."`
+	Gateway string   `json:"gateway" doc:"The gateway it was opened from, or would have been, empty for this server. A name was looked up there."`
 	Via     []string `json:"via" nullable:"false" doc:"The jump hosts it went through, in order."`
-	State   string   `json:"state" enum:"open,refused,no_answer,no_route,no_name,jump_host,udp_through_jump_host,gateway_offline,gateway_refused" doc:"How it came out."`
+	State   string   `json:"state" enum:"open,refused,no_answer,no_route,no_name,jump_host,udp_through_jump_host,gateway_offline,gateway_refused,gateway_itself" doc:"How it came out."`
 	TookMS  int64    `json:"took_ms" doc:"How long it took, in milliseconds."`
 	Says    string   `json:"says,omitempty" doc:"What an SSH server calls itself."`
 	Detail  string   `json:"detail,omitempty" doc:"The failure in the words of the system or the jump host."`
@@ -269,7 +270,8 @@ func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way, path *route) 
 	if path != nil {
 		if from = path.Gateway; from != nil {
 			c.Gateway = from.Name
-		} else if ClassOf(path.err) == GatewayOffline {
+		}
+		if ClassOf(path.err) == GatewayOffline {
 			c.State, c.Detail = knockWay(path.err)
 			return c
 		}
@@ -294,7 +296,7 @@ func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way, path *route) 
 		c.State, c.Detail = KnockNoName, err.Error()
 	case errors.Is(err, syscall.ECONNREFUSED):
 		c.State = KnockRefused
-	case ClassOf(err) == GatewayOffline, ClassOf(err) == GatewayRefused:
+	case ClassOf(err) == GatewayOffline, NotAllowed(ClassOf(err)):
 		c.State, c.Detail = knockWay(err)
 	case ClassOf(err) == Unreachable, ClassOf(err) == Timeout:
 		c.State = KnockNoAnswer
@@ -306,11 +308,9 @@ func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way, path *route) 
 
 // knockWay says of a way that could not be begun where it stopped.
 func knockWay(err error) (string, string) {
-	switch ClassOf(err) {
-	case GatewayOffline:
-		return KnockGatewayOffline, err.Error()
-	case GatewayRefused:
-		return KnockGatewayRefused, err.Error()
+	if class := ClassOf(err); class == GatewayOffline || NotAllowed(class) {
+		// The states have the names of the classes.
+		return class, err.Error()
 	}
 	return KnockJumpHost, err.Error()
 }
@@ -323,7 +323,7 @@ func knockFailure(err error) (string, string) {
 	var open *ssh.OpenChannelError
 	detail := err.Error()
 	switch {
-	case ClassOf(err) == GatewayOffline, ClassOf(err) == GatewayRefused:
+	case ClassOf(err) == GatewayOffline, NotAllowed(ClassOf(err)):
 		return knockWay(err)
 	case errors.As(err, &hop):
 		return KnockJumpHost, detail

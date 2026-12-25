@@ -56,16 +56,21 @@ func NewPolicy(allow []netip.Prefix) *Policy {
 	return p
 }
 
-// ParseNetworks reads networks as they are written behind --allow: 10.20.0.0/16, or an address alone.
+// ParseNetworks reads networks as they are written behind --allow: 10.20.0.0/16, an address alone, or the word private for
+// those that a gateway goes to when it is told none.
 func ParseNetworks(list []string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, one := range list {
 		for _, s := range strings.FieldsFunc(one, func(r rune) bool { return r == ',' || r == ' ' }) {
+			if s == "private" {
+				out = append(out, private...)
+				continue
+			}
 			p, err := netip.ParsePrefix(s)
 			if err != nil {
 				a, aerr := netip.ParseAddr(s)
 				if aerr != nil || a.Zone() != "" {
-					return nil, fmt.Errorf("%q is not a network like 10.20.0.0/16 or an address", s)
+					return nil, fmt.Errorf("%q is not a network like 10.20.0.0/16, an address, or private for the private ones", s)
 				}
 				p = netip.PrefixFrom(a, a.BitLen())
 			}
@@ -109,6 +114,8 @@ func (p *Policy) Networks() []string {
 type DeniedError struct {
 	Address string
 	Why     string
+	// Itself is one of the machine that the gateway runs on.
+	Itself bool
 }
 
 func (e *DeniedError) Error() string { return "not to " + e.Address + ": " + e.Why }
@@ -119,7 +126,8 @@ func (p *Policy) Check(ip netip.Addr) error {
 	if p.lets != nil && p.lets(ip) {
 		return nil
 	}
-	no := func(why string) error { return &DeniedError{ip.String(), why} }
+	no := func(why string) error { return &DeniedError{Address: ip.String(), Why: why} }
+	own := &DeniedError{Address: ip.String(), Why: "it is the gateway itself", Itself: true}
 	itself := p.itself()
 	if len(itself) == 0 {
 		// It has one at least, which a connection may be meant for.
@@ -131,7 +139,7 @@ func (p *Policy) Check(ip netip.Addr) error {
 	for _, a := range append(within(ip), ip) {
 		switch {
 		case a.IsLoopback(), a.IsUnspecified(), a.Is4() && a.As4()[0] == 0:
-			return no("it is the gateway itself")
+			return own
 		case a.IsLinkLocalUnicast():
 			return no("it is a link-local address")
 		case a.IsMulticast(), a == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
@@ -139,11 +147,11 @@ func (p *Policy) Check(ip netip.Addr) error {
 		case outbound.CheckHost(a.String(), false) != nil:
 			return no("it is where a cloud keeps the credentials of its machines")
 		}
-		for _, own := range itself {
-			if own.Addr() == a {
-				return no("it is the gateway itself")
+		for _, one := range itself {
+			if one.Addr() == a {
+				return own
 			}
-			if a == broadcast(own) {
+			if a == broadcast(one) {
 				return no("it is not the address of one machine")
 			}
 		}

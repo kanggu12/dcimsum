@@ -35,7 +35,7 @@ func OnTheWay(err error) bool {
 		return true
 	}
 	switch ClassOf(err) {
-	case Busy, GatewayOffline, GatewayRefused:
+	case Busy, GatewayOffline, GatewayRefused, GatewayItself:
 		return err != nil
 	}
 	return false
@@ -55,7 +55,7 @@ type Gateway struct {
 	ID   int64
 	Name string
 	// Dial opens TCP and UDP connections from where it stands. Its errors are those of a connection from here, and
-	// *Error of the classes GatewayOffline and GatewayRefused.
+	// *Error of the classes GatewayOffline, GatewayRefused and GatewayItself.
 	Dial Dialer
 	// Lookup finds the addresses of a name as the gateway knows them.
 	Lookup func(ctx context.Context, name string) ([]netip.Addr, error)

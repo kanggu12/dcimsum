@@ -331,12 +331,17 @@ func TestFailuresAreAsFromHere(t *testing.T) {
 	if _, err := g.Dial(t.Context(), "tcp", "nobody.example:22"); !errors.As(err, &dns) || !dns.IsNotFound {
 		t.Errorf("a name that there is not: %v", err)
 	}
-	for _, to := range []string{"192.0.2.7:22", "itself.example:80", "169.254.169.254:80", "[fe80::1]:22", "8.8.8.8:53"} {
+	for _, to := range []string{"192.0.2.7:22", "192.0.2.5:22", "itself.example:80", "169.254.169.254:80", "[fe80::1]:22", "8.8.8.8:53"} {
 		for _, network := range []string{"tcp", "udp"} {
 			_, err := g.Dial(t.Context(), network, to)
 			var ce *collect.Error
-			if !errors.As(err, &ce) || ce.Class != collect.GatewayRefused || !strings.Contains(ce.Detail, "Busan does not go to") {
-				t.Errorf("%s %s: %v", network, to, err)
+			// Its own machine is told apart, as no --allow opens that.
+			want := collect.GatewayRefused
+			if strings.HasPrefix(to, "itself") || strings.HasPrefix(to, "192.0.2.5:") {
+				want = collect.GatewayItself
+			}
+			if !errors.As(err, &ce) || ce.Class != want || !strings.Contains(ce.Detail, "Busan does not go to") {
+				t.Errorf("%s %s: %v (%s)", network, to, err, collect.ClassOf(err))
 			}
 		}
 	}
@@ -671,8 +676,24 @@ func TestCertificate(t *testing.T) {
 	asked := seen.Load()
 	on := httptest.NewServer(http.RedirectHandler(ts.URL+"/api/v1/gateway/link", http.StatusTemporaryRedirect))
 	t.Cleanup(on.Close)
-	if err := with(on.URL, string(ca)); err == nil || !strings.Contains(err.Error(), "sends on to") || seen.Load() != asked {
+	// The address that it gives is one to give to --server.
+	if err := with(on.URL, string(ca)); err == nil || !strings.Contains(err.Error(), "sends on to") || !strings.Contains(err.Error(), ts.URL) || strings.Contains(err.Error(), "/api/") || seen.Load() != asked {
 		t.Errorf("a server that sends on: %v", err)
+	}
+	below := httptest.NewServer(http.RedirectHandler("/dcim/api/v1/gateway/link?from=here", http.StatusMovedPermanently))
+	t.Cleanup(below.Close)
+	if err := with(below.URL, ""); err == nil || !strings.Contains(err.Error(), below.URL+`/dcim"`) {
+		t.Errorf("one that sends on to a folder of its own: %v", err)
+	}
+	// What is in front of dcimsum took the word away that this is a WebSocket. dcimsum answers that, and does not know why.
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUpgradeRequired)
+		io.WriteString(w, `{"status":426,"detail":"This is a WebSocket, for dcimsum gateway.","code":"bad_request"}`)
+	}))
+	t.Cleanup(proxy.Close)
+	if err := with(proxy.URL, ""); err == nil || !strings.Contains(err.Error(), "what is in front of dcimsum does not pass on WebSockets") || strings.Contains(err.Error(), "This is a WebSocket") {
+		t.Errorf("a proxy that passes no WebSockets on: %v", err)
 	}
 	// What is no dcimsum says so.
 	other := httptest.NewServer(http.NotFoundHandler())

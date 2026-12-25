@@ -517,7 +517,7 @@ func (r *round) look(ctx context.Context, t target) (*model.ScanFind, error) {
 	wg.Wait()
 	for _, err := range []*error{&sshErr, &bmcErr} {
 		var ce *collect.Error
-		if errors.As(*err, &ce) && ce.Class == collect.GatewayRefused {
+		if errors.As(*err, &ce) && collect.NotAllowed(ce.Class) {
 			// The gateway goes to some networks and not to itself: one address that is left out is no end of the scan.
 			r.denied.Store(ce)
 			return nil, ctx.Err()

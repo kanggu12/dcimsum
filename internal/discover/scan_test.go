@@ -428,12 +428,12 @@ func TestFromAGateway(t *testing.T) {
 	// Nothing found where it does not go is no news of the network, and neither is it while it is away.
 	g.only = "127.0.9.9"
 	r = l.scan(in)
-	if r.Scan.State != "failed" || !strings.Contains(r.Scan.Error, "does not go to") {
+	if r.Scan.State != "failed" || !strings.Contains(r.Scan.Error, "does not go to") || r.Scan.ErrorClass != collect.GatewayRefused {
 		t.Errorf("%+v", r.Scan)
 	}
 	g.only, g.gone = "", true
 	in.Targets = "127.0.1.1-9"
-	if r = l.scan(in); r.Scan.State != "failed" || !strings.Contains(r.Scan.Error, "is not connected") {
+	if r = l.scan(in); r.Scan.State != "failed" || !strings.Contains(r.Scan.Error, "is not connected") || r.Scan.ErrorClass != collect.GatewayOffline {
 		t.Errorf("%+v", r.Scan)
 	}
 }

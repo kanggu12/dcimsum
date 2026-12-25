@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/gateway/site"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // tokenFile is a file with the token of a gateway.
@@ -46,8 +48,11 @@ func TestGatewaySettings(t *testing.T) {
 	refused("name the server", nil, append(data, "--token-file", file)...)
 	refused("give the token", nil, append(data, "--server", "https://dcim.example.com")...)
 	refused("is not encrypted", nil, append(data, "--server", "http://dcim.example.com", "--token-file", file)...)
-	refused("not that of a gateway", nil, append(data, "--server", "https://dcim.example.com", "--token-file", cut)...)
-	refused("not that of a gateway", []string{"DCIMSUM_GATEWAY_TOKEN=" + token[:20]}, append(data, "--server", "https://dcim.example.com")...)
+	// One that is cut off or broken by a space begins as it should, and saying how it begins helps nobody.
+	refused("not whole, or has a space in it", nil, append(data, "--server", "https://dcim.example.com", "--token-file", cut)...)
+	refused("not whole, or has a space in it", []string{"DCIMSUM_GATEWAY_TOKEN=" + token[:20]}, append(data, "--server", "https://dcim.example.com")...)
+	refused("not whole, or has a space in it", []string{"DCIMSUM_GATEWAY_TOKEN=" + token[:20] + " " + token[20:]}, append(data, "--server", "https://dcim.example.com")...)
+	refused("begins with dcg_", []string{"DCIMSUM_GATEWAY_TOKEN=dcs_" + token[4:]}, append(data, "--server", "https://dcim.example.com")...)
 	refused("use one of them", []string{"DCIMSUM_GATEWAY_TOKEN=" + token}, append(data, "--server", "https://dcim.example.com", "--token-file", file)...)
 	refused("--allow", nil, append(data, "--server", "https://dcim.example.com", "--token-file", file, "--allow", "rack 12")...)
 	refused("DCIMSUM_GATEWAY_ALOW is not a setting", []string{"DCIMSUM_GATEWAY_ALOW=10.0.0.0/8"}, append(data, "--server", "https://dcim.example.com", "--token-file", file)...)
@@ -249,5 +254,80 @@ func TestGatewayGoesBackToTLS(t *testing.T) {
 	fs, g := gatewaySet()
 	if err := g.env(fs, []string{"DCIMSUM_GATEWAY_ALLOW="}); err == nil || !strings.Contains(err.Error(), "DCIMSUM_GATEWAY_ALLOW") {
 		t.Errorf("an empty variable goes to every private network: %v", err)
+	}
+}
+
+// A token out of the environment is kept once the server took it, so that the container can be made again from another
+// version without it. It is for the gateway alone, and one that is given goes before it.
+func TestGatewayKeepsItsToken(t *testing.T) {
+	token, _ := tokenFile(t)
+	dir := filepath.Join(t.TempDir(), "data")
+	start := func(env ...string) (*site.Options, error) {
+		t.Helper()
+		fs, g := gatewaySet()
+		if err := fs.Parse([]string{"--server", "https://dcim.example.com", "--data", dir}); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.env(fs, env); err != nil {
+			t.Fatal(err)
+		}
+		return g.options()
+	}
+	is := func(o *site.Options, err error, want string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := o.Token(); err != nil || got != want {
+			t.Errorf("another token: %v", err)
+		}
+	}
+	if _, err := start(); err == nil || !strings.Contains(err.Error(), "give the token") {
+		t.Errorf("%v", err)
+	}
+	o, err := start("DCIMSUM_GATEWAY_TOKEN=" + token)
+	is(o, err, token)
+	kept := filepath.Join(dir, "token")
+	if _, err := os.Stat(kept); err == nil {
+		t.Error("it is kept before anybody knows whether it is one")
+	}
+	o.Log = storetest.Log(t)
+	o.Accepted(token)
+	if st, err := os.Stat(kept); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("%v %v", st, err)
+	}
+	o, err = start()
+	is(o, err, token)
+	another, _, _ := auth.NewGatewayToken()
+	o, err = start("DCIMSUM_GATEWAY_TOKEN=" + another)
+	is(o, err, another)
+	o.Log = storetest.Log(t)
+	o.Accepted(another)
+	o, err = start()
+	is(o, err, another)
+	// Nothing but the token is left of the writing.
+	if list, err := os.ReadDir(dir); err != nil || len(list) != 1 {
+		t.Errorf("%v %v", list, err)
+	}
+	if err := os.WriteFile(kept, []byte(token[:30]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := start(); err == nil || !strings.Contains(err.Error(), "not whole") || !strings.Contains(err.Error(), kept) {
+		t.Errorf("%v", err)
+	}
+}
+
+// The private networks can be named beside others, also for the service.
+func TestGatewayAllowsPrivateAndMore(t *testing.T) {
+	m := onMachine(t)
+	_, file := tokenFile(t)
+	m.Journal = "connected to https://dcim.example.com as Busan"
+	const settings = "/etc/systemd/system/dcimsum-gateway.service.d/settings.conf"
+	if out, errs, code := cli(t, "", "gateway", "install", "--server", "https://dcim.example.com", "--token-file", file, "--allow", "private", "--allow", "203.0.113.0/24"); code != 0 || !strings.Contains(m.Read(settings), "DCIMSUM_GATEWAY_ALLOW=private,203.0.113.0/24") {
+		t.Fatalf("%d %s %s\n%s", code, out, errs, m.Read(settings))
+	}
+	before := m.Read(settings)
+	if out, errs, code := cli(t, "", "gateway", "install", "--allow", "public"); code != 1 || !strings.Contains(errs, `"public"`) || m.Read(settings) != before {
+		t.Errorf("%d %s %s", code, out, errs)
 	}
 }
