@@ -145,7 +145,7 @@ export function DevicePicker({
         }}
       >
         {/* In a filter none picked is a choice too, all of them, and reads as the ones beside it do. */}
-        <span className={`min-w-0 flex-1 truncate ${value || filter ? "" : "text-ink-3"}`}>{value ? shownName : placeholder}</span>
+        <span className={`min-w-0 flex-1 truncate ${value || filter ? "" : "text-ink-3"}`}>{value ? shownName : (placeholder ?? t("admin.device.find"))}</span>
         {/* Room for the clear button, which sits over the field. */}
         {clearable && value ? <span className="w-4 flex-none" /> : <ChevronDown size={14} className="drop-sign" />}
       </button>

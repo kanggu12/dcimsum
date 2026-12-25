@@ -18,7 +18,7 @@ type Offer = { key: string; label: string; hint?: ReactNode; rule?: boolean; tak
 
 // Typed is a field with what it offers under it. The field keeps the keyboard, and Enter is the form's until
 // the arrows are on a line.
-function Typed({ id, value, onChange, onLeave, offers, invalid, min }: { id: string; value: string; onChange: (v: string) => void; onLeave?: () => void; offers: Offer[]; invalid?: boolean; min?: number }) {
+function Typed({ id, value, onChange, onLeave, offers, invalid, placeholder, min }: { id: string; value: string; onChange: (v: string) => void; onLeave?: () => void; offers: Offer[]; invalid?: boolean; placeholder?: string; min?: number }) {
   const [open, setOpen] = useState(false);
   // -1 is no line: Enter then is the form's, and what was typed stays.
   const [active, setActive] = useState(-1);
@@ -38,6 +38,7 @@ function Typed({ id, value, onChange, onLeave, offers, invalid, min }: { id: str
         ref={field}
         id={id}
         className="field"
+        placeholder={placeholder}
         value={value}
         role="combobox"
         aria-autocomplete="list"
@@ -199,6 +200,7 @@ export function LibraryField({ id, value, maker, onPick, onClear, invalid }: { i
       onLeave={() => setText(value)}
       offers={offers}
       invalid={invalid}
+      placeholder={t("models.library.find")}
       min={440}
     />
   );
