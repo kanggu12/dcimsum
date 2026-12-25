@@ -37,10 +37,6 @@ func (s *Store) GetGateway(ctx context.Context, q querier, id int64) (*model.Gat
 
 // fillGateways adds what follows from the rows, and how much goes through each.
 func fillGateways(ctx context.Context, q querier, list []model.Gateway) error {
-	tokens, err := countBy(ctx, q, "SELECT id, length(token_hash) FROM gateways")
-	if err != nil {
-		return err
-	}
 	paths, err := countBy(ctx, q, "SELECT gateway_id, count(*) FROM access_paths WHERE gateway_id IS NOT NULL GROUP BY gateway_id")
 	if err != nil {
 		return err
@@ -53,7 +49,8 @@ func fillGateways(ctx context.Context, q querier, list []model.Gateway) error {
 	}
 	for i := range list {
 		g := &list[i]
-		g.HasToken, g.Linked = tokens[g.ID] > 0, g.LinkedAt != nil
+		// Each token has the time it was made at, which those who see less are told as well: the token itself they are not.
+		g.HasToken, g.Linked = g.TokenAt != nil, g.LinkedAt != nil
 		g.Paths, g.Devices = paths[g.ID], devices[g.ID]
 		if !g.Linked {
 			g.ReadsNot = model.GatewayNotLinked

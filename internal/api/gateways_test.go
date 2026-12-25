@@ -264,3 +264,34 @@ func TestGatewayGoesWithItsPath(t *testing.T) {
 		t.Errorf("%s", log)
 	}
 }
+
+// Somebody of one room is told of a gateway that a device there is reached through whether it has a token, as everybody
+// is who sees it, and nothing of the token.
+func TestGatewayTokenForSomebodyOfARoom(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	id := func(r reply) int64 { return int64(r.body["id"].(float64)) }
+	g := id(a.do("POST", "/gateways", map[string]any{"name": "Busan"}).want(t, 201))
+	p := id(a.do("POST", "/access-paths", map[string]any{"name": "Busan", "gateway_id": g, "hops": []any{}}).want(t, 201))
+	site := id(a.do("POST", "/sites", map[string]any{"name": "Busan"}).want(t, 201))
+	room := id(a.do("POST", "/rooms", map[string]any{"name": "R1", "site_id": site, "width_mm": 9000, "depth_mm": 9000}).want(t, 201))
+	rack := id(a.do("POST", "/racks", map[string]any{"name": "A1", "room_id": room, "height_u": 42, "width_mm": 600, "depth_mm": 1000, "x_mm": 1000, "y_mm": 1000}).want(t, 201))
+	a.do("POST", "/devices", map[string]any{"name": "n1", "kind": "server", "host_ip": "10.20.0.10", "access_path_id": p, "rack_id": rack, "position_u": 1, "height_u": 1}).want(t, 201)
+	a.do("POST", "/users", map[string]any{"username": "rita", "password": "a long password", "role": "operator", "everywhere": false, "places": []any{map[string]any{"room_id": room, "role": "operator"}}}).want(t, 201)
+	c := e.client()
+	c.csrf = c.do("POST", "/auth/login", map[string]any{"username": "rita", "password": "a long password"}).want(t, 200).body["csrf"].(string)
+	for _, has := range []bool{false, true} {
+		if has {
+			a.do("POST", fmt.Sprintf("/gateways/%d/token", g), nil).want(t, 201)
+		}
+		for who, x := range map[string]*client{"an admin": a, "an operator of one room": c} {
+			v := x.do("GET", fmt.Sprintf("/gateways/%d", g), nil).want(t, 200)
+			if v.body["has_token"] != has {
+				t.Errorf("%s: has_token is %v and not %v", who, v.body["has_token"], has)
+			}
+			if x == c && v.body["token_at"] != nil {
+				t.Errorf("since when is for who may set it up: %s", v.raw)
+			}
+		}
+	}
+}
