@@ -378,7 +378,11 @@ func gatewayInstall(args []string, stdout, stderr io.Writer) error {
 		}
 	})
 	slices.Sort(in.Env)
-	return s.InstallGateway(in)
+	if err := s.InstallGateway(in); err != nil {
+		return err
+	}
+	newerAtHome(stdout, "gateway")
+	return nil
 }
 
 // gatewayRemove takes the service off this machine.

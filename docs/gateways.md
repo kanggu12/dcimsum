@@ -40,15 +40,17 @@ docker run -d --name dcimsum-gateway --restart unless-stopped --hostname "$(host
   ghcr.io/kanggu12/dcimsum:0.10.0 gateway --server https://dcimsum.example.com
 ```
 
-As a service of a machine with systemd, once [dcimsum is installed](install.md) there:
+As a service of a machine with systemd, with the token in the file `gateway.token`:
 
 ```sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.10.0/dcimsum-0.10.0-linux-installer.sh | sudo sh
 sudo /usr/local/bin/dcimsum gateway install --server https://dcimsum.example.com --token-file gateway.token
 ```
 
-It runs as a user of its own, `dcimsum-gateway`, and keeps the token in a file that only that user reads, so
-`gateway.token` can go. `sudo /usr/local/bin/dcimsum gateway remove` takes the service off again. By hand it is
-`dcimsum gateway` with the same options.
+The first line [installs dcimsum](install.md) in `/usr/local/bin`, where the second one looks for it. The service runs as
+a user of its own, `dcimsum-gateway`, and keeps the token in a file that only that user reads, so `gateway.token` can go.
+`sudo /usr/local/bin/dcimsum gateway remove` takes the service off again. By hand it is `dcimsum gateway` with the same
+options.
 
 From a terminal that is [signed in](guide.md), `dcimsum gateways add "Plant 2"` adds one and prints its token with these
 commands, and `dcimsum gateways` lists them. An [agent](mcp.md) has `list_gateways`, `save_gateway` and
@@ -180,9 +182,16 @@ next one after 10 seconds, and after 1.6 when it was stopped.
 Update the server first, and then the gateways. With two versions everything works, but SNMP and IPMI are read from the
 server meanwhile, and nothing is read while the line is cut. The list of gateways has the version of each that differs.
 
-A service is brought up to date by the [installer](install.md) and `sudo /usr/local/bin/dcimsum gateway install`, which
-needs no options then. A container is started anew from the new image. Its volume has the token and the networks that it
-may go to, so neither has to be named again. `--ca-file` does, with the file:
+A service is brought up to date by the installer of the new release, as root, and the install without options, which keeps
+what it was given:
+
+```sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.10.0/dcimsum-0.10.0-linux-installer.sh | sudo sh
+sudo /usr/local/bin/dcimsum gateway install
+```
+
+A container is started anew from the new image. Its volume has the token and the networks that it may go to, so neither
+has to be named again. `--ca-file` does, with the file:
 
 ```sh
 docker rm -f dcimsum-gateway
