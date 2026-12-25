@@ -168,10 +168,10 @@ export default async function (t) {
       const n = document.querySelector("[role=status] .toast").getBoundingClientRect();
       return [...document.querySelectorAll("header a, header button")].filter((e) => {
         const b = e.getBoundingClientRect();
-        return b.width > 0 && b.right > n.left && b.left < n.right && getComputedStyle(e).opacity !== "0";
+        return b.width > 0 && b.right > n.left && b.left < n.right && b.bottom > n.top && b.top < n.bottom;
       }).length;
     });
-    await t.check("note: and nothing shines through it", under === 0, `${under} under it`);
+    await t.check("note: and nothing of the bar is under it", under === 0, `${under} under it`);
   });
 
   await t.step("adding several", async () => {

@@ -187,6 +187,33 @@ export default async function (t) {
     }
   });
 
+  // What was done is told where the bar has room for it, and under the bar where it has none: the menu and the search
+  // stay in reach, and so does the button that closes a sheet.
+  await t.step("a notice and the bar", async () => {
+    for (const [width, more] of [[1440, {}], [1280, {}], [768, {}], [360, { hasTouch: true, isMobile: true }]]) {
+      const { page: p } = await t.open("admin", "/settings/backup", { ctx: { viewport: { width, height: 800 }, ...more } });
+      await p.locator("aside[role=dialog]").getByRole("button", { name: "Back up now" }).click();
+      const note = p.locator("[role=status] .toast");
+      await note.waitFor();
+      // It has come in.
+      await note.evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
+      const seen = await note.evaluate((n) => {
+        const at = n.getBoundingClientRect();
+        const reach = (e) => {
+          const r = e.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return e === top || e.contains(top);
+        };
+        const there = (e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility === "visible";
+        // The bar's own, and the button in the head of the sheet.
+        const lost = [...document.querySelectorAll("header a, header button")].filter((e) => there(e) && !reach(e));
+        return { at: [at.left, at.top, at.right, at.bottom].map(Math.round), lost: lost.map((e) => e.getAttribute("aria-label") || e.textContent.trim()), on: reach(n) };
+      });
+      await t.check(`a notice at ${width} takes nothing of the bar and does not hide`, seen.on && seen.lost.length === 0 && seen.at[0] >= 0 && seen.at[2] <= width, JSON.stringify(seen));
+      await p.close();
+    }
+  });
+
   // A sheet glides in for some 400 ms. A list opened in that time, by a quick hand, ends under its
   // field as any other.
   await t.step("a list opened while its sheet comes in", async () => {
