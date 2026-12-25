@@ -139,7 +139,7 @@ function CableList({ me }: { me: S["Me"] }) {
 
       <CableTabs />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[340px] sm:flex-[2_1_180px]">
+        <div className="relative w-full min-w-0 md:w-auto md:max-w-[340px] md:flex-[2_1_180px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("cables.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("cables.search")} />
         </div>
@@ -170,8 +170,9 @@ function CableList({ me }: { me: S["Me"] }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th>{t("cables.col.a")}</th>
-                  <th>{t("cables.col.b")}</th>
+                  {/* One end is not half a large window from the other. */}
+                  <th className="min-[1900px]:w-[24%] min-[2800px]:w-[18%]">{t("cables.col.a")}</th>
+                  <th className="min-[1900px]:w-[24%] min-[2800px]:w-[18%]">{t("cables.col.b")}</th>
                   <th className="hidden md:table-cell">{t("cables.col.kind")}</th>
                   <th className="num hidden lg:table-cell">{t("cables.col.length")}</th>
                   <th className="hidden lg:table-cell">{t("cables.col.color")}</th>

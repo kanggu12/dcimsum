@@ -144,7 +144,8 @@ export function WorkList({ me }: { me: S["Me"] }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th>{t("work.col.title")}</th>
+                  {/* In a large window no wider than a long title is: the columns share what is left. */}
+                  <th className="min-[1900px]:w-[24%] min-[2800px]:w-[17%]">{t("work.col.title")}</th>
                   {ticketed && <th className="hidden lg:table-cell">{t("work.ticket")}</th>}
                   <th className="hidden md:table-cell">{t("work.col.when")}</th>
                   <th className="hidden lg:table-cell">{t("work.col.who")}</th>

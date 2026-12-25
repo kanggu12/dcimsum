@@ -315,7 +315,7 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
                   {many && <th className="hidden lg:table-cell">{t("clusters.col.cluster")}</th>}
                   <th className="hidden sm:table-cell">{t("clusters.col.state")}</th>
                   <th className="hidden sm:table-cell">{t("clusters.col.since")}</th>
-                  <th className="hidden md:table-cell">{t("clusters.col.reason")}</th>
+                  <th className="hidden min-[1900px]:w-[26%] min-[2800px]:w-[18%] md:table-cell">{t("clusters.col.reason")}</th>
                   <th>{t("clusters.col.device")}</th>
                 </tr>
               </thead>

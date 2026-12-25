@@ -181,6 +181,9 @@ export function Devices({ me }: { me: S["Me"] }) {
   const days = warranties.data?.days ?? 90;
   // With a cluster there is room for the kind, which the filter over the list says too, only past a laptop.
   const kindAt = clustered ? "hidden min-[1900px]:table-cell" : "hidden min-[1640px]:table-cell";
+  // What is wrong takes what the others leave, and about 430 px at the most: in a large window the eye lost the row between
+  // a name and what is said of it. All of the columns share the rest.
+  const issueWide = "w-full min-[1900px]:w-[23%] 3xl:w-[19%] min-[2800px]:w-[14%]";
   // What a large window has room for besides: what else a machine is looked up by.
   const moreAt = custom.columns.length > 2 ? "hidden" : "hidden 3xl:table-cell";
   // The team is a column while the list is about teams, and else where there is room for it.
@@ -549,7 +552,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   </th>
                   <Th col="name">{t("devices.col.name")}</Th>
                   {/* Why its light is what it is: without it each one had to be opened to see. */}
-                  <Th col="health" high className="hidden w-full md:table-cell">
+                  <Th col="health" high className={`hidden md:table-cell ${issueWide}`}>
                     {t("devices.col.issue")}
                   </Th>
                   <Th col="status" className="hidden md:table-cell">
@@ -675,7 +678,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
                       {/* All that the other columns leave: what is wrong is read before anything else here. */}
-                      <td className="hidden w-full max-w-0 min-w-[110px] md:table-cell lg:min-w-[130px]">
+                      <td className={`hidden max-w-0 min-w-[110px] md:table-cell lg:min-w-[130px] ${issueWide}`}>
                         <Wrong d={d} first={issue} />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
