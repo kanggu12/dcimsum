@@ -82,16 +82,28 @@ func (s *Store) UpdateGateway(ctx context.Context, tx *sql.Tx, id, version int64
 	return updateRow(ctx, tx, "gateways", id, version, in, func() (any, error) { return s.GetGateway(ctx, seen{tx}, id) })
 }
 
-// DeleteGateway deletes a gateway that no access path begins at.
-func (s *Store) DeleteGateway(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	blockers, err := refs(ctx, tx, "access_path", "SELECT id, name FROM access_paths WHERE gateway_id = ? ORDER BY name", id)
+// DeleteGateway deletes a gateway that nothing is reached through, with the paths that begin at it and lead nowhere else,
+// as the one that is made with it. It gives those paths, for the audit log.
+func (s *Store) DeleteGateway(ctx context.Context, tx *sql.Tx, id, version int64) ([]model.AccessPath, error) {
+	const bare = "NOT EXISTS (SELECT 1 FROM access_path_hops h WHERE h.path_id = p.id) AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.access_path_id = p.id OR d.bmc_access_path_id = p.id)"
+	blockers, err := refs(ctx, tx, "access_path", "SELECT p.id, p.name FROM access_paths p WHERE p.gateway_id = ? AND NOT ("+bare+") ORDER BY p.name", id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(blockers) > 0 {
-		return &InUseError{Detail: "access paths still begin at this gateway", Blockers: blockers}
+		return nil, &InUseError{Detail: "access paths that are used, or go on to other hosts, still begin at this gateway", Blockers: blockers}
 	}
-	return deleteRow(ctx, tx, "gateways", id, version, func() (any, error) { return s.GetGateway(ctx, seen{tx}, id) })
+	paths, err := s.ListAccessPaths(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	paths = slices.DeleteFunc(paths, func(p model.AccessPath) bool { return p.GatewayID == nil || *p.GatewayID != id })
+	for _, p := range paths {
+		if err := s.DeleteAccessPath(ctx, tx, p.ID, p.Version); err != nil {
+			return nil, err
+		}
+	}
+	return paths, deleteRow(ctx, tx, "gateways", id, version, func() (any, error) { return s.GetGateway(ctx, seen{tx}, id) })
 }
 
 // SetGatewayToken gives a gateway another token, by its prefix and the hash of the rest. The one before is good for

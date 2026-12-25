@@ -58,7 +58,7 @@ func TestGatewaysAndPaths(t *testing.T) {
 		t.Fatalf("%+v %v", v, err)
 	}
 	var used *InUseError
-	if err := s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteGateway(ctx, tx, g, v.Version) }); !errors.As(err, &used) || used.Blockers[0].Name != "by Busan" {
+	if err := s.Write(ctx, func(tx *sql.Tx) error { _, err := s.DeleteGateway(ctx, tx, g, v.Version); return err }); !errors.As(err, &used) || used.Blockers[0].Name != "by Busan" {
 		t.Errorf("deleting one that is in use: %v", err)
 	}
 	// Its state is told with the device, once for both of its sides, and a change of it is no other version.

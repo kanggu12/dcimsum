@@ -142,7 +142,8 @@ type apiError struct {
 		Message string `json:"message"`
 	} `json:"fields"`
 	Blockers []struct {
-		Name string `json:"name"`
+		Entity string `json:"entity"`
+		Name   string `json:"name"`
 	} `json:"blockers"`
 }
 
@@ -159,7 +160,12 @@ func (e *apiError) Error() string {
 			names = append(names, fmt.Sprintf("and %d more", len(e.Blockers)-10))
 			break
 		}
-		if r.Name != "" {
+		switch {
+		case r.Name == "":
+		case r.Entity == "access_path":
+			// It has the name of the gateway that it begins at, mostly.
+			names = append(names, "access path "+visible(r.Name))
+		default:
 			names = append(names, visible(r.Name))
 		}
 	}
@@ -420,6 +426,8 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 	in := fs.String("room", "", "only what is in this server room, as ROOM or SITE/ROOM")
 	tag := fs.String("tag", "", "only devices with this tag")
 	of := fs.String("cluster", "", "only devices that are nodes of this cluster")
+	path := fs.String("access-path", "", "only devices that are reached on this access path, they or their BMCs")
+	through := fs.String("gateway", "", "only devices that are reached through this gateway, they or their BMCs")
 	team := teamFlag(fs, "devices")
 	node := fs.String("node", "", "only devices a cluster says are down, firing, drained, unknown or ready; none is those that are no node")
 	custom := fieldFilterFlag(fs)
@@ -440,6 +448,20 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 				return nil, err
 			}
 			q.Set("room", strconv.FormatInt(r.ID, 10))
+		}
+		if *path != "" {
+			id, err := pathNamed(c, *path)
+			if err != nil {
+				return nil, err
+			}
+			q.Set("access_path", strconv.FormatInt(id, 10))
+		}
+		if *through != "" {
+			one, err := c.gatewayNamed(*through)
+			if err != nil {
+				return nil, err
+			}
+			q.Set("gateway", strconv.FormatInt(one.ID, 10))
 		}
 		if *of != "" {
 			one, err := c.clusterNamed(*of)

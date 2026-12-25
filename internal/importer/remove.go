@@ -342,7 +342,7 @@ func (r *remover) find(entity string, id int64) (thing, func(version int64) erro
 		if err != nil {
 			return thing{}, nil, err
 		}
-		return thing{x.Version, x.Name, x}, func(v int64) error { return st.DeleteGateway(ctx, tx, id, v) }, nil
+		return thing{x.Version, x.Name, x}, func(v int64) error { _, err := st.DeleteGateway(ctx, tx, id, v); return err }, nil
 	case "access_path":
 		x, err := st.GetAccessPath(ctx, tx, id)
 		if err != nil {

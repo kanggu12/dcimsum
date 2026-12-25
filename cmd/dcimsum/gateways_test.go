@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -55,7 +56,35 @@ func TestGatewaysCommands(t *testing.T) {
 	has(ok("gateways", "set", "busan", "--keep-reading", "--name", "Busan 2"), "Changed Busan 2.")
 	has(ok("gateways", "list", "--json"), `"keep_reading": true`, `"description": "the hall by the sea"`)
 	wantError(t, []string{"gateways", "set", "busan 2"}, "say what to change")
-	wantError(t, []string{"gateways", "remove", "busan 2", "--yes"}, "access paths still begin at this gateway")
+	// The devices behind it are found by it and by its path, which has the name that the gateway had.
+	c, err := loadClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := pathNamed(c, "Busan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dev struct{ ID, Version int64 }
+	if _, err := c.do("POST", "/devices", map[string]any{"name": "far-1", "kind": "server", "host_ip": "10.20.0.4", "access_path_id": path}, &dev); err != nil {
+		t.Fatal(err)
+	}
+	for _, by := range []string{"--gateway=busan 2", "--access-path=busan"} {
+		if out := ok("devices", by, "--json"); strings.Count(out, `"name": "far-1"`) != 1 {
+			t.Errorf("%s: %s", by, out)
+		}
+	}
+	has(ok("devices", "--gateway", "Busan 2"), "far-1")
+	wantError(t, []string{"devices", "--gateway", "Ulsan"}, "there is no gateway")
+	wantError(t, []string{"gateways", "remove", "busan 2", "--yes"}, "still begin at this gateway")
+	wantError(t, []string{"gateways", "remove", "busan 2", "--yes"}, "in the way: access path Busan")
+	if _, err := c.ask("DELETE", "/devices/"+strconv.FormatInt(dev.ID, 10), dev.Version, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	has(ok("gateways", "remove", "busan 2", "--yes"), "Deleted Busan 2.")
+	if _, err := pathNamed(c, "Busan"); err == nil {
+		t.Error("the path that was made with it is left")
+	}
 	has(ok("gateways", "add", "Alone", "--no-path"), "Added Alone.")
 	wantError(t, []string{"gateways", "remove", "alone"}, "nobody answered")
 	has(ok("gateways", "remove", "alone", "--yes"), "Deleted Alone.")

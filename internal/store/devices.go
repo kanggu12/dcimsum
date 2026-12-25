@@ -44,9 +44,13 @@ type DeviceFilter struct {
 	Unconfirmed bool
 	// CollectOff is devices that are not collected on the schedule.
 	CollectOff bool
-	Power      string
-	Unplaced   bool
-	Mounted    bool
+	// AccessPathID is devices that are reached on a path, they or their BMCs, and GatewayID those of any path that begins
+	// at a gateway.
+	AccessPathID int64
+	GatewayID    int64
+	Power        string
+	Unplaced     bool
+	Mounted      bool
 	// WarrantyWithin is devices whose warranty ends from today to that many days on, WarrantyEnded
 	// those whose warranty is over, and SupportEnded those whose model's support is over. Today
 	// is the installation's day, read from the settings when it is left empty (life.go).
@@ -244,6 +248,13 @@ func (f DeviceFilter) where() (string, []any) {
 	default:
 		// With a cluster asked for as well it is that one's state: another may say something else.
 		conds, args = append(conds, "d.id IN (SELECT n.device_id FROM "+readNodes+" AND n.device_id IS NOT NULL AND "+nodeNow+" = ? AND (? = 0 OR n.cluster_id = ?))"), append(args, f.Node, f.Cluster, f.Cluster)
+	}
+	if f.AccessPathID != 0 {
+		conds, args = append(conds, "(d.access_path_id = ? OR d.bmc_access_path_id = ?)"), append(args, f.AccessPathID, f.AccessPathID)
+	}
+	if f.GatewayID != 0 {
+		const through = "IN (SELECT id FROM access_paths WHERE gateway_id = ?)"
+		conds, args = append(conds, "(d.access_path_id "+through+" OR d.bmc_access_path_id "+through+")"), append(args, f.GatewayID, f.GatewayID)
 	}
 	if f.CollectOff {
 		conds = append(conds, "d.collect_enabled = 0")

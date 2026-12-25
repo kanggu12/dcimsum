@@ -25,7 +25,7 @@ const gatewaysUsage = `Usage:
   dcimsum gateways set NAME [--name NEW] [--description TEXT] [--keep-reading=true|false]
   dcimsum gateways token NAME [--out FILE]
                                         make another token; the one before is good for nothing then
-  dcimsum gateways remove NAME [--yes]  delete one that no access path begins at
+  dcimsum gateways remove NAME [--yes]  delete one that nothing is reached through, with its access path
 While the line to a gateway is cut, it goes on reading the devices behind it over SNMP and IPMI and
 hands over what it read later. With --keep-reading it does over SSH and Redfish too, for which it
 holds their secrets in its memory. The gateway itself is started in the other network with
@@ -163,16 +163,22 @@ func gatewayOf(fs *flag.FlagSet, args []string) (*apiClient, *gateway, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	one, err := c.gatewayNamed(names[0])
+	return c, one, err
+}
+
+// gatewayNamed is a gateway by its name.
+func (c *apiClient) gatewayNamed(name string) (*gateway, error) {
 	list, _, err := listOf[gateway](c, "/gateways")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	for i := range list {
-		if strings.EqualFold(list[i].Name, strings.TrimSpace(names[0])) {
-			return c, &list[i], nil
+		if strings.EqualFold(list[i].Name, strings.TrimSpace(name)) {
+			return &list[i], nil
 		}
 	}
-	return nil, nil, fmt.Errorf("there is no gateway %q (dcimsum gateways list shows them)", names[0])
+	return nil, fmt.Errorf("there is no gateway %q (dcimsum gateways list shows them)", name)
 }
 
 func gatewaysList(l *look, args []string) error {

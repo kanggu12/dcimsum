@@ -82,8 +82,8 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
 
 Devices and how they are doing:
   dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--team T] [--tag T]
-                  [--cluster C] [--node STATE] [--warranty-within DAYS] [--warranty-month YYYY-MM]
-                  [--warranty-ended] [--support-ended] [--view NAME] [--json]
+                  [--cluster C] [--node STATE] [--gateway G] [--access-path P] [--warranty-within DAYS]
+                  [--warranty-month YYYY-MM] [--warranty-ended] [--support-ended] [--view NAME] [--json]
                                         list devices, all of them, those that match TEXT, or those
                                         of a saved view; issues, racks and audit take --view too
   dcimsum views list | save NAME ADDRESS | set NAME | delete NAME

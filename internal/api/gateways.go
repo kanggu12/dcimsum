@@ -61,23 +61,34 @@ func (s *Server) registerGateways(api huma.API) {
 	}).register(s, api)
 
 	del := op("deleteGateway", http.MethodDelete, "/gateways/{id}", admin, "Delete a gateway", tag)
-	del.Description += " Its connection ends. One that access paths begin at is not deleted."
+	del.Description += " Its connection ends. One that something is reached through is not deleted, nor is one with an access path that goes on to other hosts. A path that begins at it and has neither goes with it."
 	del.DefaultStatus = http.StatusNoContent
 	huma.Register(api, del, func(ctx context.Context, in *DeleteInput) (*Empty, error) {
 		version, err := ifMatch(in.IfMatch)
 		if err != nil {
 			return nil, err
 		}
+		went := false
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			before, err := s.store.GetGateway(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
-			if err := s.store.DeleteGateway(ctx, tx, in.ID, version); err != nil {
+			paths, err := s.store.DeleteGateway(ctx, tx, in.ID, version)
+			if err != nil {
 				return nil, err
 			}
+			for _, p := range paths {
+				if err := s.audit(ctx, tx, &edit{Action: "delete", Entity: "access_path", ID: p.ID, Summary: p.Name, Before: p.AccessPathInput}); err != nil {
+					return nil, err
+				}
+			}
+			went = len(paths) > 0
 			return &edit{Action: "delete", Entity: "gateway", ID: in.ID, Summary: before.Name, Before: before.GatewayInput}, nil
 		})
+		if err == nil && went {
+			s.events.Changed("access_path", 0)
+		}
 		if err == nil && s.gateways != nil {
 			s.gateways.Drop(in.ID)
 		}
