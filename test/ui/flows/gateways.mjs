@@ -7,6 +7,7 @@ import { device, sleep, user, waitFor } from "./lib.mjs";
 export default async function (t) {
   const { api } = t;
   await user(api, "olive", "operator");
+  await user(api, "vera", "viewer");
   // Only a server that collects takes gateways.
   await t.server.stop();
   await t.server.start({ collect: true });
@@ -43,7 +44,18 @@ export default async function (t) {
       await t.check("start: the command has the token, the server and what it takes without TLS", /-e DCIMSUM_GATEWAY_TOKEN=dcg_\S+/.test(docker) && docker.includes(`gateway --server ${t.base} --insecure`), docker);
       await s.getByRole("radio", { name: "Linux service" }).click();
       const service = await codeOf(page);
-      await t.check("start: as a service of a machine", service.includes("sudo dcimsum gateway install --server") && service.includes("--token-file gateway.token"), service);
+      await t.check("start: as a service of a machine", service.includes("sudo /usr/local/bin/dcimsum gateway install --server") && service.includes("--token-file gateway.token"), service);
+      await t.check("start: it says where the reason is when it does not connect", await said(s, "sudo journalctl -u dcimsum-gateway"));
+      await t.check("start: an address that no other machine reaches is said to be one", await said(s, "Only this machine reaches dcimsum there."));
+      await s.getByLabel(/^Networks to connect to/).fill("10.40.0.0/16, 10.41.0.0/16");
+      await t.check("start: the networks go into the command", (await codeOf(page)).includes("--allow 10.40.0.0/16 --allow 10.41.0.0/16"), await codeOf(page));
+      await s.getByLabel(/^Networks to connect to/).fill("plant");
+      await t.check("start: what is no network does not", await said(s, "Enter networks like") && !(await codeOf(page)).includes("--allow"), await codeOf(page));
+      await s.getByLabel(/^Networks to connect to/).fill("");
+      // The token is not shown again, so a press of Escape does not end it.
+      await page.keyboard.press("Escape");
+      await t.check("start: closing it before there is a connection is asked about", await waitFor(async () => /cannot be shown again/.test(await box(page).innerText().catch(() => "")), 5000));
+      await box(page).getByRole("button", { name: "Cancel" }).click();
       first = run(docker, "one");
       await t.check("start: the page says that it is connected, without being read again", await said(s, "Connected") && await waitFor(async () => (await s.getByText("Waiting for the connection").count()) === 0, 10_000), first.out.slice(-300));
       await t.check("start: the token is not in what the program says", !first.out.includes(first.token.slice(8)), first.out.slice(0, 300));
@@ -61,6 +73,11 @@ export default async function (t) {
       await row(page, "Plant 2").waitFor();
       const text = (await row(page, "Plant 2").innerText()).replace(/\s+/g, " ");
       await t.check("list: it is connected, from where, and goes to the private networks", /Connected/.test(text) && text.includes("127.0.0.1") && text.includes("10.0.0.0/8"), text);
+      await row(page, "Plant 2").getByRole("link", { name: "1", exact: true }).click();
+      await page.waitForURL(/\/devices\?gateway=\d+/);
+      await t.check("list: the count of devices leads to them", await said(page, "pdu-far") && await said(page, "Gateway Plant 2") && (await page.locator("main tbody tr").count()) === 1);
+      await page.getByRole("button", { name: "Show the devices of every access path" }).click();
+      await t.check("list: and one press leads to all of them", await waitFor(async () => (await page.locator("main tbody tr").count()) > 1, 8000));
       await page.goto(`${t.base}/access/paths`);
       await t.check("paths: the path begins at it and goes on to the device", /Plant 2[\s\S]*device/.test(await row(page, "Plant 2").innerText()));
       await row(page, "Plant 2").click();
@@ -77,10 +94,13 @@ export default async function (t) {
     await t.step("a device behind it", async () => {
       await page.goto(`${t.base}/devices/${far.id}`);
       await page.getByRole("button", { name: "Test the connection" }).click().catch(async () => page.getByRole("button", { name: /^Test/ }).first().click());
-      await t.check("test: an address that the gateway does not go to is said to be one", await said(page, "Not allowed by the gateway") && await said(page, "The gateway Plant 2 does not go to this address."));
+      await t.check("test: an address that the gateway does not go to is said to be one", await said(page, "Not allowed by the gateway") && await said(page, "The gateway Plant 2 may not go to this address."));
       await t.check("device: nothing is said of the gateway while it is connected", (await page.getByText("lost its connection").count()) === 0);
       await end(first);
-      await t.check("device: it says that it is not read once the gateway is gone, without being read again", await said(page, /Not read: the gateway Plant 2 lost its connection/));
+      await t.check("device: it says that it is not read once the gateway is gone, without being read again", await said(page, /Nothing new comes in: the gateway Plant 2 lost its connection/));
+      await page.goto(`${t.base}/devices`);
+      await t.check("devices: those behind one that is away have its sign", await waitFor(async () => (await row(page, "pdu-far").getByRole("img", { name: "The gateway Plant 2 is not connected" }).count()) === 1, 8000) && (await page.getByRole("img", { name: /^The gateway/ }).count()) === 1);
+      await page.goto(`${t.base}/devices/${far.id}`);
       await page.getByRole("link", { name: "Gateways" }).click();
       await row(page, "Plant 2").waitFor();
       const text = (await row(page, "Plant 2").innerText()).replace(/\s+/g, " ");
@@ -95,6 +115,7 @@ export default async function (t) {
       await box(page).getByRole("button", { name: "Make a new token" }).click();
       await s.getByText("Waiting for the connection").waitFor();
       const command = await codeOf(page);
+      await t.check("token: the container of the one before is taken away first", command.startsWith("docker rm -f dcimsum-gateway\ndocker run "), command);
       const old = run(command.replace(/DCIMSUM_GATEWAY_TOKEN=\S+/, `DCIMSUM_GATEWAY_TOKEN=${first.token}`), "two");
       await waitFor(() => /token/i.test(old.out), 10_000);
       await t.check("token: the one before is good for nothing", !(await api.get("/gateways")).items[0].linked && /token/i.test(old.out), old.out.slice(-240));
@@ -135,11 +156,34 @@ export default async function (t) {
       await t.check("delete: and then it is gone, and its program is let go", await waitFor(async () => (await api.get("/gateways")).items.length === 0, 8000) && await said(page, "No gateways yet."));
     });
 
-    await t.step("an operator", async () => {
-      await api.post("/gateways", { name: "Annex" });
+    await t.step("a way for several at once", async () => {
+      const annex = await api.post("/gateways", { name: "Annex" });
+      const way = await api.post("/access-paths", { name: "Into the annex", gateway_id: annex.id, hops: [] });
+      const two = [];
+      for (const [i, name] of ["annex-1", "annex-2"].entries()) two.push(await api.post("/devices", device(name, { host_ip: `10.40.0.${i + 1}`, bmc_address: `10.41.0.${i + 1}` })));
+      await page.goto(`${t.base}/devices?q=annex-`);
+      await page.getByRole("checkbox", { name: "Select annex-1" }).check();
+      await page.getByRole("checkbox", { name: "Select annex-2" }).check();
+      await page.getByRole("button", { name: "Change", exact: true }).click();
+      const d = page.getByRole("dialog").last();
+      for (const label of ["Access path", "BMC access path"]) {
+        await d.getByLabel(label, { exact: true }).click();
+        await page.getByRole("option", { name: /Into the annex/ }).click();
+      }
+      await d.getByRole("button", { name: "Apply" }).click();
+      const got = async () => Promise.all(two.map((x) => api.get(`/devices/${x.id}`)));
+      await t.check("several: both ways of both devices begin at the gateway", await waitFor(async () => (await got()).every((x) => x.access_path_id === way.id && x.bmc_access_path_id === way.id), 8000), JSON.stringify((await got()).map((x) => [x.access_path_id, x.bmc_access_path_id])));
+    });
+
+    await t.step("an operator, and somebody who only looks", async () => {
       const { page: hers } = await t.open("olive", "/access/gateways");
       await row(hers, "Annex").waitFor();
       await t.check("operator: reads the list and changes nothing", (await hers.getByRole("button", { name: "Add gateway" }).count()) === 0 && (await row(hers, "Annex").innerText()).includes("Never connected"));
+      await row(hers, "Annex").click();
+      await t.check("operator: a gateway opens to be read", (await sheet(hers).innerText()).includes("Never connected") && (await sheet(hers).getByRole("textbox").count()) === 0 && (await sheet(hers).getByRole("button", { name: /Save|Delete|token/ }).count()) === 0);
+      const { page: his } = await t.open("vera", "/devices?q=annex-1");
+      await his.getByRole("link", { name: "annex-1" }).click();
+      await t.check("viewer: the device says that its gateway is away, and leads to no page that they do not have", await said(his, /Nothing comes in: the gateway Annex was never connected/) && (await his.getByRole("main").getByRole("link", { name: "Gateways" }).count()) === 0);
     });
   } finally {
     for (const p of programs) if (!p.over) p.proc.kill("SIGKILL");

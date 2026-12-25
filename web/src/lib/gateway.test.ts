@@ -16,7 +16,7 @@ test("each way has the token and the server, and that of a release its version",
 test("a service is one command, by the whole path of the program", () => {
   // While sudo waits for a password it reads the lines after it; and the sudo of Red Hat does not look in /usr/local/bin.
   const lines = startGateway("service", at).split("\n");
-  for (const line of lines.slice(0, -1)) expect(line).toMatch(/ && \\$/);
+  for (const line of lines.slice(0, -1)) expect(line).toMatch(/ \\$/);
   expect(startGateway("service", at)).toContain("sudo /usr/local/bin/dcimsum gateway install --server");
   expect(lines.at(-1)).toBe("  rm gateway.token");
 });
@@ -30,7 +30,7 @@ test("the networks that were typed are named, and nothing else gets into the lin
   expect(networksOf(" 10.40.0.0/16, 203.0.113.7  fd00:40::/32 private")).toEqual(["10.40.0.0/16", "203.0.113.7", "fd00:40::/32", "private"]);
   expect(networksOf("")).toEqual([]);
   for (const bad of ["plant", "10.40.0.0/16;reboot", "10.40/16", "$(id)"]) expect(networksOf(bad), bad).toBe(null);
-  expect(startGateway("hand", { ...at, networks: ["10.40.0.0/16", "private"] })).toContain("--allow 10.40.0.0/16 --allow private --token-file");
+  expect(startGateway("hand", { ...at, networks: ["10.40.0.0/16", "private"] })).toMatch(/--allow 10\.40\.0\.0\/16 --allow private \\\n\s+--token-file/);
   expect(namedOf(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"])).toBe("");
   expect(namedOf(["10.40.0.0/16", "10.41.0.0/16"])).toBe("10.40.0.0/16, 10.41.0.0/16");
 });

@@ -25,7 +25,10 @@ export function startGateway(how: How, { server, token, version, networks = [], 
   // A build of somebody's own has no release: the newest one is as near as it gets.
   const released = /^v?(\d+\.\d+\.\d+)$/.exec(version)?.[1];
   // Without TLS the gateway refuses to begin, unless it is told that this is meant.
-  const to = [`--server ${/[[~]/.test(server) ? `'${server}'` : server}`, !/^https:/i.test(server) && "--insecure", ...networks.map((n) => `--allow ${n}`)].filter(Boolean).join(" ");
+  const to = [`--server ${/[[~]/.test(server) ? `'${server}'` : server}`, !/^https:/i.test(server) && "--insecure"].filter(Boolean).join(" ");
+  const only = networks.map((n) => `--allow ${n}`).join(" ");
+  // Each in a line of its own, so that they are seen without scrolling.
+  const rest = [to, only, "--token-file gateway.token"].filter(Boolean).join(" \\\n    ");
   const file = `(umask 077; echo ${token} > gateway.token)`;
   const install = released && `curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v${released}/dcimsum-${released}-linux-installer.sh | sudo sh`;
   // One command of them all: while sudo asks for a password, a terminal takes the lines after it for the password.
@@ -42,13 +45,14 @@ export function startGateway(how: How, { server, token, version, networks = [], 
           "-v dcimsum-gateway:/data",
           `ghcr.io/kanggu12/dcimsum:${released ?? "latest"}`,
           `gateway ${to}`,
+          ...(only ? [`  ${only}`] : []),
         ].join(" \\\n  "),
       ].join("");
     case "service":
       // By its whole path: the sudo of Red Hat does not look in /usr/local/bin.
-      return one(file, `sudo /usr/local/bin/dcimsum gateway install ${to} --token-file gateway.token`, "rm gateway.token");
+      return one(file, `sudo /usr/local/bin/dcimsum gateway install ${rest}`, "rm gateway.token");
     case "hand":
-      return one(file, `/usr/local/bin/dcimsum gateway ${to} --token-file gateway.token`);
+      return one(file, `/usr/local/bin/dcimsum gateway ${rest}`);
   }
 }
 
