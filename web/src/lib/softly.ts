@@ -34,10 +34,11 @@ export function softly(router: Router): Router {
       const back = state.historyAction === "POP" && shown.key !== from.key;
       const another = pageOf(inside(shown.pathname)) !== pageOf(inside(from.pathname));
       if (!back && !another) return tell(state, opts);
-      // Drawn before the window is moved, as it is as long as what is on it.
+      // To the top before it is drawn: a page that was asked for a part of it goes there as it is.
+      if (!back) window.scrollTo(0, 0);
       tell(state, { ...opts, flushSync: true });
-      const y = back ? (places.get(shown.key) ?? 0) : 0;
-      if (window.scrollY !== y) window.scrollTo(0, y);
+      // And back to a place once the page is as long as it was.
+      if (back && !shown.hash) window.scrollTo(0, places.get(shown.key) ?? 0);
     };
     return subscribe((...args) => {
       const waits = !!newest;
