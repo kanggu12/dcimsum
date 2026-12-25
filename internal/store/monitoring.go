@@ -241,17 +241,32 @@ func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, erro
 		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool { return model.NaturalLess(out[i].Name, out[j].Name) })
-	pos := make(map[int64]int, len(out))
+	for some := range slices.Chunk(out, fillChunk) {
+		if err := fillBMCWords(ctx, q, some); err != nil {
+			return nil, err
+		}
+	}
 	for i := range out {
-		pos[out[i].ID] = i
+		if x := &out[i]; !x.Answers {
+			// What it is stays as it was; how it is nobody knows.
+			x.Watts, x.InletC, x.MarginC, x.Sensor, x.SensorC, x.Fans, x.FansOK, x.PSUs, x.PSUsOK = nil, nil, nil, "", nil, 0, 0, 0, 0
+		} else if x.Power == "off" {
+			// Its fans rest, and the sensors that say anything say how warm the room is.
+			x.Fans, x.FansOK, x.MarginC, x.Sensor, x.SensorC = 0, 0, nil, "", nil
+		}
 	}
-	of := ""
-	if room != 0 {
-		of = " AND f.device_id IN (SELECT d.id" + placedFrom + " WHERE m.id = ?)"
+	return out, nil
+}
+
+// fillBMCWords adds the facts of bmcFacts, of at most fillChunk machines.
+func fillBMCWords(ctx context.Context, q querier, list []BMCRow) error {
+	ids, pos := make([]any, len(list)), make(map[int64]int, len(list))
+	for i := range list {
+		ids[i], pos[list[i].ID] = list[i].ID, i
 	}
-	rows, err = q.QueryContext(ctx, "SELECT f.device_id, f.key, f.value FROM facts f WHERE f.key IN ("+bmcFacts+")"+of, args...)
+	rows, err := q.QueryContext(ctx, "SELECT device_id, key, value FROM facts WHERE device_id IN ("+marks(len(ids))+") AND key IN ("+bmcFacts+")", ids...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for rows.Next() {
 		var id int64
@@ -259,13 +274,9 @@ func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, erro
 		var value sql.NullString
 		if err := rows.Scan(&id, &key, &value); err != nil {
 			rows.Close()
-			return nil, err
+			return err
 		}
-		i, ok := pos[id]
-		if !ok {
-			continue
-		}
-		x := &out[i]
+		x := &list[pos[id]]
 		switch key {
 		case "bmc.system.model":
 			x.Model = plainFact(value)
@@ -274,6 +285,7 @@ func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, erro
 		case "bmc.bios.version":
 			x.BIOS = plainFact(value)
 		}
+		// How it is nobody knows of one that does not answer.
 		if !x.Answers {
 			continue
 		}
@@ -289,19 +301,7 @@ func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, erro
 			}
 		}
 	}
-	if err := closeRows(rows); err != nil {
-		return nil, err
-	}
-	for i := range out {
-		if x := &out[i]; !x.Answers {
-			// What it is stays as it was; how it is nobody knows.
-			x.Watts, x.InletC, x.MarginC, x.Sensor, x.SensorC, x.Fans, x.FansOK, x.PSUs, x.PSUsOK = nil, nil, nil, "", nil, 0, 0, 0, 0
-		} else if x.Power == "off" {
-			// Its fans rest, and the sensors that say anything say how warm the room is.
-			x.Fans, x.FansOK, x.MarginC, x.Sensor, x.SensorC = 0, 0, nil, "", nil
-		}
-	}
-	return out, nil
+	return closeRows(rows)
 }
 
 // EventsGraph is how many entries there were in each step of a time, by how bad they are.
