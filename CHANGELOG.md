@@ -5,6 +5,18 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Changed
+
+- The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
+  50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
+
+### Fixed
+
+- In the demo a console said that the line to its server was lost, again and again, while a slow browser made up the
+  weeks before.
+
 ## [0.9.2] - 2026-12-25
 
 Fixes for circuits that are added one after the other, and for commands that need the database for themselves.
