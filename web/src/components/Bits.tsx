@@ -146,7 +146,8 @@ export const lost = (q: { data?: unknown; error: unknown }): boolean =>
   !!q.error && (q.data === undefined || (q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403)));
 
 // ErrorNote shows an error where the thing would have been, with a way to try again.
-export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void }) {
+// bare is for one that stands in a pane already, whose edge it needs none beside.
+export function ErrorNote({ error, retry, bare }: { error: unknown; retry?: () => void; bare?: boolean }) {
   const { t } = useT();
   const text = useProblemText()(error);
   const blockers = error instanceof ApiError ? error.problem.blockers : undefined;
@@ -154,7 +155,7 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
   // box's padding is then one on all sides, counted from the words' capitals at the top and the
   // button (or the words' baseline) at the foot.
   return (
-    <div className={`flex items-start gap-3 rounded-[var(--r-md)] border border-line bg-panel px-4 pt-3 ${retry ? "pb-4" : "pb-2.5"}`}>
+    <div className={`flex items-start gap-3 px-4 pt-3 ${bare ? "sm:px-5" : "rounded-[var(--r-md)] border border-line bg-panel"} ${retry ? (bare ? "pb-5" : "pb-4") : "pb-2.5"}`}>
       {/* Something gone is not a failure: grey for "not there", red for the rest. */}
       <span className={`dot mt-1.5 ${error instanceof ApiError && error.status === 404 ? "" : "dot-bad"}`} />
       <div className="min-w-0 flex-1">
