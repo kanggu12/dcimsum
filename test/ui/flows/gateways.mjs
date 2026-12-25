@@ -157,9 +157,11 @@ export default async function (t) {
         await box(page).getByRole("textbox").fill("Plant 2");
         await box(page).getByRole("button", { name: "Delete" }).click();
       };
-      await remove();
-      await t.check("delete: not while a path begins at it", await waitFor(async () => /access path/i.test(await box(page).innerText()), 5000) && (await api.get("/gateways")).items.length === 1);
-      await box(page).getByRole("button", { name: /Cancel|Close/ }).first().click();
+      // While a device is reached through it there is no question to answer, and the way to that device.
+      await row(page, "Plant 2").click();
+      await sheet(page).getByRole("button", { name: "Delete" }).click();
+      await t.check("delete: not while devices are reached through it, which it leads to", await waitFor(async () => /Devices are reached through Plant 2[\s\S]*another access path first/.test(await box(page).innerText()), 5000) && (await box(page).getByRole("textbox").count()) === 0 && (await box(page).getByRole("link", { name: "Show the device" }).getAttribute("href")) === `/devices?gateway=${gateway.id}`, await box(page).innerText());
+      await box(page).getByRole("button", { name: "Close" }).click();
       await page.keyboard.press("Escape");
       await sheet(page).waitFor({ state: "detached" });
       const d = await api.get(`/devices/${far.id}`);

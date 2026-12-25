@@ -13,7 +13,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { kindsFor, type ListQ } from "./Credentials";
-import { Devices } from "./Gateways";
+import { Devices, InUse } from "./Gateways";
 
 type Path = S["AccessPath"];
 const MAX_HOPS = 8;
@@ -273,10 +273,10 @@ function PathForm({ path, gateways, creds, onClose }: { path?: Path; gateways: S
           {(id) => <textarea id={id} className="field" rows={2} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} />}
         </Field>
       </section>
-      {deleting && path && (
+      {deleting && path && path.devices > 0 && <InUse title={t("access.path.used.title", { name: path.name })} body={t("access.path.delete.body")} n={path.devices} by={`access_path=${path.id}`} onClose={() => setDeleting(false)} />}
+      {deleting && path && !path.devices && (
         <Confirm
           title={t("access.path.delete.title", { name: path.name })}
-          body={t("access.path.delete.body")}
           action={t("action.delete")}
           name={path.name}
           onClose={() => setDeleting(false)}
