@@ -446,6 +446,13 @@ func TestTakeKept(t *testing.T) {
 	if len(e.runs(near)) != 0 {
 		t.Error("a device that is not behind the gateway was written to")
 	}
+	seoul, _ := e.behind("Seoul")
+	if err := e.m.TakeKept(e.ctx, seoul, "fedcba9876543210", side, late(1, side, 3, func(int) float64 { return 1 }), true); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.runs(pdu)); n != 10 {
+		t.Errorf("a gateway wrote to a device behind another one: %d runs", n)
+	}
 	// Nor of a way of reading that is another's.
 	odd := late(40, side, 1, func(int) float64 { return 1 })
 	odd[0].Run = "ssh"

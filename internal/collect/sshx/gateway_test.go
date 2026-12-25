@@ -91,6 +91,16 @@ func TestFromGateways(t *testing.T) {
 	a, p := inner.addr()
 	through.Address, through.Port = a, p
 	read(through, "inner")
+	// A jump host of the same address behind the other gateway is another one, with another connection.
+	jump2, inner2 := newServer(t, "jump", "j"), newServer(t, "probe", "secret")
+	inner2.with(func() { inner2.reply = probeReply("inner of the other", "root") })
+	far := through
+	far.DeviceID, far.Gateway = 12, site(2, &dials, &gone, map[string]*server{"10.0.0.1": jump2})
+	far.Address, far.Port = inner2.addr()
+	read(far, "inner of the other")
+	if jump2.forwards.Load() == 0 {
+		t.Errorf("the other jump host carried %d connections", jump2.forwards.Load())
+	}
 	var ways []string
 	for w, tr := range keys.ways {
 		if len(tr.keys) > 0 {
@@ -98,7 +108,7 @@ func TestFromGateways(t *testing.T) {
 		}
 	}
 	slices.Sort(ways)
-	if !slices.Equal(ways, []string{"gateway:1", "gateway:1>10.0.0.1:22", "gateway:2"}) {
+	if !slices.Equal(ways, []string{"gateway:1", "gateway:1>10.0.0.1:22", "gateway:2", "gateway:2>10.0.0.1:22"}) {
 		t.Errorf("keys are kept as seen on %q", ways)
 	}
 

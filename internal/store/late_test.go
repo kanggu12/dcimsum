@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -85,6 +86,17 @@ func TestStoreLate(t *testing.T) {
 	}
 	if n != 5 {
 		t.Errorf("%d of the readings are in the graph", n)
+	}
+
+	// None of them is counted twice in the hours, which would weigh it twice in what is made of them.
+	hours := 0
+	if err := eachRow(ctx, s.Read(), "SELECT hour, data FROM sample_hours WHERE device_id = ? AND source = ? AND hour >= ? AND hour <= ?", func(_ string, _ int64, data []byte) {
+		metrics.EachSpan(data, func(_ uint64, sp metrics.Span) { hours += int(sp.N) })
+	}, id, 0, int64(now)); err != nil {
+		t.Fatal(err)
+	}
+	if hours != 6 {
+		t.Errorf("%d readings are counted in the hours, of 6", hours)
 	}
 
 	// What was read since by another way is newer: an older one is in the graph, and is not how things are.
