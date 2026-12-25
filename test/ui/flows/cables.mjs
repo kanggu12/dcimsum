@@ -25,7 +25,14 @@ export default async function (t) {
     // A port without its device is neither an end nor an open one.
     await sheet(page).getByLabel("Port").nth(1).fill("eth0");
     const half = await sheet(page).getByRole("button", { name: "Create" }).isDisabled();
+    // Of the other end both are asked, or neither.
+    const asks = async () => (await sheet(page).locator("label").allInnerTexts()).filter((l) => /optional/.test(l) && /B end|Port/.test(l)).map((l) => l.replace(/\s+/g, " ").trim()).join(", ");
+    await t.check("cables: a port at the other end asks for its device", /Port/.test(await asks()) && !/B end/.test(await asks()), await asks());
     await sheet(page).getByLabel("Port").nth(1).fill("");
+    await pick(page, "B end device", "cn02");
+    await t.check("cables: and a device there for its port", (await sheet(page).getByRole("button", { name: "Create" }).isDisabled()) && !/Port/.test(await asks()), await asks());
+    await sheet(page).getByRole("button", { name: "Clear" }).click();
+    await t.check("cables: with neither the other end may be left open", /B end device/.test(await asks()) && /Port/.test(await asks()), await asks());
     await sheet(page).getByRole("button", { name: "Create" }).click();
     await sheet(page).waitFor({ state: "detached" });
     const row = page.locator("main table tbody tr", { hasText: "leaf-01" });

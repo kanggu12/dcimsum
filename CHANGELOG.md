@@ -48,6 +48,7 @@ cut leaves no gap in the graphs.
   wrong password put the device's credential out of use at once.
 - A form that is being filled in is asked about before the page is read again, its tab closed, or somebody signs in anew
   after their session ended.
+- Of a cable whose other end has a device, the form says that its port is needed.
 - A connection test gives how long each answer took, which was always 0 ms.
 - A device is read as soon as an admin has confirmed how it is reached. It waited for the next full reading, hours
   later.
