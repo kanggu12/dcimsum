@@ -67,7 +67,8 @@ export default async function (t) {
     await t.step(`the columns of ${name}`, async () => {
       const page = await open(`/devices/${id(name)}`, "main section.panel table");
       const at = await page.evaluate(() => {
-        const cols = [...document.querySelector("main section.panel table").closest("section").parentElement.parentElement.children];
+        // What goes from side to side under the two of them is in the same grid.
+        const cols = [...document.querySelector("main section.panel table").closest("section").parentElement.parentElement.children].slice(0, 2);
         return cols.map((c) => {
           const pane = c.lastElementChild;
           const last = [...pane.querySelectorAll("td, dd, dt, button")].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect().bottom);
