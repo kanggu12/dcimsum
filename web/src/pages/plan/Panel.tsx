@@ -331,14 +331,14 @@ export function SidePanel({
   );
   if (low)
     return (
-      <aside className="glass-side fixed inset-x-0 bottom-[var(--dock)] z-20 border-t border-line" style={{ boxShadow: "var(--shadow)" }} aria-label={t("plan.panel")}>
+      <aside className="glass-side fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-20 border-t border-line" style={{ boxShadow: "var(--shadow)" }} aria-label={t("plan.panel")}>
         {save}
       </aside>
     );
   return (
     <aside
       className={`glass-side z-20 flex flex-col [animation:sheet-in_160ms_ease-out] ${
-        narrow ? "fixed inset-x-0 bottom-[var(--dock)] max-h-[52dvh] border-t border-line" : "relative h-full flex-none border-l border-line"
+        narrow ? "fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] max-h-[52dvh] border-t border-line" : "relative h-full flex-none border-l border-line"
       }`}
       style={{ width: narrow ? undefined : width, boxShadow: narrow ? "var(--shadow)" : undefined }}
       aria-label={t("plan.panel")}

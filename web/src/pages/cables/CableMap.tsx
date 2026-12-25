@@ -446,7 +446,7 @@ function Cabling({ drawing, cables, devices, picked, may, me, alone, followed, o
       <span className="text-ink-3">{t(elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>
     );
   return (
-    <div ref={bar} role="region" aria-label={t("cables.title")} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+    <div ref={bar} role="region" aria-label={t("cables.title")} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
       <div className="frame">
         <div className="flex h-14 items-center gap-2">
           <span className="min-w-0 truncate font-medium">{line ? `${title(line.a)} - ${title(line.b)}` : title(picked)}</span>

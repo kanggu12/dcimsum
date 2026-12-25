@@ -60,6 +60,10 @@
   /* What the consoles take of the window's foot (components/console/Dock.tsx); bars at the foot of
      a page stand on it. */
   --dock: 0px;
+  /* What a phone keeps at the foot of the window for its own line: under a bar that stands there, unless the consoles do. */
+  --sill: env(safe-area-inset-bottom, 0px);
+  /* How far the keys on the screen of a phone lie over the window's foot (lib/screenkeys.ts tells it). */
+  --keys: 0px;
   /* How wide a page gets at the most: all of a window of 3200 px, past which a row is a long way for the eye. */
   --page: 3200px;
   /* A row of what drops down. */
@@ -1754,11 +1758,13 @@
       height: 20px;
     }
     .tap,
+    .table th button,
     .check,
     .switch {
       position: relative;
     }
     .tap::before,
+    .table th button::before,
     input.check::before,
     .switch::before {
       content: "";
@@ -1768,6 +1774,10 @@
       width: max(100%, 40px);
       height: 40px;
       transform: translate(-50%, -50%);
+    }
+    /* No higher than the head: the first row begins right under it. */
+    .table th button::before {
+      height: 32px;
     }
   }
 

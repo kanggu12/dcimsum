@@ -333,7 +333,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
 
       {/* The thumb's bar: fixed at the foot, what was found of the device in view. */}
       {operator && row?.device && (
-        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0">
+        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-30 border-x-0 border-b-0">
           <div className="mx-auto grid max-w-[592px] grid-cols-3 gap-2.5 px-4 py-3">
             <button className="btn justify-center" disabled={busy} onClick={tap("missing")}>
               <X size={14} /> {t("check.verdict.missing")}

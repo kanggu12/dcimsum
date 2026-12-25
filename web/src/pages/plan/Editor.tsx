@@ -2313,7 +2313,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const side = sideNow.current?.made;
 
   return (
-    <div ref={frame} className="fixed inset-x-0 top-12 bottom-[var(--dock)] flex">
+    <div ref={frame} className="fixed top-12 right-[env(safe-area-inset-right,0px)] bottom-[var(--dock)] left-[env(safe-area-inset-left,0px)] flex">
       <div
         ref={area}
         className={`relative min-w-0 flex-1 overflow-hidden ${saving ? "cursor-progress" : ""}`}

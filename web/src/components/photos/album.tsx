@@ -201,7 +201,7 @@ function DropZone({ name, onFiles }: { name: string; onFiles: (f: File[]) => voi
   );
 }
 
-const asLink = "inline-flex items-center gap-1.5 text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]";
+const asLink = "tap inline-flex items-center gap-1.5 text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]";
 
 // PhotoFact is the photos in the head of a page: how many, which opens them. On a phone the camera
 // is a press away, also for a thing that has none yet.

@@ -142,8 +142,9 @@ export function Legend({
       ref={box}
       data-legend=""
       // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line beside
-      // the open side panel at 1280.
-      className={`glass absolute left-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 select-none ${narrow ? "bottom-3" : "bottom-12"}`}
+      // the open side panel at 1280. On a phone that lies on its side it is one line, to be pushed along: in two it
+      // left the drawing half of its height.
+      className={`glass absolute left-3 flex flex-wrap items-center [@media(max-height:480px)]:flex-nowrap [@media(max-height:480px)]:overflow-x-auto [@media(max-height:480px)]:py-1.5 [scrollbar-width:none] [&>*]:flex-none gap-x-3.5 gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 select-none ${narrow ? "bottom-3" : "bottom-12"}`}
       // The strong glass: the racks' colours under it read as stains through the light one.
       style={{ maxWidth: "calc(100% - 24px)", background: "var(--glass-strong)" }}
     >

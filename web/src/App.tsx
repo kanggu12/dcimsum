@@ -21,6 +21,7 @@ import { useFlow } from "./lib/flow";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
 import { everywhere } from "./lib/where";
+import { useScreenKeys } from "./lib/screenkeys";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
 import { useInfo, useMe } from "./api/queries";
 import { Login, Setup, useSetup } from "./pages/Start";
@@ -119,6 +120,7 @@ export function App() {
   const locale = useWords((user?.locale as Locale) || browserLocale(), user?.id, async (here) => (await readAgain(here)) === true);
   const theme: Theme = user ? (user.theme as Theme) : storedTheme();
   useTheme(theme);
+  useScreenKeys();
 
   // The words come beside the first answers (main.tsx); after signing in, those of the account.
   if (!locale) return <Splash />;

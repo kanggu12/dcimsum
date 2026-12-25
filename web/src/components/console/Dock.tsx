@@ -278,8 +278,12 @@ function Dock({ me, tabs, active, beside, setBeside, mode, setMode, show, patch,
   // The page ends above the dock, also where it has a bar of its own at its foot.
   const shown = mode === "min" ? BAR : mode === "max" ? 0 : tall;
   useEffect(() => {
-    document.documentElement.style.setProperty("--dock", `${shown}px`);
-    return () => void document.documentElement.style.removeProperty("--dock");
+    document.documentElement.style.setProperty("--dock", `calc(${shown}px + env(safe-area-inset-bottom, 0px))`);
+    document.documentElement.style.setProperty("--sill", "0px");
+    return () => {
+      document.documentElement.style.removeProperty("--dock");
+      document.documentElement.style.removeProperty("--sill");
+    };
   }, [shown]);
 
   const draw = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -318,7 +322,7 @@ function Dock({ me, tabs, active, beside, setBeside, mode, setMode, show, patch,
   return (
     <section
       aria-label={t("console.title")}
-      className={`dock fixed inset-x-0 bottom-0 z-[35] flex flex-col ${mode === "max" ? "top-12" : ""} ${mode === "open" ? "max-sm:top-12 max-sm:!h-auto" : ""} ${drawn ? "select-none" : ""}`}
+      className={`dock fixed inset-x-0 bottom-0 z-[35] box-content px-[env(safe-area-inset-left,0px)] pb-[env(safe-area-inset-bottom,0px)] flex flex-col ${mode === "max" ? "top-12" : ""} ${mode === "open" ? "max-sm:top-12 max-sm:!h-auto" : ""} ${drawn ? "select-none" : ""}`}
       style={mode === "max" ? undefined : { height: mode === "min" ? BAR : tall }}
     >
       {mode === "open" && (

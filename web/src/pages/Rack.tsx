@@ -693,7 +693,7 @@ function RackView({ me }: { me: S["Me"] }) {
         // What was asked and why it was not done; where only devices are in the way, the same
         // again over them. At the foot of the window, over the bar of what is picked: over the
         // drawings it was out of sight for a device put down low in a tall rack.
-        <div role="alert" className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-[31] border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <div role="alert" className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-[31] border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
           <div className="frame flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 sm:min-h-14">
             {/* The light on the first line of the words, where they take two on a phone. */}
             <span className="flex min-w-0 flex-[1_1_240px] items-start gap-3">

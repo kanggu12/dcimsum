@@ -60,7 +60,7 @@ export function CustomPress({ list }: { list: CustomList }) {
   if (!list.fields.length) return null;
   return (
     <>
-      <button type="button" className={pressed} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" className={`tap ${pressed}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {t("custom.list")}
       </button>
       {open && <CustomSheet list={list} onClose={() => setOpen(false)} />}

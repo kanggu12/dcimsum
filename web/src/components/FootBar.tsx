@@ -19,7 +19,7 @@ export function FootBar({ children }: { children: ReactNode }) {
   return (
     <>
       <div aria-hidden="true" style={{ height: high }} />
-      <div ref={bar} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+      <div ref={bar} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
         {children}
       </div>
     </>

@@ -225,7 +225,7 @@ export function Sheet({
         onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
         // Clipped and not hidden: what is hidden is still scrolled to bring a field into sight, and the head with the button
         // that closes it went out at the top of a phone.
-        className={`fixed inset-x-0 top-[60px] bottom-0 z-50 glass-sheet flex flex-col overflow-clip rounded-t-[var(--r-xl)] outline-none sm:right-3 sm:bottom-3 sm:left-auto sm:w-[min(var(--w),calc(100vw-24px))] sm:rounded-[var(--r-xl)] ${
+        className={`fixed inset-x-0 top-[60px] bottom-[var(--keys)] z-50 glass-sheet flex flex-col overflow-clip rounded-t-[var(--r-xl)] pb-[max(0px,calc(env(safe-area-inset-bottom,0px)-var(--keys)))] outline-none sm:right-[max(12px,env(safe-area-inset-right,0px))] sm:bottom-[max(12px,env(safe-area-inset-bottom,0px),var(--keys))] sm:left-auto sm:pb-0 sm:w-[min(var(--w),calc(100vw-24px))] sm:rounded-[var(--r-xl)] ${
           leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : still ? "" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
         }`}
         style={{ "--w": `${width}px` } as React.CSSProperties}
@@ -294,7 +294,7 @@ export function Dialog({
   const titleId = useId();
   return createPortal(
     <div
-      className={`fixed inset-0 z-[60] grid place-items-center veil p-4 ${leaving ? "[animation:fade-out_160ms_ease-in_forwards]" : "[animation:fade-in_160ms]"}`}
+      className={`fixed inset-0 z-[60] grid place-items-center veil p-4 pb-[max(16px,var(--keys))] ${leaving ? "[animation:fade-out_160ms_ease-in_forwards]" : "[animation:fade-in_160ms]"}`}
       onMouseDown={keep ? undefined : leave}
     >
       <div
@@ -306,7 +306,7 @@ export function Dialog({
         onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
         // The thickest glass, as the sheet's: a dialog is read, and through the panes' own the
         // black cabinets under it streaked its face from grey to white.
-        className={`glass-sheet flex max-h-[calc(100dvh-32px)] w-full flex-col rounded-[var(--r-xl)] outline-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
+        className={`glass-sheet flex max-h-[calc(100dvh-16px-max(16px,var(--keys)))] w-full flex-col rounded-[var(--r-xl)] outline-none ${leaving ? "[animation:pop-out_160ms_ease-in_forwards]" : "[animation:pop-in_420ms_var(--spring)]"}`}
         style={{ maxWidth: width }}
         onMouseDown={(e) => e.stopPropagation()}
       >
