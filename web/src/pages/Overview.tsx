@@ -28,7 +28,7 @@ import { allCodes, faultLine, faultName, issueLink, ofIssue } from "../lib/healt
 import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
 import { kinds } from "../lib/kinds";
-import { useMatch } from "../lib/match";
+import { useMatch, useWindow } from "../lib/match";
 import { queryOf } from "../lib/range";
 import { inOrder } from "../lib/text";
 import { measures, type Measure } from "../lib/wall";
@@ -87,6 +87,7 @@ export function Overview({ me }: { me: S["Me"] }) {
   // with the counts alone, the rooms filled in under them.
   const settled = (q: { data?: unknown; error: unknown }) => q.data !== undefined || !!q.error;
   const ready = !!o.data && settled(rooms) && settled(racks);
+  const columns = useWindow(({ w }) => kindColumns(w));
   // It fades in where its skeleton stood, when it had to wait.
   const arrive = useArrive(ready);
   if (o.error && !o.data)
@@ -150,6 +151,8 @@ export function Overview({ me }: { me: S["Me"] }) {
   // A cluster that has not been read yet has no nodes: its part was a name with nothing under it.
   const nodes = nodeStates.some((s) => (d.nodes[s] ?? 0) > 0);
   const deep = d.devices > 0 && nodes ? 2 : 1;
+  // How high what needs a look is, in pixels, which the panes beside it have as much to say for.
+  const said = attention.length * 37 + (kindsOfFault.length ? Math.ceil(kindsOfFault.length / columns) * 28 + 17 : 0);
   // A few racks take half the width, and what needs a look stands beside them: across the whole
   // page they left half of it empty.
   const small = !roomsError && rackList.length <= FEW;
@@ -179,7 +182,7 @@ export function Overview({ me }: { me: S["Me"] }) {
       {/* The example has its accounts and its devices: there is nothing to set up in it. */}
       {admin && !hasExample && <Guide o={d} />}
       {/* In a wide window the four panes of the middle stand in one row, and the day of power under them. */}
-      <div data-flow className="grid gap-4 lg:grid-cols-2 3xl:grid-cols-4">
+      <div data-flow className="grid gap-4 lg:grid-cols-2 min-[2400px]:grid-cols-4">
         <Vitals o={d} racks={rackList} />
         {roomsError ? (
           <section className="panel p-5 lg:col-span-full">
@@ -255,7 +258,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             </ul>
           )}
         </section>
-        <OpenIssues me={me} wide={small} failed={d.by_status.failed ?? 0} room={attention.length * 37 + (kindsOfFault.length ? Math.ceil(kindsOfFault.length / 2) * 28 + 17 : 0)} />
+        <OpenIssues me={me} wide={small} failed={d.by_status.failed ?? 0} room={said} />
 
         <DayOfPower rooms={roomList} racks={rackList} />
 
@@ -264,7 +267,7 @@ export function Overview({ me }: { me: S["Me"] }) {
           {/* With no device, a line says so: bars of nothing stood over zeros, under "By type". */}
           <Tile title={t("overview.devices")} to="/devices" figure={number(d.devices)} rows={2 + deep} whole={
             d.devices === 0 ? <p className="text-ink-3">{t("overview.devices.none")}</p> : <>
-            <Parts parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), colour: statusPaint[s]!, hollow: s === "planned" }))} height={30} />
+            <Parts parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), colour: statusPaint[s]!, hollow: s === "planned" }))} height={30} grow />
             <ul className={`mt-3 ${legend}`}>
               {statuses.map((s) => (
                 <li key={s}>
@@ -280,7 +283,7 @@ export function Overview({ me }: { me: S["Me"] }) {
           }>
             {d.devices > 0 && (<>
             <Part title={t("overview.by_kind")}>
-              <Parts parts={kinds.map((k) => ({ key: k, value: d.by_kind[k] ?? 0, label: t(`kind.${k}`), colour: kindPaint[k], hollow: hollowKinds.has(k) }))} />
+              <Parts parts={kinds.map((k) => ({ key: k, value: d.by_kind[k] ?? 0, label: t(`kind.${k}`), colour: kindPaint[k], hollow: hollowKinds.has(k) }))} grow />
               <ul className={`mt-3 ${legend}`}>
                 {kinds
                   .filter((k) => (d.by_kind[k] ?? 0) > 0)
@@ -302,6 +305,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                   { key: "off", value: d.power.off ?? 0, label: t("power.off"), colour: "var(--ink-2)" },
                   { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), colour: "var(--off-dot)", hollow: true },
                 ]}
+                grow
               />
               {/* One column on a phone, as the status legend: three did not hold "Unknown"
                   and its count. */}
@@ -319,7 +323,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             </Part>
             {nodes && (
               <Part title={t("overview.nodes")} to="/clusters">
-                <Parts parts={nodeStates.map((s) => ({ key: s, value: d.nodes[s] ?? 0, label: t(`node.state.${s}`), ...nodePaint[s] }))} />
+                <Parts parts={nodeStates.map((s) => ({ key: s, value: d.nodes[s] ?? 0, label: t(`node.state.${s}`), ...nodePaint[s] }))} grow />
                 <ul className="mt-3 grid gap-x-6 gap-y-1.5 @min-[400px]:grid-cols-3">
                   {nodeStates
                     .filter((s) => (d.nodes[s] ?? 0) > 0)
@@ -337,7 +341,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             )}
             </>)}
           </Tile>
-          <RackTile racks={rackList} deep={deep} many={roomList.length > 1} unplaced={d.unplaced} />
+          <RackTile racks={rackList} deep={deep} many={roomList.length > 1} unplaced={d.unplaced} room={said} />
         </div>
       </div>
     </div>
@@ -603,7 +607,7 @@ function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
           el.scrollIntoView({ block: "start" });
         }
       }}
-      className="panel scroll-mt-16 max-lg:order-1 lg:col-span-full 3xl:order-1"
+      className="panel scroll-mt-16 max-lg:order-1 lg:col-span-full min-[2400px]:order-1"
     >
       <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 max-sm:pt-[14px] sm:pt-[13px] sm:pb-[11px]">
         {/* On one line of writing: they are of two sizes, and one is in a field. */}
@@ -681,32 +685,62 @@ function Began({ room, ranged }: { room?: number; ranged: ReturnType<typeof useR
 // load is how much of the weight it may carry a rack has.
 const load = (r: Rack) => (r.weight_kg ?? 0) / r.max_weight_kg!;
 
-// runningOut is the racks that come nearest to what each is allowed, of units, power and weight.
-function runningOut(racks: Rack[]) {
+// ranked is how many racks each of the three lists has, the fullest first: four, three and three, and where the four panes
+// stand in one row as many as what needs a look (room) is high for. The parts of the two tiles share their rows, so a
+// list is as long as what is beside it as well. A row is 26 px, a part 55 with its line and its name; the first part
+// is a strip with its legend, and so are the kinds of devices beside the first list.
+export function ranked(w: number, room: number, deep: number): [number, number, number] {
+  if (w < 2400) return [4, 3, 3];
+  // In how many lines the legends stand: the states of the devices, and their kinds.
+  const lines = w >= 2840 ? [2, 3] : [3, 5];
+  const first = 30 + 12 + 26 * lines[0]! - 6;
+  let [a, b, c] = [Math.round((22 + 12 + 26 * lines[1]!) / 26), 3, 3];
+  const part = (n: number) => 55 + 26 * n - 6;
+  const high = () => 16 + first + part(a) + part(b) + (deep > 1 ? part(c) : 0);
+  // One row more in turn, the shortest list first, while there is room for it.
+  for (let turn = 0; high() + 26 <= room && turn < 40; turn++) {
+    if (deep > 1) [b, c, a] = turn % 3 === 0 ? [b + 1, c, a] : turn % 3 === 1 ? [b, c + 1, a] : [b, c, a + 1];
+    else if (turn % 2) a++;
+    else [b, c] = [b + 1, c + 1];
+  }
+  return [a, b, c];
+}
+// kindColumns is in how many columns the kinds of faults stand in their pane, in a window so wide: by the pane's own width,
+// as the styles have it (app.css, the grid under "overview.attention").
+const kindColumns = (w: number) => {
+  const page = Math.min(w, 3200) - (w >= 1920 ? 64 : w >= 1024 ? 48 : 32);
+  const pane = (w >= 2400 ? (page - 48) / 4 : w >= 1024 ? (page - 16) / 2 : page) - 2;
+  return pane >= 760 ? 3 : pane >= 460 ? 2 : 1;
+};
+
+// runningOut is the racks that come nearest to what each is allowed, of units, power and weight, so many of each.
+function runningOut(racks: Rack[], many: number[]) {
   const fullest = racks
     .filter((r) => r.height_u > 0 && r.used_u > 0)
     .sort((a, b) => b.used_u / b.height_u - a.used_u / a.height_u || inOrder(a.name, b.name))
-    .slice(0, 4);
+    .slice(0, many[0]);
   const watts = new Map(racks.flatMap((r) => (r.stats?.power_w != null ? [[r.id, r.stats.power_w] as const] : [])));
   // By how near each is to its own budget, where it has one; the others by what they draw.
   const near = (r: Rack) => (watts.get(r.id) ?? 0) / (r.power_budget_w || Infinity);
   const heavy = racks
     .filter((r) => watts.has(r.id))
     .sort((a, b) => near(b) - near(a) || watts.get(b.id)! - watts.get(a.id)!)
-    .slice(0, 3);
+    .slice(0, many[1]);
   // By weight only those with a limit: what the others weigh says nothing of what they run out of.
   const loaded = racks
     .filter((r) => r.max_weight_kg && r.weight_kg)
     .sort((a, b) => load(b) - load(a) || inOrder(a.name, b.name))
-    .slice(0, 3);
+    .slice(0, many[2]);
   return { fullest, heavy, loaded, watts };
 }
 
 // RackTile is what is to be had of the racks and what they run out of: units, and power and weight
 // against what each is allowed. deep is how many parts the tile beside it has at its foot.
-function RackTile({ racks, deep, many, unplaced }: { racks: Rack[]; deep: number; many: boolean; unplaced: number }) {
+// Beside what needs a look, in a wide window, its lists go on for as many racks as leave no hole in it (room, in pixels).
+function RackTile({ racks, deep, many, unplaced, room }: { racks: Rack[]; deep: number; many: boolean; unplaced: number; room: number }) {
   const { t, locale } = useT();
-  const { fullest, heavy, loaded, watts } = runningOut(racks);
+  const lengths = useWindow(({ w }) => ranked(w, room, deep).join());
+  const { fullest, heavy, loaded, watts } = runningOut(racks, lengths.split(",").map(Number));
   const most = Math.max(1, ...heavy.map((r) => watts.get(r.id)!));
   const share = (r: Rack) => r.used_u / Math.max(1, r.height_u);
   const fills = [
@@ -734,7 +768,7 @@ function RackTile({ racks, deep, many, unplaced }: { racks: Rack[]; deep: number
         ) : (
           <>
             {/* A slat for each rack by how full it is, as beside it one for each device by its state. */}
-            <Parts fill parts={fills.map((f) => ({ key: f.key, value: f.n, label: t(`overview.space.${f.key}`), colour: f.colour, hollow: f.key === "empty" }))} height={30} />
+            <Parts fill parts={fills.map((f) => ({ key: f.key, value: f.n, label: t(`overview.space.${f.key}`), colour: f.colour, hollow: f.key === "empty" }))} height={30} grow />
             <ul className={`mt-3 ${legend}`}>
               {fills.map((f) => (
                 <li key={f.key} className="flex items-center gap-2 text-ink-2">
@@ -868,7 +902,7 @@ function OverviewSkeleton() {
     <div role="status" aria-live="polite">
       <span className="sr-only">{t("loading")}</span>
       <PageHead title={t("overview.title")} />
-      <div className="grid gap-4 lg:grid-cols-2 3xl:grid-cols-4">
+      <div className="grid gap-4 lg:grid-cols-2 min-[2400px]:grid-cols-4">
         {/* The four figures, each with its picture under it. */}
         <section className="panel @container overflow-hidden lg:col-span-full">
           <ul className={`-mr-px -mb-px grid ${evenly(4).grid}`}>
@@ -1010,14 +1044,15 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
   );
 }
 
-// legend is the grid of a tile's list of names and counts: as many columns as the tile has room for, up to three.
-const legend = "grid gap-x-6 gap-y-1.5 @min-[320px]:grid-cols-2 @min-[520px]:grid-cols-3";
+// legend is the grid of a tile's list of names and counts: as many columns as the tile has room for, up to three. Where the
+// four panes stand in one row the narrow ones have the height for two.
+const legend = "grid gap-x-6 gap-y-1.5 @min-[320px]:grid-cols-2 max-[2400px]:@min-[520px]:grid-cols-3 @min-[640px]:grid-cols-3";
 
 // Part is a second breakdown in a tile: a line over it, its name (a link when it has a list of
 // its own), and what it holds. 12 px between the line and the name, as between any two parts.
 function Part({ title, to, children }: { title: string; to?: string; children: ReactNode }) {
   return (
-    <div className="@container mt-4 border-t border-line pt-3">
+    <div className="@container mt-4 flex flex-col border-t border-line pt-3">
       {to ? (
         <Link to={to} className="group mb-1.5 flex w-fit items-center gap-1 text-ink-3 hover:text-ink">
           {title}
@@ -1045,7 +1080,7 @@ function Tile({ title, figure, to, rows, whole, children }: { title: string; fig
     // One column that can be narrower than the bars in it are now: in a window made wide enough for two
     // tiles in a row, they kept this one as wide as the page.
     <section className="panel min-w-0 px-4 pb-4 sm:px-5 lg:grid lg:[grid-row:span_var(--rows)] lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid" style={{ "--rows": rows } as CSSProperties}>
-      <div className="@container min-w-0">
+      <div className="@container flex min-w-0 flex-col">
         {/* Its number is higher than the name of a pane, which stands as far from the top as the others. */}
         <div className="pane-head -mx-4 max-sm:py-3 sm:-mx-5">
           <Link to={to} className="group flex items-center gap-1 hover:text-ink">

@@ -315,8 +315,8 @@ const slatsAt = (from: number, n: number, step: number, wide: number, inset: num
 // Parts is one whole split into its parts, a slat for each thing that is counted, as long as there
 // is room for one each: how many there are is seen as well as how they are split. A part that is
 // not there yet (planned) is an outline. fill takes the whole width however few they are, beside
-// other measures that do.
-export function Parts({ parts, height = 22, fill = false }: { parts: { key: string; value: number; label: string; colour: string; hollow?: boolean }[]; height?: number; fill?: boolean }) {
+// other measures that do; grow takes the height that what it stands in has to spare, up to a point.
+export function Parts({ parts, height = 22, fill = false, grow = false }: { parts: { key: string; value: number; label: string; colour: string; hollow?: boolean }[]; height?: number; fill?: boolean; grow?: boolean }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const shown = parts.filter((p) => p.value > 0);
   const each = slats(
@@ -328,9 +328,9 @@ export function Parts({ parts, height = 22, fill = false }: { parts: { key: stri
   const w = n ? Math.min(fill ? Infinity : 14, (width + 2) / n) : 0;
   let at = 0;
   return (
-    <div ref={box} style={{ height }} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
+    <div ref={box} className={grow ? "relative max-h-16 flex-auto" : ""} style={grow ? { minHeight: height } : { height }} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
       {width > 0 && (
-        <svg data-drawing width={width} height={height} className="wipe block">
+        <svg data-drawing {...(grow ? { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" } : { width, height })} className={`wipe block ${grow ? "absolute inset-0 size-full" : ""}`}>
           {shown.map((p, i) => {
             const from = at;
             at += each[i]!;
@@ -341,7 +341,7 @@ export function Parts({ parts, height = 22, fill = false }: { parts: { key: stri
                 <rect x={from * w} width={each[i]! * w} height={height} fill="transparent" />
                 {/* One shape for all slats of a part, for what the blocks have one. */}
                 {p.hollow ? (
-                  <path d={slatsAt(from, each[i]!, w, Math.max(1, w - 3), 0.5, height - 1)} fill="none" style={{ stroke: p.colour }} />
+                  <path d={slatsAt(from, each[i]!, w, Math.max(1, w - 3), 0.5, height - 1)} fill="none" vectorEffect="non-scaling-stroke" style={{ stroke: p.colour }} />
                 ) : (
                   <path d={slatsAt(from, each[i]!, w, w - 2, 0, height)} style={{ fill: p.colour }} />
                 )}
