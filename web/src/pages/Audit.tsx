@@ -193,29 +193,29 @@ export default function Audit({ me }: { me: S["Me"] }) {
       <ViewRow page="audit" me={me} />
       {/* On a phone the search has a row of its own and the filters share the next two. */}
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full" />
-        <div className="min-w-0 flex-[1_1_140px] sm:max-w-[180px]">
+        <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full sm:max-md:!max-w-none sm:max-md:!basis-full" />
+        <div className="min-w-0 flex-[1_1_140px] md:max-w-[180px] md:flex-[1_1_124px]">
           <Combo
             value={user}
             onChange={(v) => update("user", v)}
             options={withGone([{ value: 0, label: t("audit.anyone") }, ...(actors.data?.items ?? []).map((a) => ({ value: a.user_id, label: a.name, text: a.name, hint: a.entries }))], user, !!actors.data, t("views.gone"))}
           />
         </div>
-        <div className="min-w-0 flex-[1_1_140px] sm:max-w-[180px]">
+        <div className="min-w-0 flex-[1_1_140px] md:max-w-[180px] md:flex-[1_1_124px]">
           <Combo
             value={entity}
             onChange={(v) => update("entity", v)}
             options={[{ value: "", label: t("audit.any_thing") }, ...entities.map((e) => ({ value: e as string, label: word(`audit.entity.${e}`, e) }))]}
           />
         </div>
-        <div className="min-w-0 flex-[1_1_140px] sm:max-w-[180px]">
+        <div className="min-w-0 flex-[1_1_140px] md:max-w-[180px] md:flex-[1_1_124px]">
           <Combo
             value={action}
             onChange={(v) => update("action", v)}
             options={[{ value: "", label: t("audit.any_action") }, ...actions.map((a) => ({ value: a as string, label: word(`audit.action.${a}`, a) }))]}
           />
         </div>
-        <div className="min-w-0 flex-[1_1_140px] sm:max-w-[160px]">
+        <div className="min-w-0 flex-[1_1_140px] md:max-w-[160px] md:flex-[1_1_124px]">
           <Combo<Period>
             value={period}
             onChange={(v) => update("period", v)}

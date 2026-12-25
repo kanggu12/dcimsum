@@ -382,7 +382,7 @@ export function PasswordField(props: Omit<InputHTMLAttributes<HTMLInputElement>,
 // SearchField is a list's search, the width of the other filters' row allowing.
 export function SearchField({ label, text, setText, className = "flex-1" }: { label: string; text: string; setText: (v: string) => void; className?: string }) {
   return (
-    <div className={`relative min-w-0 sm:w-[300px] sm:flex-none ${className}`}>
+    <div className={`relative min-w-0 sm:w-auto sm:max-w-[300px] sm:flex-[1_1_200px] ${className}`}>
       <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
       <input className="field pl-8" placeholder={label} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} spellCheck={false} />
     </div>
