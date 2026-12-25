@@ -712,8 +712,11 @@ func (s *site) handOver(n ssh.NewChannel) {
 	for _, e := range list {
 		b, err := s.kept.frame(e)
 		if err != nil {
-			s.o.Log.Warn("a reading of the time the line was cut cannot be handed over", "device", e.Device, "error", err)
-			return
+			// The others do not wait for it: until the last one is there the devices are not read.
+			if !errors.Is(err, errLetGo) {
+				s.o.Log.Warn("a reading of the time the line was cut cannot be handed over, and is left out", "device", e.Device, "error", err)
+			}
+			b = without(e)
 		}
 		if _, err := ch.Write(b); err != nil {
 			return

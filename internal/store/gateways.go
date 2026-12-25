@@ -37,10 +37,6 @@ func (s *Store) GetGateway(ctx context.Context, q querier, id int64) (*model.Gat
 
 // fillGateways adds what follows from the rows, and how much goes through each.
 func fillGateways(ctx context.Context, q querier, list []model.Gateway) error {
-	tokens, err := countBy(ctx, q, "SELECT id, length(token_hash) FROM gateways")
-	if err != nil {
-		return err
-	}
 	paths, err := countBy(ctx, q, "SELECT gateway_id, count(*) FROM access_paths WHERE gateway_id IS NOT NULL GROUP BY gateway_id")
 	if err != nil {
 		return err
@@ -53,7 +49,8 @@ func fillGateways(ctx context.Context, q querier, list []model.Gateway) error {
 	}
 	for i := range list {
 		g := &list[i]
-		g.HasToken, g.Linked = tokens[g.ID] > 0, g.LinkedAt != nil
+		// Each token has the time it was made at, which those who see less are told as well: the token itself they are not.
+		g.HasToken, g.Linked = g.TokenAt != nil, g.LinkedAt != nil
 		g.Paths, g.Devices = paths[g.ID], devices[g.ID]
 		if !g.Linked {
 			g.ReadsNot = model.GatewayNotLinked
@@ -222,9 +219,9 @@ func (s *Store) UnlinkGateways(ctx context.Context) ([]int64, error) {
 	return were, err
 }
 
-// gatewayGone is how long a gateway may be away before it is said: one that is started again, or finds the next server
-// that leads, is back sooner.
-const gatewayGone = 2 * time.Minute
+// GatewayGone is how long a gateway may be away before it is said: one that is started again, or finds the next server
+// that leads, is back sooner. It is counted from when a server began to lead too (Watched.GatewaysUnknown).
+const GatewayGone = 2 * time.Minute
 
 // gatewaysOff finds the gateways that are not connected and that devices are reached through, for watch.
 const gatewaysOff = `SELECT g.name, CASE g.lost_why WHEN '' THEN 'never' ELSE g.lost_why END FROM gateways g WHERE g.linked_at IS NULL AND coalesce(g.lost_at, g.token_at, g.created_at) < ?
@@ -235,10 +232,11 @@ func (s *Store) DevicesBehind(ctx context.Context, q querier, gateway int64) ([]
 	return ids(ctx, q, "SELECT DISTINCT d.id FROM access_paths p JOIN devices d ON d.access_path_id = p.id OR d.bmc_access_path_id = p.id WHERE p.gateway_id = ? ORDER BY d.id", gateway)
 }
 
-// LastRunSource is the protocol that the BMC of a device was read with last, empty when it never was.
+// LastRunSource is the protocol that the BMC of a device was read with last, empty when it never was. One that did not
+// answer is not known by what it was asked with.
 func (s *Store) LastRunSource(ctx context.Context, q querier, device int64) (string, error) {
 	var source string
-	err := q.QueryRowContext(ctx, "SELECT source FROM runs WHERE device_id = ? AND source IN ('redfish', 'ipmi') AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", device).Scan(&source)
+	err := q.QueryRowContext(ctx, "SELECT source FROM runs WHERE device_id = ? AND source IN ('redfish', 'ipmi') AND finished_at IS NOT NULL AND outcome <> 'failed' ORDER BY id DESC LIMIT 1", device).Scan(&source)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}

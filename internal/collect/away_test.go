@@ -862,3 +862,66 @@ func TestKnockNamesTheGateway(t *testing.T) {
 	}
 	_ = gateway
 }
+
+// A BMC that is read over IPMI goes on being read while the line is cut, also when the last try of it was in vain: what
+// did not answer is not known to speak Redfish by that.
+func TestPlanAfterAFailure(t *testing.T) {
+	e, _, g, gateway, server, _, _ := farEnv(t)
+	planned := func(when string) {
+		t.Helper()
+		p, err := e.m.PlanFor(e.ctx, gateway, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(p.Items, func(i KeepItem) bool { return i.Side == Side{server, SourceBMC} && i.OverIPMI }) {
+			t.Errorf("%s: the BMC is not read on", when)
+		}
+	}
+	e.bmc.source = "ipmi"
+	e.collect([]int64{server}, "bmc")
+	planned("read over IPMI")
+	// Where neither answers it is the first of the two that is said to have failed.
+	e.bmc.source, e.bmc.fn = "redfish", func(BMCTarget, Scope) (*Result, error) { return nil, Errorf(Unreachable, "no answer") }
+	e.collect([]int64{server}, "bmc")
+	planned("it did not answer once")
+	g.set(func(g *gates) { g.linked = false })
+	e.bmc.fn = func(BMCTarget, Scope) (*Result, error) {
+		return nil, Errorf(GatewayOffline, "the gateway is not connected")
+	}
+	e.collect([]int64{server}, "bmc")
+	g.set(func(g *gates) { g.linked = true })
+	planned("somebody asked for it while the gateway was away")
+}
+
+// A short reading does not ask a machine what it draws where its BMC says so. That it does not say it is no news, also of
+// one that a gateway made while the line was cut.
+func TestWattsAfterACut(t *testing.T) {
+	e, _, _, gateway, server, _, _ := farEnv(t)
+	e.bmc.fn = func(BMCTarget, Scope) (*Result, error) {
+		return &Result{Facts: map[string]any{"bmc.power_state": "on", "bmc.power_watts": 310.0}, Missing: map[string]string{}}, nil
+	}
+	e.ssh.set(func(context.Context, SSHTarget) (*Result, error) {
+		return &Result{Facts: map[string]any{"os.hostname": "far-1", "system.power_watts": 300.0}, Missing: map[string]string{}}, nil
+	})
+	told := func(when string) {
+		t.Helper()
+		if told, missing, err := e.s.Tells(e.ctx, e.s.Read(), server, "system.power_watts"); err != nil || !told || missing != "" {
+			t.Errorf("%s: what the machine draws is there: %v, missing as %q (%v)", when, told, missing, err)
+		}
+	}
+	e.collect([]int64{server})
+	told("after a full reading")
+	plan, err := e.m.PlanFor(e.ctx, gateway, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	side := Side{server, SourceSSH}
+	if i := slices.IndexFunc(plan.Items, func(i KeepItem) bool { return i.Side == side }); i < 0 || !plan.Items[i].SSH.NoWatts {
+		t.Fatalf("the gateway asks for what the machine draws: %+v", plan.Items)
+	}
+	if err := e.m.TakeKept(e.ctx, gateway, "0123456789abcdef", side, []Kept{{N: 1, Side: side, Run: "ssh", From: time.Now().UnixMilli() + 500, TookMS: 1,
+		Result: &Result{Facts: map[string]any{"cpu.busy_percent": 5.0}, Missing: map[string]string{"system.power_watts": Unsupported, "gpu.devices": Unsupported}}}}, true); err != nil {
+		t.Fatal(err)
+	}
+	told("after one that a gateway made while the line was cut")
+}

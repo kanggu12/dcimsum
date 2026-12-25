@@ -23,11 +23,12 @@ const watchEvery = time.Minute
 func watchSite(ctx context.Context, c *config.Config, st *store.Store, keeper *backup.Keeper, ev *events.Broker, log *slog.Logger) {
 	tick := time.NewTicker(watchEvery)
 	defer tick.Stop()
+	leads := time.Now()
 	for {
 		if err := rollQuiet(ctx, st, ev); err != nil && ctx.Err() == nil {
 			log.Warn("putting the next maintenance windows of the week in place", "error", err)
 		}
-		changed, err := st.Rewatch(ctx, ownState(c, keeper))
+		changed, err := st.Rewatch(ctx, ownState(c, keeper, time.Since(leads)))
 		if err != nil && ctx.Err() == nil {
 			log.Warn("looking for issues of racks, rooms and dcimsum itself", "error", err)
 		}
@@ -55,9 +56,10 @@ func rollQuiet(ctx context.Context, st *store.Store, ev *events.Broker) error {
 	return err
 }
 
-// ownState is what this server knows of itself: whether its backups are made, and what room there is for its data.
-func ownState(c *config.Config, keeper *backup.Keeper) store.Watched {
-	w := store.Watched{DiskRoom: ownDisk(c)}
+// ownState is what this server knows of itself: whether its backups are made, what room there is for its data, and
+// whether it leads for long enough to say who does not come back.
+func ownState(c *config.Config, keeper *backup.Keeper, leads time.Duration) store.Watched {
+	w := store.Watched{DiskRoom: ownDisk(c), GatewaysUnknown: leads < store.GatewayGone}
 	// Asked in this order, as it may get to know in between.
 	w.BackupUnknown = !keeper.Known()
 	_, w.BackupError, _ = keeper.Status()

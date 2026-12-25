@@ -324,7 +324,7 @@ func TestModelSpecIsChecked(t *testing.T) {
 		}
 		return model.ModelSpec{Ports: l}
 	}
-	for _, c := range []struct {
+	for i, c := range []struct {
 		spec model.ModelSpec
 		code string
 	}{
@@ -337,7 +337,7 @@ func TestModelSpecIsChecked(t *testing.T) {
 		{model.ModelSpec{LibraryManufacturer: "Dell", LibraryModel: "PowerEdge R760"}, ""},
 	} {
 		err := s.Write(context.Background(), func(tx *sql.Tx) error {
-			_, err := s.CreateStoredModel(context.Background(), tx, &model.DeviceModelInput{Manufacturer: "X", Model: fmt.Sprintf("m%p", &c), ModelSpec: c.spec})
+			_, err := s.CreateStoredModel(context.Background(), tx, &model.DeviceModelInput{Manufacturer: "X", Model: "m" + itoa(i), ModelSpec: c.spec})
 			return err
 		})
 		var fe *FieldError

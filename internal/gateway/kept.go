@@ -231,6 +231,8 @@ type handOver struct {
 	// late ends it when the next frame does not come.
 	late *time.Timer
 	wait time.Duration
+	// gone counts those that the gateway had let go of when their turn came, as they got too old.
+	gone int
 }
 
 func (o *handOver) frame() ([]byte, error) {
@@ -256,6 +258,10 @@ func (o *handOver) next(l *link, of collect.Side) (n int64, k *collect.Kept, byt
 	}
 	if err != nil {
 		return 0, nil, 0, 0, err
+	}
+	if len(b) == 0 {
+		o.gone++
+		return m.N, nil, 0, 0, nil
 	}
 	text, values, err := unpackBytes(b)
 	if err != nil {
@@ -377,7 +383,7 @@ func (h *Hub) take(l *link) (int, error) {
 		delete(g.filling, s.Side)
 		h.mu.Unlock()
 	}
-	if left > 0 {
+	if left -= in.gone; left > 0 {
 		h.o.Log.Warn("some readings that a gateway handed over cannot be read, or are of devices that are not behind it, and are left out", "gateway", g.id, "readings", left)
 	}
 	return taken, failed

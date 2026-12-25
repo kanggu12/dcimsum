@@ -392,12 +392,25 @@ func (l *keptLog) list() (list []entry, sides []gateway.KeptCount) {
 	return list, sides
 }
 
+// errLetGo is for a reading that is not kept any more: it got too old since the list was made, or the server has it.
+var errLetGo = errors.New("the reading is not kept any more")
+
+// without is a reading as it is handed over when it cannot be: its number, and nothing in it. The server counts on as
+// many as the list has, and goes on with the next one.
+func without(e entry) []byte {
+	head, _ := json.Marshal(e.KeptMark)
+	var b bytes.Buffer
+	_ = gateway.WriteFrame(&b, head)
+	_ = gateway.WriteFrame(&b, nil)
+	return b.Bytes()
+}
+
 // frame is a reading as it is handed over: the frames of its mark and of what it says.
 func (l *keptLog) frame(e entry) ([]byte, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if _, ok := l.kept[e.N]; !ok {
-		return nil, errors.New("the reading " + strconv.FormatInt(e.N, 10) + " is gone")
+		return nil, errLetGo
 	}
 	b := make([]byte, e.size)
 	if e.file.f == nil {

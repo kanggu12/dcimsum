@@ -479,8 +479,9 @@ func fillAccessPaths(ctx context.Context, q querier, paths []model.AccessPath) e
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	counts, err := countBy(ctx, q, `SELECT p, count(*) FROM (SELECT access_path_id AS p FROM devices WHERE access_path_id IS NOT NULL
-		UNION ALL SELECT bmc_access_path_id FROM devices WHERE bmc_access_path_id IS NOT NULL) used GROUP BY p`)
+	// A device whose system and whose BMC are reached on it is one device.
+	counts, err := countBy(ctx, q, `SELECT p, count(*) FROM (SELECT id, access_path_id AS p FROM devices WHERE access_path_id IS NOT NULL
+		UNION SELECT id, bmc_access_path_id FROM devices WHERE bmc_access_path_id IS NOT NULL) used GROUP BY p`)
 	if err != nil {
 		return err
 	}

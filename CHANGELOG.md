@@ -52,6 +52,7 @@ cut leaves no gap in the graphs.
 - A connection test gives how long each answer took, which was always 0 ms.
 - A device is read as soon as an admin has confirmed how it is reached. It waited for the next full reading, hours
   later.
+- The number of devices on an access path counted a server twice whose BMC is reached on the same one.
 - An issue of a gateway, a credential, NetBox or a channel took people who do not have those pages to the overview.
 - A key typed into a serial port over IPMI could be lost between two reads.
 - An answer to an agent's `api_call` could be cut in the middle of a row.

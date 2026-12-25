@@ -280,3 +280,109 @@ func TestGatewayFromElsewhere(t *testing.T) {
 	told(false)
 	from("198.51.100.9", false)
 }
+
+// A server that was stopped for longer than a gateway may be away, and one that begins to lead after nobody did, says
+// nothing of the gateways before they had the time to come back. What was open before stays open until then: it neither
+// ends nor begins anew.
+func TestGatewaysAfterARestart(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	g, _, _ := behind(t, s, "Busan")
+	other, _, _ := behind(t, s, "Seoul")
+	look := func(unknown bool, want ...string) {
+		t.Helper()
+		if _, err := s.Rewatch(ctx, Watched{GatewaysUnknown: unknown}); err != nil {
+			t.Fatal(err)
+		}
+		if got := openCodes(t, s); !slices.Equal(got, append([]string{}, want...)) {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	state := func(id int64, v *GatewayState) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error { return s.NoteGateway(ctx, tx, id, v) })
+	}
+	now := model.Now()
+	long := now - 10*60*1000
+	// One was away for a while, and the other one was there until the server was stopped as it should be.
+	state(other, &GatewayState{LostAt: &long, LostWhy: model.GatewaySilent})
+	state(g, &GatewayState{LinkedAt: &long, SeenAt: &long})
+	look(false, ": gateway.offline Seoul critical")
+	state(g, &GatewayState{SeenAt: &long, LostAt: &long, LostWhy: model.GatewayServer})
+	if were, err := s.UnlinkGateways(ctx); err != nil || len(were) != 0 {
+		t.Errorf("%v %v", were, err)
+	}
+	began := func() (at model.Millis) {
+		if err := s.Read().QueryRowContext(ctx, "SELECT opened_at FROM issues WHERE code = 'gateway.offline' AND subject = 'Seoul' AND closed_at IS NULL").Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	was := began()
+	look(true, ": gateway.offline Seoul critical")
+	// Since when it is away is as it was: what it read meanwhile is of that time.
+	if v, err := s.GetGateway(ctx, s.Read(), g); err != nil || v.LostAt == nil || *v.LostAt != long {
+		t.Errorf("%+v %v", v, err)
+	}
+	// It does not come back.
+	look(false, ": gateway.offline Busan critical", ": gateway.offline Seoul critical")
+	if at := began(); at != was {
+		t.Errorf("the issue of before began anew: %d and %d", was, at)
+	}
+	state(g, &GatewayState{LinkedAt: &now, SeenAt: &now})
+	state(other, &GatewayState{LinkedAt: &now, SeenAt: &now})
+	look(true)
+}
+
+// A server whose BMC is reached on the same path as its system is one device on that path, as on the list that its
+// number leads to.
+func TestDevicesOnAPath(t *testing.T) {
+	s := open(t)
+	ctx := AsSystem(context.Background(), "test")
+	g, path, _ := behind(t, s, "Busan")
+	var bmcOnly int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if bmcOnly, err = s.CreateAccessPath(ctx, tx, &model.AccessPathInput{Name: "for BMCs", GatewayID: &g}); err != nil {
+			return err
+		}
+		in := device("two ways")
+		in.HostIP, in.AccessPathID, in.BMCAddress, in.BMCAccessPathID = ptr("10.1.0.17"), &path, ptr("10.1.0.18"), &bmcOnly
+		_, err = s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	for id, want := range map[int64]int64{path: 2, bmcOnly: 1} {
+		p, err := s.GetAccessPath(ctx, s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, total, err := s.ListDevices(ctx, s.Read(), DeviceFilter{AccessPathID: id})
+		if err != nil || p.Devices != want || total != want {
+			t.Errorf("%s: %d devices and %d on the list, not %d (%v)", p.Name, p.Devices, total, want, err)
+		}
+	}
+}
+
+// What a BMC is read with is what it answered over the last time, and not what was tried in vain since.
+func TestLastRunSource(t *testing.T) {
+	s := open(t)
+	ctx := AsSystem(context.Background(), "test")
+	_, _, dev := behind(t, s, "Busan")
+	for _, c := range []struct{ source, outcome, want string }{
+		{"redfish", "failed", ""}, {"ipmi", "ok", "ipmi"}, {"redfish", "failed", "ipmi"}, {"redfish", "partial", "redfish"}, {"ipmi", "failed", "redfish"},
+	} {
+		write(t, s, func(tx *sql.Tx) error {
+			run, err := s.StartRun(ctx, tx, dev, c.source, "status", nil)
+			if err != nil {
+				return err
+			}
+			class := ""
+			if c.outcome == "failed" {
+				class = "unreachable"
+			}
+			return s.FinishRun(ctx, tx, run, dev, c.source, nil, c.outcome, class, "", 1)
+		})
+		if got, err := s.LastRunSource(ctx, s.Read(), dev); err != nil || got != c.want {
+			t.Errorf("after %s %s: %q and not %q (%v)", c.source, c.outcome, got, c.want, err)
+		}
+	}
+}

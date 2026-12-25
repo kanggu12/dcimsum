@@ -282,6 +282,8 @@ func (m *Manager) TakeKept(ctx context.Context, gateway int64, stream string, si
 		return nil
 	}
 	k := runKey{side.Device, side.Source}
+	// As in a run from here: what was not asked for is not gone.
+	unasked := side.Source == SourceSSH && m.noWatts(ctx, d, Status)
 	var late []store.LateRun
 	var strikes []error
 	signedIn := false
@@ -296,7 +298,9 @@ func (m *Manager) TakeKept(ctx context.Context, gateway int64, stream string, si
 			continue
 		}
 		if r.Result != nil {
-			r.Result.From(side.Source)
+			if r.Result.From(side.Source); unasked {
+				delete(r.Result.Missing, "system.power_watts")
+			}
 		}
 		// A clock that was put right in between can say of a reading that it is still to come.
 		from := min(model.Millis(r.From), now-model.Millis(r.TookMS))
