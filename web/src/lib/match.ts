@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-// useMatch is whether the window answers a media query now.
+// useMatch is whether the window answers a media query now. It is asked while the page is drawn, for the first time as for
+// another query than the last, so that nothing is drawn twice; and a change is drawn with the frame that has the new
+// width, as what the styles change is.
 export function useMatch(query: string) {
-  const [yes, setYes] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const m = window.matchMedia(query);
-    const on = () => setYes(m.matches);
-    // Of another query than the first, as nothing changed for it yet.
-    on();
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, [query]);
-  return yes;
+  const media = useMemo(() => window.matchMedia(query), [query]);
+  const watch = useCallback(
+    (told: () => void) => {
+      media.addEventListener("change", told);
+      return () => media.removeEventListener("change", told);
+    },
+    [media],
+  );
+  return useSyncExternalStore(watch, () => media.matches);
 }
