@@ -49,7 +49,7 @@ const (
 
 // watchedCodes are the kinds found here.
 var watchedCodes = []string{health.RackPowerOver, health.RackWeightOver, health.SpareLow, health.ClusterUnreachable, health.NetBoxFailed,
-	health.SecretStoreError, health.GatewayOffline, health.BackupFailed, health.SecretOld, health.ServerLost, health.DataDisk, health.AlertFailed, model.ReservationOver}
+	health.SecretStoreError, health.GatewayOffline, health.GatewayElsewhere, health.BackupFailed, health.SecretOld, health.ServerLost, health.DataDisk, health.AlertFailed, model.ReservationOver}
 
 // placedIssue is an issue and what it is of.
 type placedIssue struct {
@@ -281,6 +281,7 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 		// keeps it until all is well.
 		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND (answered_at >= asked_at OR ifnull(answered_at, updated_at) < ? OR name IN (SELECT subject FROM issues WHERE code = 'secret_store.error' AND closed_at IS NULL))", []any{now - model.Millis(silentFor.Milliseconds())}},
 		{health.GatewayOffline, gatewaysOff, []any{now - model.Millis(gatewayGone.Milliseconds())}},
+		{health.GatewayElsewhere, gatewaysElsewhere, []any{now - model.Millis(elsewhereFor.Milliseconds())}},
 		{health.AlertFailed, "SELECT c.name, " + lastSendError + " FROM alert_channels c WHERE " + channelFailing, []any{now - model.Millis(silentFor.Milliseconds())}},
 	} {
 		rows, err := q.QueryContext(ctx, c.query, c.args...)

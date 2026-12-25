@@ -38,6 +38,7 @@ type gatewayRow struct {
 	Host        string   `json:"host"`
 	Program     string   `json:"program"`
 	Networks    []string `json:"networks"`
+	Programs    []any    `json:"programs,omitempty"`
 	Devices     int64    `json:"devices"`
 	Connections int64    `json:"connections"`
 	ReadsThere  bool     `json:"reads_there"`

@@ -103,6 +103,16 @@ export default async function (t) {
       await t.check("token: the new one connects it", await said(s, "Connected"), now.out.slice(-240));
       await s.getByRole("button", { name: "Done" }).click();
       await s.waitFor({ state: "detached" });
+      // The same command once more, as on a second machine that goes to fewer networks.
+      const second = run(`${command} --allow 10.40.0.0/16`, "three");
+      await waitFor(async () => (await api.get("/gateways")).items[0].links === 2, 10_000);
+      await row(page, "Plant 2").click();
+      const both = await waitFor(async () => (await s.innerText()).split("127.0.0.1").length === 3, 10_000);
+      await t.check("two: both are named, and the networks of the one that goes elsewhere", both && (await s.innerText()).includes("10.40.0.0/16"), await s.innerText());
+      await page.keyboard.press("Escape");
+      await s.waitFor({ state: "detached" });
+      await end(second);
+      await waitFor(async () => (await api.get("/gateways")).items[0].links === 1, 10_000);
     });
 
     await t.step("deleted", async () => {

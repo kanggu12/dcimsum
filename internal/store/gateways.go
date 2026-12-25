@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -61,6 +62,12 @@ func fillGateways(ctx context.Context, q querier, list []model.Gateway) error {
 		if g.Networks == nil {
 			g.Networks = model.Tags{}
 		}
+		if g.Programs == nil {
+			g.Programs = model.GatewayPrograms{}
+		}
+		if g.Addresses == nil {
+			g.Addresses = model.GatewayAddresses{}
+		}
 	}
 	return nil
 }
@@ -90,7 +97,7 @@ func (s *Store) DeleteGateway(ctx context.Context, tx *sql.Tx, id, version int64
 // SetGatewayToken gives a gateway another token, by its prefix and the hash of the rest. The one before is good for
 // nothing from then on.
 func (s *Store) SetGatewayToken(ctx context.Context, tx *sql.Tx, id int64, prefix, hash string) error {
-	res, err := tx.ExecContext(ctx, "UPDATE gateways SET token_prefix = ?, token_hash = ?, token_at = ?, version = version + 1, updated_at = ? WHERE id = ?", prefix, hash, model.Now(), model.Now(), id)
+	res, err := tx.ExecContext(ctx, "UPDATE gateways SET token_prefix = ?, token_hash = ?, token_at = ?, addresses = '[]', new_from_at = NULL, version = version + 1, updated_at = ? WHERE id = ?", prefix, hash, model.Now(), model.Now(), id)
 	if err != nil {
 		return mapError(err)
 	}
@@ -116,21 +123,23 @@ func (s *Store) GatewayHashes(ctx context.Context, q querier) (map[int64]string,
 
 // GatewayState is how a gateway is, as the server that has its connection writes it.
 type GatewayState struct {
-	LinkedAt    *model.Millis `db:"linked_at"`
-	SeenAt      *model.Millis `db:"seen_at"`
-	LostAt      *model.Millis `db:"lost_at"`
-	LostWhy     string        `db:"lost_why"`
-	Address     string        `db:"address"`
-	Host        string        `db:"host"`
-	Program     string        `db:"program"`
-	Networks    model.Tags    `db:"networks"`
-	Links       int64         `db:"links"`
-	Connections int64         `db:"connections"`
-	ReadsNot    string        `db:"reads_not"`
-	Waiting     int64         `db:"waiting"`
-	WaitingFrom *model.Millis `db:"waiting_from"`
-	HandedOver  int64         `db:"handed_over"`
-	HandedAt    *model.Millis `db:"handed_at"`
+	LinkedAt *model.Millis `db:"linked_at"`
+	SeenAt   *model.Millis `db:"seen_at"`
+	LostAt   *model.Millis `db:"lost_at"`
+	LostWhy  string        `db:"lost_why"`
+	Address  string        `db:"address"`
+	Host     string        `db:"host"`
+	Program  string        `db:"program"`
+	Networks model.Tags    `db:"networks"`
+	// Programs are all of them that are connected.
+	Programs    model.GatewayPrograms `db:"programs"`
+	Links       int64                 `db:"links"`
+	Connections int64                 `db:"connections"`
+	ReadsNot    string                `db:"reads_not"`
+	Waiting     int64                 `db:"waiting"`
+	WaitingFrom *model.Millis         `db:"waiting_from"`
+	HandedOver  int64                 `db:"handed_over"`
+	HandedAt    *model.Millis         `db:"handed_at"`
 }
 
 // GatewayStateOf reads it.
@@ -152,6 +161,41 @@ func (s *Store) NoteGateway(ctx context.Context, tx *sql.Tx, id int64, v *Gatewa
 	return err
 }
 
+// addressesKept is how many of the addresses that a gateway connected from are kept.
+const addressesKept = 20
+
+// NoteGatewayFrom notes where a gateway connected from. One that it had not had before is told, but for the first since
+// its token was made: it may be the token that is somewhere else.
+func (s *Store) NoteGatewayFrom(ctx context.Context, tx *sql.Tx, id int64, address string) (fresh bool, err error) {
+	var list model.GatewayAddresses
+	if err := tx.QueryRowContext(ctx, "SELECT addresses FROM gateways WHERE id = ?", id).Scan(&list); err != nil {
+		return false, err
+	}
+	now := model.Now()
+	one := model.GatewayAddress{Address: address, FirstAt: now, LastAt: now}
+	i := slices.IndexFunc(list, func(a model.GatewayAddress) bool { return a.Address == address })
+	if i >= 0 {
+		one.FirstAt = list[i].FirstAt
+		list = slices.Delete(list, i, i+1)
+	}
+	fresh = i < 0 && len(list) > 0
+	list = slices.Insert(list, 0, one)
+	list = list[:min(len(list), addressesKept)]
+	set, args := "addresses = ?", []any{list}
+	if fresh {
+		set, args = set+", new_from_at = ?", append(args, now)
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE gateways SET "+set+" WHERE id = ?", append(args, id)...)
+	return fresh, err
+}
+
+// gatewaysElsewhere is the SQL for the gateways that connected from another address than ever before, some time ago at
+// most. It is open for a day: whoever moved the gateway, or has a line whose address changes, says that they know.
+const gatewaysElsewhere = "SELECT name, '' FROM gateways WHERE new_from_at > ?"
+
+// elsewhereFor is how long that is said.
+const elsewhereFor = 24 * time.Hour
+
 // UnlinkGateways notes that none is connected, for a server that begins to lead: whoever had the connections is gone.
 // It gives those that were connected.
 func (s *Store) UnlinkGateways(ctx context.Context) ([]int64, error) {
@@ -160,7 +204,7 @@ func (s *Store) UnlinkGateways(ctx context.Context) ([]int64, error) {
 		if were, err = ids(ctx, tx, "SELECT id FROM gateways WHERE linked_at IS NOT NULL ORDER BY id"); err != nil || len(were) == 0 {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE gateways SET linked_at = NULL, lost_at = ?, lost_why = ?, links = 0, connections = 0 WHERE linked_at IS NOT NULL", model.Now(), model.GatewayServer)
+		_, err = tx.ExecContext(ctx, "UPDATE gateways SET linked_at = NULL, lost_at = ?, lost_why = ?, links = 0, connections = 0, programs = '[]' WHERE linked_at IS NOT NULL", model.Now(), model.GatewayServer)
 		return err
 	})
 	return were, err

@@ -48,8 +48,12 @@ type gateway struct {
 	Networks    []string `json:"networks"`
 	Connections int64    `json:"connections"`
 	Devices     int64    `json:"devices"`
-	ReadsNot    string   `json:"reads_not"`
-	Waiting     int64    `json:"waiting"`
+	Programs    []struct {
+		Address string `json:"address"`
+		Host    string `json:"host"`
+	} `json:"programs"`
+	ReadsNot string `json:"reads_not"`
+	Waiting  int64  `json:"waiting"`
 }
 
 // gatewayIn is a gateway as it is sent.
@@ -81,6 +85,13 @@ func (g *gateway) notes() string {
 	var out []string
 	if g.Linked && g.ReadsNot == "other_version" {
 		out = append(out, "of another version than the server: SNMP and IPMI are read through it and not there")
+	}
+	if len(g.Programs) > 1 {
+		var from []string
+		for _, p := range g.Programs {
+			from = append(from, strings.TrimSpace(p.Host+" "+p.Address))
+		}
+		out = append(out, count(int64(len(g.Programs)), "program")+" with its token: "+strings.Join(from, ", "))
 	}
 	if g.Waiting > 0 {
 		out = append(out, count(g.Waiting, "reading")+" to hand over")

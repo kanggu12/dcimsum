@@ -7507,6 +7507,13 @@
             "description": "Where it connected from last.",
             "type": "string"
           },
+          "addresses": {
+            "description": "Where it has connected from since its token was made, the last one first, 20 at most.",
+            "items": {
+              "$ref": "#/components/schemas/GatewayAddress"
+            },
+            "type": "array"
+          },
           "connections": {
             "description": "How many connections to devices go through it, some seconds ago at most.",
             "format": "int64",
@@ -7594,6 +7601,11 @@
             },
             "type": "array"
           },
+          "new_from_at": {
+            "description": "When it connected from an address that it had not had before; null when it never did. For a day that is an issue.",
+            "format": "date-time",
+            "type": "string"
+          },
           "paths": {
             "description": "How many access paths begin at it.",
             "format": "int64",
@@ -7602,6 +7614,13 @@
           "program": {
             "description": "The version of dcimsum that it is.",
             "type": "string"
+          },
+          "programs": {
+            "description": "Each of the programs that are connected with its token, the one that new connections go through first.",
+            "items": {
+              "$ref": "#/components/schemas/GatewayProgram"
+            },
+            "type": "array"
           },
           "reads_not": {
             "description": "Why they are not. other_version: it is of another version than this server, and they are made over connections that go through it.",
@@ -7658,6 +7677,9 @@
           "program",
           "networks",
           "links",
+          "programs",
+          "addresses",
+          "new_from_at",
           "connections",
           "devices",
           "paths",
@@ -7672,6 +7694,28 @@
           "created_at",
           "updated_at",
           "name"
+        ],
+        "type": "object"
+      },
+      "GatewayAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "first_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "first_at",
+          "last_at"
         ],
         "type": "object"
       },
@@ -7694,6 +7738,39 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "GatewayProgram": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "linked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "networks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "program": {
+            "description": "The version of dcimsum that it is.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "host",
+          "program",
+          "networks",
+          "linked_at"
         ],
         "type": "object"
       },
@@ -38762,7 +38839,7 @@
     },
     "/issues": {
       "get": {
-        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, gateway.offline, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, snmp.bank_over, snmp.battery_replace, snmp.self_test, rack.power_over, cooling.alarm, leak.detected, snmp.smoke, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low, space.reservation_over), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
+        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, gateway.offline, gateway.elsewhere, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, snmp.bank_over, snmp.battery_replace, snmp.self_test, rack.power_over, cooling.alarm, leak.detected, snmp.smoke, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low, space.reservation_over), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
         "operationId": "listIssues",
         "parameters": [
           {

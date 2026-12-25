@@ -318,7 +318,9 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	// says that the hardware is broken is not left out: who wants to hear of everything wants to hear of that.
 	broken := []string{"bmc.log", "kernel.hardware", "dimm", "gpu_fault", "bmc.other_machine", "filesystem.hung", "tool.stuck", "pci_link",
 		// It stands for all the devices behind a gateway, which were told of as ssh, bmc and snmp each.
-		"gateway.offline"}
+		"gateway.offline",
+		// Somebody else may have the token of a gateway, and with it secrets of the devices.
+		"gateway.elsewhere"}
 	fresh := []string{}
 	for _, code := range health.Kinds() {
 		if slices.Contains(broken, code) {

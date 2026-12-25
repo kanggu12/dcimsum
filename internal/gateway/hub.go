@@ -108,7 +108,9 @@ type link struct {
 	conn ssh.Conn
 	hash string
 	from string
-	said Greeting
+	// first is when it connected from there for the first time.
+	first model.Millis
+	said  Greeting
 	// ahead is by how many milliseconds its clock is ahead of the one here.
 	ahead int64
 	since time.Time
@@ -328,6 +330,10 @@ func (h *Hub) greet(ctx context.Context, id int64, hash, from string, conn net.C
 			c.Close()
 			return nil, nil, "", err
 		}
+		l.first = model.Now()
+		if i := slices.IndexFunc(v.Addresses, func(a model.GatewayAddress) bool { return a.Address == from }); i >= 0 {
+			l.first = v.Addresses[i].FirstAt
+		}
 		s := &l.said
 		s.Host, s.Version, s.Instance, s.Stream = plain(s.Host), plain(s.Version), plain(s.Instance), plain(s.Stream)
 		s.Networks = s.Networks[:min(len(s.Networks), 100)]
@@ -417,9 +423,15 @@ func (h *Hub) add(ctx context.Context, l *link, conn net.Conn) bool {
 		return true
 	})
 	if len(g.links) >= linksMost {
-		h.mu.Unlock()
-		h.o.Log.Warn("a gateway has as many programs connected as it may", "gateway", g.id, "from", l.from)
-		return false
+		out := g.crowd(l)
+		if out == nil {
+			h.mu.Unlock()
+			h.o.Log.Warn("a gateway has as many programs connected as it may", "gateway", g.id, "from", l.from)
+			return false
+		}
+		// Whoever holds the token cannot keep the gateway itself out by taking every place.
+		g.links = slices.DeleteFunc(g.links, func(o *link) bool { return o == out })
+		before = append(before, out)
 	}
 	now := model.Millis(l.since.UnixMilli())
 	if len(g.links) == 0 && len(before) == 0 {
@@ -440,9 +452,51 @@ func (h *Hub) add(ctx context.Context, l *link, conn net.Conn) bool {
 	for _, o := range before {
 		o.end(model.GatewayBroken)
 	}
+	fresh := false
+	if err := h.o.Store.Write(ctx, func(tx *sql.Tx) (err error) {
+		fresh, err = h.o.Store.NoteGatewayFrom(ctx, tx, g.id, l.from)
+		return err
+	}); err != nil && ctx.Err() == nil {
+		h.o.Log.Warn("writing down where a gateway connected from", "gateway", g.id, "error", err)
+	}
+	if fresh {
+		h.o.Log.Warn("a gateway connected from an address that it never had before", "gateway", g.id, "from", l.from)
+	}
 	h.note(ctx, g)
 	h.replan()
 	return true
+}
+
+// crowd is the program that makes room for another one, nil for none: of the place that has the most of them, when that has
+// more than the other one's would, or else of the one that was heard of last, when the other one's was before that.
+func (g *gate) crowd(l *link) *link {
+	of := map[string]int{}
+	for _, o := range g.links {
+		of[place(o.from)]++
+	}
+	var most, last *link
+	for _, o := range g.links {
+		if of[place(o.from)] > of[place(l.from)]+1 && (most == nil || of[place(o.from)] >= of[place(most.from)]) {
+			most = o
+		}
+		if o.first > l.first && (last == nil || o.first >= last.first) {
+			last = o
+		}
+	}
+	if most != nil {
+		return most
+	}
+	return last
+}
+
+// place is an address, or the network that somebody has who has one over IPv6.
+func place(from string) string {
+	if a, err := netip.ParseAddr(from); err == nil && a.Is6() && !a.Is4In6() {
+		if p, err := a.Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return from
 }
 
 // replan has it looked at soon what each gateway is to go on with.
@@ -495,6 +549,7 @@ func (h *Hub) note(ctx context.Context, g *gate) {
 	h.mu.Lock()
 	s := &g.state
 	s.Links, s.Connections, s.Waiting, s.WaitingFrom = int64(len(g.links)), g.open.Load(), 0, nil
+	s.Programs = make(model.GatewayPrograms, 0, len(g.links))
 	for i, l := range g.links {
 		if i == 0 {
 			// The one that connections go through is the one that is shown.
@@ -504,6 +559,7 @@ func (h *Hub) note(ctx context.Context, g *gate) {
 				s.ReadsNot = model.GatewayOtherVersion
 			}
 		}
+		s.Programs = append(s.Programs, model.GatewayProgram{Address: l.from, Host: l.said.Host, Program: l.said.Version, Networks: append(model.Tags{}, l.said.Networks...), LinkedAt: model.Millis(l.since.UnixMilli())})
 		if s.Waiting += l.state.Waiting; l.state.Waiting > 0 {
 			if at := At(l.state.WaitingFrom, l.ahead); s.WaitingFrom == nil || at < *s.WaitingFrom {
 				s.WaitingFrom = &at

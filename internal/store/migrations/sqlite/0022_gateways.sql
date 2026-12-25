@@ -10,6 +10,9 @@
 --                 and lost_why when and how the last connection ended.
 --   address, host, program and networks are where it connected from, what its machine is called, its version, and the
 --                 networks it goes to, as it says them.
+--   programs      each of those that are connected with the token, the one that connections go through first.
+--   addresses     where it has connected from since the token was made, the last ones, and new_from_at when one came to
+--                 those that there were: whoever has the token may connect from anywhere.
 --   links         how many programs are connected with the token, and connections how many connections they hold open.
 --   reads_not     why the readings over SNMP and IPMI are not made there, empty when they are.
 --   waiting       how many readings it made while it was cut off that it still has to hand over, the first of them of
@@ -30,6 +33,9 @@ CREATE TABLE gateways (
   host         TEXT    NOT NULL DEFAULT '',
   program      TEXT    NOT NULL DEFAULT '',
   networks     TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(networks) AND json_type(networks) = 'array'),
+  programs     TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(programs) AND json_type(programs) = 'array'),
+  addresses    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(addresses) AND json_type(addresses) = 'array'),
+  new_from_at  INTEGER,
   links        INTEGER NOT NULL DEFAULT 0,
   connections  INTEGER NOT NULL DEFAULT 0,
   reads_not    TEXT    NOT NULL DEFAULT '',

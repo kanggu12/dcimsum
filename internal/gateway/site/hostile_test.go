@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -30,8 +32,14 @@ import (
 // whenever it is asked, and what open does with each channel.
 func (f *front) speaker(when <-chan struct{}, hello any, state func() gateway.State, open func(kind string, ch ssh.Channel)) ssh.Conn {
 	f.t.Helper()
+	return f.speakerFrom("", when, hello, state, open)
+}
+
+// speakerFrom is speaker from another address.
+func (f *front) speakerFrom(from string, when <-chan struct{}, hello any, state func() gateway.State, open func(kind string, ch ssh.Channel)) ssh.Conn {
+	f.t.Helper()
 	c, _, err := websocket.Dial(f.t.Context(), "http://"+f.line.ln.Addr().String()+"/api/v1/gateway/link", &websocket.DialOptions{Subprotocols: []string{gateway.Protocol},
-		HTTPHeader: http.Header{"Authorization": {"Bearer token of hash"}}})
+		HTTPHeader: http.Header{"Authorization": {"Bearer token of hash"}, "Test-From": {from}}})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -497,5 +505,49 @@ func TestWordsOfAGateway(t *testing.T) {
 	until(t, "it is written down", func() bool { return f.state().Linked })
 	if s := f.state(); s.Program != "1.231m" || s.Host != "a2Jbc \uc11c\ubc84" || s.Networks[0] != "10.0.0.0/8" {
 		t.Errorf("%+q %+q %+q", s.Program, s.Host, s.Networks)
+	}
+}
+
+// Whoever has the token of a gateway besides it cannot keep it out by taking all the places there are, is on the page with
+// where they are, and is told of when that is a place it never had.
+func TestSomebodyElseHasTheToken(t *testing.T) {
+	for name, from := range map[string]func(i int) string{
+		"from one address":           func(int) string { return "198.51.100.7" },
+		"from one network over IPv6": func(i int) string { return "2001:db8::" + strconv.Itoa(i) },
+		"from many addresses":        func(i int) string { return "198.51.100." + strconv.Itoa(i) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFront(t, nil)
+			first := f.speaker(nil, greeting("the gateway", gateway.State{}), idle, deaf)
+			until(t, "it is there", func() bool { return f.state().Linked && len(f.state().Addresses) == 1 })
+			first.Close()
+			until(t, "it is not", func() bool { return !f.state().Linked })
+			if at := f.state().NewFromAt; at != nil {
+				t.Errorf("the first address there is is told as a new one: %v", at)
+			}
+			for i := range 12 {
+				f.speakerFrom(from(i+1), nil, greeting("thief "+strconv.Itoa(i), gateway.State{}), idle, deaf)
+				time.Sleep(20 * time.Millisecond)
+			}
+			until(t, "all places are taken", func() bool { return f.state().Links == 8 })
+			s := f.state()
+			if s.NewFromAt == nil || len(s.Programs) != 8 || s.Programs[0].Address != from(1) || s.Programs[0].Host != "" || len(s.Addresses) < 2 {
+				t.Errorf("%+v", s)
+			}
+			sc := f.speaker(nil, greeting("the gateway", gateway.State{}), idle, deaf)
+			over := make(chan struct{})
+			go func() { sc.Wait(); close(over) }()
+			until(t, "the gateway is among them", func() bool {
+				return slices.ContainsFunc(f.state().Programs, func(p model.GatewayProgram) bool { return p.Address == "203.0.113.9" })
+			})
+			select {
+			case <-over:
+				t.Error("the gateway is kept out")
+			case <-time.After(200 * time.Millisecond):
+			}
+			if n := f.state().Links; n != 8 {
+				t.Errorf("%d programs", n)
+			}
+		})
 	}
 }

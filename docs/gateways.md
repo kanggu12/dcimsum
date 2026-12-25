@@ -114,23 +114,24 @@ before is held against the one that it had then, also when it moves behind a gat
 sight. Whoever holds the gateway at that moment can answer in its place and is given its password, so compare the
 fingerprints of new devices on that page with those of the machines.
 
-Those for SNMP and IPMI go to the gateway with each reading, over the encrypted line, and are held for that
-reading, and for going on while the line is cut, in its memory. With the setting above, those for SSH and Redfish are
-too. None is written to a disk there.
+Those for SNMP and IPMI go to the gateway with each reading, over the encrypted line, and are held for that reading, and
+for going on while the line is cut, in its memory. With the setting above, those for SSH and Redfish are too. None is
+written to a disk there.
 
 What the gateway sends into its own network is what the protocols are: SNMP 2c has its community in plain text on that
 network, as it would from anywhere.
 
-The token is what a gateway is known by, and whoever has it is given the secrets for SNMP and IPMI behind it. **Make a new
-token** ends the one before at once, and a gateway that is not taken any more lets go of every secret it holds, as it
-does after a day without the server. That is for a gateway that does what it is told: once a machine is in someone else's
-hands, change the secrets of the devices behind it as well.
+The token is what a gateway is known by, and whoever has it is given the secrets for SNMP and IPMI behind it. When one
+connects from an address that it never had before, that is an issue for a day, **Gateway connected from a new address**,
+and its page has the addresses so far. **Make a new token** ends the one before at once, and a gateway that is not taken
+any more lets go of every secret it holds, as it does after a day without the server. That is for a gateway that does
+what it is told: once a machine is in someone else's hands, change the secrets of the devices behind it as well.
 
 ## Two for one place
 
 Start the same command with the same token on a second machine. Both are connected, and when one goes, the other one
-takes over. Of 474 connections that were asked for one after the other while one of two was stopped and one killed, none
-failed.
+takes over. The gateway's page has each of them with where it is, and where it goes when that is another place. Of 474
+connections that were asked for one after the other while one of two was stopped and one killed, none failed.
 
 With [several servers of dcimsum](running.md#several-servers) a gateway needs the address that people use, or `--server` for
 each of them: it is passed on to the one that collects. When that server was killed, the gateway was linked to the next one

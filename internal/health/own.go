@@ -30,6 +30,9 @@ const (
 	// last connection ended (model.Gateway). It stands for the devices behind it, which are not read meanwhile and have
 	// no issue for that.
 	GatewayOffline = "gateway.offline"
+	// GatewayElsewhere: a gateway connected from an address that it never had before, within the last day. Subject is its
+	// name. Its token may be in other hands.
+	GatewayElsewhere = "gateway.elsewhere"
 	// BackupFailed: the daily backup was not made. Detail is why.
 	BackupFailed = "backup.failed"
 	// SecretOld: the secret of a credential was not changed for longer than the setting has it. Value is the days
@@ -48,7 +51,7 @@ const (
 // PowerOver is among the devices' (Codes), and may be of a room and of the installation too.
 var (
 	RackCodes = []string{RackPowerOver, RackWeightOver, model.CheckOverdue, model.ReservationOver}
-	SiteCodes = []string{GatewayOffline, ClusterUnreachable, NetBoxFailed, SecretStoreError, BackupFailed, DataDisk, ServerLost, AlertFailed, SpareLow, SecretOld}
+	SiteCodes = []string{GatewayOffline, GatewayElsewhere, ClusterUnreachable, NetBoxFailed, SecretStoreError, BackupFailed, DataDisk, ServerLost, AlertFailed, SpareLow, SecretOld}
 )
 
 // Kinds are all of them, in the order a list shows issues of the same level.
@@ -67,7 +70,7 @@ type Group struct {
 
 // Groups has every kind in one group. A channel that is told of a group is told of what joins it later.
 var Groups = []Group{
-	{"access", []string{NoSSH, NoBMC, NoSNMP, GatewayOffline, OtherMachine, PoweredOff, Link, IBPort}},
+	{"access", []string{NoSSH, NoBMC, NoSNMP, GatewayOffline, GatewayElsewhere, OtherMachine, PoweredOff, Link, IBPort}},
 	{"hardware", []string{Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, GPULink, PCILink, Module, BMCLog, KernelLog, Sensor, BMCHealth}},
 	{"power", []string{PowerOver, PowerFailoverOver, PowerSingleSource, PowerOnBattery, PowerBatteryLow, UPSLoad, BankOver, BatteryReplace, SelfTest, RackPowerOver, CoolingAlarm, LeakDetected, Smoke, Inlet, GPUTemp}},
 	{"capacity", []string{MountHung, Filesystem, FilesystemFilling, Memory, RackWeightOver, SpareLow, model.ReservationOver}},

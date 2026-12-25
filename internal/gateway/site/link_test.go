@@ -2,6 +2,7 @@ package site
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -178,7 +179,8 @@ func newFront(t *testing.T, before func(f *front)) *front {
 			return
 		}
 		defer c.CloseNow()
-		f.hub.Serve(r.Context(), f.id, hash, "203.0.113.9", websocket.NetConn(r.Context(), c, websocket.MessageBinary))
+		from := cmp.Or(r.Header.Get("Test-From"), "203.0.113.9")
+		f.hub.Serve(r.Context(), f.id, hash, from, websocket.NetConn(r.Context(), c, websocket.MessageBinary))
 	})
 	ts := httptest.NewServer(f.pages)
 	f.line = newLine(t, ts.Listener.Addr().String())

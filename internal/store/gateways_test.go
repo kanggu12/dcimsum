@@ -227,3 +227,56 @@ func TestPlanStamp(t *testing.T) {
 		}
 	}
 }
+
+// A gateway that connects from an address that it never had before is told for a day, but for the first one since its token
+// was made.
+func TestGatewayFromElsewhere(t *testing.T) {
+	s := open(t)
+	ctx := AsSystem(context.Background(), "test")
+	g, _, _ := behind(t, s, "Busan")
+	from := func(address string, want bool) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			fresh, err := s.NoteGatewayFrom(ctx, tx, g, address)
+			if fresh != want {
+				t.Errorf("%s: %v", address, fresh)
+			}
+			return err
+		})
+	}
+	told := func(want bool) {
+		t.Helper()
+		if _, err := s.Rewatch(ctx, Watched{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := openCodes(t, s); slices.Contains(got, ": gateway.elsewhere Busan warning") != want {
+			t.Errorf("%q", got)
+		}
+	}
+	now := model.Now()
+	write(t, s, func(tx *sql.Tx) error { return s.NoteGateway(ctx, tx, g, &GatewayState{LinkedAt: &now}) })
+	from("203.0.113.9", false)
+	from("203.0.113.9", false)
+	told(false)
+	from("198.51.100.7", true)
+	told(true)
+	// What the hub writes down of it afterwards leaves that alone.
+	write(t, s, func(tx *sql.Tx) error { return s.NoteGateway(ctx, tx, g, &GatewayState{LinkedAt: &now}) })
+	told(true)
+	v, err := s.GetGateway(ctx, s.Read(), g)
+	if err != nil || len(v.Addresses) != 2 || v.Addresses[0].Address != "198.51.100.7" || v.Programs == nil {
+		t.Errorf("%+v %v", v, err)
+	}
+	from("203.0.113.9", false)
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE gateways SET new_from_at = new_from_at - 86400001")
+		return err
+	})
+	told(false)
+	for i := range 30 {
+		from("192.0.2."+itoa(i), true)
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.SetGatewayToken(ctx, tx, g, "p", "h") })
+	told(false)
+	from("198.51.100.9", false)
+}

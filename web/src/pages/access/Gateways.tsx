@@ -243,6 +243,20 @@ function StartSheet({ made: { gateway, token, path }, onClose }: { made: Made; o
   );
 }
 
+function Programs({ g }: { g: Gateway }) {
+  const to = g.networks.join(", ");
+  return (
+    <ul className="grid gap-1">
+      {g.programs.map((p, i) => (
+        <li key={i}>
+          {[p.host, p.address, p.program !== g.program && p.program].filter(Boolean).join(", ")}
+          {p.networks.join(", ") !== to && <div className="mono text-ink-3">{p.networks.join(", ")}</div>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () => void }) {
   const ctx = useT();
   const { t } = ctx;
@@ -270,7 +284,18 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
   if (made) return <StartSheet made={made} onClose={onClose} />;
   const facts: [string, React.ReactNode][] = [
     [t("access.col.state"), <State key="s" g={g} />],
-    [t("gateways.col.from"), g.address && [g.host, g.address].filter(Boolean).join(", ")],
+    // With more than one: where each is, and where it goes when that is another place than the first one does.
+    [t("gateways.col.from"), g.programs.length > 1 ? <Programs key="p" g={g} /> : g.address && [g.host, g.address].filter(Boolean).join(", ")],
+    [
+      t("gateways.addresses"),
+      g.addresses.length > 1 && (
+        <ul key="a">
+          {g.addresses.map((a) => (
+            <li key={a.address}>{t("gateways.addresses.first", { address: a.address, at: ago(ctx, a.first_at) })}</li>
+          ))}
+        </ul>
+      ),
+    ],
     [t("gateways.version"), g.program],
     [t("gateways.col.networks"), g.networks.length > 0 && <span className="mono">{g.networks.join(", ")}</span>],
     [t("gateways.reads"), g.linked && (g.reads_there ? t("gateways.reads.there") : g.reads_not === "other_version" ? t("gateways.reads.other", { gateway: g.program, server: info?.version ?? "" }) : t("gateways.reads.here"))],

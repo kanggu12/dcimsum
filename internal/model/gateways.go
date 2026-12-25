@@ -1,6 +1,7 @@
 package model
 
 import (
+	"database/sql/driver"
 	"strconv"
 	"strings"
 )
@@ -54,6 +55,10 @@ type Gateway struct {
 	Networks Tags   `db:"networks" json:"networks" nullable:"false" doc:"The networks it goes to, as it says: those it was started with, or the private ones."`
 	Links    int64  `db:"links" json:"links" doc:"How many programs are connected with its token. New connections go through the one that was there first."`
 
+	Programs  GatewayPrograms  `db:"programs" json:"programs" nullable:"false" doc:"Each of the programs that are connected with its token, the one that new connections go through first."`
+	Addresses GatewayAddresses `db:"addresses" json:"addresses" nullable:"false" doc:"Where it has connected from since its token was made, the last one first, 20 at most."`
+	NewFromAt *Millis          `db:"new_from_at" json:"new_from_at" doc:"When it connected from an address that it had not had before; null when it never did. For a day that is an issue."`
+
 	Connections int64 `db:"connections" json:"connections" doc:"How many connections to devices go through it, some seconds ago at most."`
 	Devices     int64 `db:"-" json:"devices" doc:"How many devices are reached through it, their systems or their BMCs."`
 	Paths       int64 `db:"-" json:"paths" doc:"How many access paths begin at it."`
@@ -66,6 +71,37 @@ type Gateway struct {
 	HandedOver  int64   `db:"handed_over" json:"handed_over" doc:"How many it has handed over since it was cut off last."`
 	HandedAt    *Millis `db:"handed_at" json:"handed_at" doc:"When it handed over the last one."`
 }
+
+// GatewayProgram is a program that is connected with the token of a gateway.
+type GatewayProgram struct {
+	Address  string `json:"address"`
+	Host     string `json:"host"`
+	Program  string `json:"program" doc:"The version of dcimsum that it is."`
+	Networks Tags   `json:"networks" nullable:"false"`
+	LinkedAt Millis `json:"linked_at"`
+}
+
+// GatewayAddress is one that a gateway connected from.
+type GatewayAddress struct {
+	Address string `json:"address"`
+	FirstAt Millis `json:"first_at"`
+	LastAt  Millis `json:"last_at"`
+}
+
+// GatewayPrograms and GatewayAddresses are lists of them, in a column each.
+type (
+	GatewayPrograms  []GatewayProgram
+	GatewayAddresses []GatewayAddress
+)
+
+func (l GatewayPrograms) Value() (driver.Value, error) {
+	return toJSON(append(GatewayPrograms{}, l...))
+}
+func (l *GatewayPrograms) Scan(src any) error { return fromJSON(src, l) }
+func (l GatewayAddresses) Value() (driver.Value, error) {
+	return toJSON(append(GatewayAddresses{}, l...))
+}
+func (l *GatewayAddresses) Scan(src any) error { return fromJSON(src, l) }
 
 // GatewayRef is a gateway that a device is reached through.
 type GatewayRef struct {

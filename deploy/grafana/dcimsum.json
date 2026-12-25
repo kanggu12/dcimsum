@@ -973,6 +973,10 @@
                         "text": "Gateway not connected",
                         "index": 60
                       },
+                      "gateway.elsewhere": {
+                        "text": "Gateway connected from a new address",
+                        "index": 61
+                      },
                       "cluster.unreachable": {
                         "text": "Cluster not readable",
                         "index": 52

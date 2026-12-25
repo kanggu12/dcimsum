@@ -124,7 +124,7 @@ func barely(ctx context.Context, g *model.Gateway) {
 	if p == nil || p.Everywhere(operator) && !p.Access.Narrow() {
 		return
 	}
-	*g = model.Gateway{Meta: g.Meta, GatewayInput: model.GatewayInput{Name: g.Name}, HasToken: g.HasToken, Linked: g.Linked, LinkedAt: g.LinkedAt, SeenAt: g.SeenAt, LostAt: g.LostAt, Networks: model.Tags{}, Devices: g.Devices}
+	*g = model.Gateway{Meta: g.Meta, GatewayInput: model.GatewayInput{Name: g.Name}, HasToken: g.HasToken, Linked: g.Linked, LinkedAt: g.LinkedAt, SeenAt: g.SeenAt, LostAt: g.LostAt, Networks: model.Tags{}, Programs: model.GatewayPrograms{}, Addresses: model.GatewayAddresses{}, Devices: g.Devices}
 }
 
 // serveGateway lets a gateway in by its token and has the hub talk to it.
