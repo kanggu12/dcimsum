@@ -2,6 +2,9 @@ package site
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -249,3 +252,73 @@ func TestLogFolder(t *testing.T) {
 		t.Error("a log in a folder that cannot be made")
 	}
 }
+
+// On a full disk the newest readings are kept and the oldest go, and what there is no more to let go of for is in memory;
+// it is said once, and with room again they are on the disk again.
+func TestLogOnAFullDisk(t *testing.T) {
+	if os.Getenv("DCIMSUM_THROWAWAY") == "" {
+		t.Skip("fills a disk, that of a throwaway container")
+	}
+	at, err := os.MkdirTemp("/dev/shm", "full")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer os.RemoveAll(at)
+	var said bytes.Buffer
+	l, err := openLog(filepath.Join(at, "gateway"), slog.New(slog.NewTextHandler(&said, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	l.each = 64 << 10
+	noise := make([]byte, 5000)
+	keep := func(n int) {
+		t.Helper()
+		for range n {
+			rand.Read(noise)
+			if err := l.add(collect.Kept{Side: collect.Side{Device: 1, Source: collect.SourceSNMP}, Run: "snmp", From: time.Now().UnixMilli(), Result: &collect.Result{Facts: map[string]any{"os.name": hex.EncodeToString(noise)}}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	keep(40)
+	ballast, err := os.Create(filepath.Join(at, "ballast"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(ballast, zeros{}); err == nil {
+		t.Fatal("the disk has no end")
+	}
+	ballast.Close()
+	keep(100)
+	got := numbers(l)
+	if got[len(got)-1] != 140 || !slices.IsSorted(got) || len(got) < 20 {
+		t.Errorf("%d are there, up to %d", len(got), got[len(got)-1])
+	}
+	for i, n := range got {
+		if n != got[0]+int64(i) {
+			t.Fatalf("one in the middle is gone: %v", got)
+		}
+	}
+	list, _ := l.list()
+	for _, e := range list {
+		if b, err := l.frame(e); err != nil || len(b) == 0 {
+			t.Errorf("reading %d: %v", e.N, err)
+		}
+	}
+	if n := strings.Count(said.String(), "level="); n != 1 {
+		t.Errorf("said %d times:\n%s", n, said.String())
+	}
+	if err := os.Remove(ballast.Name()); err != nil {
+		t.Fatal(err)
+	}
+	keep(30)
+	if last := l.files[len(l.files)-1]; last.f == nil {
+		t.Error("it is still in memory with room on the disk")
+	}
+}
+
+// zeros has no end.
+type zeros struct{}
+
+func (zeros) Read(b []byte) (int, error) { return len(b), nil }

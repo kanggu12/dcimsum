@@ -54,8 +54,8 @@ type keptLog struct {
 	files  []*logFile
 	// kept are the readings by their numbers.
 	kept map[int64]entry
-	// full is set once something was let go for want of room, which is said once.
-	full bool
+	// full is set once something was let go for want of room, and broken once the disk took nothing: each is said once.
+	full, broken bool
 }
 
 // logFile is one file of the log, or a piece of memory.
@@ -214,19 +214,7 @@ func (l *keptLog) add(k collect.Kept) error {
 	if err := errors.Join(gateway.WriteFrame(&b, head), gateway.WriteFrame(&b, body.Bytes())); err != nil {
 		return err
 	}
-	file, err := l.room(int64(b.Len()))
-	if err != nil {
-		return err
-	}
-	if file.f != nil {
-		if _, err := file.f.WriteAt(b.Bytes(), file.size); err != nil {
-			// The disk is full: what is there stays as it is.
-			_ = file.f.Truncate(file.size)
-			return err
-		}
-	} else {
-		file.mem = append(file.mem, b.Bytes()...)
-	}
+	file := l.put(b.Bytes())
 	l.next++
 	e.file, e.off, e.size = file, file.size, b.Len()
 	file.size += int64(b.Len())
@@ -234,6 +222,58 @@ func (l *keptLog) add(k collect.Kept) error {
 	l.kept[e.N] = e
 	l.trim()
 	return nil
+}
+
+// put writes a reading. When the disk does not take it the oldest go, as they do for want of room, and with nothing left
+// to let go of it is in memory. Called with mu held.
+func (l *keptLog) put(b []byte) *logFile {
+	for {
+		file, err := l.room(int64(len(b)))
+		switch {
+		case err != nil:
+		case file.f == nil:
+			file.mem = append(file.mem, b...)
+			return file
+		default:
+			if _, err = file.f.WriteAt(b, file.size); err == nil {
+				return file
+			}
+			_ = file.f.Truncate(file.size)
+		}
+		if !l.broken {
+			l.broken = true
+			l.log.Error("the disk does not take what is read while the line is cut; the oldest readings go, and the last ones are kept in memory", "error", err)
+		}
+		if len(l.files) > 1 {
+			l.discard(l.files[0])
+			continue
+		}
+		file = &logFile{mem: bytes.Clone(b)}
+		l.files = append(l.files, file)
+		return file
+	}
+}
+
+// discard lets go of a file with all that is in it. Called with mu held.
+func (l *keptLog) discard(f *logFile) {
+	for n, e := range l.kept {
+		if e.file == f {
+			delete(l.kept, n)
+		}
+	}
+	l.files = slices.DeleteFunc(l.files, func(o *logFile) bool { return o == f })
+	l.remove(f)
+}
+
+// remove deletes a file of the log, whose readings are gone. Called with mu held.
+func (l *keptLog) remove(f *logFile) {
+	if f.f == nil {
+		return
+	}
+	f.f.Close()
+	if err := os.Remove(f.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		l.log.Warn("a file with readings that are not wanted any more cannot be deleted", "file", f.path, "error", err)
+	}
 }
 
 // room is the file that the next reading goes into. Called with mu held.
@@ -272,13 +312,7 @@ func (l *keptLog) trim() {
 			l.full = true
 			l.log.Warn("there is no more room for what is read while the line is cut; the oldest readings go", "most_mb", l.most>>20)
 		}
-		for n, e := range l.kept {
-			if e.file == old {
-				delete(l.kept, n)
-			}
-		}
-		old.left = 0
-		l.sweep()
+		l.discard(old)
 	}
 	l.sweep()
 }
@@ -305,12 +339,7 @@ func (l *keptLog) sweep() {
 		if f.left > 0 || f.size == 0 && len(l.kept) > 0 {
 			return false
 		}
-		if f.f != nil {
-			f.f.Close()
-			if err := os.Remove(f.path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				l.log.Warn("a file with readings that were handed over cannot be deleted", "file", f.path, "error", err)
-			}
-		}
+		l.remove(f)
 		return true
 	})
 }
@@ -324,7 +353,7 @@ func (l *keptLog) done(numbers []int64) {
 	}
 	l.sweep()
 	if len(l.kept) == 0 {
-		l.full = false
+		l.full, l.broken = false, false
 	}
 }
 
