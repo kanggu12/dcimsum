@@ -170,7 +170,7 @@ export default async function (t) {
       const annex = await api.post("/gateways", { name: "Annex" });
       const way = await api.post("/access-paths", { name: "Into the annex", gateway_id: annex.id, hops: [] });
       const two = [];
-      for (const [i, name] of ["annex-1", "annex-2"].entries()) two.push(await api.post("/devices", device(name, { host_ip: `10.40.0.${i + 1}`, bmc_address: `10.41.0.${i + 1}` })));
+      for (const [i, name] of ["annex-1", "annex-2"].entries()) two.push(await api.post("/devices", device(name, { host_ip: `10.40.0.${i + 1}`, bmc_address: `10.41.0.${i + 1}`, bmc_protocol: "auto" })));
       await page.goto(`${t.base}/devices?q=annex-`);
       await page.getByRole("checkbox", { name: "Select annex-1" }).check();
       await page.getByRole("checkbox", { name: "Select annex-2" }).check();
@@ -188,7 +188,7 @@ export default async function (t) {
     await t.step("only the BMC behind one", async () => {
       const id = (await api.get("/devices?q=annex-1")).items[0].id;
       const d = await api.get(`/devices/${id}`);
-      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address }), access_path_id: null, bmc_access_path_id: d.bmc_access_path_id }, d.version);
+      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address, bmc_protocol: "auto" }), access_path_id: null, bmc_access_path_id: d.bmc_access_path_id }, d.version);
       await page.goto(`${t.base}/devices/${id}`);
       await t.check("bmc: it is said of the BMC alone", await said(page, "Nothing comes in of the BMC: the gateway Annex was never connected."));
       // A form with something typed into it is not lost to a key that reads the page again.
@@ -201,7 +201,7 @@ export default async function (t) {
       await page.keyboard.press("Escape");
       await box(page).getByRole("button", { name: /Leave/ }).click();
       await sheet(page).waitFor({ state: "detached" });
-      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address }), access_path_id: d.access_path_id, bmc_access_path_id: d.bmc_access_path_id }, (await api.get(`/devices/${id}`)).version);
+      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address, bmc_protocol: "auto" }), access_path_id: d.access_path_id, bmc_access_path_id: d.bmc_access_path_id }, (await api.get(`/devices/${id}`)).version);
     });
 
     await t.step("an operator, and somebody who only looks", async () => {
