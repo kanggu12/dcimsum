@@ -141,7 +141,7 @@ func (l *line) end() {
 // newFront starts a server with a gateway on record. before is run with the hub before it is.
 func newFront(t *testing.T, before func(f *front)) *front {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx := context.Background()
 	st, err := store.Open(ctx, storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
 	if err != nil {
 		t.Fatal(err)
@@ -156,16 +156,10 @@ func newFront(t *testing.T, before func(f *front)) *front {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	f.hub = gateway.NewHub(gateway.Options{Store: st, Log: storetest.Log(t), Version: "test"})
-	f.hub.Quicken(100*time.Millisecond, 400*time.Millisecond, 50*time.Millisecond)
-	if before != nil {
-		before(f)
-	}
-	ran := make(chan struct{})
-	go func() { defer close(ran); f.hub.Run(ctx) }()
+	f.begin(before)
 	f.pages = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		hash := f.hash
+		hash, hub := f.hash, f.hub
 		f.mu.Unlock()
 		if r.URL.Path != "/api/v1/gateway/link" || r.Header.Get("Authorization") != "Bearer token of "+hash {
 			// As the API says it.
@@ -180,14 +174,30 @@ func newFront(t *testing.T, before func(f *front)) *front {
 		}
 		defer c.CloseNow()
 		from := cmp.Or(r.Header.Get("Test-From"), "203.0.113.9")
-		f.hub.Serve(r.Context(), f.id, hash, from, websocket.NetConn(r.Context(), c, websocket.MessageBinary))
+		hub.Serve(r.Context(), f.id, hash, from, websocket.NetConn(r.Context(), c, websocket.MessageBinary))
 	})
 	ts := httptest.NewServer(f.pages)
 	f.line = newLine(t, ts.Listener.Addr().String())
-	f.stop = sync.OnceFunc(func() { cancel(); <-ran })
 	t.Cleanup(ts.Close)
-	t.Cleanup(f.stop)
+	t.Cleanup(func() { f.stop() })
 	return f
+}
+
+// begin starts what the gateways connect to, on the database that there is: once more after stop it is a server that was
+// started again.
+func (f *front) begin(before func(f *front)) {
+	hub := gateway.NewHub(gateway.Options{Store: f.st, Log: storetest.Log(f.t), Version: "test"})
+	hub.Quicken(100*time.Millisecond, 400*time.Millisecond, 50*time.Millisecond)
+	f.mu.Lock()
+	f.hub = hub
+	f.mu.Unlock()
+	if before != nil {
+		before(f)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ran := make(chan struct{})
+	go func() { defer close(ran); hub.Run(ctx) }()
+	f.stop = sync.OnceFunc(func() { cancel(); <-ran })
 }
 
 // site starts a gateway that connects to the server and to this machine, for its devices.

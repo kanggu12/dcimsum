@@ -468,15 +468,18 @@ func (p pausing) TakeKept(ctx context.Context, id int64, stream string, side col
 // device is not read before what came earlier is stored. So it is when the line breaks once more, or the server is
 // started again, in between.
 func TestTooOldWhileHandingOver(t *testing.T) {
-	for name, cut := range map[string]bool{"in one go": false, "with the line cut in between": true} {
+	for _, name := range []string{"in one go", "the line is cut in between", "the server is started again in between"} {
+		cut, again := strings.HasPrefix(name, "the line"), strings.HasPrefix(name, "the server")
 		t.Run(name, func(t *testing.T) {
 			n := &notes{got: map[collect.Side][]collect.Kept{}}
 			var s *site
 			var once sync.Once
 			var f *front
 			first := make(chan struct{})
-			f = newFront(t, func(f *front) {
+			begin := func(f *front) {
+				n.mu.Lock()
 				n.hub = f.hub
+				n.mu.Unlock()
 				f.hub.SetKeeper(pausing{n, func(collect.Side) {
 					once.Do(func() {
 						// It took so long that the oldest of the last device are of more than a day ago by now.
@@ -490,7 +493,8 @@ func TestTooOldWhileHandingOver(t *testing.T) {
 						}
 					})
 				}})
-			})
+			}
+			f = newFront(t, begin)
 			said := &saying{Handler: storeLog(t).Handler()}
 			s = f.site(func(s *site) { s.o.Log = slog.New(said) })
 			// More than goes onto the line before the first of it is stored.
@@ -518,8 +522,13 @@ func TestTooOldWhileHandingOver(t *testing.T) {
 				f.line.open()
 				until(t, "the gateway is back", f.linked)
 			}
+			if again {
+				f.stop()
+				f.begin(begin)
+				until(t, "the gateway is back", f.linked)
+			}
 			for end := time.Now().Add(30 * time.Second); s.kept.state().Waiting > 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
-				if !cut && !f.hub.Filling(f.id, sides[1]) && len(n.of(sides[1])) == 0 {
+				if !f.hub.Filling(f.id, sides[1]) && len(n.of(sides[1])) == 0 {
 					t.Error("the last device can be read before what came earlier is stored")
 					break
 				}
