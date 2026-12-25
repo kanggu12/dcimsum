@@ -40,11 +40,11 @@ export async function run({ page, base, width, ko, shot, fault }) {
     if (!r.ok) fault("hit", name, `the middle of the layer (${Math.round(r.x)}, ${Math.round(r.y)}) is ${r.top}, not the layer`);
   };
 
-  // The page menu, under its button: every page on a narrow window; on a wide one, where the
+  // The page menu, under its button: every page on a phone; on a wider window, where the
   // others stand in the bar, those that manage the installation.
   await page.goto(base + "/devices");
   await page.locator("main table tbody tr").first().waitFor();
-  const menu = width < 1280 ? L("Menu", "메뉴") : L("Manage", "관리");
+  const menu = width < 640 ? L("Menu", "메뉴") : L("Manage", "관리");
   await page.getByRole("button", { name: menu, exact: true }).click();
   await page.getByRole("dialog", { name: menu }).waitFor();
   await page.mouse.move(1, 1);

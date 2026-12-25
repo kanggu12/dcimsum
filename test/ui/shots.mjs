@@ -67,6 +67,11 @@ const ALLOW = [
   { check: "near", shot: /^status-hardware-360/, what: /btn-quiet.*left/ },
   // Somebody of one team can see three racks and no more, which are not drawn wider than a rack is.
   { check: "pad", shot: /^teams-mina-overview/, what: /panel\.min-w-0/ },
+  // In a window of 2200 px what is on record of a device is a third column, which ends with the two beside it however
+  // little it says.
+  { check: "pad", shot: /-2560-/, what: /section#life\.panel.*\(top set by h2/ },
+  // The log and the versions stand beside each other there, each with the lines of its own rows under heads of one height.
+  { check: "align", shot: /^monitor-bmc-2560-/, what: /scroll-mt-16.*a line across/ },
   // The terminal draws its scrollbar at its side, as every window does.
   { check: "near", shot: /^console-/, what: /scrollbar.*slider/ },
 ];
