@@ -119,6 +119,122 @@ func TestSNMPTargets(t *testing.T) {
 	}
 }
 
+// TestSNMPAlone is which devices with an address for SNMP are read over SSH as well, where a rule gives every device a
+// credential for it: a PDU that takes no SSH was a critical fault from its first reading on. One that has a credential of
+// its own is, and so is one that was read over SSH before, as it was with the versions that asked them all.
+func TestSNMPAlone(t *testing.T) {
+	e, f := snmpEnv(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	v2 := e.cred("switches", "snmp_v2c", "", "none", vault.Secret{Secret: "the-community"})
+	ops := e.cred("ops", "ssh_password", "ops", "none", vault.Secret{Secret: "pw"})
+	e.write(func(tx *sql.Tx) error {
+		for purpose, id := range map[string]int64{"snmp": v2, "ssh": ops} {
+			if _, err := e.s.CreateCredentialRule(e.ctx, tx, &model.CredentialRuleInput{CredentialID: id, Purpose: purpose, Match: "all"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	at := 0
+	add := func(kind string) int64 {
+		at++
+		return e.device(fmt.Sprintf("%s-%d", kind, at), func(d *model.DeviceInput) {
+			d.Kind, d.HostIP, d.SNMPEnabled = kind, ptr(fmt.Sprintf("192.0.2.%d", at)), true
+		})
+	}
+	// asked is over what a device is read, by hand and by the schedule.
+	asked := func(id int64) string {
+		t.Helper()
+		d, err := e.s.GetDevice(e.ctx, e.s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ways [2]string
+		for i, read := range []func(){func() { e.collect([]int64{id}) }, func() { now = now.Add(7 * time.Hour); e.m.schedule(e.ctx); e.m.wg.Wait() }} {
+			ssh, snmp := len(e.ssh.calls()), len(f.calls())
+			read()
+			for _, c := range e.ssh.calls()[ssh:] {
+				if c.Address == *d.HostIP {
+					ways[i] = "ssh "
+				}
+			}
+			for _, c := range f.calls()[snmp:] {
+				if c.Address == *d.HostIP {
+					ways[i] += "snmp"
+				}
+			}
+		}
+		if ways[0] != ways[1] {
+			t.Errorf("%s: by hand over %q, by the schedule over %q", d.Name, ways[0], ways[1])
+		}
+		return ways[0]
+	}
+	for kind, want := range map[string]string{"pdu": "snmp", "ups": "snmp", "cooling": "snmp", "sensor": "snmp", "switch": "snmp", "server": "ssh snmp", "storage": "ssh snmp"} {
+		if got := asked(add(kind)); got != want {
+			t.Errorf("a %s is read over %q, want %q", kind, got, want)
+		}
+	}
+	own := add("switch")
+	e.give(own, "ssh", ops)
+	if got := asked(own); got != "ssh snmp" {
+		t.Errorf("one with a credential of its own is read over %q", got)
+	}
+
+	// The pages give one device a credential by a rule that names it.
+	aimed := add("pdu")
+	aim := func(name string) {
+		e.write(func(tx *sql.Tx) error {
+			_, err := e.s.CreateCredentialRule(e.ctx, tx, &model.CredentialRuleInput{CredentialID: ops, Purpose: "ssh", Match: "name_glob", Value: name, Priority: 5})
+			return err
+		})
+	}
+	aim("pdu-*")
+	if got := asked(aimed); got != "snmp" {
+		t.Errorf("one that a rule for all of its name fits is read over %q", got)
+	}
+	aim(fmt.Sprintf("pdu-%d", at))
+	e.sql("UPDATE credential_rules SET priority = 9 WHERE value = ?", fmt.Sprintf("pdu-%d", at))
+	if got := asked(aimed); got != "ssh snmp" {
+		t.Errorf("one that a rule names is read over %q", got)
+	}
+
+	// What an earlier version did: a switch that it signed in to, and a PDU that it could not.
+	unreachable := func(context.Context, SSHTarget) (*Result, error) {
+		return nil, Errorf(Unreachable, "connection refused")
+	}
+	was := func(id int64) {
+		e.sql("UPDATE devices SET kind = 'server' WHERE id = ?", id)
+		e.collect([]int64{id})
+		e.collect([]int64{id})
+	}
+	leaf, pdu := add("switch"), add("pdu")
+	was(leaf)
+	e.ssh.set(unreachable)
+	was(pdu)
+	if d, err := e.s.GetDevice(e.ctx, e.s.Read(), pdu); err != nil || d.Health != "critical" || d.Observed.LastSSH != OutcomeFailed {
+		t.Fatalf("before: %s, last over SSH %q, %v", d.Health, d.Observed.LastSSH, err)
+	}
+	e.ssh.set(nil)
+	e.sql("UPDATE devices SET kind = 'switch' WHERE id = ?", leaf)
+	e.sql("UPDATE devices SET kind = 'pdu' WHERE id = ?", pdu)
+	if got := asked(leaf); got != "ssh snmp" {
+		t.Errorf("a switch that was read over SSH is read over %q", got)
+	}
+	if got := asked(pdu); got != "snmp" {
+		t.Errorf("a PDU that never answered over SSH is read over %q", got)
+	}
+	if d, err := e.s.GetDevice(e.ctx, e.s.Read(), pdu); err != nil || d.Health != "ok" || d.Observed.LastSSH != "" || d.Observed.LastSSHAt != nil {
+		t.Errorf("its fault stays: %s, last over SSH %q, %v", d.Health, d.Observed.LastSSH, err)
+	}
+	// The one that was read goes on being a fault when it stops.
+	e.ssh.set(unreachable)
+	e.collect([]int64{leaf})
+	if d, err := e.s.GetDevice(e.ctx, e.s.Read(), leaf); err != nil || d.Observed.LastSSH != OutcomeFailed || d.Health == "ok" {
+		t.Errorf("a switch that stopped answering over SSH is %s, last %q, %v", d.Health, d.Observed.LastSSH, err)
+	}
+}
+
 // TestSNMPNotReached is every reason for which nothing is sent.
 func TestSNMPNotReached(t *testing.T) {
 	e, f := snmpEnv(t)

@@ -95,6 +95,9 @@ give it a community of its own or, better, a version 3 user with authentication 
 turn SNMP on for the device in dcimsum, on its form or with `dcimsum set NAME --snmp on`: it is not guessed, so that no
 community goes to a device that has nothing to do with it.
 
+With SNMP on they are read over SSH as well only when they answered over SSH before, or have an SSH credential that is
+meant for them: one of their own, or that of a rule with their name. A rule for all devices, a network or a role is not.
+
 To switch the outlets of a PDU, dcimsum uses a second credential that may write ([Switching PDU
 outlets](connections.md#switching-pdu-outlets)).
 

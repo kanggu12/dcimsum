@@ -632,7 +632,10 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 			devs[i].Nodes = []model.DeviceNode{}
 		}
 	}
-	return fillNow(ctx, q, devs, pos, in, ids)
+	if err := fillNow(ctx, q, devs, pos, in, ids); err != nil {
+		return err
+	}
+	return dropOldSSH(ctx, q, devs, in, ids)
 }
 
 // Placement is where a device takes room in a rack, for the overlap check.

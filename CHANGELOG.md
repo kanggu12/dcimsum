@@ -33,6 +33,9 @@ cut leaves no gap in the graphs.
 ### Changed
 
 - An access path can begin at a gateway, and has no jump hosts then or those that are reached from there.
+- A switch, PDU, UPS, cooling unit or room sensor with SNMP on is read over SSH as well only with an SSH credential of
+  its own, a rule that names it, or when it answered over SSH before. With a rule for every device a PDU was a critical
+  fault from its first reading on.
 - What the network scan signed in with is given to a device that is added, also where a rule has another one.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.

@@ -27,6 +27,7 @@ import { useUnsaved } from "./Unsaved";
 import { MakerField, ModelField } from "./ModelField";
 import { KindIcon } from "./KindIcon";
 import { kinds } from "../lib/kinds";
+import { hasOwnAgent } from "../lib/ways";
 
 type In = S["DeviceInput"];
 
@@ -756,7 +757,7 @@ export function DeviceForm({
           </Field>
           {/* What a switch or a PDU is read by. The credential says which version and as whom, so it
               is not asked here. */}
-          <Field label={t("device.snmp_enabled")} hint={t("device.snmp_enabled.hint")} className={f.snmp_enabled ? "" : "col-span-2"}>
+          <Field label={t("device.snmp_enabled")} hint={f.snmp_enabled && hasOwnAgent(f.kind ?? "server") ? `${t("device.snmp_enabled.hint")} ${t("device.snmp_enabled.alone")}` : t("device.snmp_enabled.hint")} className={f.snmp_enabled ? "" : "col-span-2"}>
             {(id) => <Toggle id={id} checked={f.snmp_enabled ?? false} onChange={(v) => set("snmp_enabled", v)} />}
           </Field>
           {f.snmp_enabled && (

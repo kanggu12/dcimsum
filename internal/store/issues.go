@@ -227,15 +227,18 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		if in.SSH, err = last("ssh", health.NoSSH); err != nil {
 			return err
 		}
-		// A switch read over SNMP with no account to sign in with is not collected from over SSH
-		// any more, and a run from before says nothing of how it is now.
+		// A device that is read over SNMP alone is not collected from over SSH any more, and a run from
+		// before says nothing of how it is now.
 		if snmp && in.SSH != nil && in.SSH.Outcome == "failed" {
-			// It reads by tx alone, not by the store it is called on.
-			creds, err := (*Store)(nil).ResolveCredentials(ctx, tx, deviceID)
+			d, err := (*Store)(nil).GetDevice(ctx, tx, deviceID)
 			if err != nil {
 				return err
 			}
-			if _, ok := creds["ssh"]; !ok {
+			only, err := OnlySNMP(ctx, tx, d)
+			if err != nil {
+				return err
+			}
+			if only {
 				in.SSH = nil
 			}
 		}
