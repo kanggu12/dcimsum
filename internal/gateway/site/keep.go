@@ -309,7 +309,7 @@ func (k *keeper) reading(ctx context.Context, it *item, plan *collect.KeepPlan, 
 	switch {
 	case it.SNMP != nil:
 		t := *it.SNMP
-		t.Gateway, t.Scope = from, collect.Status
+		t.Gateway, t.Scope, t.Definitions = from, collect.Status, plan.DefinitionsOf(&it.KeepItem)
 		res, err = k.snmp.Read(ctx, t)
 		return run, res, err
 	case it.BMC != nil && it.OverIPMI:

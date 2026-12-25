@@ -68,6 +68,8 @@ type Hub struct {
 	greeting map[net.Conn]int64
 	// keeper has what the gateways go on with while they are cut off (kept.go).
 	keeper Keeper
+	// planning is held by who works out one of those plans.
+	planning sync.Mutex
 	// came is told when a gateway is connected, which is to have its plan at once.
 	came chan struct{}
 
@@ -122,8 +124,9 @@ type link struct {
 	// asking is held by who asks whether it is there, and proven is when the last question that it answered was sent.
 	asking sync.Mutex
 	proven time.Time
-	// planned is what it was given to go on with.
+	// planned is what it was given to go on with, and giving is set while that is looked at.
 	planned atomic.Pointer[planned]
+	giving  atomic.Bool
 	// rests is until when nothing is taken over, after it could not be stored; guarded by the mu of the hub.
 	rests time.Time
 	// ctx is that of the connection, which what is stored of it is stored with.

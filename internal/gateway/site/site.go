@@ -25,6 +25,7 @@ import (
 	"github.com/coder/websocket"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/gateway"
 	"github.com/kanggu12/dcimsum/internal/outbound"
@@ -59,8 +60,15 @@ const (
 	refusedRetry = time.Minute
 	// steady is how long a connection has to have lasted for the next try to come at once.
 	steady = 30 * time.Second
-	// openMost is how many connections it holds open at once.
-	openMost = 8192
+	// tcpMost, udpMost, readsMost and namesMost are how many connections, readings and lookups go on at once. The server
+	// keeps 2,000 connections over SSH at the most for the next reading, and the consoles and searches come to those. It
+	// reads 512 BMCs and 512 devices over SNMP at once where somebody set it so. All but TCP waits for its turn, queueMost
+	// of them.
+	tcpMost   = 3000
+	udpMost   = 1024
+	readsMost = 1024
+	namesMost = 64
+	queueMost = 1000
 )
 
 // site is a gateway at work.
@@ -72,8 +80,11 @@ type site struct {
 	kept     *keptLog
 	keep     *keeper
 	hostKey  ssh.Signer
-	// room is taken by each connection.
-	room chan struct{}
+	// rooms are the places of each kind of channel, of which one takes one, and queue those of whatever waits for one.
+	rooms map[string]chan struct{}
+	queue chan struct{}
+	// planning and handing are held by the plan that is taken and by the readings that are handed over.
+	planning, handing sync.Mutex
 	// ping and silent are gateway.PingEvery and gateway.SilentAfter, first is retryFirst and within connectTime; tests
 	// shorten them.
 	ping, silent, first, within time.Duration
@@ -147,7 +158,9 @@ func newSite(o Options) (*site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &site{o: o, policy: NewPolicy(o.Allow), instance: hex.EncodeToString(id), kept: kept, hostKey: signer, room: make(chan struct{}, openMost),
+	s := &site{o: o, policy: NewPolicy(o.Allow), instance: hex.EncodeToString(id), kept: kept, hostKey: signer, queue: make(chan struct{}, queueMost),
+		rooms: map[string]chan struct{}{gateway.TCP: make(chan struct{}, tcpMost), gateway.UDP: make(chan struct{}, udpMost), gateway.Read: make(chan struct{}, readsMost), gateway.Lookup: make(chan struct{}, namesMost)},
+
 		ping: gateway.PingEvery, silent: gateway.SilentAfter, first: retryFirst, within: connectTime, wall: time.Now,
 		client: &http.Client{
 			// The token goes to the server that was named and to no other.
@@ -373,23 +386,52 @@ func (s *site) serve(ctx context.Context, chans <-chan ssh.NewChannel) {
 	var all sync.WaitGroup
 	defer all.Wait()
 	for n := range chans {
+		room := s.rooms[n.ChannelType()]
 		select {
-		case s.room <- struct{}{}:
+		case room <- struct{}{}:
 		default:
-			_ = n.Reject(ssh.ResourceShortage, gateway.Failed+": it has as many connections open as it takes")
-			continue
-		}
-		all.Go(func() {
-			defer func() { <-s.room }()
-			defer func() {
-				// What a device answers may be anything, and a reader that stumbles over it ends that one reading.
-				if p := recover(); p != nil {
-					s.o.Log.Error("a connection ended on an internal fault", "kind", n.ChannelType(), "panic", p)
+			// A connection over TCP may stay for days, and whoever wants one is told; the others end in a moment.
+			wait := room != nil && n.ChannelType() != gateway.TCP
+			if wait {
+				select {
+				case s.queue <- struct{}{}:
+				default:
+					wait = false
 				}
-			}()
-			s.open(ctx, n)
-		})
+			}
+			if room != nil && !wait {
+				_ = n.Reject(ssh.ResourceShortage, gateway.Failed+": it has as many connections open as it takes")
+				continue
+			}
+			if wait {
+				all.Go(func() {
+					select {
+					case room <- struct{}{}:
+						<-s.queue
+						s.one(ctx, n, room)
+					case <-ctx.Done():
+						<-s.queue
+					}
+				})
+				continue
+			}
+		}
+		all.Go(func() { s.one(ctx, n, room) })
 	}
+}
+
+// one opens one channel and gives back its place at the end.
+func (s *site) one(ctx context.Context, n ssh.NewChannel, room chan struct{}) {
+	if room != nil {
+		defer func() { <-room }()
+	}
+	defer func() {
+		// What a device answers may be anything, and a reader that stumbles over it ends that one reading.
+		if p := recover(); p != nil {
+			s.o.Log.Error("a connection ended on an internal fault", "kind", n.ChannelType(), "panic", p)
+		}
+	}()
+	s.open(ctx, n)
 }
 
 func (s *site) open(ctx context.Context, n ssh.NewChannel) {
@@ -539,9 +581,18 @@ func (s *site) lookup(ctx context.Context, n ssh.NewChannel) {
 	_ = ch.CloseWrite()
 }
 
-// maxAsked is the most that is read of what the server sends: a plan of some thousand devices, each with its secrets
-// and the definitions it is read by.
-const maxAsked = 256 << 20
+// asked reads what the server sends into v, of at most so many bytes and values: the server may be in someone else's hands
+// too.
+func asked(ch io.Reader, most, values int, v any) error {
+	b, err := io.ReadAll(io.LimitReader(ch, int64(most)+1))
+	if err != nil {
+		return err
+	}
+	if len(b) > most || bound.Values(b, values+1) > values {
+		return errors.New("the server asks for more than any place needs")
+	}
+	return json.Unmarshal(b, v)
+}
 
 // whileOpen is a context that ends with a channel.
 func whileOpen(ctx context.Context, reqs <-chan *ssh.Request) (context.Context, context.CancelFunc) {
@@ -564,7 +615,8 @@ func (s *site) read(ctx context.Context, n ssh.NewChannel) {
 	ctx, cancel := whileOpen(ctx, reqs)
 	defer cancel()
 	var q gateway.ReadRequest
-	if err := json.NewDecoder(io.LimitReader(ch, maxAsked)).Decode(&q); err != nil {
+	if err := asked(ch, gateway.MaxRead, gateway.MaxReadValues, &q); err != nil {
+		s.o.Log.Warn("a reading that the server asked for cannot be read", "error", err)
 		return
 	}
 	ctx, stop := context.WithTimeout(ctx, max(time.Duration(q.WithinMS)*time.Millisecond, time.Second))
@@ -577,6 +629,11 @@ func (s *site) read(ctx context.Context, n ssh.NewChannel) {
 
 // plan takes what is to be gone on with while the line is cut.
 func (s *site) plan(n ssh.NewChannel) {
+	if !s.planning.TryLock() {
+		_ = n.Reject(ssh.ResourceShortage, gateway.Failed+": it is being given one")
+		return
+	}
+	defer s.planning.Unlock()
 	ch, reqs, err := n.Accept()
 	if err != nil {
 		return
@@ -584,7 +641,8 @@ func (s *site) plan(n ssh.NewChannel) {
 	defer ch.Close()
 	go ssh.DiscardRequests(reqs)
 	var p collect.KeepPlan
-	if err := json.NewDecoder(io.LimitReader(ch, maxAsked)).Decode(&p); err != nil {
+	if err := asked(ch, gateway.MaxPlan, gateway.MaxPlanValues, &p); err != nil {
+		s.o.Log.Warn("what is to be gone on with while the line is cut cannot be read", "error", err)
 		return
 	}
 	s.keep.give(&p)
@@ -594,6 +652,11 @@ func (s *site) plan(n ssh.NewChannel) {
 
 // handOver sends what was read while the line was cut, and lets go of what the server has.
 func (s *site) handOver(n ssh.NewChannel) {
+	if !s.handing.TryLock() {
+		_ = n.Reject(ssh.ResourceShortage, gateway.Failed+": they are being handed over")
+		return
+	}
+	defer s.handing.Unlock()
 	ch, reqs, err := n.Accept()
 	if err != nil {
 		return

@@ -26,6 +26,8 @@ type KeepPlan struct {
 	// TimeoutSec is how long one reading may take.
 	TimeoutSec int
 	Items      []KeepItem
+	// Definitions are those that people wrote for devices that no maker's list fits, once for all that are read by them.
+	Definitions []model.SNMPDefinition `json:",omitempty"`
 	// Keys and Pins are the host keys and certificates that are trusted on the ways to what is read over SSH and
 	// Redfish. Nothing else is trusted there: a machine that is seen for the first time waits for the server.
 	Keys []KnownKey
@@ -53,7 +55,9 @@ type KeepItem struct {
 	Side
 	EverySec int
 	SNMP     *SNMPTarget `json:",omitempty"`
-	SSH      *SSHTarget  `json:",omitempty"`
+	// Definitions are the ids of the plan's that the device may be read by, which its target has here without them.
+	Definitions []int64    `json:",omitempty"`
+	SSH         *SSHTarget `json:",omitempty"`
 	// Hops are the jump hosts to a BMC; the target of SSH has its own.
 	BMC  *BMCTarget `json:",omitempty"`
 	Hops []Hop      `json:",omitempty"`
@@ -103,7 +107,7 @@ func (m *Manager) PlanFor(ctx context.Context, gateway int64, ssh bool) (*KeepPl
 	}
 	slices.SortFunc(devs, func(a, b model.Device) int { return cmp.Compare(a.ID, b.ID) })
 	news := m.newSecrets()
-	vias := map[string]bool{}
+	vias, defined := map[string]bool{}, map[int64]bool{}
 	for i := range devs {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -132,6 +136,18 @@ func (m *Manager) PlanFor(ctx context.Context, gateway int64, ssh bool) (*KeepPl
 					vias[Chain(p.Part(i))] = true
 				}
 				vias[Chain(p)] = true
+			}
+			if it.SNMP != nil {
+				for _, d := range it.SNMP.Definitions {
+					it.Definitions = append(it.Definitions, d.ID)
+					if !defined[d.ID] {
+						defined[d.ID] = true
+						// Which devices it was picked for is of no use there.
+						d.DeviceIDs, d.Devices = nil, nil
+						plan.Definitions = append(plan.Definitions, d)
+					}
+				}
+				it.SNMP.Definitions = nil
 			}
 			plan.Items = append(plan.Items, *it)
 		}
@@ -225,6 +241,16 @@ func (m *Manager) keepItem(ctx context.Context, d *model.Device, source string, 
 		it.SSH = &t
 	}
 	return it, nil
+}
+
+// DefinitionsOf are the definitions that a device of the plan may be read by.
+func (p *KeepPlan) DefinitionsOf(it *KeepItem) (out []model.SNMPDefinition) {
+	for _, id := range it.Definitions {
+		if i := slices.IndexFunc(p.Definitions, func(d model.SNMPDefinition) bool { return d.ID == id }); i >= 0 {
+			out = append(out, p.Definitions[i])
+		}
+	}
+	return out
 }
 
 // TakeKept stores readings of one side of a device that a gateway made while it was cut off, the oldest first, as of

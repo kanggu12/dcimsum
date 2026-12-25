@@ -12,6 +12,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"runtime"
 	"slices"
 	"strconv"
@@ -22,10 +24,12 @@ import (
 	"github.com/coder/websocket"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/gateway"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
 
 // speaker connects with the token of the gateway and says what a test has it say: hello once when is closed, how it is
@@ -549,5 +553,170 @@ func TestSomebodyElseHasTheToken(t *testing.T) {
 				t.Errorf("%d programs", n)
 			}
 		})
+	}
+}
+
+// hijacked is a server that a gateway connects to and that asks for what a test has it ask.
+func hijacked(t *testing.T, s *site) *ssh.Client {
+	t.Helper()
+	got := make(chan *ssh.Client, 1)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{gateway.Protocol}})
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		sc, chans, reqs, err := ssh.NewClientConn(websocket.NetConn(r.Context(), c, websocket.MessageBinary), "gateway", &ssh.ClientConfig{User: "x", HostKeyCallback: ssh.InsecureIgnoreHostKey()})
+		if err != nil {
+			return
+		}
+		hello := <-reqs
+		hello.Reply(true, []byte(`{"gateway":"Busan","version":"test"}`))
+		rest := make(chan *ssh.Request)
+		go func() {
+			for r := range reqs {
+				r.Reply(true, nil)
+			}
+			close(rest)
+		}()
+		got <- ssh.NewClient(sc, chans, rest)
+		sc.Wait()
+	}))
+	t.Cleanup(ts.Close)
+	s.o.Servers, s.o.Token = []string{ts.URL}, func() (string, error) { return "x", nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); s.connect(ctx) }()
+	t.Cleanup(func() { cancel(); <-done; s.keep.close(); s.kept.close() })
+	select {
+	case c := <-got:
+		return c
+	case <-time.After(15 * time.Second):
+		t.Fatal("the gateway does not connect")
+		return nil
+	}
+}
+
+// A server in someone else's hands has a gateway hold no more than the largest place needs: one plan at a time and of a
+// size, and so many connections.
+func TestWhatTheServerMayAsk(t *testing.T) {
+	s, err := newSite(Options{Servers: []string{"http://x"}, Insecure: true, Version: "test", Log: storetest.Log(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.policy.lets = func(ip netip.Addr) bool { return ip.IsLoopback() }
+	for kind := range s.rooms {
+		s.rooms[kind] = make(chan struct{}, 4)
+	}
+	c := hijacked(t, s)
+	// A plan without an end, and three of them at once.
+	took := used(func() {
+		var all sync.WaitGroup
+		for range 3 {
+			all.Go(func() {
+				ch, reqs, err := c.OpenChannel(gateway.Plan, nil)
+				if err != nil {
+					return
+				}
+				go ssh.DiscardRequests(reqs)
+				defer ch.Close()
+				io.WriteString(ch, `{"Items":[{}`)
+				part := bytes.Repeat([]byte(`,{}`), 1<<18)
+				for range 300 {
+					if _, err := ch.Write(part); err != nil {
+						return
+					}
+				}
+				io.WriteString(ch, `]}`)
+				ch.CloseWrite()
+				if b, _ := io.ReadAll(ch); string(b) == gateway.Taken {
+					t.Error("a plan of 80 million devices is taken")
+				}
+			})
+		}
+		all.Wait()
+	})
+	// The text of one, as it grows, what is made of it, and what the test itself has on its side of the line.
+	t.Logf("%d MiB of memory", took>>20)
+	if took > 5*gateway.MaxPlan {
+		t.Errorf("plans without an end took %d MiB of memory", took>>20)
+	}
+	// Connections: those over the number are refused or wait, and are made once there is room.
+	to := echo(t)
+	host, port, _ := net.SplitHostPort(to)
+	n, _ := strconv.Atoi(port)
+	for kind, waits := range map[string]bool{gateway.TCP: false, gateway.UDP: true} {
+		var open []ssh.Channel
+		for range 4 {
+			ch, reqs, err := c.OpenChannel(kind, gateway.OpenTo(host, uint16(n)))
+			if err != nil {
+				t.Fatal(kind, err)
+			}
+			go ssh.DiscardRequests(reqs)
+			open = append(open, ch)
+		}
+		more := make(chan error, 1)
+		go func() {
+			ch, reqs, err := c.OpenChannel(kind, gateway.OpenTo(host, uint16(n)))
+			if err == nil {
+				go ssh.DiscardRequests(reqs)
+				ch.Close()
+			}
+			more <- err
+		}()
+		select {
+		case err := <-more:
+			if waits || err == nil {
+				t.Errorf("%s: one more than it takes: %v", kind, err)
+			}
+			continue
+		case <-time.After(500 * time.Millisecond):
+			if !waits {
+				t.Errorf("%s: one more than it takes waits", kind)
+			}
+		}
+		open[0].Close()
+		if err := <-more; err != nil {
+			t.Errorf("%s: with room again: %v", kind, err)
+		}
+		for _, ch := range open[1:] {
+			ch.Close()
+		}
+	}
+}
+
+// What bounds a plan has room for the largest place there is: 5,000 servers behind one gateway, each read over SSH and its
+// BMC over Redfish, both through a jump host and with keys of 4,096 bits.
+func TestPlanOfTheLargestPlace(t *testing.T) {
+	// So long is such a key as ssh-keygen writes it.
+	key := make([]byte, 3400)
+	rand.Read(key)
+	auth := collect.Auth{Username: "dcimsum", Password: "a password of some length", PrivateKey: key}
+	hops := []collect.Hop{{Address: "10.200.0.1", Port: 22, Auth: auth}}
+	p := &collect.KeepPlan{Gateway: 3, TimeoutSec: 60}
+	for i := range int64(5000) {
+		at := netip.AddrFrom4([4]byte{10, 0, byte(i >> 8), byte(i)}).String()
+		p.Items = append(p.Items,
+			collect.KeepItem{Side: collect.Side{Device: i, Source: collect.SourceSSH}, EverySec: 3600,
+				SSH: &collect.SSHTarget{DeviceID: i, Name: "gpu-node-0001", Address: at, Port: 22, Auth: auth, Sudo: "nopasswd", Hops: hops}},
+			collect.KeepItem{Side: collect.Side{Device: i, Source: collect.SourceBMC}, EverySec: 900, Hops: hops,
+				BMC: &collect.BMCTarget{DeviceID: i, Name: "gpu-node-0001", Address: at, TLS: "pin", Username: "dcimsum", Password: "a password"}})
+		for _, kind := range []string{"ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"} {
+			p.Keys = append(p.Keys, collect.KnownKey{Via: "gateway#3>10.200.0.1:22", Address: at, Port: 22, KeyType: kind, Key: key[:279]})
+		}
+		p.Pins = append(p.Pins, collect.KnownPin{Via: "gateway#3>10.200.0.1:22", Address: at})
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := bound.Values(b, gateway.MaxPlanValues+1)
+	t.Logf("%d MB and %d values", len(b)/1_000_000, n)
+	if len(b) > gateway.MaxPlan*9/10 || n > gateway.MaxPlanValues/2 {
+		t.Errorf("a plan of %d bytes and %d values", len(b), n)
+	}
+	var got collect.KeepPlan
+	if err := asked(bytes.NewReader(b), gateway.MaxPlan, gateway.MaxPlanValues, &got); err != nil || len(got.Items) != len(p.Items) {
+		t.Errorf("%d items, %v", len(got.Items), err)
 	}
 }

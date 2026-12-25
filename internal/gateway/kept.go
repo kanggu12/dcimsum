@@ -13,6 +13,7 @@ import (
 	"maps"
 	"runtime/debug"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/bound"
@@ -406,6 +407,8 @@ func (h *Hub) keepPlans(ctx context.Context) {
 	if h.keeper == nil {
 		return
 	}
+	var giving sync.WaitGroup
+	defer giving.Wait()
 	t := time.NewTicker(h.plans)
 	defer t.Stop()
 	for {
@@ -415,66 +418,79 @@ func (h *Hub) keepPlans(ctx context.Context) {
 		case <-h.came:
 		case <-t.C:
 		}
-		h.plan(ctx)
+		h.mu.Lock()
+		for _, g := range h.gates {
+			for i, l := range g.links {
+				if !l.giving.CompareAndSwap(false, true) {
+					continue
+				}
+				// Each by itself: one that takes its time over it holds up no other.
+				giving.Go(func() {
+					defer l.giving.Store(false)
+					// Of several programs with one token the first has it, and the others none: two that went on would
+					// each ask every device. One of another version may read a device in another way, and has none.
+					h.plan(ctx, l, i == 0 && l.said.Version == h.o.Version)
+				})
+			}
+		}
+		h.mu.Unlock()
 	}
 }
 
-// plan gives each gateway what it goes on with when that is something else than it has. Of several programs with one
-// token the first has it, and the others none: two that went on would each ask every device.
-func (h *Hub) plan(ctx context.Context) {
-	type todo struct {
-		l     *link
-		first bool
+// plan gives a program what it goes on with, or nothing, when that is something else than it has.
+func (h *Hub) plan(ctx context.Context, l *link, some bool) {
+	p, now := h.planOf(ctx, l, some)
+	if p == nil {
+		return
 	}
-	h.mu.Lock()
-	var list []todo
-	for _, g := range h.gates {
-		for i, l := range g.links {
-			// One of another version may read a device in another way, and has none.
-			list = append(list, todo{l, i == 0 && l.said.Version == h.o.Version})
+	if err := l.give(ctx, p); err != nil && !errors.Is(err, errTooLarge) {
+		if !l.over() && ctx.Err() == nil {
+			h.o.Log.Warn("telling a gateway what to go on with while it is cut off", "gateway", l.g.id, "error", err)
+		}
+		return
+	} else if err != nil {
+		// It is none smaller the next time either, until something changes.
+		h.o.Log.Warn("a gateway goes on with nothing while it is cut off: there is more behind it than it takes", "gateway", l.g.id, "devices", len(p.Items))
+	}
+	l.planned.Store(now)
+}
+
+// planOf is what a program is to be given, nil when it has that. It is worked out for one after the other.
+func (h *Hub) planOf(ctx context.Context, l *link, some bool) (*collect.KeepPlan, *planned) {
+	h.planning.Lock()
+	defer h.planning.Unlock()
+	began, want := time.Now(), ""
+	if some {
+		var err error
+		if want, err = h.o.Store.PlanStamp(ctx, h.o.Store.Read(), l.g.id); err != nil {
+			if ctx.Err() == nil {
+				h.o.Log.Warn("looking whether what a gateway goes on with has changed", "gateway", l.g.id, "error", err)
+			}
+			return nil, nil
 		}
 	}
-	h.mu.Unlock()
-	for _, t := range list {
-		began, want := time.Now(), ""
-		if t.first {
-			var err error
-			if want, err = h.o.Store.PlanStamp(ctx, h.o.Store.Read(), t.l.g.id); err != nil {
-				if ctx.Err() == nil {
-					h.o.Log.Warn("looking whether what a gateway goes on with has changed", "gateway", t.l.g.id, "error", err)
-				}
-				continue
-			}
-		}
-		had := t.l.planned.Load()
-		if had != nil && had.stamp == want && (want == "" || time.Since(had.at) < planLast) {
-			continue
-		}
-		if had != nil && had.stamp != "" && want != "" && time.Since(had.at) < planShare*had.took {
-			// Somebody changes the devices one after the other: it is worked out again once that has its time.
-			continue
-		}
-		p := &collect.KeepPlan{}
-		if t.first {
-			v, err := h.o.Store.GetGateway(ctx, h.o.Store.Read(), t.l.g.id)
-			if err != nil {
-				continue
-			}
-			if p, err = h.keeper.PlanFor(ctx, v.ID, v.KeepReading); err != nil {
-				if ctx.Err() == nil {
-					h.o.Log.Warn("working out what a gateway goes on with while it is cut off", "gateway", v.Name, "error", err)
-				}
-				continue
-			}
-		}
-		if err := t.l.give(ctx, p); err != nil {
-			if !t.l.over() {
-				h.o.Log.Warn("telling a gateway what to go on with while it is cut off", "gateway", t.l.g.id, "error", err)
-			}
-			continue
-		}
-		t.l.planned.Store(&planned{stamp: want, at: time.Now(), took: time.Since(began)})
+	had := l.planned.Load()
+	if had != nil && had.stamp == want && (want == "" || time.Since(had.at) < planLast) {
+		return nil, nil
 	}
+	if had != nil && had.stamp != "" && want != "" && time.Since(had.at) < planShare*had.took {
+		// Somebody changes the devices one after the other: it is worked out again once that has its time.
+		return nil, nil
+	}
+	p := &collect.KeepPlan{}
+	if some {
+		v, err := h.o.Store.GetGateway(ctx, h.o.Store.Read(), l.g.id)
+		if err != nil {
+			return nil, nil
+		}
+		if p, err = h.keeper.PlanFor(ctx, v.ID, v.KeepReading); err != nil {
+			if ctx.Err() == nil {
+				h.o.Log.Warn("working out what a gateway goes on with while it is cut off", "gateway", v.Name, "error", err)
+			}
+			return nil, nil
+		}
+	}
+	return p, &planned{stamp: want, at: time.Now(), took: time.Since(began)}
 }
 
 // Did tells a gateway that a side of a device was read now, which it goes on from when it is cut off.
@@ -497,7 +513,17 @@ type planned struct {
 
 // give sends a plan and waits until it is taken.
 func (l *link) give(ctx context.Context, p *collect.KeepPlan) error {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	if len(b) > MaxPlan || bound.Values(b, MaxPlanValues+1) > MaxPlanValues {
+		if err := l.give(ctx, &collect.KeepPlan{}); err != nil {
+			return err
+		}
+		return errTooLarge
+	}
+	ctx, cancel := context.WithTimeout(ctx, giveTime)
 	defer cancel()
 	ch, err := l.open(ctx, Plan, nil)
 	if err != nil {
@@ -505,18 +531,34 @@ func (l *link) give(ctx context.Context, p *collect.KeepPlan) error {
 	}
 	defer ch.Close()
 	defer context.AfterFunc(ctx, func() { ch.Close() })()
-	if err := json.NewEncoder(ch).Encode(p); err != nil {
+	if _, err := ch.Write(b); err != nil {
 		return err
 	}
 	if err := ch.CloseWrite(); err != nil {
 		return err
 	}
-	b, err := io.ReadAll(io.LimitReader(ch, 100))
+	b, err = io.ReadAll(io.LimitReader(ch, 100))
 	if err == nil && string(b) != Taken {
 		err = errors.New("it did not take it")
 	}
 	return err
 }
+
+// What one plan may be: that of 5,000 servers, each read over SSH and its BMC over Redfish, both through a jump host and
+// with keys of 4,096 bits, comes to 80 MB and 375,000 values. And one reading that is asked for, which has the definitions
+// of devices that no maker's list fits in it.
+const (
+	MaxPlan       = 96 << 20
+	MaxPlanValues = 1_000_000
+	MaxRead       = 4 << 20
+	MaxReadValues = 200_000
+)
+
+// giveTime is how long it may take to send one, of some hundred KB for most and over a thin line at times.
+const giveTime = 5 * time.Minute
+
+// errTooLarge is for a plan that is more than a gateway takes.
+var errTooLarge = errors.New("more than a gateway goes on with")
 
 // Taken is a gateway's answer to a plan.
 const Taken = "taken"
