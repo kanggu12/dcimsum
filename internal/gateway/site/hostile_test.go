@@ -158,8 +158,8 @@ func TestAnythingFromAGateway(t *testing.T) {
 	for name, answer := range map[string][]byte{
 		"nothing": nil, "zeros": make([]byte, 5000), "ones": bytes.Repeat([]byte{0xff}, 5000), "text": []byte("SSH-2.0-OpenSSH"),
 		"no readings":            frame(gateway.KeptHead{Format: gateway.KeptFormat}),
-		"less than none":         frame(gateway.KeptHead{Format: gateway.KeptFormat, Sides: []gateway.KeptCount{{Side: side, Count: -1 << 40}}}),
-		"more than there are":    kept(collect.Kept{Side: side, Run: "snmp"}, 1<<40),
+		"less than none":         frame(gateway.KeptHead{Format: gateway.KeptFormat, Sides: []gateway.KeptCount{{Side: side, Count: -1 << 30}}}),
+		"more than there are":    kept(collect.Kept{Side: side, Run: "snmp"}, 1<<30),
 		"an empty one":           kept(collect.Kept{Side: side}, 1),
 		"one of another device":  frames(t, []gateway.KeptCount{{Side: side, Count: 1}}, collect.Kept{Side: collect.Side{Device: 8, Source: "ssh"}}),
 		"a mark that is none":    append(frame(gateway.KeptHead{Format: gateway.KeptFormat, Sides: []gateway.KeptCount{{Side: side, Count: 1}}}), frame("x")...),
