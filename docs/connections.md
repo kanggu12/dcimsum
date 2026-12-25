@@ -37,8 +37,9 @@ Devices that fail together, as when a rack loses its power, come as one message,
 SSH nor by its BMC is one line of it.
 
 A channel that told of every kind before an upgrade also tells of the new kinds that say that something is broken, such
-as `bmc.log` or `dimm`. Other new kinds are left out of it, and "What" shows them, to be taken in there: those that came
-with 0.6.0, and with 0.8.0 `snmp.battery_replace`, `snmp.self_test` and `space.reservation_over`.
+as `bmc.log` or `dimm`, and of the two of [gateways](gateways.md). Other new kinds are left out of it, and "What" shows
+them, to be taken in there: those that came with 0.6.0, and with 0.8.0 `snmp.battery_replace`, `snmp.self_test` and
+`space.reservation_over`.
 
 ### How it tells
 
