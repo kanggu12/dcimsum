@@ -33,6 +33,50 @@ type GatewayToken struct {
 	Gateway *model.Gateway `json:"gateway"`
 }
 
+// updateGateway changes a gateway, and with its name that of the access path which was made with it: the devices say that
+// they go through the path, and what they said was a gateway that nobody finds. A path is taken for that one as long as it
+// has the name of the gateway and begins at it and goes no further. Another that has the new name already keeps it.
+func (s *Server) updateGateway(ctx context.Context, tx *sql.Tx, id, version int64, in *model.GatewayInput) error {
+	before, err := s.store.GetGateway(ctx, store.Seen(tx), id)
+	if err != nil {
+		return err
+	}
+	if err := s.store.UpdateGateway(ctx, tx, id, version, in); err != nil {
+		return err
+	}
+	after, err := s.store.GetGateway(ctx, store.Seen(tx), id)
+	if err != nil || after.Name == before.Name {
+		return err
+	}
+	paths, err := s.store.ListAccessPaths(ctx, store.Seen(tx))
+	if err != nil {
+		return err
+	}
+	var own *model.AccessPath
+	for i := range paths {
+		p := &paths[i]
+		if strings.EqualFold(p.Name, after.Name) {
+			return nil
+		}
+		if p.Name == before.Name && p.GatewayID != nil && *p.GatewayID == id && len(p.Hops) == 0 {
+			own = p
+		}
+	}
+	if own == nil {
+		return nil
+	}
+	renamed := own.AccessPathInput
+	renamed.Name = after.Name
+	if err := s.store.UpdateAccessPath(ctx, tx, own.ID, own.Version, &renamed); err != nil {
+		return err
+	}
+	now, err := s.store.GetAccessPath(ctx, store.Seen(tx), own.ID)
+	if err != nil {
+		return err
+	}
+	return s.audit(ctx, tx, &edit{Action: "update", Entity: "access_path", ID: own.ID, Summary: now.Name, Before: own, After: now})
+}
+
 // registerGateways declares the gateways: programs in other networks that connect to dcimsum, and through which it
 // reaches the devices there.
 func (s *Server) registerGateways(api huma.API) {
@@ -55,7 +99,7 @@ func (s *Server) registerGateways(api huma.API) {
 			}
 			return v, err
 		},
-		create: s.store.CreateGateway, update: s.store.UpdateGateway,
+		create: s.store.CreateGateway, update: s.updateGateway,
 		name: func(v *model.Gateway) string { return v.Name }, version: func(v *model.Gateway) int64 { return v.Version },
 		read: viewer, write: admin,
 	}).register(s, api)

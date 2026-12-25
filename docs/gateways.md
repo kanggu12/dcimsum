@@ -54,7 +54,8 @@ From a terminal that is [signed in](guide.md), `dcimsum gateways add "Plant 2"` 
 commands, and `dcimsum gateways` lists them. An [agent](mcp.md) has `list_gateways`, `save_gateway` and
 `delete_gateway`.
 
-**The devices behind it** are those whose access path begins at it. Adding a gateway adds such a path with its name.
+**The devices behind it** are those whose access path begins at it. Adding a gateway adds such a path with its name,
+which goes on having the name of the gateway when that is changed.
 Pick it in a device, for many at once with **Change** in the list of devices, or in the search. The number of devices on
 the gateway's line leads to them. A path can go on through jump hosts from there. A device whose SNMP has an address of
 its own is asked at that from the gateway too.

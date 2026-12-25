@@ -239,6 +239,51 @@ func TestDevicesBehindAGateway(t *testing.T) {
 	found(fmt.Sprintf("gateway=%d", seoul), "")
 }
 
+// The path that was made with a gateway takes its new name, whoever gives it. One that has a name of its own, goes on to a
+// host or would take the name of another stays as it is.
+func TestGatewayRenamesItsPath(t *testing.T) {
+	e := newEnv(t)
+	e.srv.gateways = &madeHub{}
+	a := e.setup()
+	id := func(r reply) int64 { return int64(r.body["id"].(float64)) }
+	g := id(a.do("POST", "/gateways", map[string]any{"name": "Plant 2"}).want(t, 201))
+	path := func(name string, hops ...any) int64 {
+		return id(a.do("POST", "/access-paths", map[string]any{"name": name, "gateway_id": g, "hops": append([]any{}, hops...)}).want(t, 201))
+	}
+	cred := id(a.do("POST", "/credentials", map[string]any{"name": "jump", "kind": "ssh_password", "username": "ops", "secret": "x"}).want(t, 201))
+	own, other := path("Plant 2"), path("Behind the plant", map[string]any{"host": "10.20.0.1", "credential_id": cred})
+	names := func() string {
+		return fmt.Sprint(a.do("GET", fmt.Sprintf("/access-paths/%d", own), nil).want(t, 200).body["name"], ", ", a.do("GET", fmt.Sprintf("/access-paths/%d", other), nil).want(t, 200).body["name"])
+	}
+	version := 1
+	call := func(name string) {
+		t.Helper()
+		version = int(a.do("PUT", fmt.Sprintf("/gateways/%d", g), map[string]any{"name": name, "description": "in the cage"}, "If-Match", fmt.Sprintf(`"%d"`, version)).want(t, 200).body["version"].(float64))
+	}
+	call("Plant 2")
+	if r := a.do("GET", fmt.Sprintf("/access-paths/%d", own), nil); r.body["version"] != 1.0 {
+		t.Errorf("a change of the notes changed the path: %s", r.raw)
+	}
+	call("Plant 2, management")
+	if got := names(); got != "Plant 2, management, Behind the plant" {
+		t.Errorf("renamed: %s", got)
+	}
+	log := string(a.do("GET", "/audit?action=update", nil).want(t, 200).raw)
+	if strings.Count(log, `"entity":"access_path"`) != 1 || !strings.Contains(log, `"action":"access_path.update"`) {
+		t.Errorf("the audit log: %s", log)
+	}
+	// The name is taken by another path: both stay.
+	call("Behind the plant")
+	if got := names(); got != "Plant 2, management, Behind the plant" {
+		t.Errorf("a name that is taken: %s", got)
+	}
+	// Its name is its own by now, and the other one has the name of the gateway and goes on to a host.
+	call("Plant 3")
+	if got := names(); got != "Plant 2, management, Behind the plant" {
+		t.Errorf("paths with a name of their own: %s", got)
+	}
+}
+
 // A gateway that nothing is reached through goes with the path that was made for it, and one whose path has more to it is
 // not taken away by the way.
 func TestGatewayGoesWithItsPath(t *testing.T) {
