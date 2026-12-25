@@ -731,7 +731,7 @@ export default {
     "factcol.driver_version": "드라이버",
     "factcol.vbios_version": "VBIOS",
     "factcol.power_limit_watts": "전력 제한",
-    "factcol.persistence_mode": "Persistence 모드",
+    "factcol.persistence_mode": "Persistence",
     "factcol.ca": "어댑터",
     "factcol.ca_type": "어댑터 종류",
     "factcol.firmware": "펌웨어",
@@ -788,8 +788,8 @@ export default {
     "factcol.new_dropped": "새 드롭",
     "factcol.pcie_gen": "PCIe 세대",
     "factcol.pcie_width": "PCIe 레인",
-    "factcol.pcie_gen_max": "최대 PCIe 세대",
-    "factcol.pcie_width_max": "최대 PCIe 레인",
+    "factcol.pcie_gen_max": "최대 세대",
+    "factcol.pcie_width_max": "최대 레인",
     "factcol.ecc_errors": "ECC 오류",
 
     // Units of time, in a duration.

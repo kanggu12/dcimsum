@@ -406,7 +406,7 @@ function Line({
       n.name
     );
   // How far in a line of the row stands, by its level, past extra px of its own and extraSm on a phone.
-  const indent = (extra: number, extraSm = extra) => ({ "--in": `${depth * 20 + extra}px`, "--in-sm": `${depth * 12 + extraSm}px` }) as CSSProperties;
+  const indent = (extra: number, extraSm = extra) => ({ "--in": `${depth * 20 + extra}px`, "--in-sm": `${depth * 9 + extraSm}px` }) as CSSProperties;
   // A load summed from only some of its devices says so in words, which a phone cannot hover for.
   const partly = n.partial ? t("teams.partial") : !n.measured && n.read < n.devices ? t("chain.read.part", { read: n.read, n: n.devices }) : n.known || !n.devices ? "" : t("chain.racks.unread");
   // Past the sign for folding (24 px), the dot's slot (16 px) and the level's word (64 px): where the
@@ -420,7 +420,7 @@ function Line({
     <tr ref={self} onClick={press} className={`${foldable ? "cursor-pointer" : ""} ${chosen || pointed ? "bg-[var(--hover)]" : ""} ${gone && !chosen ? "text-ink-2" : ""}`} aria-current={chosen || pointed || undefined}>
       {/* A source with a UPS has its state on a second line, which needs room above and below. */}
       <td className={n.ups || hidden ? "py-1.5 max-md:py-2" : "max-md:py-2"}>
-        {/* 20 px a level: as far as a level's word is wide in the narrowest language; 12 on a phone,
+        {/* 20 px a level: as far as a level's word is wide in the narrowest language; 9 on a phone,
             where the deepest level left the table wider than the window. */}
         <span className={`flex min-w-0 items-baseline gap-2 pl-[var(--in)] max-sm:pl-[var(--in-sm)] ${folds ? "max-sm:gap-1" : ""}`} style={indent(0)}>
           {folds &&
@@ -439,7 +439,7 @@ function Line({
           {n.level === "source" && n.side && <span className="tag md:hidden">{n.side}</span>}
         </span>
         {n.ups && (
-          <span className="mt-0.5 flex pl-[var(--in)] text-xs max-sm:pl-[var(--in-sm)]" style={toName}>
+          <span className="mt-0.5 flex pl-[var(--in)] text-xs max-md:whitespace-normal max-sm:pl-[var(--in-sm)]" style={toName}>
             <UPSWords ups={n.ups} />
           </span>
         )}

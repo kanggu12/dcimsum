@@ -225,7 +225,7 @@ function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boo
               {items.map((r) => (
                 <tr key={r.id}>
                   <td className="mono">{r.address}</td>
-                  <td>
+                  <td className="max-sm:!whitespace-normal">
                     <span className="flex py-1.5">
                       <UseOf use={{ kind: "reserved", device_id: r.device_id ?? 0, device_name: r.device_name ?? "", interface: "", name: r.name ?? "" }} />
                     </span>
@@ -487,7 +487,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
                     return (
                       <Fragment key={a.address}>
                         <td className={`mono ${edge} ${a.conflict ? "text-bad" : ""}`}>{a.address}</td>
-                        <td>
+                        {/* What an address is for goes on under itself on a phone: beside it are two buttons. */}
+                        <td className="max-sm:!whitespace-normal">
                           <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5 py-1.5">
                             {a.conflict && <span className="tag tag-bad">{t("ip.conflict")}</span>}
                             {(a.uses ?? []).map((u, i) => (

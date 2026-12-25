@@ -76,26 +76,27 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                   <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={toText(c)}>
                     {toText(c)}
                   </td>
-                  <td className="hidden max-w-[230px] truncate text-ink-2 md:table-cell min-[1440px]:max-w-[340px] min-[1680px]:max-w-[520px]" title={tellsText(t, c, names, items)}>
+                  <td className="hidden max-w-[150px] truncate text-ink-2 md:table-cell lg:max-w-[230px] min-[1440px]:max-w-[340px] min-[1680px]:max-w-[520px]" title={tellsText(t, c, names, items)}>
                     {tellsText(t, c, names, items)}
                   </td>
-                  <td className="hidden sm:table-cell">
+                  {/* Cut on a tablet before it pushes the button out of the pane. */}
+                  <td className="hidden sm:table-cell max-lg:max-w-[190px]">
                     {c.last_error ? (
-                      <span className="inline-flex items-center gap-2 text-bad" title={c.last_detail || undefined}>
-                        <span className="dot dot-bad" />
-                        {whyText(t, { error: c.last_error })}
+                      <span className="flex items-center gap-2 text-bad" title={[whyText(t, { error: c.last_error }), c.last_detail].filter(Boolean).join("\n")}>
+                        <span className="dot dot-bad flex-none" />
+                        <span className="min-w-0 truncate">{whyText(t, { error: c.last_error })}</span>
                       </span>
                     ) : c.read_error ? (
                       // It still sends: what became of its tickets is not known.
-                      <span className="inline-flex items-center gap-2" title={c.read_detail || undefined}>
-                        <span className="dot dot-warn" />
-                        {t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) })}
+                      <span className="flex items-center gap-2" title={[t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) }), c.read_detail].filter(Boolean).join("\n")}>
+                        <span className="dot dot-warn flex-none" />
+                        <span className="min-w-0 truncate">{t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) })}</span>
                       </span>
                     ) : c.refused.length > 0 ? (
                       // One ticket is no failure of the channel: the others get what there is to say.
-                      <span className="inline-flex items-center gap-2" title={c.refused.map((r) => [r.key, r.detail].filter(Boolean).join(": ")).join("\n")}>
-                        <span className="dot dot-warn" />
-                        {refusedText(t, c)}
+                      <span className="flex items-center gap-2" title={c.refused.map((r) => [r.key, r.detail].filter(Boolean).join(": ")).join("\n")}>
+                        <span className="dot dot-warn flex-none" />
+                        <span className="min-w-0 truncate">{refusedText(t, c)}</span>
                       </span>
                     ) : c.last_sent_at ? (
                       <span className="text-ink-2" title={formatTime(ctx, c.last_sent_at, "long")}>

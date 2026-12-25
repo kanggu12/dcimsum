@@ -163,6 +163,8 @@
   --load-lo: oklch(0.91 0.035 232);
   --load-hi: oklch(0.46 0.13 240);
   --room: oklch(0.51 0.085 235);
+  /* The address of a BMC on the map of a network. */
+  --cell-bmc: oklch(0.5 0.018 235);
   --room-lo: oklch(0.91 0.02 234);
   --room-hi: oklch(0.43 0.085 237);
   --watt: oklch(0.68 0.085 86);
@@ -304,6 +306,7 @@
   --load-lo: oklch(0.33 0.045 236);
   --load-hi: oklch(0.83 0.11 228);
   --room: oklch(0.65 0.092 235);
+  --cell-bmc: oklch(0.52 0.012 232);
   --room-lo: oklch(0.31 0.02 235);
   --room-hi: oklch(0.73 0.095 233);
   --watt: oklch(0.9 0.07 90);

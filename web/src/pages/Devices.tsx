@@ -668,7 +668,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
                       {/* All that the other columns leave: what is wrong is read before anything else here. */}
-                      <td className="hidden w-full max-w-0 min-w-[130px] md:table-cell">
+                      <td className="hidden w-full max-w-0 min-w-[110px] md:table-cell lg:min-w-[130px]">
                         <Wrong d={d} first={issue} />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was

@@ -256,7 +256,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
                       {actionWord(word, e.action)}
                       {/* On a phone what it was done to stands under what was done: beside it the
                           names ran past the edge. */}
-                      <span className="block max-w-[58vw] truncate sm:hidden">
+                      <span className="block max-w-[54vw] truncate sm:hidden">
                         <Thing entry={e} />
                       </span>
                     </td>

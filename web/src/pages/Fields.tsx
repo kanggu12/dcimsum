@@ -85,7 +85,7 @@ export default function Fields() {
                   {!list.data && <SkeletonRows rows={5} cols={["", "hidden lg:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
                   {items.map((f, i) => (
                     <tr key={f.id} onClick={() => setOpen(f)} className="cursor-default">
-                      <td className="max-w-[46vw] py-1.5 sm:max-w-[320px]">
+                      <td className="max-w-[38vw] py-1.5 sm:max-w-[190px] lg:max-w-[320px]">
                         <button type="button" className="block max-w-full truncate text-left font-medium hover:underline" aria-label={t("fields.edit", { name: f.name })} onClick={(e) => (e.stopPropagation(), setOpen(f))}>
                           {f.name}
                         </button>

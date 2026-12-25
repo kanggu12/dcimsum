@@ -184,7 +184,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // Fields that somebody picked as columns are what they came for: the readings make room for them.
   const own = custom.columns.length > 0;
   // The team takes the place of what is looked at the least on a window that has no room for all.
-  const driftAt = own ? "xl:table-cell" : teamed ? "md:max-lg:table-cell xl:table-cell" : "md:table-cell";
+  const driftAt = own || teamed ? "xl:table-cell" : "lg:table-cell";
   const checkedAt = own ? "min-[1640px]:table-cell" : teamed ? "min-[1360px]:table-cell" : "xl:table-cell";
   const teamAt = own ? "min-[1640px]:table-cell" : "lg:table-cell";
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
@@ -358,7 +358,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="units" className="max-sm:text-right">
                     {t("racks.col.units")}
                   </Th>
-                  <Th col="devices" className="num hidden md:table-cell">
+                  <Th col="devices" className="num hidden lg:table-cell">
                     {t("racks.col.devices")}
                   </Th>
                   <Th col="power" className="num">
@@ -380,7 +380,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden md:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
+                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden lg:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -455,7 +455,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                           </span>
                         </span>
                       </td>
-                      <td className="num hidden md:table-cell">{r.devices}</td>
+                      <td className="num hidden lg:table-cell">{r.devices}</td>
                       <td className={`num ${over ? "text-bad" : ""}`}>
                        <span className="flex items-center justify-end gap-2.5">
                         {/* What it draws of what it is allowed; with no limit there is no share to draw. Under 1280 px
