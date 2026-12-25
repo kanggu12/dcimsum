@@ -28,7 +28,7 @@ function useMarked(fact: string) {
   const { hash } = useLocation();
   const is = rowAt(hash, fact, "name");
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: "center" }), [hash]);
+  useEffect(() => void ref.current?.scrollIntoView({ block: "center" }), [hash]);
   return { is, ref: (on: boolean) => (on ? (ref as React.RefObject<never>) : undefined) };
 }
 

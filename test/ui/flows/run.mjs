@@ -57,6 +57,18 @@ for (const [i, file] of files.entries()) {
 await browser.close();
 
 // run runs one area on a server of its own, and gives what it checked.
+// scrollsPromise has the methods that scroll give a promise back, as Chrome does from 150 on and the others are to: React
+// took what an effect gave back for what undoes it, and called the promise.
+function scrollsPromise() {
+  for (const [on, names] of [[Element.prototype, ["scroll", "scrollTo", "scrollBy", "scrollIntoView"]], [window, ["scroll", "scrollTo", "scrollBy"]]])
+    for (const name of names) {
+      const was = on[name];
+      on[name] = function (...asked) {
+        return Promise.resolve(was.apply(this, asked));
+      };
+    }
+}
+
 async function run(file, i, turn) {
   const area = file.replace(/\.mjs$/, "");
   const results = [];
@@ -78,6 +90,7 @@ async function run(file, i, turn) {
       // Firefox has no phone to pretend to be: there it is a small window with a touch screen.
       if (kind === "firefox") delete asked.isMobile;
       const ctx = await browser.newContext(asked);
+      await ctx.addInitScript(scrollsPromise);
       if (username) {
         const r = await ctx.request.post(server.base + "/api/v1/auth/login", { data: { username, password: opts.password ?? password } });
         if (!r.ok()) throw new Error(`browser login ${username}: ${r.status()}`);

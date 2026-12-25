@@ -90,6 +90,15 @@ cut leaves no gap in the graphs.
 - The racks of the first room could not be told from its floor in the dark theme.
 - In the demo a console said that the line to its server was lost, again and again, while a slow browser made up the
   weeks before.
+## [0.9.3] - 2026-12-25
+
+A fix for the pages in Chrome 150 and later, and in the browsers built on it.
+
+### Fixed
+
+- Closing a sheet took the page with it: "This page could not be displayed", with "TypeError: l is not a function" under
+  it. The same came of leaving a rack check, a work order taken step by step, and a device's page at one of its values.
+  A read of the page again brought it back.
 
 ## [0.9.2] - 2026-12-25
 

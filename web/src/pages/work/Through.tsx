@@ -113,7 +113,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
     }
   }, [toEnd, allDone]);
   // Scrolled to the top for each step: on a phone the last one's end may be far down.
-  useEffect(() => window.scrollTo({ top: 0 }), [viewId]);
+  useEffect(() => void window.scrollTo({ top: 0 }), [viewId]);
   const [showRack, setShowRack] = useState(false);
   // On a phone the buttons beside Done are their arrows alone, as icon buttons are elsewhere.
   const phone = useMatch("(max-width: 639.98px)");
