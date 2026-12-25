@@ -13,6 +13,8 @@ const STATES = { "To Do": ["10000", "new"], "In Progress": ["3", "indeterminate"
 function jira() {
   const issues = [];
   const requests = [];
+  // The tokens that it was asked with.
+  const signed = new Set();
   // Those that take nothing more, by their keys.
   const archived = new Set();
   const shown = (i) => ({ id: i.id, key: i.key, fields: { status: { id: STATES[i.state][0], name: i.state, statusCategory: { key: STATES[i.state][1] } } } });
@@ -25,6 +27,7 @@ function jira() {
       const url = new URL(req.url, "http://jira");
       const path = url.pathname.replace("/rest/api/3", "");
       requests.push(`${req.method} ${path}`);
+      signed.add(Buffer.from((req.headers.authorization ?? "").replace("Basic ", ""), "base64").toString().split(":").pop());
       if (req.headers.authorization !== "Basic " + Buffer.from(`ops@example.com:${TOKEN}`).toString("base64")) return say(401, { errorMessages: ["You are not authenticated. Authentication required to perform this operation."], errors: {} });
       const body = text ? JSON.parse(text) : {};
       const at = /^\/issue\/([^/]+)(\/comment|\/transitions)?$/.exec(path);
@@ -74,7 +77,7 @@ function jira() {
       say(405, {});
     });
   });
-  return { server, issues, requests, archived };
+  return { server, issues, requests, signed, archived };
 }
 
 export default async function (t) {
@@ -143,6 +146,9 @@ export default async function (t) {
     await s.getByLabel("Email of the account").fill("ops@example.com");
     await s.getByLabel("API token").fill("wrong");
     await s.getByLabel("Name").click();
+    // Not the refusal of the token that was there before, which the new address was asked with first.
+    await waitFor(() => fake.signed.has("wrong"), 20_000);
+    await sleep(500);
     const wrong = await said(s, "Sign-in refused (401)");
     const asked = fake.requests.length;
     await s.getByLabel("Name").fill("Hardware tickets");
