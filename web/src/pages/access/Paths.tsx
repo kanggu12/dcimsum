@@ -230,7 +230,9 @@ function PathForm({ path, gateways, creds, onClose }: { path?: Path; gateways: S
       </FormSection>
       <section className="border-b border-line pt-4 pb-5">
         <h2>
-          {t("access.col.hops")} {through && <span className="text-xs font-normal text-ink-3">{t("optional")}</span>}
+          {t("access.col.hops")}
+          {/* As beside the name of a field. */}
+          {through && <span className="ml-1.5 text-[13px] font-normal tracking-normal text-ink-3">{t("optional")}</span>}
         </h2>
         <p className={f.hops.length ? "hint mb-3" : "hint"}>{t(through ? "access.hops.hint.gateway" : "access.hops.hint")}</p>
         <ol className="flex flex-col">
