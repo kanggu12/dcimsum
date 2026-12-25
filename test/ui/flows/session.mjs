@@ -136,6 +136,39 @@ export default async function (t) {
     await t.check("and it stays when that is wanted", (await sheet.getByLabel("Asset tag").inputValue()) === "A-200");
   });
 
+  // Signed out in another place, the page hears of it by itself: what is being typed stays, and is asked about.
+  await t.step("signed out from elsewhere", async () => {
+    const { page, ctx } = await t.open("admin", `/devices/${d.id}`);
+    const out = async () => {
+      const cookie = (await ctx.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+      const me = await (await fetch(t.base + "/api/v1/auth/me", { headers: { Cookie: cookie } })).json();
+      await fetch(t.base + "/api/v1/auth/logout", { method: "POST", headers: { Cookie: cookie, "X-CSRF-Token": me.csrf } });
+    };
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.getByLabel("Asset tag").fill("A-300");
+    await out();
+    const again = page.getByRole("button", { name: "Sign in", exact: true });
+    await t.check("a form that is being filled in stays as the session ends elsewhere", (await waitFor(() => again.isVisible(), 40000)) && (await sheet.getByLabel("Asset tag").inputValue().catch(() => "gone")) === "A-300");
+    await again.click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /Leave/ }).click();
+    await page.getByLabel("User name").waitFor();
+    // Somebody else at the same window, who may see one room.
+    const { items } = await api.get("/rooms");
+    const other = await api.post("/rooms", { site_id: items[0].site_id, name: "Apart", width_mm: 6000, depth_mm: 6000, tile_mm: 600, description: "" });
+    await api.post("/users", { username: "apart", display_name: "", password: t.password, role: "viewer", locale: "en", everywhere: false, places: [{ room_id: other.id, role: "viewer" }] });
+    await page.getByLabel("User name").fill("apart");
+    await page.getByLabel("Password", { exact: true }).fill(t.password);
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Your account" }).waitFor();
+    await sleep(1500);
+    const shown = await page.locator("main").innerText();
+    await t.check("who signs in next sees nothing that the last one had open", !shown.includes(d.name), shown.slice(0, 200));
+    await page.keyboard.press("/");
+    const found = await waitFor(() => page.locator("[role=dialog]").first().innerText().catch(() => ""), 3000);
+    await t.check("nor what they looked at last", !String(found).includes(d.name), String(found).slice(0, 200));
+  });
+
   // The tokens' page leads to what the API can do, and the command it shows works as it stands.
   await t.step("the API reference", async () => {
     const { text } = await api.post("/tokens", { name: "docs", scope: "viewer", expires_days: 30 });

@@ -131,6 +131,7 @@ import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../componen
 import { useReservations } from "../../components/kept";
 import type { Band } from "./RackTop";
 import { useMeAt } from "../../lib/where";
+import { useTitled } from "../../lib/title";
 import { useTeams } from "../../components/Teams";
 
 // A conflict of a save: something drawn over here was changed by someone else meanwhile.
@@ -295,6 +296,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const [size, setSize] = useState({ w: 0, h: 0 });
   // Where the floating toolbar ends, measured: the room is fitted under it, in 2D and 3D. It
   // wraps to two lines on a phone, and its buttons differ while editing.
+  const head = useTitled<HTMLHeadingElement>();
   const toolbar = useRef<HTMLDivElement>(null);
   const [toolsBottom, setToolsBottom] = useState(64);
   // How tall the legend is, at the foot of the drawing: the rail of tools ends over it. It has two
@@ -2432,7 +2434,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               lines of its own, and the tools up to four over the plan. */}
           <div className={`mr-2 min-w-0 leading-tight ${slim ? "flex-1 basis-0" : snug ? "max-w-[128px]" : tight && !editing ? "max-w-[170px]" : "max-w-[260px]"}`} title={room?.name}>
             {/* Waiting, blocks in the name's and the size's lines, which keep their heights. */}
-            <h1 className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
+            <h1 ref={head} className="truncate text-[15px] leading-5">{room ? room.name : <SkText w={96} h={11} />}</h1>
             {/* In the second ink, as the legend's counts: the toolbar is glass, and the third ink
                 was faint with black racks under it. */}
             <div className={`truncate text-xs text-ink-2 ${slim && editing ? "hidden" : ""}`}>{room ? t("plan.room.size_tiles", { w: metresOf(room.width_mm), d: metresOf(room.depth_mm), tile: room.tile_mm || 600 }) : <SkText w={140} h={8} />}</div>

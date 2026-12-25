@@ -6,6 +6,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { formatTime, useT } from "../i18n";
+import { useTitled } from "../lib/title";
 import { Sk } from "./Skeleton";
 
 // The light each device status shows, like the LED on a front panel.
@@ -47,6 +48,7 @@ export function PowerMark({ state, stale, sign, size = 12 }: { state?: string; s
 
 // PageHead is a page's title, a line of facts, and the page's actions on the right.
 export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode }) {
+  const head = useTitled<HTMLHeadingElement>();
   return (
     <div className="pt-[21px] pb-4">
       {/* 21 px over the row: the title's capitals then stand as far under the bar as the first
@@ -55,7 +57,7 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
           room left by the actions, but never less than 240 px. The facts under both; on a narrow
           screen they follow the title, which they belong to, and the actions come last. */}
       <div className="flex flex-wrap items-center gap-x-6">
-        <h1 className="min-h-[30px] min-w-0 flex-[1_1_240px] content-center">{title}</h1>
+        <h1 ref={head} className="min-h-[30px] min-w-0 flex-[1_1_240px] content-center">{title}</h1>
         {actions && <div className="order-3 mt-3 flex basis-full flex-wrap items-center gap-3 md:order-none md:mt-0 md:basis-auto">{actions}</div>}
         {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
@@ -64,8 +66,8 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
 }
 
 // Moment is a time in a cell that may break its lines: between the day and the hour, and nowhere else.
-export function Moment({ at }: { at: string }) {
-  const said = formatTime(useT(), at);
+export function Moment({ at, long }: { at: string; long?: boolean }) {
+  const said = formatTime(useT(), at, long ? "long" : "short");
   const cut = said.lastIndexOf(" ");
   return (
     <>

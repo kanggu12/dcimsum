@@ -66,7 +66,7 @@ function Issues() {
           <tbody>
             {items.map((i) => (
               <tr key={i.id}>
-                <td className="text-ink-2 tabular-nums max-sm:!whitespace-normal"><Moment at={i.opened_at} /></td>
+                <td className="text-ink-2 tabular-nums max-sm:py-1.5 max-sm:!whitespace-normal"><Moment at={i.opened_at} /></td>
                 <td className="hidden text-ink-2 tabular-nums sm:table-cell">{formatTime(ctx, i.closed_at)}</td>
                 <td className="hidden text-ink-2 sm:table-cell">{duration(locale, Math.max(60, (Date.parse(i.closed_at!) - Date.parse(i.opened_at)) / 1000))}</td>
                 <td className="!whitespace-normal">
@@ -151,7 +151,7 @@ function Changes() {
           <table className="table">
             <thead className="max-sm:hidden">
               <tr>
-                <th className="w-[150px]">{t("detail.history.when")}</th>
+                <th className="sm:w-[150px]">{t("detail.history.when")}</th>
                 <th>{t("detail.history.what")}</th>
                 <th>{t("detail.history.was")}</th>
                 <th>{t("detail.history.now")}</th>
@@ -378,7 +378,7 @@ function Runs() {
           <table className="table">
             <thead>
               <tr>
-                <th className="w-[150px]">{t("detail.history.when")}</th>
+                <th className="sm:w-[150px]">{t("detail.history.when")}</th>
                 <th>{t("detail.history.way")}</th>
                 <th className="hidden sm:table-cell">{t("runs.read")}</th>
                 <th>{t("detail.history.result")}</th>
@@ -392,7 +392,7 @@ function Runs() {
               {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "hidden sm:table-cell", "", "num", "hidden md:table-cell", "hidden sm:table-cell", "hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr key={r.id}>
-                  <td className="tabular-nums max-sm:text-[12px] max-sm:!whitespace-normal" title={formatTime(ctx, r.started_at, "long")}>
+                  <td className="tabular-nums max-sm:py-1.5 max-sm:text-[12px] max-sm:!whitespace-normal" title={formatTime(ctx, r.started_at, "long")}>
                     <span className="sm:hidden"><Moment at={r.started_at} /></span>
                     <span className="max-sm:hidden">{formatTime(ctx, r.started_at, "long")}</span>
                   </td>
@@ -517,7 +517,7 @@ function Parts() {
         <table className="table">
           <thead>
             <tr>
-              <th className="w-[150px]">{t("detail.history.when")}</th>
+              <th className="sm:w-[150px]">{t("detail.history.when")}</th>
               <th>{t("spares.move.part")}</th>
               <th>{t("detail.history.did")}</th>
               <th className="hidden sm:table-cell">{t("detail.history.who")}</th>
@@ -527,7 +527,7 @@ function Parts() {
           <tbody>
             {moves.items.map((m) => (
               <tr key={m.id}>
-                <td className="!h-auto py-2 align-top tabular-nums">{formatTime(ctx, m.at, "long")}</td>
+                <td className="!h-auto py-2 align-top tabular-nums max-sm:!whitespace-normal"><Moment at={m.at} long /></td>
                 <td className="!h-auto py-2 align-top !whitespace-normal">
                   <Link to={`/spares?part=${m.spare_id}`} className="font-medium hover:underline">
                     {m.spare}
@@ -581,7 +581,7 @@ function Edits() {
           <table className="table">
             <thead>
               <tr>
-                <th className="w-[150px]">{t("detail.history.when")}</th>
+                <th className="sm:w-[150px]">{t("detail.history.when")}</th>
                 <th>{t("detail.history.who")}</th>
                 <th>{t("detail.history.did")}</th>
                 <th>{t("detail.history.fields")}</th>
@@ -599,7 +599,7 @@ function Edits() {
                 const k = [`detail.audit.${verb}`, `audit.action.${verb}`, `audit.action.${e.action}`].find((x) => t(x) !== x);
                 return (
                   <tr key={e.id}>
-                    <td className="align-top !h-auto py-2 tabular-nums">{formatTime(ctx, e.at, "long")}</td>
+                    <td className="align-top !h-auto py-2 tabular-nums max-sm:!whitespace-normal"><Moment at={e.at} long /></td>
                     <td className="align-top !h-auto py-2">{e.actor}</td>
                     <td className="align-top !h-auto py-2">{k ? t(k) : verb}</td>
                     <td className="!h-auto py-2 !whitespace-normal">

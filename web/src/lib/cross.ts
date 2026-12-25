@@ -24,9 +24,10 @@ export function cross(change: () => void, how: How) {
   listen();
   // A mark on the whole page has every element of it styled anew, and the theme has them all anyway.
   if (how === "theme") root.dataset.cross = how;
-  // The bar stands still over both, but for one that has something over it: that goes with the page.
-  const bar = how === "page" && !document.querySelector("[aria-modal=true], .toast") ? document.querySelector(".bar") : null;
-  bar?.setAttribute("data-still", "");
+  // The bar stands still over both, with a note that is in it, but for one that has something over it: that goes with the
+  // page. An open menu hangs under the bar.
+  const bar = how === "page" && !document.querySelector("[aria-modal=true]:not(.drop-card)");
+  if (bar) document.querySelectorAll(".bar, .toast").forEach((e) => e.setAttribute("data-still", ""));
   const t = document.startViewTransition(() => {
     change();
     if (how === "page") for (const a of document.getAnimations()) if (entrances.has((a as CSSAnimation).animationName)) a.finish();
@@ -38,7 +39,7 @@ export function cross(change: () => void, how: How) {
     if (going !== t) return;
     going = undefined;
     delete root.dataset.cross;
-    document.querySelector(".bar[data-still]")?.removeAttribute("data-still");
+    document.querySelectorAll("[data-still]").forEach((e) => e.removeAttribute("data-still"));
   };
   t.finished.then(over, over);
 }
@@ -59,7 +60,8 @@ function pass(e: MouseEvent) {
     if (!going) return;
     going.skipTransition();
     const at = document.elementFromPoint(e.clientX, e.clientY);
-    if (e.button === 0 && at && at !== e.target) under = at;
+    // One that asks for another tab is the browser's own, and nothing that a page can make.
+    if (e.button === 0 && !e.ctrlKey && !e.metaKey && at && at !== e.target) under = at;
   }
   if (!under) return;
   const on = under;

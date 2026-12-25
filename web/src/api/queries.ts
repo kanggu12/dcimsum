@@ -3,7 +3,9 @@ import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ask } from "./ask";
 import { ApiError, api, call, ifMatch, setCsrf, type S } from "./client";
-import { keep } from "../lib/keep";
+import { hasWork } from "../components/Leave";
+import { keep, recall } from "../lib/keep";
+import { forgetSeen } from "../lib/recent";
 import { roomNames, type RoomNames } from "../lib/rooms";
 
 export const queryClient = new QueryClient({
@@ -20,11 +22,27 @@ export const queryClient = new QueryClient({
   },
 });
 
-// Signing out, or a session that ended, shows the sign-in page wherever the user was.
+// forgetAll takes away what was fetched for one person, so that the next one to sign in here sees none of it. What the
+// app itself watches before anyone signs in stays: it is no one's data.
+export function forgetAll() {
+  forgetSeen();
+  queryClient.removeQueries({ predicate: (q) => !["me", "info", "setup"].includes(String(q.queryKey[0])) });
+}
+
+// Signing out, or a session that ended, shows the sign-in page wherever the user was, but for a form or a plan that is not
+// saved: the notice that offers to sign in again asks about that first (App.tsx).
 queryClient.getQueryCache().subscribe((e) => {
+  // Who signs in where the session of another ended finds nothing of theirs. The same person goes on where they were.
+  if (e.type === "updated" && e.query.queryKey[0] === "me" && e.action.type === "success") {
+    const id = (e.query.state.data as S["Me"] | null | undefined)?.user.id;
+    if (id === undefined) return;
+    const last = recall("person");
+    if (last !== null && last !== String(id)) forgetAll();
+    keep("person", String(id));
+  }
   if (e.type === "updated" && e.action.type === "error") {
     const err = e.action.error;
-    if (err instanceof ApiError && err.status === 401 && e.query.queryKey[0] !== "me") {
+    if (err instanceof ApiError && err.status === 401 && e.query.queryKey[0] !== "me" && !hasWork()) {
       queryClient.setQueryData(["me"], null);
     }
   }

@@ -7,16 +7,16 @@ import { inside } from "./base";
 const RESTS = 65;
 
 // ahead has get called with the address of a page that is about to be opened, until the function it gives back is called.
-export function ahead(get: (path: string) => void): () => void {
+export function ahead(get: (path: string, search: string) => void): () => void {
   let timer = 0;
   let on: Element | null = null;
   const linkAt = (e: Event) => (e.target instanceof Element ? e.target.closest<HTMLElement>("a[href], [data-to]") : null);
   const ask = (el: HTMLElement) => {
-    if (el.dataset.to) return get(el.dataset.to);
+    if (el.dataset.to) return get(el.dataset.to, "");
     const a = el as HTMLAnchorElement;
     // Not a file, another site or another window.
     if (a.origin !== location.origin || a.target || a.hasAttribute("download") || a.pathname.includes("/api/")) return;
-    if (a.pathname !== location.pathname) get(inside(a.pathname));
+    if (a.pathname !== location.pathname) get(inside(a.pathname), a.search);
   };
   const rest = (e: Event) => {
     const el = linkAt(e);

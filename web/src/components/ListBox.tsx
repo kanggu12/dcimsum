@@ -3,10 +3,11 @@
 // filters took two rows or a line of facts broke: the pages under the list were cut off.
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
+import { placesOf, returnTo } from "../lib/places";
 
 // Where a list was, for each place in the history: going back to it goes there, as it does in a page that scrolls whole
 // (lib/softly.ts).
-const places = new Map<string, number>();
+const places = placesOf("lists");
 // What stood above and under a list the last time, by its page: begun with that, the page is laid out once and not twice.
 const takenOf = new Map<string, number>();
 
@@ -38,11 +39,20 @@ export function ListBox({ children }: { children: ReactNode }) {
   const back = useNavigationType() === "POP";
   useLayoutEffect(() => {
     const el = box.current!;
-    if (back && places.has(key)) el.scrollTop = places.get(key)!;
-    const keep = () => void places.set(key, el.scrollTop);
-    keep();
+    let returning = true;
+    const keep = () => void (returning || places.set(key, el.scrollTop));
+    const over = () => {
+      returning = false;
+      keep();
+    };
+    const end = returnTo(el, (back && places.get(key)) || 0, over);
     el.addEventListener("scroll", keep, { passive: true });
-    return () => el.removeEventListener("scroll", keep);
+    return () => {
+      el.removeEventListener("scroll", keep);
+      // A list that is left before it was there again keeps its place.
+      returning = true;
+      end();
+    };
   }, [key, back]);
   // In a window too low for a list, the page scrolls instead of the list going to nothing.
   return (

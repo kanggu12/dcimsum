@@ -15,7 +15,9 @@
 // hidden lets go of its own after a moment, and catches up when it is looked at again.
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
+import { signedOut as ended } from "../api/client";
 import { affects } from "../api/queries";
+import { hasWork } from "../components/Leave";
 import { at } from "./base";
 import { onTheWay } from "./line";
 
@@ -212,7 +214,11 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       // place of a notice about a server that is there.
       void signedOut().then((out) => {
         if (left || open) return;
-        if (out) qc.invalidateQueries({ queryKey: ["me"] });
+        if (out) {
+          // Not from under a form that somebody is filling in: that is asked about first (App.tsx).
+          if (hasWork()) window.dispatchEvent(new Event(ended));
+          else qc.invalidateQueries({ queryKey: ["me"] });
+        }
         else onConnection(false);
       });
       // Back off up to 30 s, so a stopped server is not asked every second.

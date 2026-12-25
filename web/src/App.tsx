@@ -24,6 +24,7 @@ import { useLive } from "./lib/live";
 import { everywhere } from "./lib/where";
 import { useScreenKeys } from "./lib/screenkeys";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
+import { SAID } from "./lib/title";
 import { first } from "./api/first";
 import { useInfo, useMe } from "./api/queries";
 import { Login, Setup, useSetup } from "./pages/Start";
@@ -118,7 +119,7 @@ export function loadPage(path: string): Promise<void> {
 const STAYS = 120;
 
 // ready gets the page at an address together: its code, and what it shows first.
-const ready = (path: string) => Promise.all([loadPage(path), first(path)]);
+const ready = (path: string, search: string) => Promise.all([loadPage(path), first(path, search)]);
 
 export function App() {
   const info = useInfo();
@@ -188,10 +189,11 @@ function routerOnce() {
           path: "*",
           element: <SignedIn />,
           loader: async ({ request }) => {
-            const path = inside(new URL(request.url).pathname);
+            const { pathname, search } = new URL(request.url);
+            const path = inside(pathname);
             // Before anything is drawn: drawn first, a page that only leads on was a blank one between the two.
             if (path === "/monitor") return redirect("/monitor/os");
-            await Promise.race([ready(path), new Promise((go) => window.setTimeout(go, STAYS))]);
+            await Promise.race([ready(path, search), new Promise((go) => window.setTimeout(go, STAYS))]);
             return null;
           },
           shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname,
@@ -209,7 +211,8 @@ function SignedIn() {
   const path = useLocation().pathname;
   const alone = path.startsWith("/console/") || path.startsWith("/screen/");
   if (!me) return null;
-  if (!alone) return <Shell me={me} />;
+  // Another person at this window has pages of their own, and nothing of what the last one had open.
+  if (!alone) return <Shell key={me.user.id} me={me} />;
   // A console in a window of its own has nothing of the app around it.
   return (
     <Broken whole>
@@ -249,7 +252,13 @@ function Shell({ me }: { me: S["Me"] }) {
   useLive(qc, true, onConnection);
   // A session that has ended: whatever the page was doing is refused from now on.
   useEffect(() => {
-    const told = () => toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null)) } });
+    // One word of it is enough for all that is refused at a time.
+    let at = -Infinity;
+    const told = () => {
+      if (performance.now() - at < 8000) return;
+      at = performance.now();
+      toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null)) } });
+    };
     window.addEventListener(signedOut, told);
     return () => window.removeEventListener(signedOut, told);
   }, [qc, toast, t]);
@@ -259,7 +268,7 @@ function Shell({ me }: { me: S["Me"] }) {
     return () => window.clearTimeout(id);
   }, []);
 
-  useEffect(() => ahead((path) => void ready(path === "/monitor" ? "/monitor/os" : path)), []);
+  useEffect(() => ahead((path, search) => void ready(path === "/monitor" ? "/monitor/os" : path, search)), []);
 
   // "/" opens the search from anywhere but a field, Ctrl+K from a field too, as no field has a use
   // for it, and "?" the list of shortcuts. The plan
@@ -307,6 +316,7 @@ function Shell({ me }: { me: S["Me"] }) {
       >
         {t("nav.skip")}
       </a>
+      <p id={SAID} className="sr-only" aria-live="polite" />
       <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
       <main ref={page} id="main" tabIndex={-1} className="frame overflow-x-clip pb-[calc(64px+var(--dock))] outline-none">
         <div key={section} className="page-in">

@@ -62,6 +62,9 @@ export function LeaveBlocker() {
   return null;
 }
 
+// hasWork is whether something that is not saved is open.
+export const hasWork = () => guards.some((g) => g.blocks());
+
 // askLeave asks the questions of what is open with work not saved, the top one first, as a
 // navigation does, and says whether the person chose to leave. For what takes the pages away
 // without a navigation the router could hold: signing out dropped a form someone had typed into
