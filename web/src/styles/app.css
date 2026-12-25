@@ -512,6 +512,10 @@
     visibility: visible;
     opacity: 1;
   }
+  /* With the page that it belongs to, whose crossing has the desk in it. */
+  html[data-cross="page"] :is(.desk, .desk::after) {
+    transition: none;
+  }
   .desk[data-desk="units"] {
     background-image: var(--desk-units);
   }
@@ -2556,11 +2560,13 @@
     opacity: 1;
   }
 }
-/* A page comes in softly: a fade only. Moving it as well would give it a transform, and while
-   that lasts (and in Chromium while it holds its end) what is fixed inside the page (the plan,
-   the bar of picked rows) is placed by the page's box, not the window's. */
-.page-in {
-  animation: fade-in 280ms var(--glide);
+/* A page comes in over the one before it (lib/cross.ts). Where the browser cannot do that it fades in by itself: moving
+   it as well would give it a transform, and while that lasts what is fixed inside the page (the plan, the bar of picked
+   rows) is placed by the page's box, not the window's. */
+@supports not (view-transition-name: none) {
+  .page-in {
+    animation: fade-in 280ms var(--glide);
+  }
 }
 @keyframes check-pop {
   0% {
@@ -2763,11 +2769,31 @@ a:hover > .logo .logo-lid {
   }
 }
 
-/* The theme turns with a soft fade of the whole page (lib/theme.ts). */
+/* One look of the page over the other (lib/cross.ts). Both fade by the same curve, so that what they have in common
+   stands still. The theme turns more slowly than a page comes. */
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 360ms;
   animation-timing-function: var(--glide);
+}
+html[data-cross="page"]::view-transition-old(root),
+html[data-cross="page"]::view-transition-new(root) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+}
+/* The bar is the same for all pages: over the two it is the one there is, with its block of ink on its way. */
+html[data-bar] .bar {
+  view-transition-name: bar;
+}
+::view-transition-group(bar),
+::view-transition-new(bar) {
+  animation: none;
+}
+::view-transition-old(bar) {
+  display: none;
 }
 
 /* A rack's sheet for its door (pages/rack/Share.tsx): not seen on the screen, and the only thing

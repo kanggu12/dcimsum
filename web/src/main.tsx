@@ -13,7 +13,7 @@ watchLost();
 // Opened without the path it is served under, as at the server's own address behind a proxy: the
 // page is there with the path in front.
 if (!isUnder(window.location.pathname)) window.location.replace(at(window.location.pathname) + window.location.search + window.location.hash);
-loadPage(inside(window.location.pathname));
+void loadPage(inside(window.location.pathname));
 void loadWords(browserLocale()).catch(() => {});
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -7,10 +7,11 @@ import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { ChevronDown, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { NavLink, useLocation, useNavigate, useNavigation } from "react-router";
 import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
+import { inside } from "../lib/base";
 import { forgetSeen } from "../lib/recent";
 import { everywhere } from "../lib/where";
 import { useComing } from "./DemoWait";
@@ -260,7 +261,10 @@ function DemoMark() {
 export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: boolean; onSearch: () => void; onKeys: () => void }) {
   const { t, locale } = useT();
   const info = useInfo().data;
-  const { pathname } = useLocation();
+  // The page that was asked for, from the press on: it may be a moment until it takes the place of this one.
+  const here = useLocation().pathname;
+  const next = useNavigation().location?.pathname;
+  const pathname = next === undefined ? here : inside(next);
   // Whether work is running (a collection, an import): the mark's lid hops while it does. The
   // newest few jobs are enough, as the list is newest first. Asked once; after that the live
   // updates put each job into it (lib/live.ts), and a reconnection asks again.
