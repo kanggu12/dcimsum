@@ -456,7 +456,8 @@ sudo systemctl start dcimsum
 
 A running server goes on with the old binary until it is started again. The new version brings the database up to
 date when it starts. An older version does not open a database that a newer one brought up to date; going back takes a
-backup made before. With the image, pull the new tag and start a new container on the same volume:
+backup made before. [Gateways](gateways.md#updates) are updated after the server. With the image, pull the new tag and
+start a new container on the same volume:
 
 ```sh
 docker pull ghcr.io/kanggu12/dcimsum:X.Y.Z

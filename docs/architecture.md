@@ -243,8 +243,8 @@ its length in a stream for each port.
 The server decides all there is to decide. An access path can begin at a gateway, and then the first connection of a
 reading, a console, a power order or a scan is made there, by the same code that makes it at the server. The keys of
 devices are kept by gateway, since one private address behind two of them is two machines. SSH and TLS end at the server
-and at the device, so of a device whose key is known a gateway sees neither the password nor what is said. It is given
-the passwords for them only where it is to go on with those too while it is cut off.
+and at the device, so of a device whose key is known a gateway sees neither the password nor what is said. Where it is
+to go on with SSH and Redfish while it is cut off, it is given their passwords and signs in itself then.
 
 SNMP and IPMI are the exception, as they wait for an answer to each of some hundred questions. The gateway is sent what
 to read with the secret for it, reads by the server's own code and answers with the result. That takes the same version
@@ -331,8 +331,8 @@ and what stands in the way is named only to those who see it.
   is the key of a calendar address.
 - **Sign-ins with SAML** are taken from what the provider signed and from nothing else, once for each assertion over all
   servers of an installation, and in the browser that asked for them. [What is checked](sign-in.md#what-is-checked).
-- **Host keys and BMC certificates** are pinned the first time they are seen. A device that is given another way, through
-  a jump host or a gateway, is held against those that it had.
+- **Host keys and BMC certificates** are pinned the first time they are seen. A device that is given another way,
+  through a jump host or a gateway, is held against those that it had.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.
 - **Somebody who sees some places** is held to them [in the store](#who-sees-what). Of what they do not see they are

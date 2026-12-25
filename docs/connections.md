@@ -564,8 +564,8 @@ neither openDCIM nor dcimsum has. Every import is in the audit log under the ope
 
 ## The serial port behind a jump host
 
-IPMI's Serial over LAN is UDP, which no SSH host passes on. A BMC that has an access path is therefore asked for the
-serial port over SSH, on its own command line, with the device's BMC credential. Elsewhere that way can be picked in the
+IPMI's Serial over LAN is UDP, which no SSH host passes on. A BMC behind a jump host is therefore asked for the serial
+port over SSH, on its own command line, with the device's BMC credential. Elsewhere that way can be picked in the
 console's menu, with `--over ssh` of `dcimsum console --serial`, or `way` of the API.
 
 | BMC | How its serial port is opened | How it is left |

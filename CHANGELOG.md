@@ -9,19 +9,22 @@ date when the release is tagged.
 
 ### Added
 
-- **Gateways**: `dcimsum gateway` runs in another site or a management network and connects out to the server, which then
-  reaches the devices there from where it stands, over SSH, Redfish, IPMI and SNMP, with their consoles, screens and
-  power and the search for new ones. No firewall has to let anything in. One is added under **Access**, **Gateways**,
-  which gives the command to start it with, for Docker or as a service, and says when it is connected
+- **Gateways**: `dcimsum gateway` runs in another site or a management network and connects out to the server, which
+  then reaches the devices there from where it stands, over SSH, Redfish, IPMI and SNMP, with their consoles, screens
+  and power and the search for new ones. No firewall has to let anything in. One is added under **Access**,
+  **Gateways**, which gives the command to start it with, for Docker or as a service, and says when it is connected
   ([Gateways](docs/gateways.md)).
-- A gateway reads SNMP and IPMI itself, so that a long line costs one round trip and not hundreds: a PDU took 0.3 seconds
-  and not 11.7 with 100 ms there and back.
-- While its line is cut a gateway goes on reading, for a day and up to 64 MiB, and hands over what it read, each at its own
-  time. SSH and Redfish are read on too where that is turned on for the gateway.
-- One issue for a gateway that is not connected, and none for the devices behind it, which say on their pages why they are
-  not read.
+- A gateway reads SNMP and IPMI itself, so that a long line costs one round trip and not hundreds: a PDU took 0.3
+  seconds and not 11.7 with 100 ms there and back.
+- While its line is cut a gateway goes on reading, for a day and up to 64 MiB, and hands over what it read, each at its
+  own time. SSH and Redfish are read on too where that is turned on for the gateway.
+- One issue for a gateway that is not connected, and none for the devices behind it, which say on their pages why they
+  are not read.
 - `dcimsum gateways` adds, lists, changes and deletes them; the MCP tools are `list_gateways`, `save_gateway` and
   `delete_gateway`.
+- An access path and a BMC access path are given to several devices at once, under **Change** in the list of devices.
+- The list of devices by access path or by gateway, which the counts under **Access** lead to: `access_path` and
+  `gateway` of `GET /devices`.
 
 ### Changed
 
@@ -32,6 +35,9 @@ date when the release is tagged.
 ### Fixed
 
 - A connection test gives how long each answer took, which was always 0 ms.
+- A device is read as soon as an admin has confirmed how it is reached. It waited for the next full reading, hours
+  later.
+- An issue of a gateway, a credential, NetBox or a channel took people who do not have those pages to the overview.
 - A key typed into a serial port over IPMI could be lost between two reads.
 - An answer to an agent's `api_call` could be cut in the middle of a row.
 - In the demo a console said that the line to its server was lost, again and again, while a slow browser made up the
@@ -264,15 +270,15 @@ machine is read with half the work and one sign-in an hour.
 ## [0.7.4] - 2026-12-24
 
 Fixes from a cluster of seven virtual machines, each with a BMC of its own, that ran a real Slurm and a real Kubernetes
-beside the firmware of an OpenBMC, and from the pages in Firefox and in the engine of Safari. What people save outlives a
-power cut of the server, and commands on the pages can be copied.
+beside the firmware of an OpenBMC, and from the pages in Firefox and in the engine of Safari. What people save outlives
+a power cut of the server, and commands on the pages can be copied.
 
 ### Changed
 
 - Commands on the pages stand in a block of code with a button that copies them, as under the sign-in form, for a backup
   that is put back and for the API. Names of files, options and settings are set as code within the text.
-- An order that fails because a node could not be taken out of work has a reason of its own, `not_drained`, in the API as
-  well.
+- An order that fails because a node could not be taken out of work has a reason of its own, `not_drained`, in the API
+  as well.
 - A machine that was turned on or restarted from here is asked once a minute until it answers. One that was up after
   twenty seconds was said not to answer until its turn, up to five minutes later.
 - How far off a machine's clock is, where chrony keeps it, is read every five minutes and not only every six hours.
@@ -282,10 +288,10 @@ power cut of the server, and commands on the pages can be copied.
 ### Fixed
 
 - When the server itself lost its power, what people had saved in the last half a minute could be gone, though the page
-  had said that it was saved. It is on the disk now before the page says so. This was of the database in a file; one on a
-  server was not concerned.
-- A node of a Slurm could not be taken out of work by an account set up as the guide said: Slurm asks for the admin level
-  `admin` for that, and the guide said `operator`.
+  had said that it was saved. It is on the disk now before the page says so. This was of the database in a file; one on
+  a server was not concerned.
+- A node of a Slurm could not be taken out of work by an account set up as the guide said: Slurm asks for the admin
+  level `admin` for that, and the guide said `operator`.
 - An OpenBMC was not known as one by what its own firmware says of itself. Its serial port could not be opened through a
   jump host, and its screen was asked for as VNC.
 - A device that is off, or a node that is down, was reported as resolved as soon as it was told to start, and as a new
@@ -296,10 +302,11 @@ power cut of the server, and commands on the pages can be copied.
 - A sensor that could not be read had limits of 0, a board without a UUID had one that said "Not Settable", and a failed
   service without a description was named twice.
 - What is dragged on the floor plan and let go quickly was stored short of where it had been put, on a busy machine: the
-  last steps of the pointer were not counted. So it was with units swept in a rack and with a stretch of time in a graph.
+  last steps of the pointer were not counted. So it was with units swept in a rack and with a stretch of time in a
+  graph.
 - Deleting a photo could close it as one that somebody else had deleted, in place of going on to the next.
-- In Firefox and Safari a file that is too large to upload was said to be a server that does not respond. Its size is looked
-  at before it is sent now, in every browser.
+- In Firefox and Safari a file that is too large to upload was said to be a server that does not respond. Its size is
+  looked at before it is sent now, in every browser.
 - In Firefox a person who closed or reloaded a floor plan stayed on it for the others for up to 90 seconds.
 - In Safari the keys above the phone's console, such as Ctrl and Tab, did nothing.
 - On a phone the name of a long field ran over the choice beside it where the columns of a spreadsheet are matched.
@@ -308,9 +315,9 @@ power cut of the server, and commands on the pages can be copied.
 
 ## [0.7.3] - 2026-12-23
 
-Fixes from a review of all of it: imports in which devices change places, work orders whose steps could not be done, forms
-that two people have open, and pages on a slow line. An import of racks no longer holds up what everybody else saves.
-There is no 0.7.2: it was tagged and not published, as its last test found the fault of the serial console below.
+Fixes from a review of all of it: imports in which devices change places, work orders whose steps could not be done,
+forms that two people have open, and pages on a slow line. An import of racks no longer holds up what everybody else
+saves. There is no 0.7.2: it was tagged and not published, as its last test found the fault of the serial console below.
 
 ### Changed
 
@@ -329,8 +336,8 @@ There is no 0.7.2: it was tagged and not published, as its last test found the f
 
 ### Fixed
 
-- An import that updated racks held all other saves for as long as it took: 100 seconds for 800 racks and 20,000 devices,
-  now 12, and 25 seconds for 200 racks, now one.
+- An import that updated racks held all other saves for as long as it took: 100 seconds for 800 racks and 20,000
+  devices, now 12, and 25 seconds for 200 racks, now one.
 - A sheet or a file in which devices change places, or a column of them moves up by one, was refused as a whole though
   its end was right. So were addresses and cable ends that change places. Where something does stand in the way, it is
   named.
@@ -343,8 +350,8 @@ There is no 0.7.2: it was tagged and not published, as its last test found the f
 - A work order stayed under way after its last open step was deleted, and after all of its steps were taken back.
 - "Keep my changes" in the settings put back what the other person had changed. The limits of a room or a device had no
   such question, and the later save took the earlier one away.
-- The first server room could not be made once a try had failed: its site was there by then, and the form went on to make
-  it again.
+- The first server room could not be made once a try had failed: its site was there by then, and the form went on to
+  make it again.
 - The graphical console of an OpenBMC was opened as VNC when it was opened before the page knew who made the BMC.
 - On a busy server a serial console whose BMC stopped answering could say that the last keys were lost when they had
   arrived.
@@ -359,9 +366,9 @@ There is no 0.7.2: it was tagged and not published, as its last test found the f
 
 ## [0.7.1] - 2026-12-23
 
-What a machine prints on its serial port can be kept while nobody looks, a disk that will be full within days is an issue
-before it is, and each outlet of a PDU has its power over time. There is no 0.7.0: it was tagged and not published, as
-its last test found the fault of the floor plan below.
+What a machine prints on its serial port can be kept while nobody looks, a disk that will be full within days is an
+issue before it is, and each outlet of a PDU has its power over time. There is no 0.7.0: it was tagged and not
+published, as its last test found the fault of the floor plan below.
 
 ### Added
 
@@ -591,24 +598,24 @@ outlets, cluster nodes taken out of work before a power order, and openDCIM to i
 
 ### Added
 
-- The power chain: the UPSes and utility feeds, the panels they feed, the circuits of each panel and the circuit each PDU
-  is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget, and
-  what goes dark or loses its second feed when a source, a panel, a circuit or a PDU fails. A device whose power cables
-  all go through one part, and a part that would be over its rating if the other side failed, are issues.
+- The power chain: the UPSes and utility feeds, the panels they feed, the circuits of each panel and the circuit each
+  PDU is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget,
+  and what goes dark or loses its second feed when a source, a panel, a circuit or a PDU fails. A device whose power
+  cables all go through one part, and a part that would be over its rating if the other side failed, are issues.
 - UPSes and cooling units as kinds of device, read over SNMP (UPS-MIB and APC InRow), and leak detectors read over
-  Redfish. An object of the floor plan tied to one shows what it reads, in 2D, in 3D and in its side panel, and the Power
-  page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery, a UPS battery low and a
-  cooling unit's alarm are issues and alerts.
+  Redfish. An object of the floor plan tied to one shows what it reads, in 2D, in 3D and in its side panel, and the
+  Power page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery, a UPS battery low
+  and a cooling unit's alarm are issues and alerts.
 - Warranties and support: a device's purchase day, the last day of its warranty and its support contract, and a model's
   end of sale and end of support, entered once for the model. A warranty that ends within 90 days (the setting
   `health.warranty_days`) and a model out of support are issues. The device list filters and sorts by both days, and
   shows the warranties that end in each month of the coming year, each month a link to its devices (`warranty_month`).
 - Spare parts on their own page: what each room keeps, put in and taken out, with the parts below their minimum marked.
-- Patch panels with paired ports: front port N is wired to rear port N, written F3 and R3, and a cable plugs into either.
-  A cable is followed from a device's port through the panels to the port at its far end, on the device's network tab,
-  the cables page and the cable map, with the API, `dcimsum trace` and the MCP tool `follow_cable`. A way that stops at a
-  panel or comes back on itself says so. LLDP is held against the device at the far end, so a cable through a panel is
-  no longer drift.
+- Patch panels with paired ports: front port N is wired to rear port N, written F3 and R3, and a cable plugs into
+  either. A cable is followed from a device's port through the panels to the port at its far end, on the device's
+  network tab, the cables page and the cable map, with the API, `dcimsum trace` and the MCP tool `follow_cable`. A way
+  that stops at a panel or comes back on itself says so. LLDP is held against the device at the far end, so a cable
+  through a panel is no longer drift.
 - Labels to print for cables (one for each end, with both ends' rack, unit, device and port), racks and devices, with a
   QR code of the page if wanted, in the usual sizes or any size in millimeters, one to a page or on A4 sheets, from the
   Labels page, the API and `dcimsum labels`.
@@ -674,8 +681,8 @@ MariaDB 13.1, and four pages where a button was out of sight, or a pane out of l
   machine printed: once their numbers had gone more than half way round, the BMC and dcimsum sent one packet back and
   forth thousands of times a second, with nothing shown. The console now opens the port again, says that some output is
   missing, and goes on.
-- On MariaDB 13.1 the audit log, narrowed to a kind of thing and what was done to it, could be empty: the server's filter
-  of row ids gave no rows when they were read newest first. dcimsum leaves that filter off on MariaDB.
+- On MariaDB 13.1 the audit log, narrowed to a kind of thing and what was done to it, could be empty: the server's
+  filter of row ids gave no rows when they were read newest first. dcimsum leaves that filter off on MariaDB.
 - In the list of jobs, Stop was past the side of the table at 744 and 1024 px. Below 1280 px the end of a job is left to
   its start and duration, and below 768 px the count of what waits is left to the bar.
 - In the ports of a switch, Edit cable was past the side of the table at 744 and 1024 px. A cable's state goes under its
@@ -772,8 +779,8 @@ does](https://github.com/kanggu12/dcimsum/blob/v0.1.0/docs/features.md) goes thr
   token.
 - A setup in the browser or the terminal, pages in English and Korean that need no internet access, and an example data
   center to try.
-- Archives for Linux on x64 and arm64, an install script that can be followed by `dcimsum service install` for systemd, a
-  container image, Docker Compose files and a Grafana dashboard. Archives, image and chart have signed build records,
+- Archives for Linux on x64 and arm64, an install script that can be followed by `dcimsum service install` for systemd,
+  a container image, Docker Compose files and a Grafana dashboard. Archives, image and chart have signed build records,
   which `gh attestation verify` checks.
 - A Helm chart with several servers on one database, an Ingress or an HTTPRoute of the Gateway API, a PostgreSQL made by
   the CloudNativePG operator, and a ServiceMonitor, alert rules and the dashboard for Prometheus and Grafana.
