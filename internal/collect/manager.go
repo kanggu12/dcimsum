@@ -360,10 +360,10 @@ func (m *Manager) schedule(ctx context.Context) {
 			// for a quarter of an hour would have paused every device.
 			// Unless the password was changed since: then it is another one that is tried.
 			last, full := news.since(ctx, d, o.LastSSHError, o.LastSSHAt, "ssh"), news.since(ctx, d, o.LastSSHFullError, o.LastSSHFullAt, "ssh")
-			if every := m.interval(d, SettingSSHInterval, DefaultSSHInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, every, now) {
+			if every := m.interval(d, SettingSSHInterval, DefaultSSHInterval); ways.turn(d, k, true, every, now) && (m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, every, now) || m.confirmed(d, k, full, o.LastSSHFullAt)) {
 				m.launch(ctx, d.ID, SourceSSH, Full, now)
 			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !ways.stays(d, SourceSSH, last, o.LastSSHAt, now) && last != AuthFailed &&
-				m.due(k, o.LastSSHAt, soon(d, o.LastSSH, every), now) {
+				(m.due(k, o.LastSSHAt, soon(d, o.LastSSH, every), now) || m.confirmed(d, k, last, o.LastSSHAt)) {
 				m.launch(ctx, d.ID, SourceSSH, Status, now)
 			}
 		}
@@ -379,19 +379,20 @@ func (m *Manager) schedule(ctx context.Context) {
 			if at := turned[d.ID]; o.LastBMCFullAt != nil && at > *o.LastBMCFullAt {
 				every = min(every, healthSettles)
 			}
-			if ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) {
+			if ways.turn(d, k, true, every, now) && (m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) || m.confirmed(d, k, class, o.LastBMCFullAt)) {
 				m.launch(ctx, d.ID, SourceBMC, Full, now)
-			} else if every := m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval); ways.turn(d, k, false, every, now) && !ways.stays(d, SourceBMC, o.LastBMCError, o.LastBMCAt, now) && m.due(k, o.LastBMCAt, every, now) {
+			} else if every := m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval); ways.turn(d, k, false, every, now) && !ways.stays(d, SourceBMC, o.LastBMCError, o.LastBMCAt, now) &&
+				(m.due(k, o.LastBMCAt, every, now) || m.confirmed(d, k, o.LastBMCError, o.LastBMCAt)) {
 				m.launch(ctx, d.ID, SourceBMC, Status, now)
 			}
 		}
 		if hasWay(d, SourceSNMP) && m.snmp != nil && ways.open(d, SourceSNMP) {
 			k := runKey{d.ID, SourceSNMP}
 			last, full := news.since(ctx, d, o.LastSNMPError, o.LastSNMPAt, "snmp"), news.since(ctx, d, o.LastSNMPFullError, o.LastSNMPFullAt, "snmp")
-			if every := m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, every, now) {
+			if every := m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval); ways.turn(d, k, true, every, now) && (m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, every, now) || m.confirmed(d, k, full, o.LastSNMPFullAt)) {
 				m.launch(ctx, d.ID, SourceSNMP, Full, now)
 			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !ways.stays(d, SourceSNMP, last, o.LastSNMPAt, now) && last != AuthFailed &&
-				m.due(k, o.LastSNMPAt, soon(d, o.LastSNMP, every), now) {
+				(m.due(k, o.LastSNMPAt, soon(d, o.LastSNMP, every), now) || m.confirmed(d, k, last, o.LastSNMPAt)) {
 				m.launch(ctx, d.ID, SourceSNMP, Status, now)
 			}
 		}

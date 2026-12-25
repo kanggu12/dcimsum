@@ -777,3 +777,50 @@ func TestChainOfAGatewayIsNoHosts(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// A device that waited for an admin to confirm how it is reached is read as soon as one did, with a gateway on the way and
+// without: its last full reading went well, and the next one is hours away.
+func TestReadOnceItIsConfirmed(t *testing.T) {
+	e, f, _, _, server, pdu, near := farEnv(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	e.ssh.fn = func(context.Context, SSHTarget) (*Result, error) {
+		return &Result{Facts: map[string]any{"os.name": "x"}}, nil
+	}
+	// at has the runs since the last time be as of the clock of the test.
+	var seen int64
+	at := func() {
+		e.sql("UPDATE runs SET started_at = ?, finished_at = ? WHERE id > ?", now.UnixMilli(), now.UnixMilli(), seen)
+		if err := e.s.Read().QueryRowContext(e.ctx, "SELECT max(id) FROM runs").Scan(&seen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := func() int { return len(e.ssh.calls()) + len(f.calls()) }
+	e.tick()
+	at()
+	e.sql("UPDATE devices SET reach_unconfirmed = 1, reach_changed_by = 'olive' WHERE id IN (?, ?, ?)", server, pdu, near)
+	for range 12 {
+		now = now.Add(time.Minute)
+		e.tick()
+		at()
+	}
+	for _, id := range []int64{server, pdu, near} {
+		if r := e.runs(id); r[0].ErrorClass != ReachUnconfirmed {
+			t.Fatalf("%d: %+v", id, r[0])
+		}
+	}
+	was := asked()
+	e.sql("UPDATE devices SET reach_unconfirmed = 0, reach_changed_by = ''")
+	now = now.Add(time.Minute)
+	e.tick()
+	if got := asked() - was; got != 3 {
+		t.Errorf("%d of 3 devices are read at the next look", got)
+	}
+	// Once, and then as they come round.
+	at()
+	now = now.Add(time.Minute)
+	e.tick()
+	if got := asked() - was; got != 3 {
+		t.Errorf("%d readings a minute later", got)
+	}
+}
