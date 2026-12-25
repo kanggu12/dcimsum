@@ -452,8 +452,15 @@
 }
 
 @theme inline {
-  /* A window with room for what stands under each other to stand beside each other: 2200 px. */
-  --breakpoint-3xl: 137.5rem;
+  /* The widths at which the pages change, all of them in pixels as those that a page writes out itself: of two units
+     Tailwind cannot tell which is the larger, and put every min-[1320px] before sm, which then won over it. 3xl is a
+     window with room for what stands under each other to stand beside each other. */
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+  --breakpoint-3xl: 2200px;
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-display: "Unbounded", "Pretendard Variable", Pretendard, system-ui, sans-serif;

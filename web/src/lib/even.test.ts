@@ -7,8 +7,9 @@ const at = (classes: string, width: number, what: RegExp) => {
   for (const c of classes.split(" ")) {
     const m = what.exec(c);
     if (!m) continue;
-    const min = /@min-\[(\d+)px\]/.exec(c);
-    const max = /@max-\[(\d+)px\]/.exec(c);
+    // A window of 1024 px (lg) has a pane of 974 inside.
+    const min = /@min-\[(\d+)px\]/.exec(c) ?? (/(^|:)lg:/.test(c) ? ["", "974"] : null);
+    const max = /@max-\[(\d+)px\]/.exec(c) ?? (/(^|:)max-lg:/.test(c) ? ["", "974"] : null);
     if ((!min || width >= Number(min[1])) && (!max || width < Number(max[1]))) n = Number(m[1]);
   }
   return n;
