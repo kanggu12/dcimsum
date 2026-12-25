@@ -4,13 +4,14 @@
 // and toasts show in it (Layer.tsx), in the room it leaves free. That the live updates come is
 // not said, as it is how things are; that they do not is.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
-import { ChevronDown, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { ChevronDown, Ellipsis, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
+import { fitting } from "../lib/menu";
 import { forgetSeen } from "../lib/recent";
 import { everywhere } from "../lib/where";
 import { useComing } from "./DemoWait";
@@ -201,9 +202,11 @@ function MenuChoice<V extends string>({ label, value, options, onPick }: { label
 
 // The block of ink behind the current page of the menu, as tall as a button. It slides from page
 // to page. It finds the menu as its own parent: the menu's ref is not set yet when this first
-// measures.
-function NavBlock({ pathname }: { pathname: string }) {
+// measures. at is which words are in the bar: where they change the page's own word can move, and the
+// block goes with it at once, as the word is not to be read without it.
+function NavBlock({ pathname, at }: { pathname: string; at: string }) {
   const pill = useRef<HTMLSpanElement>(null);
+  const was = useRef(pathname);
   const [box, setBox] = useState<{ left: number; width: number; moved: boolean } | null>(null);
   useLayoutEffect(() => {
     const nav = pill.current?.parentElement;
@@ -212,11 +215,12 @@ function NavBlock({ pathname }: { pathname: string }) {
       const a = nav.querySelector<HTMLElement>('a[aria-current="page"], [data-current]');
       setBox((b) => (a ? { left: a.offsetLeft, width: a.offsetWidth, moved: moved && !!b } : null));
     };
-    measure(true);
+    measure(was.current !== pathname);
+    was.current = pathname;
     const ro = new ResizeObserver(() => measure(false));
     ro.observe(nav);
     return () => ro.disconnect();
-  }, [pathname]);
+  }, [pathname, at]);
   return (
     <span
       ref={pill}
@@ -225,6 +229,62 @@ function NavBlock({ pathname }: { pathname: string }) {
       style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
     />
   );
+}
+
+// useRoom is which words of the menu the bar has room for and whether the account's name stands beside them. As the
+// window gets narrower the search gives its room first, then the name goes for its sign, and then the words go into
+// the list one at a time, the last first; the page that is open stays. All of them are in the bar at any time, those
+// that do not fit out of sight, so that each is as wide as it is when it is asked.
+function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLElement | null>, who: RefObject<HTMLElement | null>, count: number, here: number) {
+  const [fits, setFits] = useState<{ shown: number[]; named: boolean }>(() => ({ shown: Array.from({ length: count }, (_, i) => i), named: true }));
+  const now = useRef(fits);
+  useLayoutEffect(() => {
+    const [box, find, name] = [mid.current, search.current, who.current];
+    const nav = box?.querySelector("nav");
+    if (!box || !nav || !find || !name) return;
+    const wide = (el: Element | null | undefined) => el?.getBoundingClientRect().width ?? 0;
+    const read = () => {
+      // A phone has one button for all of it.
+      if (!nav.getClientRects().length) {
+        box.style.flexBasis = "";
+        return null;
+      }
+      const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+      const widths = [...nav.querySelectorAll("[data-word]")].map(wide);
+      const last = nav.querySelector("[data-manage]");
+      const tail = last ? wide(last) + gap : 0;
+      const whole = Math.ceil(widths.reduce((a, w) => a + w + gap, 0) - gap + tail);
+      box.style.flexBasis = `${whole}px`;
+      // What there is for the words with the search as small as it gets and the name away.
+      const room = wide(box) + Math.max(0, wide(find) - (parseFloat(getComputedStyle(find).minWidth) || 0)) + (now.current.named ? wide(name) : 0);
+      const named = room - wide(name) >= whole;
+      return { named, shown: fitting(widths, room - (named ? wide(name) : 0), { gap, tail, list: wide(nav.querySelector("[data-list]")), here }) };
+    };
+    // moved are the words after the last one of the menu, which stand further left or right when it goes or comes.
+    const moved = () => [...nav.querySelectorAll<HTMLElement>("[data-list], [data-manage]")].map((el) => ({ el, left: el.offsetLeft, out: !!el.dataset.out }));
+    const fit = (first?: boolean) => {
+      const next = read();
+      if (!next || (next.named === now.current.named && next.shown.join() === now.current.shown.join())) return;
+      const [had, was] = [new Set(now.current.shown), moved()];
+      now.current = next;
+      if (first) return setFits(next);
+      // Before the frame is drawn, or it had words lying over the search for that frame.
+      flushSync(() => setFits(next));
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const how = { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+      nav.querySelectorAll("[data-word]").forEach((el, i) => next.shown.includes(i) && !had.has(i) && el.animate({ opacity: [0, 1] }, how));
+      moved().forEach(({ el, left, out }, i) => {
+        if (out) return;
+        el.animate(was[i]!.out ? { opacity: [0, 1] } : { transform: [`translateX(${was[i]!.left - left}px)`, "none"] }, how);
+      });
+    };
+    fit(true);
+    const ro = new ResizeObserver(() => fit());
+    // The words too: their typeface comes after they do.
+    [box, find, name, ...nav.querySelectorAll("[data-word], [data-manage]")].forEach((el) => ro.observe(el));
+    return () => ro.disconnect();
+  }, [mid, search, who, count, here]);
+  return fits;
 }
 
 // DemoMark says that this is the demo and leads to an installation of one's own. While the demo's server is on its
@@ -273,6 +333,9 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
 
   // Where toasts may go: the bar's free room, between the name and the account button.
   const bar = useRef<HTMLElement>(null);
+  const mid = useRef<HTMLDivElement>(null);
+  const find = useRef<HTMLButtonElement>(null);
+  const who = useRef<HTMLSpanElement>(null);
   const free = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLAnchorElement>(null);
   const last = useRef<HTMLDivElement>(null);
@@ -298,12 +361,18 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
     queryClient.removeQueries({ predicate: (q) => !["me", "info", "setup"].includes(String(q.queryKey[0])) });
   };
 
+  // One page alone beside the menu, as a viewer has it, needs no list to be found in: it is a word of the menu.
+  const words = items.length === 1 ? [...main, items[0]!] : main;
+  const { shown, named } = useRoom(mid, find, who, words.length, words.findIndex(isCurrent));
+  const folded = words.filter((_, i) => !shown.includes(i));
+  // Out of the bar, and as wide as it is in it.
+  const out = "invisible !absolute left-0";
   // A page of the menu, as tall as a button; the current one in the page's own tone on its block
   // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
-  // is opened. Below 1440 px its sides are 2 px narrower: the ten words in English took the room of
-  // the installation's name, which was cut.
+  // is opened. Below 1440 px its sides are 2 px narrower, for one or two more of them. A finger has all of
+  // the bar's height for each.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap transition-[color,background-color,opacity] duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 flex-none pointer-coarse:h-12 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap transition-[color,background-color,opacity] duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
@@ -329,61 +398,76 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
       <div className="fetching" data-on={fetching} aria-hidden="true" />
       {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
-      <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 min-[1440px]:gap-5">
-        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name}>
+      <div className="frame flex h-full items-center gap-3 min-[1440px]:gap-5">
+        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink sm:flex-none" title={info?.name}>
           {/* The mark is drawn 2.5 units into its box: pulled back by as much, its baskets stand on the
               page's left edge, over the title. */}
           <span className="-ml-[2.5px] flex-none">
             <Logo size={24} busy={busy} />
           </span>
-          {/* Capped only beside the full menu: below it the name takes what the bar has. */}
+          {/* Beside the menu it takes a share of the window at the most; on a phone what the bar has. */}
           {/* A pixel lower than the middle of its line: with the menu's words, a step larger, on one
               baseline. The search's word and the account's name likewise. */}
-          <span className="truncate pt-px font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
+          <span className="truncate pt-px font-semibold tracking-tight sm:max-w-[clamp(88px,14vw,280px)]">{info?.name || "dcimsum"}</span>
         </NavLink>
-        {/* 10 px between the pages: a page under the pointer beside the current one were two
-            blocks 2 px apart. */}
-        <nav className="relative hidden h-12 flex-none items-center gap-2.5 xl:flex">
-          <NavBlock pathname={pathname} />
-          {main.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined}>
-              {t(i.key)}
-            </NavLink>
-          ))}
-          {/* One page alone, as a viewer has it, needs no menu to be found in. */}
-          {items.length === 1 && (
-            <NavLink to={items[0]!.to} className={link({ isActive: isCurrent(items[0]!) })} data-current={isCurrent(items[0]!) || undefined}>
-              {t(items[0]!.key)}
-            </NavLink>
-          )}
-          {items.length > 1 && (
+        <div ref={mid} className="flex min-w-0 flex-[1_1_0px] items-center self-stretch">
+          {/* 10 px between the pages: a page under the pointer beside the current one were two
+              blocks 2 px apart. */}
+          <nav className="relative hidden h-12 flex-none items-center gap-2.5 sm:flex">
+            <NavBlock pathname={pathname} at={shown.join()} />
+            {words.map((i, n) => (
+              <NavLink key={i.to} to={i.to} end={i.to === "/"} data-word className={`${link({ isActive: isCurrent(i) })} ${shown.includes(n) ? "" : out}`} data-current={isCurrent(i) || undefined}>
+                {t(i.key)}
+              </NavLink>
+            ))}
+            {/* The pages the bar has no room for. */}
             <MenuSheet
-              label={t("nav.manage")}
+              label={t("nav.others")}
               width={208}
               button={(open, toggle) => (
-                // On one of its pages it is the menu's current word, as a page's own link is.
                 <button
-                  className={`${link({ isActive: items.some(isCurrent) })} gap-1 ${open ? "bg-[var(--hover)]" : ""}`}
-                  data-current={items.some(isCurrent) || undefined}
+                  data-list
+                  data-out={folded.length ? undefined : true}
+                  className={`${link({ isActive: false })} w-8 justify-center !px-0 pointer-coarse:w-10 ${open ? "bg-[var(--hover)]" : ""} ${folded.length ? "" : out}`}
                   onClick={toggle}
                   aria-expanded={open}
+                  aria-label={t("nav.others")}
                 >
-                  {t("nav.manage")} <ChevronDown size={14} />
+                  <Ellipsis size={16} />
                 </button>
               )}
             >
-              {(close) => <div className="flex flex-col">{rest(close)}</div>}
+              {(close) => <div className="flex flex-col">{pages(folded, close)}</div>}
             </MenuSheet>
-          )}
-        </nav>
-
-        <div ref={free} className="min-w-0 flex-1 self-stretch" />
+            {items.length > 1 && (
+              <MenuSheet
+                label={t("nav.manage")}
+                width={208}
+                button={(open, toggle) => (
+                  // On one of its pages it is the menu's current word, as a page's own link is.
+                  <button
+                    data-manage
+                    className={`${link({ isActive: items.some(isCurrent) })} gap-1 ${open ? "bg-[var(--hover)]" : ""}`}
+                    data-current={items.some(isCurrent) || undefined}
+                    onClick={toggle}
+                    aria-expanded={open}
+                  >
+                    {t("nav.manage")} <ChevronDown size={14} />
+                  </button>
+                )}
+              >
+                {(close) => <div className="flex flex-col">{rest(close)}</div>}
+              </MenuSheet>
+            )}
+          </nav>
+          <div ref={free} className="min-w-0 flex-1 self-stretch" />
+        </div>
 
         {info?.demo && <DemoMark />}
 
-        {/* Below a wide screen the menu folds into one button, at the right beside the search:
-            after the name it stood alone in the middle of the bar. */}
-        <div className="xl:hidden">
+        {/* On a phone all of the menu is one button, at the right beside the search: after the name it
+            stood alone in the middle of the bar. */}
+        <div className="sm:hidden">
           <MenuSheet
             label={t("nav.menu")}
             button={(open, toggle) => (
@@ -408,38 +492,40 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           </span>
         )}
 
-        {/* Search looks as the field it opens: cut into the glass. Beside the full menu it gives its room up first, down to
-            its glass and its key: the twelve words in English took that of the installation's name. At a thousand times
-            the name's share the name still gave a 25th of a pixel, and ended in "...". */}
+        {/* Search looks as the field it opens: cut into the glass. It gives its room up before any word of the menu
+            does, down to its glass. */}
         <button
-          className={`field @container/search !hidden !h-7 !w-[200px] flex-none ${info?.demo ? "xl:!min-w-9" : "xl:!min-w-[60px]"} xl:shrink-[99999] xl:max-[1440px]:!w-[130px] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex`}
+          ref={find}
+          className="field @container/search !hidden !h-7 !w-auto min-w-9 flex-[0_99999_200px] items-center gap-2 !px-2.5 text-left text-ink-3 sm:!flex pointer-coarse:!h-10 pointer-coarse:min-w-10 pointer-coarse:!px-[11px]"
           onClick={onSearch}
           aria-label={t("nav.search")}
         >
-          <Search size={14} />
-          <span className="flex-1 truncate pt-px xl:max-[1440px]:hidden @max-[84px]/search:!hidden">{t("nav.search")}</span>
-          <span className="hidden flex-1 truncate pt-px xl:max-[1440px]:inline @max-[84px]/search:!hidden">{t("nav.search.short")}</span>
+          <Search size={14} className="flex-none" />
+          <span className="flex-1 truncate pt-px @max-[164px]/search:!hidden">{t("nav.search")}</span>
+          <span className="hidden flex-1 truncate pt-px @min-[72px]/search:@max-[164px]/search:!inline">{t("nav.search.short")}</span>
           {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
-          <span className={`mono ml-auto pt-px ${info?.demo ? "@max-[40px]/search:!hidden" : ""}`} aria-hidden="true">
+          <span className="mono ml-auto pt-px @max-[34px]/search:!hidden pointer-coarse:hidden" aria-hidden="true">
             /
           </span>
         </button>
-        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")}>
+        <button className={`${barButton(false)} w-10 justify-center sm:hidden`} onClick={onSearch} aria-label={t("nav.search")}>
           <Search size={16} />
         </button>
 
         {/* The sign at the name's end stands on the page's right edge: the button's own padding, and the
             3 px the sign keeps in its box, hang over; on a phone only as far as leaves 10 px to the
             window's edge. */}
-        <div ref={last} className="-mr-1.5 flex-none lg:-mr-[13px]">
+        <div ref={last} className={`-mr-1.5 flex-none ${named ? "sm:-mr-[13px]" : ""}`}>
           <MenuSheet
             label={t("menu.account")}
             width={300}
             button={(open, toggle) => (
-              <button className={`${barButton(open)} gap-1 px-2.5 font-medium`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
-                <UserRound size={16} className="lg:hidden" />
-                <span className="hidden max-w-[140px] truncate pt-px lg:inline">{me.user.display_name || me.user.username}</span>
-                <ChevronDown size={14} className="hidden lg:inline" />
+              <button className={`${barButton(open)} relative gap-1 px-2.5 font-medium`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
+                <UserRound size={16} className={named ? "sm:hidden" : ""} />
+                <span ref={who} className={`flex items-center gap-1 max-sm:hidden ${named ? "" : "invisible absolute right-0"}`}>
+                  <span className="max-w-[140px] truncate pt-px">{me.user.display_name || me.user.username}</span>
+                  <ChevronDown size={14} className="flex-none" />
+                </span>
               </button>
             )}
           >
