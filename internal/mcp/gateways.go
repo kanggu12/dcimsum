@@ -17,7 +17,7 @@ func gatewayTools() []*tool {
 			"Adds a gateway, or changes the one of that name: what is left out stays. With access_path it also adds an access path that begins at it, which devices are given to be reached by. A new gateway connects once a person has made its token, on its page or with dcimsum gateways token, and started dcimsum gateway with it.",
 			repeats, admin, saveGateway),
 		define("delete_gateway", "Delete a gateway",
-			"Deletes a gateway that no access path begins at, and ends its connection.",
+			"Deletes a gateway that nothing is reached through, and ends its connection. An access path that begins at it and leads nowhere else goes with it.",
 			destroys, admin, deleteGateway),
 	}
 }

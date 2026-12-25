@@ -39,6 +39,8 @@ type DeviceFilters struct {
 	// Unconfirmed is the list an admin works through: the devices collection sends nothing to.
 	Unconfirmed bool    `query:"unconfirmed" doc:"Only devices that wait for an admin to confirm how they are reached."`
 	CollectOff  bool    `query:"collect_off" doc:"Only devices that are not collected on the schedule."`
+	AccessPath  int64   `query:"access_path" minimum:"0" doc:"Only devices that are reached on this access path, they or their BMCs."`
+	Gateway     int64   `query:"gateway" minimum:"0" doc:"Only devices that are reached through this gateway, they or their BMCs."`
 	Power       string  `query:"power" enum:",on,off,unknown"`
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	Mounted     bool    `query:"mounted" doc:"Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU."`
@@ -53,7 +55,7 @@ type DeviceFilters struct {
 func (in *DeviceFilters) filter() (store.DeviceFilter, error) {
 	fields, err := store.ParseFieldFilters(in.Field)
 	return store.DeviceFilter{Fields: fields, Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, TeamID: in.Team, NoTeam: in.NoTeam, RoomID: in.Room, RackID: in.Rack,
-		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Cluster: in.Cluster, Node: in.Node, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
+		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Cluster: in.Cluster, Node: in.Node, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, AccessPathID: in.AccessPath, GatewayID: in.Gateway, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
 		WarrantyWithin: in.WarrantyWithin, WarrantyMonth: in.WarrantyMonth, WarrantyEnded: in.WarrantyEnded, SupportEnded: in.SupportEnded, Sort: in.Sort}, err
 }
 
@@ -636,16 +638,17 @@ func uniq[T comparable](v []T) []T {
 
 // BulkSet is what a bulk edit changes; a field left out is not changed.
 type BulkSet struct {
-	Status         *string  `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
-	RoleID         *int64   `json:"role_id,omitempty" minimum:"0" doc:"0 takes the role away."`
-	TeamID         *int64   `json:"team_id,omitempty" minimum:"0" doc:"0 leaves them to the team of their rack."`
-	AccessPathID   *int64   `json:"access_path_id,omitempty" minimum:"0" doc:"0 reaches the devices straight."`
-	CollectEnabled *bool    `json:"collect_enabled,omitempty"`
-	SerialLog      *bool    `json:"serial_log,omitempty" doc:"Whether what their serial ports print is kept."`
-	SNMPEnabled    *bool    `json:"snmp_enabled,omitempty" doc:"Whether they are read over SNMP too, with the credential the rules give them."`
-	WeightKG       *float64 `json:"weight_kg,omitempty" minimum:"0" maximum:"10000" doc:"What each weighs, in kilograms; 0 takes the weight away."`
-	TagsAdd        []string `json:"tags_add,omitempty" maxItems:"50"`
-	TagsRemove     []string `json:"tags_remove,omitempty" maxItems:"50"`
+	Status          *string  `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
+	RoleID          *int64   `json:"role_id,omitempty" minimum:"0" doc:"0 takes the role away."`
+	TeamID          *int64   `json:"team_id,omitempty" minimum:"0" doc:"0 leaves them to the team of their rack."`
+	AccessPathID    *int64   `json:"access_path_id,omitempty" minimum:"0" doc:"0 reaches the devices straight."`
+	BMCAccessPathID *int64   `json:"bmc_access_path_id,omitempty" minimum:"0" doc:"0 reaches their BMCs straight."`
+	CollectEnabled  *bool    `json:"collect_enabled,omitempty"`
+	SerialLog       *bool    `json:"serial_log,omitempty" doc:"Whether what their serial ports print is kept."`
+	SNMPEnabled     *bool    `json:"snmp_enabled,omitempty" doc:"Whether they are read over SNMP too, with the credential the rules give them."`
+	WeightKG        *float64 `json:"weight_kg,omitempty" minimum:"0" maximum:"10000" doc:"What each weighs, in kilograms; 0 takes the weight away."`
+	TagsAdd         []string `json:"tags_add,omitempty" maxItems:"50"`
+	TagsRemove      []string `json:"tags_remove,omitempty" maxItems:"50"`
 	// The days of their lives (life.go).
 	BulkLife
 	Fields model.FieldValues `json:"fields,omitempty" doc:"The custom fields to change, by their keys; null takes a value away, and those left out stay."`
@@ -781,6 +784,9 @@ func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
 	}
 	if set.AccessPathID != nil {
 		d.AccessPathID = zeroNil(*set.AccessPathID)
+	}
+	if set.BMCAccessPathID != nil {
+		d.BMCAccessPathID = zeroNil(*set.BMCAccessPathID)
 	}
 	if set.CollectEnabled != nil {
 		d.CollectEnabled = *set.CollectEnabled

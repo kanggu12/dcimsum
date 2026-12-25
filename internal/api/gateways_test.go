@@ -83,13 +83,17 @@ func TestGateways(t *testing.T) {
 	}
 	a.do("POST", "/gateways", in).want(t, 409, "taken")
 
-	// A path begins at it, and then it is not deleted.
+	// A path begins at it, and then it is not deleted while a device is reached on it.
 	p := a.do("POST", "/access-paths", map[string]any{"name": "by Busan", "gateway_id": id, "hops": []any{}}).want(t, 201)
 	if p.body["gateway_name"] != "Busan" || p.body["gateway_id"] != float64(id) {
 		t.Errorf("%s", p.raw)
 	}
 	a.do("POST", "/access-paths", map[string]any{"name": "nowhere", "hops": []any{}}).want(t, 422, "required")
-	a.do("DELETE", fmt.Sprintf("/gateways/%d", id), nil, "If-Match", `"1"`).want(t, 409, "in_use")
+	d := a.do("POST", "/devices", map[string]any{"name": "far-1", "kind": "server", "host_ip": "10.20.0.4", "access_path_id": p.body["id"]}).want(t, 201)
+	if r := a.do("DELETE", fmt.Sprintf("/gateways/%d", id), nil, "If-Match", `"1"`).want(t, 409, "in_use"); !strings.Contains(string(r.raw), `"entity":"access_path"`) {
+		t.Errorf("what is in the way is not said: %s", r.raw)
+	}
+	a.do("DELETE", fmt.Sprintf("/devices/%d", int64(d.body["id"].(float64))), nil, "If-Match", `"1"`).want(t, 204)
 
 	// The token is in one answer, and in none of the others nor in the audit log.
 	made := a.do("POST", fmt.Sprintf("/gateways/%d/token", id), nil).want(t, 201)
@@ -172,5 +176,91 @@ func TestGatewaysForAViewer(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The devices behind a gateway are found by it, are given its path in one go, also to their BMCs, and are taken off it so.
+func TestDevicesBehindAGateway(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	id := func(r reply) int64 { return int64(r.body["id"].(float64)) }
+	path := func(name string, gateway any, hops ...any) int64 {
+		if hops == nil {
+			hops = []any{}
+		}
+		return id(a.do("POST", "/access-paths", map[string]any{"name": name, "gateway_id": gateway, "hops": hops}).want(t, 201))
+	}
+	busan := id(a.do("POST", "/gateways", map[string]any{"name": "Busan"}).want(t, 201))
+	seoul := id(a.do("POST", "/gateways", map[string]any{"name": "Seoul"}).want(t, 201))
+	cred := id(a.do("POST", "/credentials", map[string]any{"name": "jump", "kind": "ssh_password", "username": "ops", "secret": "x"}).want(t, 201))
+	straight, inner := path("by Busan", busan), path("inner Busan", busan, map[string]any{"host": "10.20.0.1", "credential_id": cred})
+	other := path("by Seoul", seoul)
+	var items []any
+	for i := range 4 {
+		d := a.do("POST", "/devices", map[string]any{"name": fmt.Sprintf("n%d", i), "kind": "server", "host_ip": fmt.Sprintf("10.20.0.%d", 10+i), "bmc_address": fmt.Sprintf("10.20.1.%d", 10+i)}).want(t, 201)
+		items = append(items, map[string]any{"id": d.body["id"], "version": d.body["version"]})
+	}
+	// bulk changes some of them, by their versions now.
+	bulk := func(set map[string]any, which ...int) {
+		t.Helper()
+		var some []any
+		for _, i := range which {
+			some = append(some, items[i])
+		}
+		r := a.do("POST", "/devices/bulk", map[string]any{"items": some, "set": set}).want(t, 200)
+		for n, x := range r.body["items"].([]any) {
+			items[which[n]] = map[string]any{"id": x.(map[string]any)["id"], "version": x.(map[string]any)["after"].(map[string]any)["version"]}
+		}
+	}
+	found := func(q, want string) {
+		t.Helper()
+		var names []string
+		r := a.do("GET", "/devices?sort=name&"+q, nil).want(t, 200)
+		for _, x := range r.body["items"].([]any) {
+			names = append(names, x.(map[string]any)["name"].(string))
+		}
+		if got := strings.Join(names, " "); got != want || r.body["total"] != float64(len(names)) {
+			t.Errorf("%s: %q of %v, and not %q", q, got, r.body["total"], want)
+		}
+	}
+	bulk(map[string]any{"access_path_id": straight}, 0)
+	bulk(map[string]any{"access_path_id": inner, "bmc_access_path_id": straight}, 1)
+	bulk(map[string]any{"bmc_access_path_id": other}, 2)
+	found(fmt.Sprintf("access_path=%d", straight), "n0 n1")
+	found(fmt.Sprintf("access_path=%d", inner), "n1")
+	found(fmt.Sprintf("gateway=%d", busan), "n0 n1")
+	found(fmt.Sprintf("gateway=%d", seoul), "n2")
+	found(fmt.Sprintf("gateway=%d&access_path=%d", seoul, straight), "")
+	found("gateway=0", "n0 n1 n2 n3")
+	// 0 takes the BMC off its path, and leaves the way to the machine as it is.
+	bulk(map[string]any{"bmc_access_path_id": 0}, 1, 2)
+	found(fmt.Sprintf("access_path=%d", straight), "n0")
+	found(fmt.Sprintf("gateway=%d", busan), "n0 n1")
+	found(fmt.Sprintf("gateway=%d", seoul), "")
+}
+
+// A gateway that nothing is reached through goes with the path that was made for it, and one whose path has more to it is
+// not taken away by the way.
+func TestGatewayGoesWithItsPath(t *testing.T) {
+	e := newEnv(t)
+	e.srv.gateways = &madeHub{}
+	a := e.setup()
+	id := func(r reply) int64 { return int64(r.body["id"].(float64)) }
+	g := id(a.do("POST", "/gateways", map[string]any{"name": "Busan"}).want(t, 201))
+	own := id(a.do("POST", "/access-paths", map[string]any{"name": "Busan", "gateway_id": g, "hops": []any{}}).want(t, 201))
+	cred := id(a.do("POST", "/credentials", map[string]any{"name": "jump", "kind": "ssh_password", "username": "ops", "secret": "x"}).want(t, 201))
+	inner := id(a.do("POST", "/access-paths", map[string]any{"name": "inner", "gateway_id": g, "hops": []any{map[string]any{"host": "10.20.0.1", "credential_id": cred}}}).want(t, 201))
+	r := a.do("DELETE", fmt.Sprintf("/gateways/%d", g), nil, "If-Match", `"1"`).want(t, 409, "in_use")
+	if s := string(r.raw); !strings.Contains(s, `"name":"inner"`) || strings.Contains(s, `"name":"Busan"`) {
+		t.Errorf("%s", s)
+	}
+	a.do("GET", fmt.Sprintf("/access-paths/%d", own), nil).want(t, 200)
+	a.do("DELETE", fmt.Sprintf("/access-paths/%d", inner), nil, "If-Match", `"1"`).want(t, 204)
+	a.do("DELETE", fmt.Sprintf("/gateways/%d", g), nil, "If-Match", `"1"`).want(t, 204)
+	a.do("GET", fmt.Sprintf("/access-paths/%d", own), nil).want(t, 404)
+	// Both are in the audit log.
+	log := string(a.do("GET", "/audit?action=delete", nil).want(t, 200).raw)
+	if strings.Count(log, `"entity":"access_path"`) != 2 || !strings.Contains(log, `"entity":"gateway"`) {
+		t.Errorf("%s", log)
 	}
 }

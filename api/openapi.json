@@ -2405,6 +2405,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "bmc_access_path_id": {
+            "description": "0 reaches their BMCs straight.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "bought_on": {
             "description": "The day they were bought, as 2027-03-31; empty takes it away.",
             "maxLength": 10,
@@ -32945,6 +32951,30 @@
             }
           },
           {
+            "description": "Only devices that are reached on this access path, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "access_path",
+            "schema": {
+              "description": "Only devices that are reached on this access path, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices that are reached through this gateway, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "gateway",
+            "schema": {
+              "description": "Only devices that are reached through this gateway, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "power",
@@ -33654,6 +33684,30 @@
             "schema": {
               "description": "Only devices that are not collected on the schedule.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are reached on this access path, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "access_path",
+            "schema": {
+              "description": "Only devices that are reached on this access path, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices that are reached through this gateway, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "gateway",
+            "schema": {
+              "description": "Only devices that are reached through this gateway, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           {
@@ -36400,6 +36454,30 @@
             }
           },
           {
+            "description": "Only devices that are reached on this access path, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "access_path",
+            "schema": {
+              "description": "Only devices that are reached on this access path, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices that are reached through this gateway, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "gateway",
+            "schema": {
+              "description": "Only devices that are reached through this gateway, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "power",
@@ -36806,6 +36884,30 @@
             "schema": {
               "description": "Only devices that are not collected on the schedule.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices that are reached on this access path, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "access_path",
+            "schema": {
+              "description": "Only devices that are reached on this access path, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices that are reached through this gateway, they or their BMCs.",
+            "explode": false,
+            "in": "query",
+            "name": "gateway",
+            "schema": {
+              "description": "Only devices that are reached through this gateway, they or their BMCs.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           {
@@ -37499,7 +37601,7 @@
     },
     "/gateways/{id}": {
       "delete": {
-        "description": "Needs the admin role. Its connection ends. One that access paths begin at is not deleted.",
+        "description": "Needs the admin role. Its connection ends. One that something is reached through is not deleted, nor is one with an access path that goes on to other hosts. A path that begins at it and has neither goes with it.",
         "operationId": "deleteGateway",
         "parameters": [
           {

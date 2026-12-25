@@ -451,7 +451,23 @@ func TestTools(t *testing.T) {
 	do("save_gateway", obj{"gateway": "busan", "keep_reading": true}, `"changed"`, `"by the sea"`, `"keep_reading":true`)
 	do("list_gateways", nil, `"total":1`, `"name":"Busan"`, `"linked":false`)
 	l.fails(admin, "api_call", obj{"operation": "createGatewayToken", "path": obj{"id": 1}}, "its answer is a token")
-	l.fails(admin, "delete_gateway", obj{"gateway": "Busan"}, "access paths still begin at this gateway")
+	// The devices behind it, whose BMCs have a way of their own.
+	some := []string{"gpu01", "gpu02"}
+	do("list_devices", obj{"gateway": "Busan"}, `"total":0`)
+	do("update_devices", obj{"devices": some, "access_path": "to Busan"}, `"changed":2`)
+	do("update_devices", obj{"devices": some[:1], "bmc_access_path": "to Busan", "access_path": ""}, `"changed":1`)
+	do("list_devices", obj{"gateway": "Busan"}, `"total":2`)
+	// Which paths there are is for operators.
+	l.fails(viewer, "list_devices", obj{"access_path": "to Busan"}, `"status":403`)
+	if out, failed := l.tool(operator, "list_devices", obj{"access_path": "to Busan"}); failed || !strings.Contains(out, `"total":2`) {
+		t.Errorf("the devices on a path: %s", out)
+	}
+	l.fails(admin, "list_devices", obj{"gateway": "Ulsan"}, "Ulsan")
+	l.fails(admin, "delete_gateway", obj{"gateway": "Busan"}, "still begin at this gateway", "to Busan", "access_path")
+	do("update_devices", obj{"devices": some, "bmc_access_path": "", "access_path": ""}, `"changed":2`)
+	do("list_devices", obj{"gateway": "Busan"}, `"total":0`)
+	do("delete_gateway", obj{"gateway": "Busan"}, `"deleted":"Busan"`)
+	l.fails(admin, "list_devices", obj{"access_path": "to Busan"}, "to Busan")
 	do("save_gateway", obj{"gateway": "Alone"}, `"added"`)
 	do("delete_gateway", obj{"gateway": "Alone"}, `"deleted":"Alone"`)
 
