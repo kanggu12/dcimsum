@@ -53,8 +53,9 @@ async function visit({ server = true, ...ctx } = {}) {
     last = p;
     p.on("pageerror", (e) => cutOff(e) || wrong.push(e.message));
     // An address without a file is answered with a 404 and the app. The others are of a page that was left while it
-    // still loaded something: a font in Firefox, and where the server is not to come, that and what belongs to it.
-    const known = server ? /status of 404|download failed .* status=2152398850/ : /status of 404|download failed .* status=2152398850|^the demo's server:|access control checks|NS_BINDING_ABORTED/;
+    // still loaded something: a font in Firefox, and where the server is not to come, that and what belongs to it. How a
+    // page makes room for the keys of a phone is a word that WebKit does not know yet, and says so.
+    const known = server ? /status of 404|download failed .* status=2152398850|^Viewport argument key/ : /status of 404|download failed .* status=2152398850|^Viewport argument key|^the demo's server:|access control checks|NS_BINDING_ABORTED/;
     p.on("console", (m) => (m.type() === "error" || /Content.Security.Policy|level=(WARN|ERROR)/.test(m.text())) && !known.test(m.text()) && wrong.push(m.text()));
   });
   // Without its file the server never comes, and the pages have the recorded answers alone.

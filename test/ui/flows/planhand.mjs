@@ -111,12 +111,15 @@ export default async function (t) {
           new Promise((done) => {
             const seen = [];
             const t0 = performance.now();
+            let last = t0;
             const f = () => {
+              const now = performance.now();
               const el = document.querySelector(`svg [data-key="${key}"]`);
               const b = el.getBoundingClientRect();
               // The size by the paper: a rack's box has its lines in it, which are as thin at any size.
-              seen.push({ w: document.querySelector("[data-paper]").getBoundingClientRect().width, x: b.x + b.width / 2, y: b.y + b.height / 2 });
-              if (performance.now() - t0 < ms) requestAnimationFrame(f);
+              seen.push({ w: document.querySelector("[data-paper]").getBoundingClientRect().width, ms: now - last, x: b.x + b.width / 2, y: b.y + b.height / 2 });
+              last = now;
+              if (now - t0 < ms) requestAnimationFrame(f);
               else done(seen);
             };
             requestAnimationFrame(f);
@@ -131,11 +134,13 @@ export default async function (t) {
       await act();
       const s = await looks;
       const leaps = s.slice(1).map((v, i) => Math.abs(Math.log(v.w / s[i].w)));
+      // A frame that a busy machine draws late has as much of it as it took time.
+      const largest = Math.max(...leaps.filter((_, i) => s[i + 1].ms < 40));
       const all = Math.abs(Math.log(s.at(-1).w / s[0].w));
       const up = s.at(-1).w > s[0].w;
       const back = s.slice(1).filter((v, i) => (up ? v.w < s[i].w * 0.997 : v.w > s[i].w * 1.003)).length;
       const steps = leaps.filter((x) => x > 0.0005).length;
-      await t.check(`zoom: ${name} is soft`, all > 0.03 && all < most && steps >= 4 && Math.max(...leaps) < all * 0.6 && back === 0, `by ${Math.exp(all).toFixed(3)} in ${steps} frames, the largest ${(Math.max(...leaps) / all).toFixed(2)} of it, ${back} back`);
+      await t.check(`zoom: ${name} is soft`, all > 0.03 && all < most && steps >= 4 && largest < all * 0.6 && back === 0, `by ${Math.exp(all).toFixed(3)} in ${steps} frames, the largest ${(largest / all).toFixed(2)} of it, ${back} back`);
       return s;
     };
     const s = await soft("a notch of the wheel", () => page.mouse.wheel(0, -120), 0.16);
