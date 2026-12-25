@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { ago, useT } from "../i18n";
+import { awayOf } from "../lib/gateway";
 import { everywhere } from "../lib/where";
 import { ProblemLine } from "./Bits";
 import { Dialog, useToast } from "./Layer";
@@ -32,10 +33,6 @@ export function ReachMark({ iconOnly = false, className = "" }: { iconOnly?: boo
     </span>
   );
 }
-
-// awayOf are the gateways on the way to a device that are not connected. None where people had its collection turned off:
-// nothing would come in anyway.
-const awayOf = (d: S["Device"]) => (d.collect_enabled ? d.gateways.filter((g) => !g.linked) : []);
 
 // GatewayMark is the sign of one in a list, where the device looks as it did when it was last read.
 export function GatewayMark({ device: d, className = "" }: { device: S["Device"]; className?: string }) {
@@ -63,7 +60,7 @@ export function GatewayNote({ device: d, me }: { device: S["Device"]; me: S["Me"
         {away.map((g) => (
           <p key={g.id} className="flex items-start gap-2.5">
             <Router size={14} className="mt-[3px] flex-none text-bad" aria-hidden />
-            <span className="min-w-0">{g.lost_at ? t("gateway.note.lost", { name: g.name, at: ago(ctx, g.lost_at) }) : t("gateway.note.never", { name: g.name })}</span>
+            <span className="min-w-0">{g.lost_at ? t(`gateway.note.lost.${g.of}`, { name: g.name, at: ago(ctx, g.lost_at) }) : t(`gateway.note.never.${g.of}`, { name: g.name })}</span>
           </p>
         ))}
       </div>

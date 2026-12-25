@@ -67,7 +67,7 @@ func TestGatewaysAndPaths(t *testing.T) {
 		return s.NoteGateway(ctx, tx, g, &GatewayState{LinkedAt: &now, SeenAt: &now, Address: "203.0.113.5", Networks: model.Tags{"10.0.0.0/8"}, Links: 1})
 	})
 	d, err := s.GetDevice(ctx, s.Read(), dev)
-	if err != nil || len(d.Gateways) != 1 || !d.Gateways[0].Linked || d.Gateways[0].Name != "Busan" {
+	if err != nil || len(d.Gateways) != 1 || !d.Gateways[0].Linked || d.Gateways[0].Name != "Busan" || !d.Gateways[0].Host || !d.Gateways[0].BMC {
 		t.Fatalf("%+v %v", d.Gateways, err)
 	}
 	if v, err = s.GetGateway(ctx, s.Read(), g); err != nil || !v.Linked || !v.ReadsThere || v.Version != 1 || v.Networks[0] != "10.0.0.0/8" {

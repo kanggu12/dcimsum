@@ -1,3 +1,5 @@
+import type { S } from "../api/client";
+
 // How a gateway is started in the other network: the commands that whoever adds one is given.
 export type How = "docker" | "service" | "hand";
 export const hows: How[] = ["docker", "service", "hand"];
@@ -72,6 +74,17 @@ const privateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00:
 
 // namedOf is what was named with --allow of a gateway that goes to these: nothing for the private ones alone.
 export const namedOf = (networks: string[]) => (networks.length === privateNetworks.length && privateNetworks.every((n) => networks.includes(n)) ? "" : networks.join(", "));
+
+// awayOf are the gateways on the way to a device that are not connected, with what of it is read through each: all of it,
+// or its BMC or its operating system alone, as where only the management network is behind one. None where people had its
+// collection turned off: nothing would come in anyway.
+export function awayOf(d: Pick<S["Device"], "collect_enabled" | "host_ip" | "snmp_enabled" | "snmp_address" | "bmc_address" | "bmc_protocol" | "gateways">) {
+  const own = !!d.host_ip || (d.snmp_enabled && !!d.snmp_address);
+  const bmc = !!d.bmc_address && d.bmc_protocol !== "none";
+  return d.gateways
+    .filter((g) => d.collect_enabled && !g.linked && ((g.host && own) || (g.bmc && bmc)))
+    .map((g) => ({ ...g, of: own && !g.host ? ("bmc" as const) : bmc && !g.bmc ? ("host" as const) : ("all" as const) }));
+}
 
 // The way that a key or certificate was seen on, with the gateway by its name: the server keeps it by its id.
 export const wayOf = (k: { via: string; gateway: string }) => (k.gateway ? k.via.replace(/^gateway#\d+/, () => k.gateway) : k.via);

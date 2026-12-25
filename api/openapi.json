@@ -7784,6 +7784,14 @@
       "GatewayRef": {
         "additionalProperties": false,
         "properties": {
+          "bmc": {
+            "description": "Its BMC is.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "Its own address is reached through it, over SSH and SNMP.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -7803,7 +7811,9 @@
           "id",
           "name",
           "linked",
-          "lost_at"
+          "lost_at",
+          "host",
+          "bmc"
         ],
         "type": "object"
       },

@@ -38,8 +38,14 @@ export default async function (t) {
       await page.getByRole("button", { name: "Add gateway" }).first().click();
       const s = sheet(page);
       await s.getByLabel("Name", { exact: true }).fill("Plant 2");
+      // The gateway is made, and its token is refused once: a second press goes on from there.
+      await page.route("**/api/v1/gateways/*/token", (route) => route.fulfill({ status: 503, contentType: "application/problem+json", body: '{"status":503,"title":"Service Unavailable","code":"not_running"}' }), { times: 1 });
+      await s.getByRole("button", { name: "Create" }).click();
+      await waitFor(async () => (await api.get("/gateways")).items.length === 1, 8000);
+      await sleep(500);
       await s.getByRole("button", { name: "Create" }).click();
       await s.getByText("Waiting for the connection").waitFor();
+      await t.check("add: pressed again after half of it failed, it makes one gateway with its path", (await api.get("/gateways")).items.length === 1 && (await api.get("/access-paths")).items.filter((p) => p.gateway_id).length === 1);
       const docker = await codeOf(page);
       await t.check("start: the command has the token, the server and what it takes without TLS", /-e DCIMSUM_GATEWAY_TOKEN=dcg_\S+/.test(docker) && docker.includes(`gateway --server ${t.base} --insecure`), docker);
       await s.getByRole("radio", { name: "Linux service" }).click();
@@ -55,6 +61,7 @@ export default async function (t) {
       // The token is not shown again, so a press of Escape does not end it.
       await page.keyboard.press("Escape");
       await t.check("start: closing it before there is a connection is asked about", await waitFor(async () => /cannot be shown again/.test(await box(page).innerText().catch(() => "")), 5000));
+      await t.check("start: and a second key does not answer that", (await page.evaluate(() => document.activeElement?.textContent)) === "Cancel");
       await box(page).getByRole("button", { name: "Cancel" }).click();
       first = run(docker, "one");
       await t.check("start: the page says that it is connected, without being read again", await said(s, "Connected") && await waitFor(async () => (await s.getByText("Waiting for the connection").count()) === 0, 10_000), first.out.slice(-300));
@@ -112,9 +119,11 @@ export default async function (t) {
     await t.step("another token", async () => {
       await row(page, "Plant 2").click();
       const s = sheet(page);
+      await s.getByRole("textbox", { name: /^Notes/ }).fill("In the cage");
       await s.getByRole("button", { name: "Make a new token" }).click();
       await box(page).getByRole("button", { name: "Make a new token" }).click();
       await s.getByText("Waiting for the connection").waitFor();
+      await t.check("token: what was changed in the sheet is saved with it", (await api.get("/gateways")).items[0].description === "In the cage");
       const command = await codeOf(page);
       await t.check("token: the container of the one before is taken away first", command.startsWith("docker rm -f dcimsum-gateway\ndocker run "), command);
       const old = run(command.replace(/DCIMSUM_GATEWAY_TOKEN=\S+/, `DCIMSUM_GATEWAY_TOKEN=${first.token}`), "two");
@@ -174,6 +183,25 @@ export default async function (t) {
       await d.getByRole("button", { name: "Apply" }).click();
       const got = async () => Promise.all(two.map((x) => api.get(`/devices/${x.id}`)));
       await t.check("several: both ways of both devices begin at the gateway", await waitFor(async () => (await got()).every((x) => x.access_path_id === way.id && x.bmc_access_path_id === way.id), 8000), JSON.stringify((await got()).map((x) => [x.access_path_id, x.bmc_access_path_id])));
+    });
+
+    await t.step("only the BMC behind one", async () => {
+      const id = (await api.get("/devices?q=annex-1")).items[0].id;
+      const d = await api.get(`/devices/${id}`);
+      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address }), access_path_id: null, bmc_access_path_id: d.bmc_access_path_id }, d.version);
+      await page.goto(`${t.base}/devices/${id}`);
+      await t.check("bmc: it is said of the BMC alone", await said(page, "Nothing comes in of the BMC: the gateway Annex was never connected."));
+      // A form with something typed into it is not lost to a key that reads the page again.
+      await page.getByRole("button", { name: "Edit" }).click();
+      await sheet(page).getByLabel("Host address").fill("10.40.0.77");
+      let asked = "";
+      page.once("dialog", (x) => ((asked = x.type()), void x.dismiss()));
+      await page.evaluate(() => void setTimeout(() => location.reload(), 0));
+      await t.check("reload: the browser asks first, and the form stays", await waitFor(async () => asked === "beforeunload", 5000) && (await sheet(page).getByLabel("Host address").inputValue()) === "10.40.0.77");
+      await page.keyboard.press("Escape");
+      await box(page).getByRole("button", { name: /Leave/ }).click();
+      await sheet(page).waitFor({ state: "detached" });
+      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address }), access_path_id: d.access_path_id, bmc_access_path_id: d.bmc_access_path_id }, (await api.get(`/devices/${id}`)).version);
     });
 
     await t.step("an operator, and somebody who only looks", async () => {

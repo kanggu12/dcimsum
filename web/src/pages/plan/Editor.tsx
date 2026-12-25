@@ -126,7 +126,7 @@ import { SidePanel, type Acts } from "./Panel";
 import { unitsByObject, usePlant } from "./plant";
 import { Rail, ToolPanel, toolWord } from "./Rail";
 import { choicesFor, drawRacks, drawThing, firstName, kept as keptFree, objectKinds, racksRun, machine, runs, solid, thingLabel, things, tools, turnChoices, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
-import { useLeaveGuard } from "../../components/Leave";
+import { askLeave, useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
 import { useReservations } from "../../components/kept";
 import type { Band } from "./RackTop";
@@ -1561,7 +1561,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     } catch (e) {
       const p = e instanceof ApiError ? e.problem : null;
       if (e instanceof ApiError && e.status === 401) {
-        toast(t("plan.signed_out"), "bad", { action: { label: t("login.submit"), run: () => qc.setQueryData(["me"], null) } });
+        toast(t("plan.signed_out"), "bad", { action: { label: t("login.submit"), run: () => void askLeave().then((go) => go && qc.setQueryData(["me"], null)) } });
         return false;
       }
       // No answer, or one from something in between: whether it was saved is on the plan.

@@ -27,7 +27,7 @@ import { useRest } from "./pages/setup/rest";
 import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
 import { signedOut, type S } from "./api/client";
-import { LeaveBlocker } from "./components/Leave";
+import { askLeave, LeaveBlocker } from "./components/Leave";
 import { base } from "./lib/base";
 
 // Pages that are not the first thing anyone opens load when first visited, or a moment after the
@@ -213,7 +213,7 @@ function Shell({ me }: { me: S["Me"] }) {
   useLive(qc, true, onConnection);
   // A session that has ended: whatever the page was doing is refused from now on.
   useEffect(() => {
-    const told = () => toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => qc.setQueryData(["me"], null) } });
+    const told = () => toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave().then((go) => go && qc.setQueryData(["me"], null)) } });
     window.addEventListener(signedOut, told);
     return () => window.removeEventListener(signedOut, told);
   }, [qc, toast, t]);

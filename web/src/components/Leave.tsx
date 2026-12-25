@@ -47,6 +47,14 @@ export function LeaveBlocker() {
     };
     next(0);
   }, [blocker]);
+  // The page read again, or its tab closed: that is the browser's to ask, in its own words, and it does when it is told.
+  useEffect(() => {
+    const stop = (e: BeforeUnloadEvent) => {
+      if (guards.some((g) => g.blocks())) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", stop);
+    return () => window.removeEventListener("beforeunload", stop);
+  }, []);
   return null;
 }
 

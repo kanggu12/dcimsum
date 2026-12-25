@@ -501,14 +501,18 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		if d.AccessPathID != nil {
 			d.AccessPathName = paths[*d.AccessPathID]
 			if g, ok := gateways[*d.AccessPathID]; ok {
+				g.Host = true
 				d.Gateways = append(d.Gateways, g)
 			}
 		}
 		if d.BMCAccessPathID != nil {
 			d.BMCAccessPathName = paths[*d.BMCAccessPathID]
 			_, d.BMCBehindHosts = hosts[*d.BMCAccessPathID]
-			if g, ok := gateways[*d.BMCAccessPathID]; ok && (len(d.Gateways) == 0 || d.Gateways[0].ID != g.ID) {
-				d.Gateways = append(d.Gateways, g)
+			if g, ok := gateways[*d.BMCAccessPathID]; ok {
+				if len(d.Gateways) == 0 || d.Gateways[0].ID != g.ID {
+					d.Gateways = append(d.Gateways, g)
+				}
+				d.Gateways[len(d.Gateways)-1].BMC = true
 			}
 		}
 		if d.TeamID != nil {

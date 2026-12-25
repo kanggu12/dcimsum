@@ -110,6 +110,9 @@ type GatewayRef struct {
 	Linked bool   `json:"linked"`
 	// LostAt says since when it is not.
 	LostAt *Millis `json:"lost_at"`
+	// Host and BMC say what of the device goes through it.
+	Host bool `json:"host" doc:"Its own address is reached through it, over SSH and SNMP."`
+	BMC  bool `json:"bmc" doc:"Its BMC is."`
 }
 
 // ChainGateway is the id of the gateway that a chain begins at, 0 for none.

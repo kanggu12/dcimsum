@@ -6,7 +6,7 @@ import { ApiError, api, call, type S } from "../api/client";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
 import { bad, type CustomField, type Values } from "../lib/custom";
-import { teamsFor } from "../lib/where";
+import { everywhere, teamsFor } from "../lib/where";
 import { ProblemLine } from "./Bits";
 import { DateField } from "./Calendar";
 import { customWords } from "./Custom";
@@ -21,11 +21,13 @@ const AS_IS = -1;
 
 export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Device"][]; fields: CustomField[]; save: (set: S["BulkSet"]) => Promise<unknown>; onClose: () => void }) {
   const { t } = useT();
-  const teams = teamsFor(useMe().data, useTeams().data?.items ?? []);
+  const me = useMe().data;
+  const teams = teamsFor(me, useTeams().data?.items ?? []);
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }).data?.items ?? [];
   const [role, setRole] = useState(AS_IS);
   const [team, setTeam] = useState(AS_IS);
-  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) }).data?.items ?? [];
+  // The ways are of no place: who sees some rooms alone is not told of them.
+  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")), enabled: everywhere(me, "operator") }).data?.items ?? [];
   const [path, setPath] = useState(AS_IS);
   const [bmcPath, setBmcPath] = useState(AS_IS);
   const [warranty, setWarranty] = useState("");

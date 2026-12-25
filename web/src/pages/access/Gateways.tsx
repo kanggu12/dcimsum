@@ -3,11 +3,11 @@
 // the word that it is connected.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Radar, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useInfo } from "../../api/queries";
-import { Empty, ErrorNote } from "../../components/Bits";
+import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { CodeBlock, withCode } from "../../components/Code";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Field, Segmented, Toggle } from "../../components/Fields";
@@ -191,11 +191,15 @@ function AddGateway({ names, onClose }: { names: string[]; onClose: () => void }
   const [f, setF] = useState(start);
   const [withPath, setWithPath] = useState(true);
   const [made, setMade] = useState<Made | null>(null);
-  const taken = names.some((n) => n.toLowerCase() === f.name.trim().toLowerCase());
+  // The one that was made when what comes after it failed: pressed again, it goes on from there.
+  const begun = useRef<Gateway | null>(null);
+  const taken = names.some((n) => n.toLowerCase() === f.name.trim().toLowerCase() && n !== begun.current?.name);
   const state = useSave<Made>({
     run: async () => {
       const body = { ...f, name: f.name.trim(), description: f.description.trim() };
-      const gateway = await call(api.POST("/gateways", { body }));
+      const was = begun.current;
+      const gateway = was ? await call(api.PUT("/gateways/{id}", { params: { path: { id: was.id } }, body, headers: ifMatch(was.version) })) : await call(api.POST("/gateways", { body }));
+      begun.current = gateway;
       const { token } = await call(api.POST("/gateways/{id}/token", { params: { path: { id: gateway.id } } }));
       let path: Made["path"];
       // The gateway is there by now, and its token is shown this once: a path that cannot be made does not take that away.
@@ -378,6 +382,7 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
   const { t } = useT();
   const qc = useQueryClient();
   const toast = useToast();
+  const problem = useProblemText();
   // What it began with: the list is read again while the sheet is open, as its state goes on.
   const [first] = useState(g);
   const start = useMemo(() => shape(first), [first]);
@@ -413,7 +418,7 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
     >
       <FormSection>
         <Facts g={g} />
-        <button type="button" className="btn col-span-2 justify-self-start" onClick={() => (g.has_token ? setAsking("token") : void renew())}>
+        <button type="button" className="btn col-span-2 justify-self-start" onClick={() => (g.has_token ? setAsking("token") : void renew().catch((e) => toast(problem(e), "bad")))}>
           <KeyRound size={14} /> {t(g.has_token ? "gateways.token.again" : "gateways.token.make")}
         </button>
       </FormSection>
@@ -441,6 +446,8 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
     </EditSheet>
   );
   async function renew() {
+    // What was changed in the sheet is saved with it, as the sheet gives way to the command.
+    if (JSON.stringify(f) !== JSON.stringify(start)) await call(api.PUT("/gateways/{id}", { params: { path: { id: g.id } }, body: { ...f, name: f.name.trim(), description: f.description.trim() }, headers: ifMatch(first.version) }));
     const { token } = await call(api.POST("/gateways/{id}/token", { params: { path: { id: g.id } } }));
     again();
     setAsking(null);

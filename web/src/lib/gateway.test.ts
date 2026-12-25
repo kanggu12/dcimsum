@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { hows, namedOf, networksOf, onlyHere, serverOf, startGateway, wayOf } from "./gateway";
+import { awayOf, hows, namedOf, networksOf, onlyHere, serverOf, startGateway, wayOf } from "./gateway";
 
 const at = { server: "https://dcimsum.example.com", token: "T0KEN", version: "v0.10.0" };
 
@@ -53,4 +53,21 @@ test("a server without TLS is meant, and a build without a release takes the new
 test("a way names its gateway", () => {
   expect(wayOf({ via: "gateway#3>10.0.0.1:22", gateway: "Plant $1" })).toBe("Plant $1>10.0.0.1:22");
   expect(wayOf({ via: "10.0.0.1:22", gateway: "" })).toBe("10.0.0.1:22");
+});
+
+test("what is said of a gateway that is away is what goes through it", () => {
+  const g = (more: object) => ({ id: 1, name: "Busan", linked: false, lost_at: "", host: false, bmc: false, ...more });
+  const d = (more: object) => ({ collect_enabled: true, host_ip: "10.40.0.1", snmp_enabled: false, snmp_address: null, bmc_address: "10.41.0.1", bmc_protocol: "auto", gateways: [], ...more }) as unknown as Parameters<typeof awayOf>[0];
+  const of = (more: object) => awayOf(d(more)).map((x) => x.of);
+  expect(of({ gateways: [g({ host: true, bmc: true })] })).toEqual(["all"]);
+  // The management network behind one, and the machine itself reached straight: that is read on.
+  expect(of({ gateways: [g({ bmc: true })] })).toEqual(["bmc"]);
+  expect(of({ gateways: [g({ host: true })] })).toEqual(["host"]);
+  expect(of({ gateways: [g({ host: true })], bmc_address: null })).toEqual(["all"]);
+  // A way of a BMC that there is none of, one that is there, and a device that nothing is collected from.
+  expect(of({ gateways: [g({ bmc: true })], bmc_protocol: "none" })).toEqual([]);
+  expect(of({ gateways: [g({ host: true, linked: true })] })).toEqual([]);
+  expect(of({ gateways: [g({ host: true })], collect_enabled: false })).toEqual([]);
+  // A switch is read over SNMP alone, at an address of its own.
+  expect(of({ gateways: [g({ host: true })], host_ip: null, snmp_enabled: true, snmp_address: "10.40.0.9", bmc_address: null })).toEqual(["all"]);
 });
