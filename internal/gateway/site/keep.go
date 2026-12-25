@@ -96,7 +96,11 @@ func (k *keeper) here(id int64) *collect.Gateway {
 		c, err := k.policy.Dial(ctx, network, address)
 		var denied *DeniedError
 		if errors.As(err, &denied) {
-			return nil, collect.Errorf(collect.GatewayRefused, "the gateway does not go to %s: %s", denied.Address, denied.Why)
+			class := collect.GatewayRefused
+			if denied.Itself {
+				class = collect.GatewayItself
+			}
+			return nil, collect.Errorf(class, "the gateway does not go to %s: %s", denied.Address, denied.Why)
 		}
 		return c, err
 	}}

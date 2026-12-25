@@ -147,7 +147,12 @@ func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Cont
 		case err != nil:
 			state = "failed"
 			m.log.Warn("job failed", "job", id, "kind", spec.Kind, "error", err)
-			summary = map[string]string{"error": err.Error()}
+			why := map[string]string{"error": err.Error()}
+			// With a word for programs where there is one: a page says it in its own language.
+			if c := (interface{ ErrorClass() string })(nil); errors.As(err, &c) {
+				why["error_class"] = c.ErrorClass()
+			}
+			summary = why
 		}
 		// The end is written with a context of its own: the job's own may be canceled.
 		m.settle(func(tx *sql.Tx) error { return m.store.FinishJob(m.after(), tx, id, state, summary) })

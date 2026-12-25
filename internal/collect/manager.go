@@ -453,7 +453,7 @@ func (n *newSecrets) since(ctx context.Context, d *model.Device, class string, a
 // only write the same failure again; it is asked every half hour (waysOut.stays).
 func needsPerson(class string) bool {
 	switch class {
-	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported, NoUDP, GatewayRefused:
+	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported, NoUDP, GatewayRefused, GatewayItself:
 		return true
 	}
 	return false

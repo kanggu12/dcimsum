@@ -32,6 +32,7 @@ type Scan struct {
 	FinishedAt *Millis `db:"-" json:"finished_at"`
 	Done       int64   `db:"-" json:"done" doc:"How many addresses were looked at so far."`
 	Error      string  `db:"-" json:"error,omitempty" doc:"Why it failed."`
+	ErrorClass string  `db:"-" json:"error_class,omitempty" doc:"The same for programs, where it is of a kind that a failed reading has too: gateway_offline when the gateway that it began at was not connected, gateway_refused when that goes to none of the addresses."`
 	// The names of what it was given.
 	AccessPathName    string `db:"-" json:"access_path_name"`
 	SSHCredentialName string `db:"-" json:"ssh_credential_name"`

@@ -38,6 +38,8 @@ type Options struct {
 	Servers []string
 	// Token gives the token. It is asked for at each try, so that one that was replaced in its file is taken.
 	Token func() (string, error)
+	// Accepted is told of a token once the server took it, nil for nobody.
+	Accepted func(token string)
 	// Allow are the networks that it goes to, none for the private ones.
 	Allow []netip.Prefix
 	// CA is the certificate of the authority that the server's was signed by, in PEM, beside those that the system has.
@@ -91,6 +93,9 @@ type site struct {
 	// wall is the clock of the machine; tests set it wrong.
 	wall func() time.Time
 }
+
+// linkPath is where the server takes gateways, behind the address that people open it at.
+const linkPath = "/api/v1/gateway/link"
 
 // errRefused is for a server that does not know the token.
 var errRefused = errors.New("the server does not take the token")
@@ -234,10 +239,10 @@ func (s *site) link(ctx context.Context, server string) (bool, error) {
 	}
 	dctx, cancel := context.WithTimeout(ctx, s.within)
 	defer cancel()
-	c, res, err := websocket.Dial(dctx, server+"/api/v1/gateway/link", &websocket.DialOptions{HTTPClient: s.client, Subprotocols: []string{gateway.Protocol},
+	c, res, err := websocket.Dial(dctx, server+linkPath, &websocket.DialOptions{HTTPClient: s.client, Subprotocols: []string{gateway.Protocol},
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}, "User-Agent": {"dcimsum-gateway/" + s.o.Version}}, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
-		return false, dialed(res, err)
+		return false, dialed(server, res, err)
 	}
 	defer c.CloseNow()
 	if c.Subprotocol() != gateway.Protocol {
@@ -272,6 +277,9 @@ func (s *site) link(ctx context.Context, server string) (bool, error) {
 	if !stop() {
 		return false, errors.New("the server took too long")
 	}
+	if s.o.Accepted != nil {
+		s.o.Accepted(token)
+	}
 	s.keep.linked(true)
 	defer s.keep.linked(false)
 	s.o.Log.Info("connected to "+server+" as "+w.Gateway+", and goes to "+strings.Join(s.policy.Networks(), ", "), "server_version", w.Version)
@@ -305,7 +313,7 @@ func (s *site) link(ctx context.Context, server string) (bool, error) {
 }
 
 // dialed is why a server did not let the gateway in, in words. The token is in none of them.
-func dialed(res *http.Response, err error) error {
+func dialed(server string, res *http.Response, err error) error {
 	if res == nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {
@@ -325,12 +333,29 @@ func dialed(res *http.Response, err error) error {
 	case res.StatusCode == http.StatusUnauthorized && p.Code == "unauthorized":
 		// In the words of dcimsum. Something on the way may ask for a sign-in too, and says nothing of the token.
 		return errRefused
+	case res.StatusCode == http.StatusUpgradeRequired:
+		// dcimsum says that this is a WebSocket. What is on the way made it look like something else.
+		return errors.New("what is in front of dcimsum does not pass on WebSockets: the connection came to it as an ordinary request (426)")
 	case res.StatusCode/100 == 3:
-		return fmt.Errorf("the server sends on to %q: give that address", res.Header.Get("Location"))
+		return fmt.Errorf("the server sends on to %q: give that address", sentTo(server, res.Header.Get("Location")))
 	case p.Detail != "":
 		return fmt.Errorf("the server answers %d: %.300s", res.StatusCode, p.Detail)
 	}
 	return fmt.Errorf("the server answers %s; is dcimsum there, and does what is in front of it pass on WebSockets?", res.Status)
+}
+
+// sentTo is where a server sends on to, as the address to give in its place: without the page that was asked for.
+func sentTo(server, location string) string {
+	base, err := url.Parse(server)
+	if err != nil {
+		return location
+	}
+	to, err := base.Parse(location)
+	if err != nil {
+		return location
+	}
+	to.RawQuery, to.Fragment = "", ""
+	return strings.TrimSuffix(strings.TrimSuffix(to.String(), linkPath), "/")
 }
 
 // watch asks now and then whether the server is there, and closes the connection when it is not.
@@ -459,7 +484,9 @@ func refuse(n ssh.NewChannel, err error) {
 	code := ssh.ConnectionFailed
 	var denied *DeniedError
 	if errors.As(err, &denied) {
-		code, reason, words = ssh.Prohibited, gateway.Denied, denied.Why
+		if code, reason, words = ssh.Prohibited, gateway.Denied, denied.Why; denied.Itself {
+			reason = gateway.Itself
+		}
 	}
 	_ = n.Reject(code, reason+": "+words)
 }

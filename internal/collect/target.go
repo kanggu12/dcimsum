@@ -239,7 +239,7 @@ func (m *Manager) accessPath(ctx context.Context, q store.Querier, id int64) (*m
 		return p, nil, nil
 	}
 	if m.gateways == nil {
-		return nil, nil, Errorf(GatewayOffline, "the way begins at the gateway %s, and this server has no connection to it", p.GatewayName)
+		return nil, &Gateway{ID: *p.GatewayID, Name: p.GatewayName}, Errorf(GatewayOffline, "the way begins at the gateway %s, and this server has no connection to it", p.GatewayName)
 	}
 	return p, m.gateways.Gateway(*p.GatewayID, p.GatewayName), nil
 }
@@ -248,7 +248,8 @@ func (m *Manager) accessPath(ctx context.Context, q store.Querier, id int64) (*m
 func (m *Manager) path(ctx context.Context, q store.Querier, id int64) (Path, []int64, error) {
 	p, gateway, err := m.accessPath(ctx, q, id)
 	if err != nil {
-		return Path{}, nil, err
+		// Which one it is is told with the failure.
+		return Path{Gateway: gateway}, nil, err
 	}
 	if len(p.Hops) == 0 && gateway == nil {
 		return Path{}, nil, Errorf(NotConfigured, "access path %s has no hosts", p.Name)

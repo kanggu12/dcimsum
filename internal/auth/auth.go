@@ -354,6 +354,9 @@ func SplitGatewayToken(text string) (prefix, secret string, err error) {
 	return splitToken(gatewayStart, text)
 }
 
+// LikeGatewayToken is whether a text begins as the token of a gateway does, and may be one that was cut off.
+func LikeGatewayToken(text string) bool { return strings.HasPrefix(text, gatewayStart) }
+
 func splitToken(start, text string) (prefix, secret string, err error) {
 	rest, ok := strings.CutPrefix(text, start)
 	if !ok {

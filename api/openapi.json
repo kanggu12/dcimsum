@@ -4034,7 +4034,7 @@
             "type": "string"
           },
           "gateway": {
-            "description": "The gateway it was opened from, empty for this server.",
+            "description": "The gateway it was opened from, or would have been, empty for this server. A name was looked up there.",
             "type": "string"
           },
           "says": {
@@ -4062,7 +4062,8 @@
               "jump_host",
               "udp_through_jump_host",
               "gateway_offline",
-              "gateway_refused"
+              "gateway_refused",
+              "gateway_itself"
             ],
             "type": "string"
           },
@@ -21752,6 +21753,10 @@
           },
           "error": {
             "description": "Why it failed.",
+            "type": "string"
+          },
+          "error_class": {
+            "description": "The same for programs, where it is of a kind that a failed reading has too: gateway_offline when the gateway that it began at was not connected, gateway_refused when that goes to none of the addresses.",
             "type": "string"
           },
           "finished_at": {

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -244,3 +246,22 @@ func TestAnotherInThePlaceOfAMachine(t *testing.T) {
 }
 
 func storeLog(t *testing.T) *slog.Logger { return storetest.Log(t) }
+
+// Whoever keeps the token of a gateway is told once the server took it, and not of one that it does not take.
+func TestTokenIsAccepted(t *testing.T) {
+	f := newFront(t, nil)
+	var took atomic.Pointer[string]
+	accepted := func(token string) { took.Store(&token) }
+	refused := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"code":"unauthorized","detail":"no"}`)
+	}))
+	defer refused.Close()
+	s := f.site(func(s *site) { s.o.Accepted = accepted })
+	if _, err := s.link(t.Context(), refused.URL); !errors.Is(err, errRefused) || took.Load() != nil {
+		t.Errorf("%v %v", err, took.Load())
+	}
+	f.run(s)
+	until(t, "it is connected", f.linked)
+	until(t, "whoever keeps it hears of it", func() bool { return took.Load() != nil && *took.Load() == "token of hash" })
+}

@@ -38,7 +38,8 @@ const gatewayUsage = `Usage:
                                         service up to date
   dcimsum gateway remove                stop the service and take it out of systemd
 The token is made on the page of the gateways, or with dcimsum gateways add. It can also be in
-DCIMSUM_GATEWAY_TOKEN, and each flag in DCIMSUM_GATEWAY_ and its name, as DCIMSUM_GATEWAY_SERVER;
+DCIMSUM_GATEWAY_TOKEN; once the server took that, it is kept in the data folder, and need not be given
+at the next start. Each flag can be in DCIMSUM_GATEWAY_ and its name too, as DCIMSUM_GATEWAY_SERVER;
 --data, --log-format and --log-level are in DCIMSUM_DATA, DCIMSUM_LOG_FORMAT and DCIMSUM_LOG_LEVEL.
 
 `
@@ -72,7 +73,7 @@ type gatewayFlags struct {
 func (g *gatewayFlags) add(fs *flag.FlagSet) {
 	fs.Var(&g.servers, "server", "address that people open dcimsum at, like https://dcim.example.com; given several times, the next is tried when one does not answer")
 	fs.StringVar(&g.tokenFile, "token-file", "", "file with the token of this gateway (DCIMSUM_GATEWAY_TOKEN is the token itself)")
-	fs.Var(&g.allow, "allow", "network that it goes to, like 10.20.0.0/16, given once for each (default the private ones: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and fc00::/7); it never goes to this machine itself, to link-local addresses or to where a cloud keeps credentials")
+	fs.Var(&g.allow, "allow", "network that it goes to, like 10.20.0.0/16, given once for each (default the private ones: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and fc00::/7); the word private stands for those, to add others to them; it never goes to this machine itself, to link-local addresses or to where a cloud keeps credentials")
 	fs.StringVar(&g.ca, "ca-file", "", "file with the certificate, in PEM, of the authority that signed the server's, or the server's own, where the system does not trust it")
 	fs.BoolVar(&g.insecure, "insecure", false, "let the server be at an http:// address, where whoever is on the way reads along")
 	fs.StringVar(&g.format, "log-format", "text", "log as text or json")
@@ -118,9 +119,13 @@ func (g *gatewayFlags) env(fs *flag.FlagSet, env []string) error {
 
 // readToken is the token as it is now: of a file, which may have another one by the next time.
 func (g *gatewayFlags) readToken() (string, error) {
-	text := g.token
-	if g.tokenFile != "" {
-		b, err := os.ReadFile(g.tokenFile)
+	text, given, file := g.token, "what is given as the token", g.tokenFile
+	if text == "" && file == "" {
+		file = g.keptToken()
+		given += " in " + file
+	}
+	if file != "" {
+		b, err := os.ReadFile(file)
 		if err != nil {
 			return "", fmt.Errorf("reading the token: %w", err)
 		}
@@ -128,9 +133,46 @@ func (g *gatewayFlags) readToken() (string, error) {
 	}
 	if _, _, err := auth.SplitGatewayToken(text); err != nil {
 		// Not with the text: it may be the token with a letter missing.
-		return "", errors.New("what is given as the token is not that of a gateway, which begins with dcg_")
+		if auth.LikeGatewayToken(text) {
+			return "", errors.New(given + " is not whole, or has a space in it")
+		}
+		return "", errors.New(given + " is not that of a gateway, which begins with dcg_")
 	}
 	return text, nil
+}
+
+// keptToken is where a token that came out of the environment is kept, empty without a data folder. The service has its
+// token at the same place in its folder.
+func (g *gatewayFlags) keptToken() string {
+	if g.data == "" {
+		return ""
+	}
+	return filepath.Join(g.data, "token")
+}
+
+// keepToken keeps a token that the server took for the next start, when that need not have it in its environment: a
+// container is made again from a newer image without anybody having to know the token, which is shown once.
+func (g *gatewayFlags) keepToken(token string) error {
+	file := g.keptToken()
+	if b, err := os.ReadFile(file); err == nil && strings.TrimSpace(string(b)) == token {
+		return nil
+	}
+	if err := os.MkdirAll(g.data, 0o700); err != nil {
+		return err
+	}
+	// Whole or not at all, and for nobody else at any moment.
+	f, err := os.CreateTemp(g.data, ".token-*")
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(token + "\n")
+	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
+		err = os.Rename(f.Name(), file)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
 }
 
 // options checks the settings together.
@@ -146,7 +188,7 @@ func (g *gatewayFlags) options() (*site.Options, error) {
 	if g.token != "" && g.tokenFile != "" {
 		return nil, errors.New("DCIMSUM_GATEWAY_TOKEN and --token-file both give the token: use one of them")
 	}
-	if g.token == "" && g.tokenFile == "" {
+	if g.token == "" && g.tokenFile == "" && !exists(g.keptToken()) {
 		return nil, errors.New("give the token that was made for this gateway, in a file: --token-file FILE, or in DCIMSUM_GATEWAY_TOKEN")
 	}
 	if _, err := g.readToken(); err != nil {
@@ -156,7 +198,16 @@ func (g *gatewayFlags) options() (*site.Options, error) {
 	if err != nil {
 		return nil, fmt.Errorf("--allow: %w", err)
 	}
+	said := false
 	o := &site.Options{Servers: g.servers, Token: g.readToken, Allow: allow, Insecure: g.insecure, Data: g.data, Version: version.String()}
+	if g.token != "" && g.data != "" {
+		o.Accepted = func(token string) {
+			if err := g.keepToken(token); err != nil && !said {
+				said = true
+				o.Log.Warn("the token could not be kept, and has to be given at the next start too", "error", err)
+			}
+		}
+	}
 	if g.ca != "" {
 		b, err := os.ReadFile(g.ca)
 		if err != nil {
@@ -180,7 +231,7 @@ func (g *gatewayFlags) options() (*site.Options, error) {
 func gatewaySet() (*flag.FlagSet, *gatewayFlags) {
 	fs, g := flag.NewFlagSet("dcimsum gateway", flag.ContinueOnError), &gatewayFlags{}
 	g.add(fs)
-	fs.StringVar(&g.data, "data", config.DefaultData(), "folder for what it reads while the connection is cut, up to 64 MiB of a day at most; no secret is written there")
+	fs.StringVar(&g.data, "data", config.DefaultData(), "folder for what it reads while the connection is cut, up to 64 MiB of a day at most, and for a token that was given in the environment; no secret of a device is written there")
 	return fs, g
 }
 

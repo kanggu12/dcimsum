@@ -57,10 +57,11 @@ func (s *Store) LastScan(ctx context.Context, q querier) (*model.Scan, error) {
 	if j.State == "failed" {
 		// A job that fails says why in its summary.
 		var why struct {
-			Error string `json:"error"`
+			Error      string `json:"error"`
+			ErrorClass string `json:"error_class"`
 		}
 		_ = json.Unmarshal(j.Summary, &why)
-		v.Error = why.Error
+		v.Error, v.ErrorClass = why.Error, why.ErrorClass
 	}
 	for _, n := range []struct {
 		id    *int64
