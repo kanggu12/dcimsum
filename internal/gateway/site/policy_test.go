@@ -42,9 +42,9 @@ func TestCheck(t *testing.T) {
 		{nil, "172.32.0.1", "private networks alone"},
 		{nil, "2001:db8::7", "private networks alone"},
 		{[]string{"10.20.0.0/16"}, "10.20.255.1", ""},
-		{[]string{"10.20.0.0/16"}, "10.21.0.1", "it goes to 10.20.0.0/16"},
+		{[]string{"10.20.0.0/16"}, "10.21.0.1", "none of the networks"},
 		{[]string{"10.20.0.0/16,192.0.2.7"}, "192.0.2.7", ""},
-		{[]string{"10.20.0.0/16,192.0.2.7"}, "192.0.2.8", "it goes to 10.20.0.0/16, 192.0.2.7/32"},
+		{[]string{"10.20.0.0/16,192.0.2.7"}, "192.0.2.8", "none of the networks"},
 		{all, "203.0.113.4", ""},
 		{all, "2001:db8::7", ""},
 		{all, "127.0.0.1", "the gateway itself"},
@@ -66,6 +66,10 @@ func TestCheck(t *testing.T) {
 		{all, "ff02::1", "one machine"},
 		{all, "fd00:ec2::254", "credentials"},
 		{all, "100.100.100.200", "credentials"},
+		// Of the private networks that it goes to by itself, where Google's cloud has the metadata and Amazon's the
+		// credentials of a pod.
+		{nil, "fd20:ce::254", "credentials"},
+		{nil, "fd00:ec2::23", "credentials"},
 		// The same in the clothes of another family.
 		{all, "::ffff:127.0.0.1", "the gateway itself"},
 		{all, "::ffff:169.254.169.254", "link-local"},
@@ -73,6 +77,12 @@ func TestCheck(t *testing.T) {
 		{all, "64:ff9b::a9fe:a9fe", "link-local"},
 		{all, "2002:a9fe:a9fe::1", "link-local"},
 		{all, "::127.0.0.1", "the gateway itself"},
+		{all, "64:ff9b:1:7f00:0:100::", "the gateway itself"},
+		{all, "64:ff9b:1:cb00:71:400::", ""},
+		{all, "64:ff9b:1::cb00:7104", ""},
+		{all, "64:ff9b:1::7f00:1", "the gateway itself"},
+		{all, "64:ff9b:1:a9fe:a9:fe00::", "link-local"},
+		{all, "2001:0:4136:e378:8000:63bf:80ff:fffe", "the gateway itself"},
 		{nil, "::ffff:10.1.1.1", ""},
 	} {
 		err := policy(t, c.allow...).Check(netip.MustParseAddr(c.to))
@@ -148,5 +158,22 @@ func TestParseNetworks(t *testing.T) {
 		if got, err := ParseNetworks([]string{bad}); err == nil {
 			t.Errorf("%q is %v", bad, got)
 		}
+	}
+}
+
+// The words of a refusal are read by whoever sees the device, and the networks are for those who may set gateways up.
+func TestRefusalNamesNoNetwork(t *testing.T) {
+	err := policy(t, "10.44.0.0/16", "192.0.2.0/24").Check(netip.MustParseAddr("10.9.9.9"))
+	if err == nil || strings.Contains(err.Error(), "10.44") || strings.Contains(err.Error(), "192.0.2") || !strings.Contains(err.Error(), "10.9.9.9") {
+		t.Errorf("%v", err)
+	}
+}
+
+// A machine that cannot tell its own addresses goes nowhere, as one of them may be asked for.
+func TestOwnAddressesUnknown(t *testing.T) {
+	p := policy(t)
+	p.own = func() []netip.Prefix { return nil }
+	if err := p.Check(netip.MustParseAddr("10.0.0.7")); err == nil || !strings.Contains(err.Error(), "its own addresses") {
+		t.Errorf("%v", err)
 	}
 }

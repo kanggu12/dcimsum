@@ -120,6 +120,11 @@ func (p *Policy) Check(ip netip.Addr) error {
 		return nil
 	}
 	no := func(why string) error { return &DeniedError{ip.String(), why} }
+	itself := p.itself()
+	if len(itself) == 0 {
+		// It has one at least, which a connection may be meant for.
+		return no("it cannot tell its own addresses, and so goes nowhere")
+	}
 	if ip.Zone() != "" {
 		return no("an address of one link is not gone to")
 	}
@@ -134,7 +139,7 @@ func (p *Policy) Check(ip netip.Addr) error {
 		case outbound.CheckHost(a.String(), false) != nil:
 			return no("it is where a cloud keeps the credentials of its machines")
 		}
-		for _, own := range p.itself() {
+		for _, own := range itself {
 			if own.Addr() == a {
 				return no("it is the gateway itself")
 			}
@@ -145,7 +150,8 @@ func (p *Policy) Check(ip netip.Addr) error {
 	}
 	if !slices.ContainsFunc(p.allow, func(n netip.Prefix) bool { return n.Contains(ip) }) {
 		if p.given {
-			return no("it goes to " + strings.Join(p.Networks(), ", "))
+			// Not which they are: whoever sees the device reads this, and those are for who may set gateways up.
+			return no("it is in none of the networks that it goes to")
 		}
 		return no("it goes to private networks alone unless it is started with --allow")
 	}
@@ -153,7 +159,7 @@ func (p *Policy) Check(ip netip.Addr) error {
 }
 
 // within are the IPv4 addresses inside of an IPv6 one, which something on the way turns back: NAT64, 6to4, and the
-// form from before those.
+// forms of Teredo and from before those.
 func within(ip netip.Addr) []netip.Addr {
 	if !ip.Is6() {
 		return nil
@@ -164,7 +170,14 @@ func within(ip netip.Addr) []netip.Addr {
 	case netip.MustParsePrefix("64:ff9b::/96").Contains(ip), netip.MustParsePrefix("::/96").Contains(ip) && ip != netip.IPv6Unspecified() && ip != netip.IPv6Loopback():
 		return []netip.Addr{v4(12)}
 	case netip.MustParsePrefix("64:ff9b:1::/48").Contains(ip):
+		// Behind the 96 bits of a network of one's own, or behind these 48 with a byte of zeros in between (RFC 6052).
+		if short := netip.AddrFrom4([4]byte{b[6], b[7], b[9], b[10]}); !short.IsUnspecified() {
+			return []netip.Addr{short}
+		}
 		return []netip.Addr{v4(12)}
+	case netip.MustParsePrefix("2001::/32").Contains(ip):
+		// Teredo has it turned over.
+		return []netip.Addr{netip.AddrFrom4([4]byte{^b[12], ^b[13], ^b[14], ^b[15]})}
 	case netip.MustParsePrefix("2002::/16").Contains(ip):
 		return []netip.Addr{v4(2)}
 	}

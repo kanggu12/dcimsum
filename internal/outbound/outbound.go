@@ -30,9 +30,9 @@ import (
 // mail relay beside it (--allow-this-host); link-local stays closed.
 
 // closed are the addresses that are not link-local and still give away a cloud machine's
-// credentials or settings: AWS over IPv6, Alibaba, Oracle and Azure.
+// credentials or settings: AWS over IPv6, those of a pod in its Kubernetes, Google over IPv6, Alibaba, Oracle and Azure.
 var closed = []netip.Addr{
-	netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200"),
+	netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("fd00:ec2::23"), netip.MustParseAddr("fd20:ce::254"), netip.MustParseAddr("100.100.100.200"),
 	netip.MustParseAddr("192.0.0.192"), netip.MustParseAddr("168.63.129.16"),
 }
 

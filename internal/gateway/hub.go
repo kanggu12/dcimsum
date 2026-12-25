@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/ssh"
@@ -349,7 +350,8 @@ func (h *Hub) greet(ctx context.Context, id int64, hash, from string, conn net.C
 // plain is text of a gateway as it is shown and logged. Whoever has the token writes it.
 func plain(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if r < ' ' || r == 0x7f || r == utf8.RuneError || r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069 {
+		// Neither what a terminal takes for an order, of the old set and of the one above it, nor what nobody sees.
+		if r == utf8.RuneError || !unicode.IsGraphic(r) {
 			return -1
 		}
 		return r

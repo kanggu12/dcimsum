@@ -67,8 +67,12 @@ CA. A server at `http://` is refused unless `--insecure` says that this is meant
 
 To private networks alone: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and fc00::/7. With `--allow 10.40.0.0/16`, which can
 be given several times, it goes to those networks and no others, whatever the server asks. It never goes to itself, nor
-to link-local addresses, among them the metadata address of clouds. A name is looked up at the gateway, and the address
-that it has there is what is looked at. A connection test says of a device that it is not allowed.
+to link-local addresses, where clouds have the credentials of their machines, nor to the other addresses that AWS, Google,
+Alibaba, Oracle and Azure are known to use for that. A name is looked up at the gateway, and the address that it has there
+is what is looked at. A connection test says of a device that it is not allowed.
+
+Name the networks that the devices are in. The private ones are wide: in a container, the machine that it runs on is
+among them, at 172.17.0.1 or the like, with whatever listens there.
 
 ## On a long line
 

@@ -487,3 +487,15 @@ func TestClockPutRight(t *testing.T) {
 		})
 	}
 }
+
+// The words that a gateway says of itself have no letters in them that nobody sees, or that a terminal takes for orders.
+func TestWordsOfAGateway(t *testing.T) {
+	f := newFront(t, nil)
+	hello := greeting("x", gateway.State{})
+	hello.Version, hello.Host, hello.Networks = "1.2\u009b31m", "a\u009b2J\u200bb\u200e\u061c\u2028c\U000e0041 \uc11c\ubc84", []string{"10.0.0.0/8\u0085"}
+	f.speaker(nil, hello, idle, deaf)
+	until(t, "it is written down", func() bool { return f.state().Linked })
+	if s := f.state(); s.Program != "1.231m" || s.Host != "a2Jbc \uc11c\ubc84" || s.Networks[0] != "10.0.0.0/8" {
+		t.Errorf("%+q %+q %+q", s.Program, s.Host, s.Networks)
+	}
+}

@@ -12,7 +12,7 @@ func TestClosedAddresses(t *testing.T) {
 		"192.0.2.7": true, "10.1.2.3": true, "172.16.0.9": true, "192.168.1.1": true, "fd00::7": true, "2001:db8::1": true,
 		"127.0.0.1": false, "127.9.9.9": false, "::1": false, "0.0.0.0": false, "0.1.2.3": false, "::": false, "::ffff:127.0.0.1": false,
 		"169.254.169.254": false, "169.254.0.1": false, "fe80::1": false, "fe80::1%eth0": false, "::ffff:169.254.169.254": false, "64:ff9b::a9fe:a9fe": false, "64:ff9b::7f00:1": false,
-		"fd00:ec2::254": false, "100.100.100.200": false, "168.63.129.16": false, "224.0.0.1": false, "255.255.255.255": false, "ff02::1": false,
+		"fd00:ec2::254": false, "fd00:ec2::23": false, "fd20:ce::254": false, "100.100.100.200": false, "168.63.129.16": false, "224.0.0.1": false, "255.255.255.255": false, "ff02::1": false,
 	} {
 		if err := checkIP(netip.MustParseAddr(ip), false); (err == nil) != open {
 			t.Errorf("%s: %v", ip, err)
