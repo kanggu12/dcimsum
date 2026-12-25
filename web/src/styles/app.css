@@ -2848,11 +2848,17 @@ html[data-cross="theme"]::view-transition-new(root) {
 .bar[data-still] {
   view-transition-name: bar;
 }
+.toast[data-still] {
+  view-transition-name: toast;
+}
 ::view-transition-group(bar),
-::view-transition-new(bar) {
+::view-transition-new(bar),
+::view-transition-group(toast),
+::view-transition-new(toast) {
   animation: none;
 }
-::view-transition-old(bar) {
+::view-transition-old(bar),
+::view-transition-old(toast) {
   display: none;
 }
 

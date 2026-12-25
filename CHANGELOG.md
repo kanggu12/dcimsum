@@ -53,7 +53,8 @@ themselves for any width of a window.
 - A form is saved only when something in it was changed.
 - A page comes in over the one before it, and the bar over them stands still. The one before it was gone at once, and the
   next came out of a bare desk. The back button goes to where the page and its list were scrolled to, and another
-  page begins at its top.
+  page begins at its top. It does so after the page was read again too.
+- The tab of the browser is named after the page that is open, a device's by the device, and a screen reader is told of it.
 - The blocks that stand for what a page waits for are seen only when that takes longer than a moment, and come softly.
 - What a page of the menu begins with is asked for while the pointer rests on its word, so that it is whole as it comes. A
   page that is opened again within half an hour is there at once, and is read anew behind that; it was five minutes.
@@ -100,6 +101,10 @@ themselves for any width of a window.
   fields were smaller than the others, into which a phone zooms.
 - A time picked alone for something to come could be that of today, already over.
 - Spare parts and teams with numbers in their names come in the order a person counts.
+- Who signed in where the session of another person had ended saw the lists that person had open, with rooms and devices
+  they may not see, until those were read anew. Signing out did not leave them there.
+- A form or a plan that was being changed went without a question when the session ended by itself or in another tab.
+- Two presses on a word of the menu were two pages to go back through.
 - In a window made narrower than 1024 pixels the overview stayed as wide as it had been and ran out of it, and the cells
   of a device were cut on a phone that was turned.
 - On a phone the button that saves a sheet was under the keys of the screen, and bars at the foot under its own line.

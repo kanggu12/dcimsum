@@ -146,6 +146,33 @@ export default async function (t) {
     await t.check("plan 3D: the drawing zooms with the wheel after the 3D view", zoomed, `zoom ${z0} -> ${await zoomText.textContent()}`);
   });
 
+  // The desk is seen around the room, whichever way it is drawn, and stays when the window gets another size.
+  await t.step("another window", async () => {
+    const { page } = await t.open("admin", `/plan/${room.id}`, { ctx: { colorScheme: "dark", viewport: { width: 1280, height: 800 } } });
+    const scene = page.getByRole("img", { name: "3D view of R1" });
+    if (!(await scene.isVisible().catch(() => false))) await page.getByRole("button", { name: "3D", exact: true }).click();
+    await scene.locator("[data-key^='rack:']").first().waitFor();
+    await sleep(800);
+    const light = async () => {
+      const b = await scene.boundingBox();
+      const data = (await page.screenshot({ clip: { x: b.x + b.width - 60, y: b.y + b.height / 2, width: 8, height: 8 } })).toString("base64");
+      return page.evaluate(async (d) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${d}`;
+        await img.decode();
+        const c = document.createElement("canvas").getContext("2d");
+        c.drawImage(img, 0, 0);
+        return Math.max(...c.getImageData(3, 3, 1, 1).data.slice(0, 3));
+      }, data);
+    };
+    const was = await light();
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await sleep(800);
+    const now = await light();
+    await t.check("plan 3D: the desk is seen around the room, also in a window of another size", was < 90 && now < 90, `${was}, then ${now} of 255`);
+    await page.context().close();
+  });
+
   // Another person makes the room larger: the names go with their racks, without a touch here.
   // Not by so much that the racks come out too small for a name each.
   await t.step("the room changes size", async () => {

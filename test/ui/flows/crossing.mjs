@@ -121,6 +121,46 @@ export default async function (t) {
     await word(page, "Racks").hover();
     await sleep(400);
     await t.check("what is there is not asked for again", asked.length === 0, asked.join(" "));
+    // The line under the bar is of what the page waits for.
+    await page.unroute(/\/api\/v1\/(?!events)/);
+    await page.route(/\/api\/v1\/(?!events)/, async (r) => (await sleep(700), r.continue().catch(() => {})));
+    await page.reload();
+    await page.locator("main h1").first().waitFor();
+    await sleep(4000);
+    asked = [];
+    await word(page, "Power").hover();
+    await sleep(300);
+    await t.check("the bar has no line for what is asked ahead", asked.length > 0 && (await page.locator("header .fetching").getAttribute("data-on")) === "false", asked.join(" "));
+    // A list with a filter asks for that, and not for all of it before.
+    await page.evaluate(() => {
+      const a = Object.assign(document.createElement("a"), { href: `${location.origin}/issues?level=critical`, textContent: "Critical ones" });
+      document.querySelector("main").prepend(a);
+    });
+    asked = [];
+    await page.getByRole("link", { name: "Critical ones" }).hover();
+    await page.mouse.down();
+    await sleep(400);
+    await t.check("a link to a filtered list asks for no other", !asked.some((a) => a.startsWith("/issues")), asked.join(" "));
+    await page.context().close();
+  });
+
+  // The block of ink stands on the word that was pressed from the press on, and stays there.
+  await t.step("answers that take long", async () => {
+    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 800 } } });
+    await page.locator("main h1").first().waitFor();
+    await sleep(2500);
+    await page.route(/\/api\/v1\/(?!events)/, async (r) => (await sleep(1500), r.continue().catch(() => {})));
+    const off = async (name) => {
+      const [w, b] = [await word(page, name).boundingBox(), await page.locator("header nav > span[aria-hidden]").first().boundingBox()];
+      return Math.round(Math.abs(w.x - b.x) + Math.abs(w.width - b.width));
+    };
+    await word(page, "Cables").click();
+    await sleep(600);
+    const early = await off("Cables");
+    await page.getByRole("heading", { name: "Cables", exact: true }).waitFor();
+    await sleep(2500);
+    const late = await off("Cables");
+    await t.check("the menu's block goes to the word that was pressed", early <= 1 && late <= 1, `${early} px off after 0.6 s, and ${late} at the end`);
     await page.context().close();
   });
 
@@ -192,6 +232,26 @@ export default async function (t) {
     await t.check("and back is where the page was", await waitFor(async () => (await at()) === was, 2000), `${was}, and ${await at()}`);
     await sleep(400);
     const s = await page.evaluate(() => window.__seen);
+    await t.check("the tab has the page's name", /^Devices - /.test(await page.title()), await page.title());
+    await t.check("and it is said", (await page.locator("#page-said").textContent()) === "Devices", await page.locator("#page-said").textContent());
+    // Read again on the way, the places are there still.
+    await page.locator("main tbody tr a", { hasText: /^go-2/ }).nth(4).click();
+    await page.locator("main h1", { hasText: /^go-2/ }).waitFor();
+    await sleep(500);
+    await page.reload();
+    await page.locator("main h1", { hasText: /^go-2/ }).waitFor();
+    await sleep(800);
+    await page.goBack();
+    await page.getByRole("heading", { name: "Devices", exact: true }).waitFor();
+    await t.check("also after the page was read again", await waitFor(async () => (await at()) === was, 4000), `${was}, and ${await at()}`);
+    // Two presses on a word are one page to go back through.
+    const deep = await page.evaluate(() => history.length);
+    const b = await word(page, "Racks").boundingBox();
+    await page.mouse.dblclick(b.x + 5, b.y + 5, { delay: 20 });
+    await page.getByRole("heading", { name: "Racks", exact: true }).waitFor();
+    await sleep(500);
+    await page.goBack();
+    await t.check("a double click is one page", await waitFor(() => page.url().includes("/devices"), 2000), `${page.url()}, ${deep}`);
     await t.check("coming over the other as well", s.bare === 0 && s.blocks === 0 && (s.crossed || !(await can(page))), JSON.stringify(s));
     await page.context().close();
   });

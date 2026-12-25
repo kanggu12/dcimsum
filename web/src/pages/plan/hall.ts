@@ -96,22 +96,29 @@ const BACK = 36;
 // byHand is whether what draws is a program in the place of a graphics card, by the name that it gives itself.
 export const byHand = (renderer: string) => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer);
 
+// hasCard is whether the browser draws with a graphics card. Newer versions of Chromium draw without one and do not say
+// so: the name of what draws does. It is asked for on a canvas that is on no page, as one whose drawing was given up
+// is white.
+let card: boolean | undefined;
+function hasCard() {
+  if (card === undefined) {
+    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    const named = gl?.getExtension("WEBGL_debug_renderer_info");
+    card = !!gl && !byHand(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  return card;
+}
+
 // openHall makes a hall on a canvas, or null where the browser has no WebGL or would do it without
 // a graphics card: there the plain drawing is faster, and a server room is often looked at from a
 // remote desktop.
 export function openHall(canvas: HTMLCanvasElement, anyway = false): Hall | null {
+  if (!anyway && !hasCard()) return null;
   let gl: WebGLRenderer;
   try {
     const context = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: !anyway });
     if (!context) return null;
-    // Newer versions of Chromium draw without a card and do not say so: the name of what draws does.
-    if (!anyway) {
-      const named = context.getExtension("WEBGL_debug_renderer_info");
-      if (byHand(String(context.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : context.RENDERER)))) {
-        context.getExtension("WEBGL_lose_context")?.loseContext();
-        return null;
-      }
-    }
     gl = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   } catch {
     return null;

@@ -58,12 +58,14 @@ const pages: Record<string, (me: S["Me"], id: number, part: string) => Asks> = {
 };
 const drifts = { limit: sizes.drift, offset: 0 };
 
-// first asks for it, and says when all of it is there or could not be had: the page says then what is wrong.
-export function first(path: string): Promise<unknown> {
+// first asks for it, and says when all of it is there or could not be had: the page says then what is wrong. A list that
+// is opened with a filter asks for itself: what it has without one was waited for, and was of no use.
+export function first(path: string, search = ""): Promise<unknown> {
   const me = queryClient.getQueryData<S["Me"] | null>(["me"]);
   const [, section = "", part = ""] = path.split("/");
   // What is no number under a part of the app is a page of its own, or one of its tabs.
   const id = idOf(part);
+  if (search && !id) return Promise.resolve();
   const asks = me && (!part || id || ["monitor", "ip", "cables", "drift"].includes(section)) ? pages[section]?.(me, id, part) : undefined;
   const waits = asks?.filter((p) => p !== undefined);
   return waits?.length ? Promise.all(waits.map((p) => p.catch(() => {}))) : Promise.resolve();

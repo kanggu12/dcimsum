@@ -9,12 +9,11 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { createPortal, flushSync } from "react-dom";
 import { NavLink, useLocation, useNavigate, useNavigation } from "react-router";
 import { api, call, type S } from "../api/client";
-import { queryClient, savePrefs, useInfo } from "../api/queries";
+import { forgetAll, queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { inside } from "../lib/base";
 import { fitting } from "../lib/menu";
 import { more as fades } from "../lib/more";
-import { forgetSeen } from "../lib/recent";
 import { everywhere } from "../lib/where";
 import { useComing } from "./DemoWait";
 import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
@@ -246,7 +245,7 @@ function NavBlock({ pathname, at }: { pathname: string; at: string }) {
     const nav = pill.current?.parentElement;
     if (!nav) return;
     const measure = (moved: boolean) => {
-      const a = nav.querySelector<HTMLElement>('a[aria-current="page"], [data-current]');
+      const a = nav.querySelector<HTMLElement>("[data-current]");
       setBox((b) => (a ? { left: a.offsetLeft, width: a.offsetWidth, moved: moved && !!b } : null));
     };
     measure(was.current !== pathname);
@@ -404,11 +403,8 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
     // Nobody is signed in first: the app shows the sign-in page, and the pages go with their
     // queries. Emptying the cache first left the app watching a "me" that was no longer in it,
     // and the signed-out pages stayed until another page was opened.
-    forgetSeen();
     queryClient.setQueryData(["me"], null);
-    // Then what the pages fetched goes, so that the next person to sign in here sees none of it.
-    // What the app itself watches before anyone signs in stays: it is no one's data.
-    queryClient.removeQueries({ predicate: (q) => !["me", "info", "setup"].includes(String(q.queryKey[0])) });
+    forgetAll();
   };
 
   // One page alone beside the menu, as a viewer has it, needs no list to be found in: it is a word of the menu.
@@ -425,7 +421,8 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   const link = ({ isActive }: { isActive: boolean }) =>
     `relative flex h-7 flex-none pointer-coarse:h-12 items-center rounded-xs px-[clamp(6px,calc(6px+(100vw-1280px)/80),8px)] text-[14px] font-medium whitespace-nowrap ${isActive ? "text-[var(--on-primary)] [transition:background-color_200ms,opacity_200ms,color_80ms_50ms]" : "hover:bg-[var(--hover)] [transition:background-color_200ms,opacity_200ms,color_60ms]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
-  const fetching = useIsFetching() > 0;
+  // What the page waits for, and not what is asked for ahead of a press.
+  const fetching = useIsFetching({ predicate: (q) => q.isActive() }) > 0;
   const pages = (list: Item[], close: () => void) =>
     list.map((i) => (
       <MenuRow key={i.to} to={i.to} onClick={close} current={isCurrent(i)}>

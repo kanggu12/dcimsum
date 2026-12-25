@@ -6,6 +6,7 @@
 import type { createBrowserRouter } from "react-router";
 import { inside } from "./base";
 import { cross } from "./cross";
+import { placesOf, returnTo } from "./places";
 
 type Router = ReturnType<typeof createBrowserRouter>;
 
@@ -20,7 +21,8 @@ export function pageOf(path: string) {
 
 export function softly(router: Router): Router {
   const subscribe = router.subscribe.bind(router);
-  const places = new Map<string, number>();
+  const places = placesOf("window");
+  let returning = () => {};
   router.subscribe = (tell) => {
     // What the page shows, and the newest there is to show.
     let shown = router.state.location;
@@ -32,13 +34,14 @@ export function softly(router: Router): Router {
       shown = state.location;
       if (shown.key !== from.key) places.set(from.key, window.scrollY);
       const back = state.historyAction === "POP" && shown.key !== from.key;
+      returning();
       const another = pageOf(inside(shown.pathname)) !== pageOf(inside(from.pathname));
       if (!back && !another) return tell(state, opts);
       // To the top before it is drawn: a page that was asked for a part of it goes there as it is.
       if (!back) window.scrollTo(0, 0);
       tell(state, { ...opts, flushSync: true });
       // And back to a place once the page is as long as it was.
-      if (back && !shown.hash) window.scrollTo(0, places.get(shown.key) ?? 0);
+      if (back && !shown.hash) returning = returnTo(document.scrollingElement!, places.get(shown.key) ?? 0);
     };
     return subscribe((...args) => {
       const waits = !!newest;
@@ -49,6 +52,16 @@ export function softly(router: Router): Router {
       else cross(show, "page");
     });
   };
+  // The second press of a double click goes to the page that the first one goes to, and was one more to go back through.
+  window.addEventListener(
+    "click",
+    (e) => {
+      const a = e.detail > 1 && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      const { pathname, search } = router.state.navigation.location ?? router.state.location;
+      if (a && a.origin === location.origin && a.pathname + a.search === pathname + search) e.preventDefault();
+    },
+    true,
+  );
   // Once the browser had its own turn: a page that is read again is put where it was.
   const own = () => window.setTimeout(() => (history.scrollRestoration = "manual"));
   if (document.readyState === "complete") own();

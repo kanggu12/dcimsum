@@ -75,7 +75,7 @@ export default async function (t) {
     await page.waitForURL(new RegExp(`/devices/${id("cn001")}/bmc$`), { timeout: 10000 });
     const ended = await waitFor(async () => (await audit()).some((s) => s.startsWith("device.kvm_close cn001 admin")));
     await t.check("audit: the end", ended);
-    await t.check("page: the tab has its own name back", /cn001/.test(named) && (await waitFor(async () => !/cn001/.test(await page.title()), 5000)), `${named} -> ${await page.title()}`);
+    await t.check("page: the tab has its own name back", /cn001, Graphical/.test(named) && (await waitFor(async () => !/Graphical/.test(await page.title()), 5000)), `${named} -> ${await page.title()}`);
     await page.goBack();
     await t.check("page: going back to a console that was ended says that it is over", page.url() !== consoleAt || (await waitFor(() => page.getByText("This graphical console has ended.").isVisible(), 5000)), (await page.locator("body").innerText()).slice(0, 200));
     await t.check("page: nothing is left open", (await api.get("/kvm")).items.length === 0);

@@ -8,7 +8,7 @@ import { Link, useSearchParams } from "react-router";
 import { ask, periods, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
-import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
+import { Empty, ErrorNote, Moment, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { Combo, SearchField, Toggle, useDebounced, withGone } from "../components/Fields";
@@ -217,7 +217,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th className="w-[1%]">{t("audit.col.when")}</th>
+                  <th className="lg:w-[1%]">{t("audit.col.when")}</th>
                   <th className="hidden sm:table-cell">{t("audit.col.who")}</th>
                   <th>{t("audit.col.action")}</th>
                   <th className="hidden sm:table-cell">{t("audit.col.what")}</th>
@@ -228,8 +228,8 @@ export default function Audit({ me }: { me: S["Me"] }) {
                 {!log.data && <SkeletonRows rows={12} cols={[{ w: 110 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
                 {items.map((e) => (
                   <tr key={e.id} className="cursor-default" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && setOpen(e)}>
-                    <td className="text-ink-2 max-lg:max-w-[88px] max-lg:!whitespace-normal" title={formatTime(ctx, e.at, "long")}>
-                      {formatTime(ctx, e.at)}
+                    <td className="text-ink-2 max-lg:py-1.5 max-lg:!whitespace-normal" title={formatTime(ctx, e.at, "long")}>
+                      <Moment at={e.at} />
                     </td>
                     <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor || <span className="text-ink-3">{t("audit.system")}</span>}</td>
                     <td className="max-sm:py-1.5">
@@ -240,7 +240,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
                         <Thing entry={e} />
                       </span>
                     </td>
-                    <td className="hidden max-w-[420px] truncate sm:table-cell">
+                    <td className="hidden max-w-[420px] truncate max-lg:max-w-[360px] sm:table-cell">
                       <Thing entry={e} />
                     </td>
                   </tr>
