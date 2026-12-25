@@ -297,7 +297,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
       <RackTabs />
       <ViewRow page="racks" me={me} />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-[2_1_190px]">
+        <div className="relative w-full min-w-0 md:w-auto md:max-w-[420px] md:flex-[2_1_190px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("racks.find")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("racks.find")} />
         </div>
