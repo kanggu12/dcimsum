@@ -369,10 +369,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   const out = "invisible !absolute left-0";
   // A page of the menu, as tall as a button; the current one in the page's own tone on its block
   // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
-  // is opened. Below 1440 px its sides are 2 px narrower, for one or two more of them. A finger has all of
-  // the bar's height for each.
+  // is opened. From 1440 px down to 1280 its sides get 2 px narrower, for one or two more of them: little by little, or
+  // the room that gave would put back what had just gone. A finger has all of the bar's height for each.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 flex-none pointer-coarse:h-12 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap transition-[color,background-color,opacity] duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 flex-none pointer-coarse:h-12 items-center rounded-xs px-[clamp(6px,calc(6px+(100vw-1280px)/80),8px)] text-[14px] font-medium whitespace-nowrap transition-[color,background-color,opacity] duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
@@ -396,9 +396,9 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   return (
     <header ref={bar} className="bar sticky top-0 z-30 h-12">
       <div className="fetching" data-on={fetching} aria-hidden="true" />
-      {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
+      {/* 12 px between the parts, and up to 20 on a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
-      <div className="frame flex h-full items-center gap-3 min-[1440px]:gap-5">
+      <div className="frame flex h-full items-center gap-[clamp(12px,calc(12px+(100vw-1280px)/20),20px)]">
         <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink sm:flex-none" title={info?.name}>
           {/* The mark is drawn 2.5 units into its box: pulled back by as much, its baskets stand on the
               page's left edge, over the title. */}
@@ -502,7 +502,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         >
           <Search size={14} className="flex-none" />
           <span className="flex-1 truncate pt-px @max-[164px]/search:!hidden">{t("nav.search")}</span>
-          <span className="hidden flex-1 truncate pt-px @min-[72px]/search:@max-[164px]/search:!inline">{t("nav.search.short")}</span>
+          <span className="hidden flex-1 truncate pt-px @min-[88px]/search:@max-[164px]/search:!inline">{t("nav.search.short")}</span>
           {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
           <span className="mono ml-auto pt-px @max-[34px]/search:!hidden pointer-coarse:hidden" aria-hidden="true">
             /
@@ -515,7 +515,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         {/* The sign at the name's end stands on the page's right edge: the button's own padding, and the
             3 px the sign keeps in its box, hang over; on a phone only as far as leaves 10 px to the
             window's edge. */}
-        <div ref={last} className={`-mr-1.5 flex-none ${named ? "sm:-mr-[13px]" : ""}`}>
+        <div ref={last} className={`-mr-1.5 flex-none ${named ? "sm:-mr-[13px]" : "lg:-mr-3"}`}>
           <MenuSheet
             label={t("menu.account")}
             width={300}
