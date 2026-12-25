@@ -318,3 +318,35 @@ func TestStopsAfterRefusals(t *testing.T) {
 		t.Errorf("it goes on: %d readings, %d questions after %d", k.kept.state().Waiting, a.Asked(), asked)
 	}
 }
+
+// The time between two readings is counted from when one was due and not from when it was looked for, which is always a
+// little later: a graph with a step for each has none that is empty.
+func TestKeepsTime(t *testing.T) {
+	k := newKeeper(NewPolicy(nil), logAt(t, ""), storetest.Log(t))
+	side := collect.Side{Device: 7, Source: collect.SourceSNMP}
+	k.give(&collect.KeepPlan{Items: []collect.KeepItem{{Side: side, EverySec: 60, SNMP: &collect.SNMPTarget{}}}})
+	start := time.Now()
+	k.cut = start
+	k.did(side, start)
+	seen := map[int]bool{}
+	for now := start; now.Before(start.Add(time.Hour)); now = now.Add(7 * time.Second) {
+		for _, it := range k.due(now) {
+			it.busy = false
+			seen[int(now.Sub(start)/time.Minute)] = true
+		}
+	}
+	if len(seen) != 59 {
+		t.Errorf("read in %d minutes of the 59 after the first", len(seen))
+	}
+	// After a rest, as of a machine that slept, once and not for each time that was missed.
+	n := 0
+	for now := start.Add(3 * time.Hour); now.Before(start.Add(3*time.Hour + 50*time.Second)); now = now.Add(time.Second) {
+		for _, it := range k.due(now) {
+			it.busy = false
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("read %d times at once", n)
+	}
+}
