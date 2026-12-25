@@ -249,7 +249,7 @@ func TestReadsOn(t *testing.T) {
 		t.Error("the device can be read before what came earlier is stored")
 	}
 	n.mu.Unlock()
-	until(t, "all are handed over", func() bool { return s.kept.state().Waiting == 0 && f.state().Waiting == 0 })
+	until(t, "all are handed over", func() bool { return s.kept.state().Waiting == 0 && f.state().Waiting == 0 && f.state().HandedAt != nil })
 	got := n.of(side)
 	if len(got) < 3 {
 		t.Fatalf("%d readings", len(got))

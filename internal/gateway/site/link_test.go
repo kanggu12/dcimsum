@@ -551,6 +551,7 @@ func TestHowItEnds(t *testing.T) {
 	s := f.site(nil)
 	stop := f.run(s)
 	until(t, "the gateway is connected, as it knows itself", func() bool { s.keep.mu.Lock(); defer s.keep.mu.Unlock(); return s.keep.cut.IsZero() })
+	until(t, "that is written down", func() bool { return f.state().Linked })
 	stop()
 	until(t, "it is not any more", func() bool { return !f.state().Linked })
 	if s := f.state(); s.LostWhy != model.GatewayClosed {
