@@ -1,6 +1,8 @@
 // When a window is made wider or narrower, panes go to another place all at once: four in a row become two and two, and
 // everything under them goes down. flow has them glide there. Only a pane that leaps does, with what it pushes: one that
 // follows the edge of the window while it is dragged is drawn where it is at every frame, with nothing in between.
+// What has no glass of its own, as a figure in a ruled row, comes in where it is now: gliding, its words lay over those
+// of the others on their way.
 import { useEffect, type RefObject } from "react";
 
 export type Spot = { x: number; y: number };
@@ -20,6 +22,8 @@ export function cellsOf(spots: readonly Spot[]): string[] {
 const NEAR = 6;
 // Less than this is no leap to see.
 const FAR = 8;
+// near is the last bit of a way: from where a figure comes in.
+const near = (v: number) => Math.max(-12, Math.min(12, v));
 // What the page draws anew for its new width can come a moment after it.
 const AFTER = 250;
 // A list of hundreds is not made of panes.
@@ -42,12 +46,12 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
 
     const read = () => {
       const page = box.querySelector(".page-in");
-      // The parts of the page itself, which what leaps over them pushes.
-      const column = page?.childElementCount === 1 ? page.firstElementChild! : page;
+      const holders = new Set<Element>();
+      // With each, what it is in, up to the page: what leaps pushes what comes after it there.
+      for (const flow of box.querySelectorAll("[data-flow]")) for (let e: Element | null = flow; e && e !== box; e = e === page ? null : e.parentElement) holders.add(e);
       const all: { holder: Element; items: Item[] }[] = [];
-      for (const holder of new Set([column, ...box.querySelectorAll("[data-flow]")])) {
-        if (!holder) continue;
-        const named = holder.querySelectorAll<HTMLElement>("[data-flow-key]");
+      for (const holder of holders) {
+        const named = (holder as HTMLElement).dataset.flow === undefined ? [] : holder.querySelectorAll<HTMLElement>("[data-flow-key]");
         const list = named.length ? [...named] : ([...holder.children] as HTMLElement[]);
         if (list.length > MOST) continue;
         // Against what holds it, which may be on its way itself.
@@ -83,6 +87,7 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
       seen = next;
       if (!leapt || still.matches) return;
       const high = window.innerHeight;
+      // All that is measured first, then all that is set going.
       const moves = all.flatMap(({ holder, items }) =>
         items.flatMap(({ el, key, at }) => {
           const old = was.get(holder)?.at.get(key);
@@ -91,12 +96,13 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
           const [x, y] = [old.x + gone.x - at.x, old.y + gone.y - at.y];
           // Out of sight before and after, there is nothing to see of it.
           const from = r.top - gone.y + y;
-          if (Math.abs(x) + Math.abs(y) < FAR || (Math.min(r.top, from) > high) || Math.max(r.bottom, from + r.height) < 0) return [];
-          return [{ el, x, y }];
+          if (Math.abs(x) + Math.abs(y) < FAR || Math.min(r.top, from) > high || Math.max(r.bottom, from + r.height) < 0) return [];
+          if (el.classList.contains("panel") || el.querySelector(".panel")) return [{ el, frames: { transform: [`translate(${x}px, ${y}px)`, "none"] } }];
+          return was.get(holder)!.cells.get(key) !== next.get(holder)!.cells.get(key) ? [{ el, frames: { opacity: [0, 1], transform: [`translate(${near(x)}px, ${near(y)}px)`, "none"] } }] : [];
         }),
       );
-      for (const { el, x, y } of moves) {
-        const a = el.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      for (const { el, frames } of moves) {
+        const a = el.animate(frames, { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
         running.get(el)?.cancel();
         running.set(el, a);
         a.onfinish = a.oncancel = () => running.get(el) === a && running.delete(el);
