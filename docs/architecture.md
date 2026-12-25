@@ -243,7 +243,8 @@ its length in a stream for each port.
 The server decides all there is to decide. An access path can begin at a gateway, and then the first connection of a
 reading, a console, a power order or a scan is made there, by the same code that makes it at the server. The keys of
 devices are kept by gateway, since one private address behind two of them is two machines. SSH and TLS end at the server
-and at the device, so a gateway sees neither passwords nor what is said.
+and at the device, so of a device whose key is known a gateway sees neither the password nor what is said. It is given
+the passwords for them only where it is to go on with those too while it is cut off.
 
 SNMP and IPMI are the exception, as they wait for an answer to each of some hundred questions. The gateway is sent what
 to read with the secret for it, reads by the server's own code and answers with the result. That takes the same version

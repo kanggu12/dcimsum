@@ -129,9 +129,10 @@ what it is told: once a machine is in someone else's hands, change the secrets o
 
 ## Two for one place
 
-Start the same command with the same token on a second machine. Both are connected, and when one goes, the other one
-takes over. The gateway's page has each of them with where it is, and where it goes when that is another place. Of 474
-connections that were asked for one after the other while one of two was stopped and one killed, none failed.
+Start the same command with the same token on a second machine. Both are connected, eight at the most, and when one
+goes, the next one takes over. The gateway's page has each of them with where it is, and where it goes when that is
+another place. Of 474 connections that were asked for one after the other while one of two was stopped and one killed,
+none failed.
 
 With [several servers of dcimsum](running.md#several-servers) a gateway needs the address that people use, or `--server` for
 each of them: it is passed on to the one that collects. When that server was killed, the gateway was linked to the next one
