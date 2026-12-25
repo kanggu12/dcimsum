@@ -2,12 +2,12 @@
 // started it. The list shows each job's state and progress as events move it on; a job's page
 // shows what was asked, how each device went and what the job said at the end.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Square } from "lucide-react";
+import { Square } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead, Pager, lost, useProblemText } from "../components/Bits";
-import { Sk, SkText, SkeletonRows, SkeletonSections, useArrive } from "../components/Skeleton";
+import { Empty, ErrorNote, PageHead, Pager, lost, useProblemText, Under } from "../components/Bits";
+import { SkText, SkeletonRows, SkeletonSections, useArrive } from "../components/Skeleton";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../components/Job";
@@ -276,7 +276,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   if (!(id > 0) || lost(job)) {
     return (
       <>
-        <PageHead title={<JobsCrumb />} />
+        <PageHead title={<Under to="/jobs" of={t("jobs.title")} />} />
         <ErrorNote error={id > 0 ? job.error : notThere} retry={id > 0 ? () => job.refetch() : undefined} />
       </>
     );
@@ -287,12 +287,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
     return (
       <>
         <PageHead
-          title={
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-              <JobsCrumb />
-              <Sk w={180} h={22} />
-            </span>
-          }
+          title={<Under to="/jobs" of={t("jobs.title")} waiting />}
           facts={<SkText w={320} />}
         />
         <SkeletonSections n={2} />
@@ -318,13 +313,12 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
     <>
       <PageHead
         title={
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <JobsCrumb />
-            <span>{title(j)}</span>
+          <Under to="/jobs" of={t("jobs.title")}>
+            {title(j)}
             {/* No taller than its figures: with a line of the title's height it made the head 3 px taller
                 than any other page's. */}
-            <span className="mono text-[15px] leading-none font-normal text-ink-3">#{j.id}</span>
-          </span>
+            <span className="mono ml-2 text-[15px] leading-none font-normal text-ink-3">#{j.id}</span>
+          </Under>
         }
         facts={
           <>
@@ -537,17 +531,6 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   );
 }
 
-function JobsCrumb() {
-  const { t } = useT();
-  return (
-    <>
-      <Link to="/jobs" className="font-normal text-ink-3 hover:text-ink">
-        {t("jobs.title")}
-      </Link>
-      <ChevronRight size={16} className="self-center text-ink-3" />
-    </>
-  );
-}
 
 // Plain writes any JSON value for a person: text as it is, numbers and identifiers in the data
 // face, lists joined.

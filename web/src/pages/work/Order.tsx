@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useMe } from "../../api/queries";
-import { Empty, ErrorNote, PageHead, useProblemText } from "../../components/Bits";
+import { Empty, ErrorNote, PageHead, Under, useProblemText } from "../../components/Bits";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { MoreMenu, type Action } from "../../components/MoreMenu";
@@ -85,7 +85,11 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
   return (
     <>
       <PageHead
-        title={w.title}
+        title={
+          <Under to="/work" of={t("work.title")}>
+            {w.title}
+          </Under>
+        }
         facts={
           <>
             <StateWord state={w.state ?? "draft"} />
@@ -186,12 +190,10 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
 }
 
 function Skeleton() {
+  const { t } = useT();
   return (
     <>
-      <div className="mb-6 flex flex-col gap-3 pt-6">
-        <SkText w={260} h={16} />
-        <SkText w={340} />
-      </div>
+      <PageHead title={<Under to="/work" of={t("work.title")} waiting />} facts={<SkText w={340} />} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <SkeletonPanel lines={6} />
         <SkeletonPanel lines={10} className="max-lg:hidden" />

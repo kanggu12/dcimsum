@@ -1,10 +1,10 @@
 // A team's page: what it has and how that is, its power over time, its racks, who is in it and which places they see.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, type S } from "../../api/client";
-import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
+import { Empty, ErrorNote, Level, PageHead, Under } from "../../components/Bits";
 import { can } from "../../components/Header";
 import { RackDot } from "../../components/Health";
 import { PlaceTrend, peakOf, usePlaceGraph } from "../../components/PlaceTrend";
@@ -30,7 +30,13 @@ export function TeamPage({ me }: { me: S["Me"] }) {
   const q = useQuery({ queryKey: ["team", id], queryFn: () => call(api.GET("/teams/{id}", { params: { path: { id } } })), enabled: id > 0, retry: false });
   const racks = useQuery({ queryKey: ["racks", "of-team", id], queryFn: () => call(api.GET("/racks", { params: { query: { team: id, stats: true } } })), enabled: id > 0 });
   const x = q.data;
-  if (q.error && !x) return <ErrorNote error={q.error} retry={() => q.refetch()} />;
+  if (q.error && !x)
+    return (
+      <>
+        <PageHead title={<Under to="/teams" of={t("teams.title")} />} />
+        <ErrorNote error={q.error} retry={() => q.refetch()} />
+      </>
+    );
   // Whose own it is: of another team they see the name, and no more is told.
   const theirs = me.where.everywhere !== "" || me.where.teams.some((w) => w.id === id);
   const list = [...(racks.data?.items ?? [])].sort((a, b) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name));
@@ -38,13 +44,10 @@ export function TeamPage({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={
-          <span className="flex min-w-0 items-center gap-3">
-            <Link to="/teams" className="btn btn-quiet btn-icon -ml-1.5 flex-none" aria-label={t("teams.title")} title={t("teams.title")}>
-              <ChevronLeft size={16} />
-            </Link>
-            <span className="min-w-0 [overflow-wrap:anywhere]">{x?.name ?? <SkText w={160} />}</span>
-            {x?.mark && <span className="tag">{x.mark}</span>}
-          </span>
+          <Under to="/teams" of={t("teams.title")} waiting={!x}>
+            {x?.name}
+            {x?.mark && <span className="tag ml-3 align-middle">{x.mark}</span>}
+          </Under>
         }
         facts={
           x && theirs ? (
