@@ -361,3 +361,28 @@ func TestDevicesOnAPath(t *testing.T) {
 		}
 	}
 }
+
+// What a BMC is read with is what it answered over the last time, and not what was tried in vain since.
+func TestLastRunSource(t *testing.T) {
+	s := open(t)
+	ctx := AsSystem(context.Background(), "test")
+	_, _, dev := behind(t, s, "Busan")
+	for _, c := range []struct{ source, outcome, want string }{
+		{"redfish", "failed", ""}, {"ipmi", "ok", "ipmi"}, {"redfish", "failed", "ipmi"}, {"redfish", "partial", "redfish"}, {"ipmi", "failed", "redfish"},
+	} {
+		write(t, s, func(tx *sql.Tx) error {
+			run, err := s.StartRun(ctx, tx, dev, c.source, "status", nil)
+			if err != nil {
+				return err
+			}
+			class := ""
+			if c.outcome == "failed" {
+				class = "unreachable"
+			}
+			return s.FinishRun(ctx, tx, run, dev, c.source, nil, c.outcome, class, "", 1)
+		})
+		if got, err := s.LastRunSource(ctx, s.Read(), dev); err != nil || got != c.want {
+			t.Errorf("after %s %s: %q and not %q (%v)", c.source, c.outcome, got, c.want, err)
+		}
+	}
+}

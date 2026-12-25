@@ -862,3 +862,33 @@ func TestKnockNamesTheGateway(t *testing.T) {
 	}
 	_ = gateway
 }
+
+// A BMC that is read over IPMI goes on being read while the line is cut, also when the last try of it was in vain: what
+// did not answer is not known to speak Redfish by that.
+func TestPlanAfterAFailure(t *testing.T) {
+	e, _, g, gateway, server, _, _ := farEnv(t)
+	planned := func(when string) {
+		t.Helper()
+		p, err := e.m.PlanFor(e.ctx, gateway, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(p.Items, func(i KeepItem) bool { return i.Side == Side{server, SourceBMC} && i.OverIPMI }) {
+			t.Errorf("%s: the BMC is not read on", when)
+		}
+	}
+	e.bmc.source = "ipmi"
+	e.collect([]int64{server}, "bmc")
+	planned("read over IPMI")
+	// Where neither answers it is the first of the two that is said to have failed.
+	e.bmc.source, e.bmc.fn = "redfish", func(BMCTarget, Scope) (*Result, error) { return nil, Errorf(Unreachable, "no answer") }
+	e.collect([]int64{server}, "bmc")
+	planned("it did not answer once")
+	g.set(func(g *gates) { g.linked = false })
+	e.bmc.fn = func(BMCTarget, Scope) (*Result, error) {
+		return nil, Errorf(GatewayOffline, "the gateway is not connected")
+	}
+	e.collect([]int64{server}, "bmc")
+	g.set(func(g *gates) { g.linked = true })
+	planned("somebody asked for it while the gateway was away")
+}

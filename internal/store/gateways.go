@@ -235,10 +235,11 @@ func (s *Store) DevicesBehind(ctx context.Context, q querier, gateway int64) ([]
 	return ids(ctx, q, "SELECT DISTINCT d.id FROM access_paths p JOIN devices d ON d.access_path_id = p.id OR d.bmc_access_path_id = p.id WHERE p.gateway_id = ? ORDER BY d.id", gateway)
 }
 
-// LastRunSource is the protocol that the BMC of a device was read with last, empty when it never was.
+// LastRunSource is the protocol that the BMC of a device was read with last, empty when it never was. One that did not
+// answer is not known by what it was asked with.
 func (s *Store) LastRunSource(ctx context.Context, q querier, device int64) (string, error) {
 	var source string
-	err := q.QueryRowContext(ctx, "SELECT source FROM runs WHERE device_id = ? AND source IN ('redfish', 'ipmi') AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", device).Scan(&source)
+	err := q.QueryRowContext(ctx, "SELECT source FROM runs WHERE device_id = ? AND source IN ('redfish', 'ipmi') AND finished_at IS NOT NULL AND outcome <> 'failed' ORDER BY id DESC LIMIT 1", device).Scan(&source)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
