@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
+import { withDays } from "../../components/Code";
 import { Combo } from "../../components/Fields";
 import { FaultText, HealthDot } from "../../components/Health";
 import { Sheet, useToast } from "../../components/Layer";
@@ -73,12 +74,12 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
                 {!log.data && <SkeletonRows rows={8} cols={["hidden sm:table-cell", "", "hidden md:table-cell", "", "num hidden lg:table-cell"]} />}
                 {items.map((s) => (
                   <tr key={s.id} className="cursor-default" onClick={() => setOpen(s)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(s)}>
-                    <td className="mono hidden text-ink-2 sm:table-cell">{formatTime(ctx, s.created_at)}</td>
+                    <td className="hidden text-ink-2 tabular-nums sm:table-cell">{formatTime(ctx, s.created_at)}</td>
                     <td className="max-w-[460px] !whitespace-normal">
-                      <span className="block pt-1 font-medium sm:pb-1">{s.title}</span>
+                      <span className="block pt-1 font-medium sm:pb-1">{withDays(s.title)}</span>
                       {/* On a phone when and where to stand under it: five of the same title in a row said nothing. */}
                       <span className="flex gap-x-2.5 pb-1 text-xs text-ink-3 sm:hidden">
-                        <span className="mono">{formatTime(ctx, s.created_at)}</span>
+                        <span className="tabular-nums">{formatTime(ctx, s.created_at)}</span>
                         <span className="truncate">{s.channel_name}</span>
                         {s.ticket?.key && <span className="mono">{s.ticket.key}</span>}
                       </span>
@@ -224,7 +225,8 @@ function Faults({ title, list, total, over }: { title: string; list: Told[]; tot
                 <Link to={f.device_id ? `/devices/${f.device_id}` : `/issues?id=${f.id}`} className="hover:underline">
                   {f.device}
                 </Link>
-                {f.rack && <span className="text-ink-3">{[f.room, f.rack].filter(Boolean).join(" ")}</span>}
+                {/* What is wrong with a rack itself is told by the rack's name already. */}
+                {f.rack && <span className="text-ink-3">{[f.room, f.rack !== f.device && f.rack].filter(Boolean).join(" / ")}</span>}
               </span>
               <FaultText fault={f} />
             </span>
