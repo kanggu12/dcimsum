@@ -244,8 +244,8 @@ function Rooms({ failure: f }: { failure: S["PowerFailure"] }) {
 // Swatch is the mark of a rack in the drawing, for the legend under it.
 function Swatch({ dark }: { dark?: boolean }) {
   return (
-    <svg width={10} height={14} viewBox="0 0 10 14" aria-hidden="true" className="flex-none">
-      <rect x={0.5} y={0.5} width={9} height={13} style={{ fill: "#0e0e0e", stroke: "#4a4a4a" }} />
+    <svg width={10} height={14} viewBox="0 0 10 14" aria-hidden="true" className="cabinet flex-none">
+      <rect x={0.5} y={0.5} width={9} height={13} style={{ fill: "var(--face)", stroke: "var(--rim)" }} />
       {dark ? (
         <>
           <rect x={0.5} y={0.5} width={9} height={13} style={{ fill: "var(--bad-dot)" }} />
