@@ -222,15 +222,17 @@ export async function waitFor(fn, ms = 4000) {
   return v;
 }
 
-// still is where a thing stands once it stands: the same place at two looks one after the other.
+// still is where a thing stands once it stands: the same place at three looks one after the other. A busy machine draws
+// so few frames of a glide that it is where it was at two.
 export async function still(locator, ms = 4000) {
   let was = "";
+  let times = 0;
   return waitFor(async () => {
     const box = await locator.boundingBox();
     const now = JSON.stringify(box);
-    const same = box && now === was;
+    times = box && now === was ? times + 1 : 0;
     was = now;
-    return same && box;
+    return times > 1 && box;
   }, ms);
 }
 

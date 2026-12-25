@@ -1,6 +1,6 @@
 // The plan's drawing: a rack picked and moved by keyboard and by hand, and the three ways out of
 // editing with a change not saved. Drawing with the tools is in draw.mjs.
-import { device, place, sleep, waitFor } from "./lib.mjs";
+import { device, place, sleep, still as stands, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -37,7 +37,7 @@ export default async function (t) {
     await tools.waitFor();
     // The plan may glide to make room for the panel: it has come to rest before the drag.
     await sleep(700);
-    const b = await boxOf(rack.id);
+    const b = await stands(drawn(rack.id).first());
     const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
