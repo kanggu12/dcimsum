@@ -143,6 +143,8 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   // Set anew with every word of a stream whose server says that it is there.
   let silence: ReturnType<typeof setTimeout> | undefined;
   let pinged = false;
+  // While work that is not saved holds back the sign-in page.
+  let held: ReturnType<typeof setInterval> | undefined;
   const connect = () => {
     pinged = false;
     es = new EventSource(at("/api/v1/events"));
@@ -216,7 +218,16 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
         if (left || open) return;
         if (out) {
           // Not from under a form that somebody is filling in: that is asked about first (App.tsx).
-          if (hasWork()) window.dispatchEvent(new Event(ended));
+          if (hasWork()) {
+            window.dispatchEvent(new Event(ended));
+            // Once that is saved, or given up, there is nothing to hold the sign-in page back.
+            clearInterval(held);
+            held = setInterval(() => {
+              if (hasWork()) return;
+              clearInterval(held);
+              qc.invalidateQueries({ queryKey: ["me"] });
+            }, 500);
+          }
           else qc.invalidateQueries({ queryKey: ["me"] });
         }
         else onConnection(false);
@@ -266,6 +277,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     clearTimeout(nap);
     leave();
     unwatch();
+    clearInterval(held);
     clearTimeout(timer);
   };
 }

@@ -145,9 +145,9 @@ export function WorkList({ me }: { me: S["Me"] }) {
               <thead>
                 <tr>
                   {/* In a large window no wider than a long title is: the columns share what is left. */}
-                  <th className="min-[1900px]:w-[24%] min-[2800px]:w-[17%]">{t("work.col.title")}</th>
+                  <th className="min-[1900px]:w-[24%] min-[2800px]:w-[19%]">{t("work.col.title")}</th>
                   {ticketed && <th className="hidden lg:table-cell">{t("work.ticket")}</th>}
-                  <th className="hidden md:table-cell">{t("work.col.when")}</th>
+                  <th className="hidden md:table-cell min-[1900px]:w-[18%]">{t("work.col.when")}</th>
                   <th className="hidden lg:table-cell">{t("work.col.who")}</th>
                   <th className="hidden sm:table-cell">{t("work.col.racks")}</th>
                   <th className="hidden sm:table-cell sm:w-[180px]">{t("work.col.steps")}</th>

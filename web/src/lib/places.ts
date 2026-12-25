@@ -13,6 +13,8 @@ export function placesOf(name: string): Map<string, number> {
   } catch {
     // Nothing was kept, or the browser keeps nothing: going back begins at the top then.
   }
+  // The place that a tab begins at has one name for every address: typed anew, a page is not the one that was left.
+  if (!["reload", "back_forward"].includes((performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type ?? "")) places.delete("default");
   globalThis.addEventListener?.("pagehide", () => {
     try {
       sessionStorage.setItem(key, JSON.stringify([...places].slice(-MOST)));

@@ -254,13 +254,18 @@ function Shell({ me }: { me: S["Me"] }) {
   useEffect(() => {
     // One word of it is enough for all that is refused at a time.
     let at = -Infinity;
+    let gone = () => {};
     const told = () => {
       if (performance.now() - at < 8000) return;
       at = performance.now();
-      toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null)) } });
+      gone = toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null)) } });
     };
     window.addEventListener(signedOut, told);
-    return () => window.removeEventListener(signedOut, told);
+    return () => {
+      window.removeEventListener(signedOut, told);
+      // Whoever signs in now is.
+      gone();
+    };
   }, [qc, toast, t]);
 
   useEffect(() => {

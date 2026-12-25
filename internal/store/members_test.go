@@ -164,9 +164,8 @@ func TestGoneWithoutAWord(t *testing.T) {
 	if err := addSite(Leading(ctx, term), s[0], "Late"); !errors.Is(err, ErrLost) || !Gone(err) {
 		t.Errorf("what it does as the leader: %v", err)
 	}
-	if err := addSite(ctx, s[0], "North"); err != nil {
-		t.Errorf("what anyone may do: %v", err)
-	}
+	// Each of its connections was ended from the other side, and one that nobody has used since says so once.
+	until(t, "what anyone may do", func() bool { return addSite(ctx, s[0], "North") == nil })
 	now, _ := b.Term()
 	if err := addSite(Leading(ctx, now), s[1], "East"); err != nil {
 		t.Errorf("the leader: %v", err)

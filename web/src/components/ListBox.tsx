@@ -13,7 +13,7 @@ const takenOf = new Map<string, number>();
 
 export function ListBox({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const { key, pathname } = useLocation();
+  const { key, pathname, search } = useLocation();
   const [taken, setTaken] = useState(() => takenOf.get(pathname) ?? 288);
   useLayoutEffect(() => {
     const el = box.current;
@@ -37,6 +37,11 @@ export function ListBox({ children }: { children: ReactNode }) {
     return () => seen.disconnect();
   }, [pathname]);
   const back = useNavigationType() === "POP";
+  // Another filter, order or page of the list begins at its top; the same one with other columns stays where it is.
+  const rows = new URLSearchParams(search);
+  rows.delete("cols");
+  const of = rows.toString();
+  const was = useRef({ of, search });
   useLayoutEffect(() => {
     const el = box.current!;
     let returning = true;
@@ -45,15 +50,19 @@ export function ListBox({ children }: { children: ReactNode }) {
       returning = false;
       keep();
     };
-    const end = returnTo(el, (back && places.get(key)) || 0, over);
+    const same = was.current.of === of && was.current.search !== search;
+    const top = (back ? places.get(key) : same ? el.scrollTop : 0) ?? 0;
+    was.current = { of, search };
+    const end = returnTo(el, top, over);
     el.addEventListener("scroll", keep, { passive: true });
     return () => {
       el.removeEventListener("scroll", keep);
       // A list that is left before it was there again keeps its place.
-      returning = true;
+      const gone = returning;
       end();
+      if (gone) places.set(key, top);
     };
-  }, [key, back]);
+  }, [key, back, of, search]);
   // In a window too low for a list, the page scrolls instead of the list going to nothing.
   return (
     <div ref={box} className="overflow-auto" style={{ maxHeight: `max(240px, calc(100dvh - ${taken}px))` }}>

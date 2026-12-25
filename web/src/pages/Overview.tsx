@@ -182,7 +182,7 @@ export function Overview({ me }: { me: S["Me"] }) {
       {/* The example has its accounts and its devices: there is nothing to set up in it. */}
       {admin && !hasExample && <Guide o={d} />}
       {/* In a wide window the four panes of the middle stand in one row, and the day of power under them. */}
-      <div data-flow className="grid gap-4 lg:grid-cols-2 min-[2400px]:grid-cols-4">
+      <div data-flow className="grid gap-4 lg:grid-cols-2 min-[2440px]:grid-cols-4">
         <Vitals o={d} racks={rackList} />
         {roomsError ? (
           <section className="panel p-5 lg:col-span-full">
@@ -607,7 +607,7 @@ function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
           el.scrollIntoView({ block: "start" });
         }
       }}
-      className="panel scroll-mt-16 max-lg:order-1 lg:col-span-full min-[2400px]:order-1"
+      className="panel scroll-mt-16 max-lg:order-1 lg:col-span-full min-[2440px]:order-1"
     >
       <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 max-sm:pt-[14px] sm:pt-[13px] sm:pb-[11px]">
         {/* On one line of writing: they are of two sizes, and one is in a field. */}
@@ -690,7 +690,7 @@ const load = (r: Rack) => (r.weight_kg ?? 0) / r.max_weight_kg!;
 // list is as long as what is beside it as well. A row is 26 px, a part 55 with its line and its name; the first part
 // is a strip with its legend, and so are the kinds of devices beside the first list.
 export function ranked(w: number, room: number, deep: number): [number, number, number] {
-  if (w < 2400) return [4, 3, 3];
+  if (w < 2440) return [4, 3, 3];
   // In how many lines the legends stand: the states of the devices, and their kinds.
   const lines = w >= 2840 ? [2, 3] : [3, 5];
   const first = 30 + 12 + 26 * lines[0]! - 6;
@@ -710,7 +710,7 @@ export function ranked(w: number, room: number, deep: number): [number, number, 
 // as the styles have it (app.css, the grid under "overview.attention").
 const kindColumns = (w: number) => {
   const page = Math.min(w, 3200) - (w >= 1920 ? 64 : w >= 1024 ? 48 : 32);
-  const pane = (w >= 2400 ? (page - 48) / 4 : w >= 1024 ? (page - 16) / 2 : page) - 2;
+  const pane = (w >= 2440 ? (page - 48) / 4 : w >= 1024 ? (page - 16) / 2 : page) - 2;
   return pane >= 760 ? 3 : pane >= 460 ? 2 : 1;
 };
 
@@ -903,7 +903,7 @@ function OverviewSkeleton() {
     <div role="status" aria-live="polite">
       <span className="sr-only">{t("loading")}</span>
       <PageHead title={t("overview.title")} />
-      <div className="grid gap-4 lg:grid-cols-2 min-[2400px]:grid-cols-4">
+      <div className="grid gap-4 lg:grid-cols-2 min-[2440px]:grid-cols-4">
         {/* The four figures, each with its picture under it. */}
         <section className="panel @container overflow-hidden lg:col-span-full">
           <ul className={`-mr-px -mb-px grid ${evenly(4).grid}`}>
@@ -1047,7 +1047,7 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
 
 // legend is the grid of a tile's list of names and counts: as many columns as the tile has room for, up to three. Where the
 // four panes stand in one row the narrow ones have the height for two.
-const legend = "grid gap-x-6 gap-y-1.5 @min-[320px]:grid-cols-2 max-[2400px]:@min-[520px]:grid-cols-3 @min-[640px]:grid-cols-3";
+const legend = "grid gap-x-6 gap-y-1.5 @min-[320px]:grid-cols-2 max-[2440px]:@min-[520px]:grid-cols-3 @min-[640px]:grid-cols-3";
 
 // Part is a second breakdown in a tile: a line over it, its name (a link when it has a list of
 // its own), and what it holds. 12 px between the line and the name, as between any two parts.

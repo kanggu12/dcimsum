@@ -257,7 +257,7 @@ function End({ end, differs }: { end: S["CableEnd"]; differs?: string }) {
     // On a phone the port is a line under its device: side by side, the B end and the cable's status
     // ran out over the table's edge.
     <span className="flex items-center gap-x-2 max-sm:flex-wrap max-sm:py-1.5">
-      <Link to={`/devices/${end.device_id}`} className="font-medium hover:underline max-sm:w-full" onClick={(e) => e.stopPropagation()}>
+      <Link to={`/devices/${end.device_id}`} title={end.device_name} className="max-w-[320px] truncate font-medium hover:underline max-lg:max-w-[190px] max-sm:w-full max-sm:max-w-[34vw]" onClick={(e) => e.stopPropagation()}>
         {end.device_name}
       </Link>
       <span className={`mono ${differs ? "text-warn" : "text-ink-2"}`}>{end.port}</span>

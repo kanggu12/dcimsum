@@ -215,6 +215,7 @@ export default async function (t) {
   // Where the window was: a page begins at its top, and going back goes to the place, in a list that scrolls by itself too.
   await t.step("where it was", async () => {
     await user(api, "vic", "viewer");
+    await api.post("/fields", { key: "cost_center", name: "Cost Center", kind: "text", unit: "", description: "", targets: ["device"], choices: [] });
     const { page } = await t.open("vic", "/devices", { ctx: { viewport: { width: 1280, height: 420 } } });
     await page.locator("main tbody tr a").first().waitFor();
     await sleep(600);
@@ -244,6 +245,19 @@ export default async function (t) {
     await page.goBack();
     await page.getByRole("heading", { name: "Devices", exact: true }).waitFor();
     await t.check("also after the page was read again", await waitFor(async () => (await at()) === was, 4000), `${was}, and ${await at()}`);
+    // With other columns it stays where it is.
+    await page.evaluate(() => void document.querySelector("main table").parentElement.scrollTo(0, 700));
+    await sleep(200);
+    await page.getByRole("button", { name: "Columns and filters" }).click();
+    await page.getByRole("checkbox", { name: "Column Cost Center" }).check();
+    await waitFor(() => page.url().includes("cols="), 3000);
+    await sleep(300);
+    await t.check("with another column the list stays where it is", page.url().includes("cols=") && (await at()).endsWith(" and 700"), `${page.url()} ${await at()}`);
+    // An address typed anew begins at the top.
+    await page.goto(`${t.base}/devices`);
+    await page.locator("main tbody tr a").first().waitFor();
+    await sleep(800);
+    await t.check("an address that is typed begins at the top", (await at()) === "0 and 0", await at());
     // Two presses on a word are one page to go back through.
     const deep = await page.evaluate(() => history.length);
     const b = await word(page, "Racks").boundingBox();

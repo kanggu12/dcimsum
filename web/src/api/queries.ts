@@ -31,14 +31,18 @@ export function forgetAll() {
 
 // Signing out, or a session that ended, shows the sign-in page wherever the user was, but for a form or a plan that is not
 // saved: the notice that offers to sign in again asks about that first (App.tsx).
+let whose: number | undefined;
 queryClient.getQueryCache().subscribe((e) => {
-  // Who signs in where the session of another ended finds nothing of theirs. The same person goes on where they were.
+  // Who signs in where the session of another ended finds nothing of theirs. The same person goes on where they were. What
+  // was fetched is this tab's, and what was looked at last the browser's, which another tab may have cleared already.
   if (e.type === "updated" && e.query.queryKey[0] === "me" && e.action.type === "success") {
     const id = (e.query.state.data as S["Me"] | null | undefined)?.user.id;
     if (id === undefined) return;
+    if (whose !== undefined && whose !== id) forgetAll();
     const last = recall("person");
-    if (last !== null && last !== String(id)) forgetAll();
+    if (last !== null && last !== String(id)) forgetSeen();
     keep("person", String(id));
+    whose = id;
   }
   if (e.type === "updated" && e.action.type === "error") {
     const err = e.action.error;

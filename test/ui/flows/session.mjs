@@ -153,10 +153,16 @@ export default async function (t) {
     await again.click();
     await page.getByRole("alertdialog").getByRole("button", { name: /Leave/ }).click();
     await page.getByLabel("User name").waitFor();
-    // Somebody else at the same window, who may see one room.
+    // Somebody else at the same browser, who may see one room, first in another tab.
     const { items } = await api.get("/rooms");
     const other = await api.post("/rooms", { site_id: items[0].site_id, name: "Apart", width_mm: 6000, depth_mm: 6000, tile_mm: 600, description: "" });
     await api.post("/users", { username: "apart", display_name: "", password: t.password, role: "viewer", locale: "en", everywhere: false, places: [{ room_id: other.id, role: "viewer" }] });
+    const second = await ctx.newPage();
+    await second.goto(t.base + "/");
+    await second.getByLabel("User name").fill("apart");
+    await second.getByLabel("Password", { exact: true }).fill(t.password);
+    await second.keyboard.press("Enter");
+    await second.getByRole("button", { name: "Your account" }).waitFor();
     await page.getByLabel("User name").fill("apart");
     await page.getByLabel("Password", { exact: true }).fill(t.password);
     await page.keyboard.press("Enter");

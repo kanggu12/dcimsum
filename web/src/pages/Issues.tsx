@@ -258,7 +258,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       {operator && (
                         <td className="!pr-2.5">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
                       )}
-                      <td className="hidden sm:table-cell">
+                      <td className="hidden max-w-[200px] truncate sm:table-cell 2xl:max-w-[320px]" title={ofIssue(i)}>
                         {/* A fault of a rack, such as a check due, has the rack where a device stands, and one of the
                             installation dcimsum. */}
                         <Led to={placePath(i, me)} className={`font-medium ${!i.device_id && i.rack_id ? "mono" : ""}`}>

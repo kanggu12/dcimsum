@@ -440,8 +440,9 @@ export function Confirm({
 type Action = { label: string; run: () => void };
 // warn is news that went partly wrong, or waits for someone: amber, read as long as a failure.
 type Toast = { id: number; text: ReactNode; tone: "ok" | "bad" | "warn" | "info"; action?: Action };
-type Push = (text: ReactNode, tone?: Toast["tone"], opts?: { action?: Action }) => void;
-const ToastCtx = createContext<Push>(() => {});
+// It gives back what takes the note away again, for one that is no longer true.
+type Push = (text: ReactNode, tone?: Toast["tone"], opts?: { action?: Action }) => () => void;
+const ToastCtx = createContext<Push>(() => () => {});
 export const useToast = () => useContext(ToastCtx);
 
 // ToastSlot is where in the header a toast may go: the bar, its free room, and the first and
@@ -503,6 +504,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     // A new note takes the place of the one showing, but a failure still showing is not pushed
     // out by news that is not one: the news waits for it.
     setQueue((q) => (heavy(q[0]?.tone) && !heavy(tone) ? [...q, t] : [t, ...q.slice(1)]));
+    return () => setQueue((q) => q.filter((x) => x.id !== t.id));
   }, []);
   // shown is when the note now showing came up.
   const shown = useRef(0);

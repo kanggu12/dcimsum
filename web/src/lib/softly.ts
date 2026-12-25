@@ -22,6 +22,8 @@ export function pageOf(path: string) {
 export function softly(router: Router): Router {
   const subscribe = router.subscribe.bind(router);
   const places = placesOf("window");
+  // Where the window is on its way back to, until it is there.
+  let bound: number | undefined;
   let returning = () => {};
   router.subscribe = (tell) => {
     // What the page shows, and the newest there is to show.
@@ -32,7 +34,7 @@ export function softly(router: Router): Router {
       newest = undefined;
       const from = shown;
       shown = state.location;
-      if (shown.key !== from.key) places.set(from.key, window.scrollY);
+      if (shown.key !== from.key) places.set(from.key, bound ?? window.scrollY);
       const back = state.historyAction === "POP" && shown.key !== from.key;
       returning();
       const another = pageOf(inside(shown.pathname)) !== pageOf(inside(from.pathname));
@@ -41,7 +43,10 @@ export function softly(router: Router): Router {
       if (!back) window.scrollTo(0, 0);
       tell(state, { ...opts, flushSync: true });
       // And back to a place once the page is as long as it was.
-      if (back && !shown.hash) returning = returnTo(document.scrollingElement!, places.get(shown.key) ?? 0);
+      if (back && !shown.hash) {
+        bound = places.get(shown.key) ?? 0;
+        returning = returnTo(document.scrollingElement!, bound, () => (bound = undefined));
+      }
     };
     return subscribe((...args) => {
       const waits = !!newest;
@@ -52,11 +57,12 @@ export function softly(router: Router): Router {
       else cross(show, "page");
     });
   };
-  // The second press of a double click goes to the page that the first one goes to, and was one more to go back through.
+  // The second press of a double click on a word of the menu goes to the page that the first one goes to, and was one more
+  // to go back through.
   window.addEventListener(
     "click",
     (e) => {
-      const a = e.detail > 1 && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      const a = e.detail > 1 && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("header a[href]") : null;
       const { pathname, search } = router.state.navigation.location ?? router.state.location;
       if (a && a.origin === location.origin && a.pathname + a.search === pathname + search) e.preventDefault();
     },

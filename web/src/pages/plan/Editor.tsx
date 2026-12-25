@@ -1992,14 +1992,14 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
   // then, it lay over the room's far corner.
-  const showMini = !in3d && !!room && !!view && !narrow && (floor.room.w * view.s > size.w || floor.room.d * view.s > size.h - 76 - 48);
+  const showMini = !in3d && !!room && !!view && !narrow && (floor.room.w * view.s > size.w || floor.room.d * view.s > size.h - (lying ? 0 : 76 + 48));
   // The toolbar folds by its own width, not by where the side panel goes: a tablet has room for one
   // line. Editing has more tools: on a tablet two lines of them, and beside the panel of a laptop
   // one line with two of them as signs alone.
-  const slim = editing ? narrow : size.w < 640 || lying;
+  const slim = editing ? narrow : size.w < 640 || (lying && size.w < 1000);
   // Looking, the same where a small laptop's panel stands open: as words, Edit plan went to a line
   // of its own under the rest.
-  const tight = editing ? narrow || frameW - PANEL < 980 : size.w < 900;
+  const tight = editing ? narrow || frameW - PANEL < 980 : size.w < 900 || lying;
   // Narrower still, as beside the panel of a small tablet: without the zoom in numbers, and with less of the name.
   const snug = !editing && !slim && size.w < 740;
   // Beside the panel of a small laptop the edit tools are two lines, broken where one group ends:

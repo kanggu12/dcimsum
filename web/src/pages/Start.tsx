@@ -17,6 +17,7 @@ import { ReadyStep } from "./setup/ReadyStep";
 import { setRest, useRest, type Begun } from "./setup/rest";
 import { RoomStep } from "./setup/RoomStep";
 import { base } from "../lib/base";
+import { useTitled } from "../lib/title";
 
 // foot is a line under the card, outside it: a note about the form rather than part of it. The
 // card hangs from a fixed height, 12% of the window down: set in the middle, the mark and the
@@ -29,6 +30,7 @@ import { base } from "../lib/base";
 // over the card.
 function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode; aside?: ReactNode; pane?: ReactNode }) {
   const { t } = useT();
+  const head = useTitled<HTMLHeadingElement>();
   return (
     <div className="flex min-h-dvh">
       <div className="glass relative hidden w-[38%] !bg-[var(--glass-thin)] max-w-[560px] flex-none flex-col justify-between border-y-0 border-l-0 p-12 lg:flex">
@@ -57,11 +59,11 @@ function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; 
             {aside ? (
               <div className="mb-5 flex items-center gap-4">
                 {/* A step smaller on a phone, where the box beside it left room for half of it. */}
-                <h1 className="min-w-0 flex-1 font-sans text-[15px] leading-7 sm:text-[20px]">{title}</h1>
+                <h1 ref={head} className="min-w-0 flex-1 font-sans text-[15px] leading-7 sm:text-[20px]">{title}</h1>
                 {aside}
               </div>
             ) : (
-              <h1 className="mb-5 font-sans text-[20px] leading-7">{title}</h1>
+              <h1 ref={head} className="mb-5 font-sans text-[20px] leading-7">{title}</h1>
             )}
             {children}
           </div>

@@ -11,6 +11,7 @@ import { SkText, SkeletonPanel } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { useMatch } from "../../lib/match";
 import { labelsPath, over } from "../../lib/work";
+import { useTitle } from "../../lib/title";
 import { useDoStep } from "./DoStep";
 import { Gone, StepBody, useOrder } from "./Order";
 import { Preview } from "./Preview";
@@ -117,6 +118,8 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const [showRack, setShowRack] = useState(false);
   // On a phone the buttons beside Done are their arrows alone, as icon buttons are elsewhere.
   const phone = useMatch("(max-width: 639.98px)");
+
+  useTitle(q.data && `${q.data.title} - ${t("nav.work")}`);
 
   if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
   const back = (

@@ -81,10 +81,10 @@ function useUnder(row: RefObject<HTMLElement | null>, some: boolean): boolean {
       const buttons = [...actions.children].map((c) => c.getBoundingClientRect().width).filter((w) => w > 0);
       const wide = buttons.reduce((a, w) => a + w + 12, -12);
       // The title as long as it is, of which a name that is cut says only a part.
-      const words = document.createRange();
-      words.selectNodeContents(h1);
+      // Of its words and signs, and not of the boxes around them, which are as wide as their line.
+      const [from, to] = [h1.getBoundingClientRect().left, inkEnd(h1)];
       const cut = [...h1.querySelectorAll<HTMLElement>("*")].reduce((a, e) => Math.max(a, getComputedStyle(e).textOverflow === "ellipsis" ? e.scrollWidth - e.clientWidth : 0), 0);
-      const title = Math.min(MOST_TITLE, Math.max(240, words.getBoundingClientRect().width + cut));
+      const title = Math.min(MOST_TITLE, Math.max(240, to - from + cut));
       setUnder(box.clientWidth < wide + 24 + title);
     };
     read();
@@ -94,6 +94,19 @@ function useUnder(row: RefObject<HTMLElement | null>, some: boolean): boolean {
     return () => ro.disconnect();
   }, [row, some]);
   return under;
+}
+// inkEnd is where the last word or sign of a heading ends at the right.
+function inkEnd(head: Element): number {
+  let end = 0;
+  const words = document.createRange();
+  const walk = (at: Node) => {
+    if (at.nodeType === Node.TEXT_NODE) words.selectNodeContents(at);
+    else if (at instanceof Element && !at.childNodes.length) words.selectNode(at);
+    else return at.childNodes.forEach(walk);
+    end = Math.max(end, words.getBoundingClientRect().right);
+  };
+  walk(head);
+  return end;
 }
 // A longer name than this is cut beside the actions too.
 const MOST_TITLE = 420;
@@ -114,7 +127,7 @@ export function Moment({ at, long }: { at: string; long?: boolean }) {
 export function Under({ to, of, waiting, children }: { to: string; of: string; waiting?: boolean; children?: ReactNode }) {
   return (
     <span className="[overflow-wrap:anywhere]">
-      <Link to={to} className="font-normal text-ink-3 hover:text-ink">
+      <Link to={to} data-up="" className="font-normal text-ink-3 hover:text-ink">
         {of}
       </Link>
       {/* Not a slash: a network's own name ends in one ("/24"). */}

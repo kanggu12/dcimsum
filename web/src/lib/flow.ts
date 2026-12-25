@@ -27,6 +27,8 @@ const FAR = 8;
 const near = (v: number) => Math.max(-12, Math.min(12, v));
 // What the page draws anew for its new width can come a moment after it.
 const AFTER = 250;
+// Where a frame takes longer than that, it is with the next look all the same.
+const SLOW = 2000;
 // A list of hundreds is not made of panes.
 const MOST = 80;
 
@@ -73,7 +75,8 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
     let seen: Seen = { spots: new Map(), cells: new Map() };
     // Of the window with its scroll bar: one that comes with the rows of a page moves nothing to another place.
     let width = window.innerWidth;
-    let changed = -AFTER;
+    let changed = -SLOW;
+    let looks = 0;
     // How much wider or narrower it got the last time: the second of two columns goes to the side with the window, and the
     // second of four, which becomes the second of two, by far more than that.
     let step = 0;
@@ -133,13 +136,14 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
     const look = () => {
       const now = performance.now();
       const wide = window.innerWidth;
+      looks = wide === width ? looks + 1 : 0;
       if (wide !== width) [changed, step] = [now, Math.abs(wide - width)];
       width = wide;
       const { panes, figures } = read();
       const was = seen;
       const all = [...panes, ...figures];
       seen = { spots: new Map(all.map((i) => [i.key, { x: i.at.x, y: i.at.y, high: i.at.h }])), cells: new Map(all.map((i) => [i.key, i.cells.join()])) };
-      if (now - changed >= AFTER || still.matches) return;
+      if (now - changed >= (looks < 2 ? SLOW : AFTER) || still.matches) return;
       const leapt = (i: (typeof all)[number]) => (was.cells.get(i.key) ?? i.cells.join()) !== i.cells.join();
       // What a page draws anew comes a frame after its new width: a pane that is on its way by then goes on from where it
       // is seen to the place that it has now.
