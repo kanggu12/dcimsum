@@ -62,7 +62,7 @@ func TestEveryTableHasARule(t *testing.T) {
 		}
 	}
 	for name, r := range tableRules {
-		if !slices.Contains(have, name) && !slices.Contains([]string{"my_rooms", "my_racks", "named_racks", "my_devices", "room_racks", "both_ends", "all_quiet", "room_checks", "shared_pdus", "short_names", "spare_moves"}, name) {
+		if !slices.Contains(have, name) && !slices.Contains([]string{"my_rooms", "my_racks", "named_racks", "my_devices", "room_racks", "both_ends", "all_quiet", "room_checks", "short_names", "spare_moves"}, name) {
 			t.Errorf("scope.go has a rule for %s, which is no table", name)
 		}
 		for col := range r.empty {
