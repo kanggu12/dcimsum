@@ -180,6 +180,21 @@ type Hall = { id: number; name: string; racks: Rack[] };
 const CHARS = 16;
 const shortened = (name: string) => (name.length > CHARS ? `…${name.slice(1 - CHARS)}` : name);
 
+// standing is in how many columns the racks stand in a drawing so wide, and how many machines a line of one has: widest is
+// the most that a rack has. A cell is 15 px wide at the least: with more machines in a rack its row takes two lines.
+export function standing(width: number, racks: number, widest: number, label: number, gap: number): { cols: number; inRow: number } {
+  const most = Math.max(1, Math.floor((width + gap) / (label + 6 * 18 + gap)));
+  const rowOf = (cols: number) => Math.min(widest, Math.max(1, Math.floor(((width - (cols - 1) * gap) / cols - label + 3) / 18)));
+  const wished = Math.min(most, racks <= 10 ? 1 : racks <= 32 ? 2 : racks <= 72 ? 3 : 4);
+  // A column less where every rack then has its machines in one line: in two lines each, a cell or two hung under it. Not
+  // where the drawing gets longer than a window by that, as with fifty racks of which one is full of small machines.
+  let cols = wished;
+  while (cols > 1 && rowOf(cols) < widest && Math.ceil(racks / (cols - 1)) <= TALL) cols--;
+  if (rowOf(cols) < widest) cols = wished;
+  return { cols, inRow: rowOf(cols) };
+}
+const TALL = 24;
+
 // Racks is every machine as a cell in the row of its rack, all cells of one size, so that the eye goes along a rack and
 // down a column alike. The racks stand in as many columns as keep the drawing about as high as the ranking beside it.
 function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hall[]; value: (r: Row) => number | null; shade: (v: number) => Shade; text: (v: number) => string; over?: number; onOver: (r: Row | null) => void; onOpen: (r: Row) => void }) {
@@ -194,15 +209,7 @@ function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hal
   const GAP = 28;
   // Wider than this a cell alone in its rack reads as a bar, and its shade as nothing.
   const WIDE = 44;
-  // A cell is 15 px wide at the least: with more machines in a rack its row takes two lines.
-  const most = Math.max(1, Math.floor((width + GAP) / (LABEL + 6 * 18 + GAP)));
-  const rowOf = (cols: number) => Math.min(widest, Math.max(1, Math.floor(((width - (cols - 1) * GAP) / cols - LABEL + 3) / 18)));
-  const wished = Math.min(most, racks <= 10 ? 1 : racks <= 32 ? 2 : racks <= 72 ? 3 : 4);
-  // One column less where every rack then has its machines in one line: in two lines each, a cell or two hung under it.
-  let cols = wished;
-  while (cols > 1 && rowOf(cols) < widest) cols--;
-  if (rowOf(cols) < widest) cols = wished;
-  const inRow = rowOf(cols);
+  const { cols, inRow } = standing(width, racks, widest, LABEL, GAP);
   const lines = Math.ceil(racks / cols) * Math.ceil(widest / inRow);
   const high = lines <= 9 ? 30 : lines <= 13 ? 22 : 16;
   return (
