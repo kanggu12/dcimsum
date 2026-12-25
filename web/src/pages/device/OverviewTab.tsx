@@ -21,6 +21,7 @@ import { kgText } from "../../lib/weight";
 import { bySNMP, hasWay, isPassive, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
 import { CheckFinding } from "../rack/Checked";
 import { BmcPage } from "../../components/BmcPage";
+import { behindHosts } from "../../lib/bmc";
 import { Knock } from "./Knock";
 import { PanelPairs } from "./NetworkTab";
 import { Now } from "./Now";
@@ -90,7 +91,7 @@ export function OverviewTab() {
       key: "address",
       label: t("device.host_ip"),
       rec: d.host_ip && (
-        <Copyable className="mono" text={d.host_ip} extra={hasWay(d, "ssh") && <ShellCopy device={d} operator={operator} />}>
+        <Copyable className="mono" text={d.host_ip} wraps={d.gateways.some((g) => g.host)} extra={hasWay(d, "ssh") && <ShellCopy device={d} operator={operator} />}>
           {d.host_ip}
           {d.ssh_port !== 22 && <span className="text-ink-3">:{d.ssh_port}</span>}
         </Copyable>
@@ -103,7 +104,7 @@ export function OverviewTab() {
       label: t("device.bmc_address"),
       rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && (
         // The machine's own page is beside its address: the next thing one does with it.
-        <Copyable className="mono" text={d.bmc_address} extra={<BmcPage device={d} />} />
+        <Copyable className="mono" text={d.bmc_address} wraps={behindHosts(d)} extra={<BmcPage device={d} />} />
       ),
       seen: typeof bmcIP === "string" && bmcIP ? <Copyable className="mono" text={bmcIP} /> : null,
     }]),

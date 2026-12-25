@@ -42,10 +42,10 @@ tar -c -C "$work" dcimsum pretend flows netbox.mjs opendcim.mjs vault.mjs opendc
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" -e LAB="${LAB-}" -e PART="${PART-}" -e SLOW="${SLOW-}" -e BROWSER="${BROWSER-}" -e AGAIN="${AGAIN-}" \
   ${NET:+--network "$NET"} \
-  mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
+  mcr.microsoft.com/playwright:v1.66.1-noble sh -c '
     set -e
     mkdir /w && cd /w && tar -x
-    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >/dev/null 2>&1
+    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.66.1 >/dev/null 2>&1
     mkdir -p /w/out
     # The log goes to the terminal as it is written and into the folder that comes back.
     node flows/run.mjs 2>&1 | tee /w/out/log.txt >&2 || true

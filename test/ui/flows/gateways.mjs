@@ -93,7 +93,10 @@ export default async function (t) {
       await s.getByRole("button", { name: "Add a host" }).click();
       await t.check("path: a host after the gateway has to be whole", await s.getByRole("button", { name: "Save" }).isDisabled());
       await s.getByRole("button", { name: "Remove" }).click();
-      await t.check("path: and none at all is a path too", (await s.getByRole("button", { name: "Remove" }).count()) === 0 && await s.getByRole("button", { name: "Save" }).isEnabled());
+      // With the host gone again there is nothing to save, until something else is changed.
+      await t.check("path: put back as it was, there is nothing to save", (await s.getByRole("button", { name: "Remove" }).count()) === 0 && await s.getByRole("button", { name: "Save" }).isDisabled());
+      await s.getByLabel("Name", { exact: true }).fill("Into plant 2");
+      await t.check("path: and none at all is a path too", await s.getByRole("button", { name: "Save" }).isEnabled());
       await page.keyboard.press("Escape");
       if (await box(page).count()) await box(page).getByRole("button", { name: /Leave/ }).click();
       await s.waitFor({ state: "detached" });

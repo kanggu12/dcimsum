@@ -26,10 +26,10 @@ status=0
 tar -c -C "$work" site flows demo.mjs serve.mjs | docker run --rm -i \
   --security-opt no-new-privileges --memory 6g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e BROWSER="${BROWSER-}" -e ONLY="${ONLY-}" \
-  mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
+  mcr.microsoft.com/playwright:v1.66.1-noble sh -c '
     set -e
     mkdir /w && cd /w && tar -x
-    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.60.0 >/dev/null 2>&1
+    npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund playwright@1.66.1 >/dev/null 2>&1
     mkdir -p /w/out
     node demo.mjs 2>&1 | tee /w/out/log.txt >&2 || true
     grep -q "^demo: .* 0 failed" /w/out/log.txt || touch /w/out/FAILED

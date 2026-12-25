@@ -53,16 +53,17 @@ func (s *Server) updateGateway(ctx context.Context, tx *sql.Tx, id, version int6
 		return err
 	}
 	var own *model.AccessPath
+	taken := false
 	for i := range paths {
 		p := &paths[i]
-		if strings.EqualFold(p.Name, after.Name) {
-			return nil
-		}
+		// Looked at first: a name that is written with other letters, large or small, is its own one still.
 		if p.Name == before.Name && p.GatewayID != nil && *p.GatewayID == id && len(p.Hops) == 0 {
 			own = p
+		} else if strings.EqualFold(p.Name, after.Name) {
+			taken = true
 		}
 	}
-	if own == nil {
+	if own == nil || taken {
 		return nil
 	}
 	renamed := own.AccessPathInput

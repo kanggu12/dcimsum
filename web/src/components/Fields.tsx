@@ -1,6 +1,6 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
 import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { ServerWords } from "./Bits";
 import { withCode } from "./Code";
@@ -259,11 +259,22 @@ export function Toggle({ checked, onChange, label, id }: { checked: boolean; onC
   );
 }
 
+// Typing is told of fields that hold something which is not in their form yet, one more or one less.
+export const Typing = createContext<(by: 1 | -1) => void>(() => {});
+
 // TagInput edits a list of short words: Enter or a comma adds one, Backspace on an empty field
 // takes the last one away. With whole, a comma is a part of what is typed, as in the names of a
 // directory.
 export function TagInput({ id, value, onChange, placeholder, whole }: { id?: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string; whole?: boolean }) {
   const [text, setText] = useState("");
+  // A word that is not among the tags yet is a change of the form all the same: Save takes it along.
+  const typing = useContext(Typing);
+  const has = text.trim() !== "";
+  useEffect(() => {
+    if (!has) return;
+    typing(1);
+    return () => typing(-1);
+  }, [has, typing]);
   const add = () => {
     const tags = (whole ? [text] : text.split(","))
       .map((s) => s.trim())

@@ -42,11 +42,11 @@ mv "$work/server.wasm.xz" "$work/example.db.xz" "$work/wasm_exec.js" "$work/src/
 tar -c -C "$work/src" . | docker run --rm -i \
   --security-opt no-new-privileges --memory 8g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e BASE="${BASE-/dcimsum}" \
-  mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
+  mcr.microsoft.com/playwright:v1.66.1-noble sh -c '
     set -e
     mkdir /src && cd /src && tar -x
     cd web
-    { npm ci --no-audit --no-fund && npm install --no-save --no-audit --no-fund playwright@1.60.0; } >&2
+    { npm ci --no-audit --no-fund && npm install --no-save --no-audit --no-fund playwright@1.66.1; } >&2
     { npm run gen && npm run build; } >/tmp/build.log 2>&1 || { cat /tmp/build.log >&2; exit 1; }
     node demo/site.mjs /src/server /src/site >&2
     tar -c -C /src/site .
