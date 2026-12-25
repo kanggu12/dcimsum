@@ -235,7 +235,7 @@ function KeyTable({
 function FingerprintPair({ trusted, offered, when, className = "" }: { trusted: string; offered: string; when: string; className?: string }) {
   const { t } = useT();
   return (
-    <div className={`grid grid-cols-[116px_minmax(0,400px)] items-baseline gap-x-3 gap-y-1 ${className}`}>
+    <div className={`grid items-baseline gap-x-3 gap-y-1 sm:grid-cols-[116px_minmax(0,400px)] ${className}`}>
       <span className="text-xs text-ink-3">{t("access.fp.trusted")}</span>
       <Halves value={trusted} />
       <span className="text-xs text-ink-3">{t("access.fp.offered", { when })}</span>
