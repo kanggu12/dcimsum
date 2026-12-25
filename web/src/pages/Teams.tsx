@@ -11,7 +11,7 @@ import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useTeams } from "../components/Teams";
 import { useT } from "../i18n";
-import { kwText } from "../lib/facts";
+import { kwTenths } from "../lib/facts";
 import { narrow } from "../lib/where";
 import { TeamPage } from "./teams/Team";
 import { TeamForm } from "./teams/TeamForm";
@@ -96,7 +96,7 @@ function List({ me }: { me: S["Me"] }) {
                       <td className="hidden md:table-cell">
                         <Units team={x} />
                       </td>
-                      <td className="num mono hidden sm:table-cell">{x.power_w != null ? kwText(locale, x.power_w) : <span className="text-ink-3">-</span>}</td>
+                      <td className="num mono hidden sm:table-cell">{x.power_w != null ? kwTenths(locale, x.power_w) : <span className="text-ink-3">-</span>}</td>
                       <td>
                         <Health team={x} />
                       </td>
