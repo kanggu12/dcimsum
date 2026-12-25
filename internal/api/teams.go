@@ -164,29 +164,33 @@ func (s *Server) registerAssign(api huma.API, tag string) {
 					return err
 				}
 			}
-			var was, is []any
-			for _, id := range in.Body.Devices {
-				before, err := s.store.GetDevice(ctx, store.Seen(tx), id)
-				if err != nil {
-					return err
-				}
-				if same(before.TeamID) {
-					if err := s.store.MayChange(ctx, tx, "devices", id); err != nil {
+			before, err := s.store.GetDevices(ctx, store.Seen(tx), uniq(in.Body.Devices))
+			if err != nil {
+				return err
+			}
+			var changed []model.Device
+			var ids []int64
+			for _, d := range before {
+				if same(d.TeamID) {
+					if err := s.store.MayChange(ctx, tx, "devices", d.ID); err != nil {
 						return err
 					}
 					continue
 				}
-				d := before.DeviceInput
-				d.TeamID = team
-				if err := s.store.UpdateDevice(ctx, tx, id, before.Version, &d, true); err != nil {
+				to := d.DeviceInput
+				to.TeamID = team
+				if err := s.store.UpdateDevice(ctx, tx, d.ID, d.Version, &to, true); err != nil {
 					return err
 				}
-				after, err := s.store.GetDevice(ctx, store.Seen(tx), id)
-				if err != nil {
-					return err
-				}
-				b, a := changedFields(before, after)
-				was, is, devices = append(was, b), append(is, a), append(devices, *after)
+				changed, ids = append(changed, d), append(ids, d.ID)
+			}
+			if devices, err = s.store.GetDevices(ctx, store.Seen(tx), ids); err != nil {
+				return err
+			}
+			var was, is []any
+			for i := range devices {
+				b, a := changedFields(&changed[i], &devices[i])
+				was, is = append(was, b), append(is, a)
 			}
 			if len(devices) == 0 {
 				return nil

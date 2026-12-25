@@ -370,6 +370,31 @@ func (s *Store) GetDevice(ctx context.Context, q querier, id int64) (*model.Devi
 	return &out[0], nil
 }
 
+// GetDevices are several devices, in the order of their ids. A change of many reads them at once, before it and after: one
+// after the other they took a quarter of its time, for which everybody else who saves something waits.
+func (s *Store) GetDevices(ctx context.Context, q querier, ids []int64) ([]model.Device, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	found, _, err := s.ListDevices(ctx, q, DeviceFilter{IDs: ids})
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[int64]int, len(found))
+	for i := range found {
+		at[found[i].ID] = i
+	}
+	out := make([]model.Device, len(ids))
+	for i, id := range ids {
+		j, ok := at[id]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		out[i] = found[j]
+	}
+	return out, nil
+}
+
 // GetStoredDevice is a device as it is stored, without the names, the glance at collection and
 // the disagreements GetDevice adds: for comparing it with what a file says. Adding them for each
 // device of a file took 2.4 s of the preview of 20,000 devices, all of it holding the write.
