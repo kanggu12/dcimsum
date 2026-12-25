@@ -202,7 +202,7 @@ jobs:
           retention-days: 7
 
   docs:
-    name: third-party notices
+    name: third-party notices, and the release that the guides name
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -220,6 +220,9 @@ jobs:
       # The notices ship with every release: they must list what it is built from now.
       - name: third-party notices are current
         run: make notices && git diff --exit-code docs/THIRD_PARTY_NOTICES.md
+      # A command that names an older release installs the older one.
+      - name: the guides, the badge and the chart name the newest release
+        run: sh scripts/versions.sh
 
   chart:
     name: Helm chart
