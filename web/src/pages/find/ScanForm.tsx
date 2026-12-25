@@ -13,6 +13,7 @@ import { useToast } from "../../components/Layer";
 import { useWatchJob } from "../../components/Watch";
 import { useT } from "../../i18n";
 import { credentialOf, tidy, wayOf, type Way } from "../../lib/found";
+import { toLook } from "../../lib/gateway";
 
 type Form = { targets: string; ssh: Way; bmc: Way; path: number | null; port: string };
 const blank: Form = { targets: "", ssh: "look", bmc: "look", path: null, port: "22" };
@@ -50,8 +51,12 @@ export function ScanForm({ scan, ready, running, primary, prefill, path }: { sca
   // The networks on record, to look through with one press. One of more than a /20 is not offered:
   // a look through it takes long, and is asked for by writing it.
   const networks = useQuery({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) });
-  const near = (networks.data?.items ?? []).filter((p) => p.size <= 4096).slice(0, 8);
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
+  // From a gateway it is those that this one goes to.
+  const begins = paths.data?.items.find((p) => p.id === f.path)?.gateway_id;
+  const gateways = useQuery({ queryKey: ["gateways"], queryFn: () => call(api.GET("/gateways")), enabled: !!begins });
+  const recorded = networks.data?.items ?? [];
+  const near = (begins ? toLook(gateways.data?.items.find((g) => g.id === begins)?.networks ?? [], recorded) : recorded.filter((p) => p.size <= 4096)).slice(0, 8);
   // A credential whose secret was never given, or was emptied, signs in to nothing.
   const usable = (kinds: string[]) => (credentials.data?.items ?? []).filter((c) => kinds.includes(c.kind) && c.has_secret);
   const ways = (kinds: string[]): Option<Way>[] => [
@@ -163,9 +168,9 @@ export function ScanForm({ scan, ready, running, primary, prefill, path }: { sca
             own, and under the whole row where it does not. */}
         {near.length > 0 && !running && (
           <div className="col-span-full flex flex-wrap items-center gap-2.5 xl:order-last">
-            <span className="mr-1 text-ink-3 max-sm:w-full">{t("find.networks")}</span>
+            <span className="mr-1 text-ink-3 max-sm:w-full">{t(begins ? "find.networks.gateway" : "find.networks")}</span>
             {near.map((p) => (
-              <button key={p.id} type="button" className="btn btn-sm" aria-pressed={f.targets.trim() === p.cidr} onClick={() => set("targets", p.cidr)}>
+              <button key={p.cidr} type="button" className="btn btn-sm" aria-pressed={f.targets.trim() === p.cidr} onClick={() => set("targets", p.cidr)}>
                 <span className="relative top-px flex items-baseline gap-2">
                   <span className="mono">{p.cidr}</span>
                   {p.name && <span className="max-w-[160px] truncate font-normal text-ink-2">{p.name}</span>}

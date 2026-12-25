@@ -173,7 +173,7 @@ export function CableForm({ cable, from, sees: first, show, onClose }: { cable?:
 
   const end = (side: "a" | "b") => (
     <>
-      <Field label={t(`cables.end.${side}`)} error={fe(`${side}.device_id`)} optional={side === "b"}>
+      <Field label={t(`cables.end.${side}`)} error={fe(`${side}.device_id`)} optional={side === "b" && (!!f.b.device_id || !f.b.port.trim())}>
         {(id) => (
           <DevicePicker
             id={id}
@@ -192,7 +192,8 @@ export function CableForm({ cable, from, sees: first, show, onClose }: { cable?:
           />
         )}
       </Field>
-      <Field label={t("cables.port")} error={fe(`${side}.port`)} optional={side === "b"}>
+      {/* With a device at the other end, which of its ports is asked too. */}
+      <Field label={t("cables.port")} error={fe(`${side}.port`)} optional={side === "b" && !f.b.device_id}>
         {(id) => (
           <PortField
             id={id}

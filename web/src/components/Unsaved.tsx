@@ -26,6 +26,7 @@ export function useUnsaved(dirty: boolean, busy: boolean, onClose: () => void, e
   useLeaveGuard(
     () => dirty && !busy && !ended?.(),
     (go, stay) => setLeaving({ go, stay }),
+    { saving: () => busy },
   );
   const hold = () => {
     if (busy) return true;

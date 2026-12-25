@@ -11,6 +11,8 @@ describe("machines of a scan", () => {
   it("are counted by what they are to the records", () => {
     expect(counts([machine("new", 1), machine("new", 2), machine("moved", 3)])).toEqual({ new: 2, moved: 1, recorded: 0 });
     expect([machine("new", 1), machine("moved", 2), machine("recorded", 3)].map(canPick)).toEqual([true, true, false]);
+    // Not before the scan has said who it is.
+    expect(canPick({ ...machine("new", 1), pending: true })).toBe(false);
   });
 });
 

@@ -30,6 +30,18 @@ export default async function (t) {
     return waitFor(async () => (await api.get(`/jobs/${job_id}`)).finished_at, 30000);
   };
 
+  await t.step("one that is read over SNMP alone", async () => {
+    const pdu = await api.post("/devices", { name: "pdu-new", kind: "pdu", status: "active", host_ip: "192.0.2.77", snmp_enabled: true, collect_enabled: true, height_u: 1, tags: [] });
+    const { page } = await t.open("admin", `/devices/${pdu.id}`);
+    // The example has a rule that gives every device an SSH credential: nothing is signed in to with it here.
+    const line = page.locator("main dl", { hasText: "SNMP" }).first();
+    await t.check("alone: its page says that it is read over SNMP, and where SSH is given", await waitFor(async () => /Read over SNMP\s*Give it an SSH credential/.test(await line.innerText())), (await line.innerText()).replaceAll("\n", " "));
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    await t.check("alone: and so does its form", await sheet(page).getByText("once it has an SSH credential of its own").isVisible());
+    await page.context().close();
+    await api.del(`/devices/${pdu.id}`, (await api.get(`/devices/${pdu.id}`)).version);
+  });
+
   await t.step("collect", async () => {
     const { page } = await t.open("admin", `/devices/${leaf}`);
     const runs = async () => (await api.get(`/devices/${leaf}/runs?source=snmp`)).items;

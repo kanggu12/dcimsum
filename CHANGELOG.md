@@ -44,11 +44,26 @@ cut leaves no gap in the graphs.
   how a proxy gets past `sudo`.
 - Compose says of a release that there is not that it is not there. It looked for a Dockerfile to build it from; a build
   from the source takes `deploy/compose/build.yaml` as well.
+- A switch, PDU, UPS, cooling unit or room sensor with SNMP on is read over SSH as well only with an SSH credential of
+  its own, a rule that names it, or when it answered over SSH before. With a rule for every device a PDU was a critical
+  fault from its first reading on.
+- What the network scan signed in with is given to a device that is added, also where a rule has another one.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
 
 ### Fixed
 
+- Two servers that were added while the network scan was still to sign in to them became four devices, each named by an
+  address.
+- What was typed right after a press on **SSH console** pressed it again. That opened several consoles, and one with a
+  wrong password put the device's credential out of use at once.
+- A form that is being filled in is asked about before the page is read again, its tab closed, or somebody signs in anew
+  after their session ended.
+- Of a cable whose other end has a device, the form says that its port is needed.
+- Two admins who change the values of one custom field at the same time no longer take back what the other did.
+- An access path that devices use is not asked about before it is refused, and leads to them.
+- A page opened for the first time while the server is away comes by itself once the server is back.
+- A page that is open hears at once when its user is given other rooms. It could take 30 seconds.
 - A connection test gives how long each answer took, which was always 0 ms.
 - A device is read as soon as an admin has confirmed how it is reached. It waited for the next full reading, hours
   later.

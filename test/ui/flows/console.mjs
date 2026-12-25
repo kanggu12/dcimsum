@@ -395,6 +395,58 @@ export default async function (t) {
     await drop(page);
   });
 
+  await t.step("what is typed while it opens", async () => {
+    for (const c of await list()) await api.del(`/consoles/${c.id}`);
+    const { page } = await t.open("admin", `/devices/${id("cn008")}`);
+    const button = page.getByRole("button", { name: "SSH console", exact: true });
+    const inside = () => page.evaluate(() => !!document.activeElement.closest(".dock"));
+    let asked = 0;
+    // The device takes as long as there is to type and to press in between.
+    let opens;
+    const held = new Promise((r) => (opens = r));
+    await page.route("**/api/v1/devices/*/consoles", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      asked++;
+      await held;
+      await route.continue();
+    });
+    await button.click();
+    await t.check("early: the keyboard leaves the button at once", await inside());
+    // A space and an Enter press the button that they are typed on, and a / opens the search of the app.
+    await page.keyboard.type("ls /tmp\n");
+    // Pressed again before it is there, it is the same one.
+    await button.click();
+    opens();
+    await says(page, "admin@cn008");
+    await t.check("early: one press is one console", asked === 1 && (await tabs(page).count()) === 1 && (await list()).length === 1 && (await page.getByRole("combobox").count()) === 0, `${asked} asked, ${await tabs(page).count()} tabs`);
+    await t.check("early: and the keyboard is in it", await waitFor(() => page.evaluate(() => !!document.activeElement.closest(".xterm"))));
+    await button.click();
+    await t.check("early: with one there, another press opens a second", (await waitFor(async () => (await list()).length === 2)) && (await tabs(page).count()) === 2);
+    await page.context().close();
+
+    const p = (await t.open("admin", `/devices/${id("cn009")}`)).page;
+    asked = 0;
+    await p.route("**/api/v1/devices/*/consoles", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      asked++;
+      await sleep(300);
+      await route.fulfill({ status: 502, contentType: "application/problem+json", body: '{"status":502,"title":"Bad Gateway","detail":"No console was opened: the device refused the credential.","code":"console_failed","class":"auth"}' });
+    });
+    const again = p.getByRole("button", { name: "SSH console", exact: true });
+    await again.click();
+    await dock(p).getByText("Could not open the console").waitFor();
+    await p.keyboard.type("ls -l\n");
+    await sleep(600);
+    await t.check("early: what is typed at a console that did not open signs in to nothing", asked === 1 && (await tabs(p).count()) === 1, `${asked} asked, ${await tabs(p).count()} tabs`);
+    await p.keyboard.press("Tab");
+    await t.check("early: Tab goes on to what can be done", (await p.evaluate(() => document.activeElement.textContent)) === "Try again", await p.evaluate(() => document.activeElement.textContent));
+    await again.click();
+    await waitFor(() => asked === 2);
+    await t.check("early: pressed again it is tried again where it was", asked === 2 && (await tabs(p).count()) === 1);
+    await p.context().close();
+    for (const c of await list()) await api.del(`/consoles/${c.id}`);
+  });
+
   await t.step("an account of one's own", async () => {
     const { page } = await t.open("admin", `/devices/${id("cn007")}`);
     await open(page, "SSH");

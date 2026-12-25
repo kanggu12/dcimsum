@@ -66,7 +66,7 @@ export default async function (t) {
   await t.step("a rack's own form", async () => {
     await pick(900, 1200);
     await field("Width", "800");
-    await panel.getByRole("button", { name: /Height, status/ }).click();
+    await panel.getByRole("button", { name: /Room, team/ }).click();
     const width = sheet.getByLabel("Width", { exact: true });
     await t.check("plankeep: the form has what is drawn", (await width.inputValue()) === "800", await width.inputValue());
     await width.fill("5000");
@@ -89,7 +89,7 @@ export default async function (t) {
     await page.mouse.click(...(await at(3300, 4200)));
     await page.keyboard.press("Escape");
     await pick(3300, 4200);
-    await panel.getByRole("button", { name: /Height, status/ }).click();
+    await panel.getByRole("button", { name: /Room, team/ }).click();
     await sheet.getByLabel("Height", { exact: true }).fill("150");
     await t.check("plankeep: so it is for one not saved yet", (await sheet.getByText("Enter a number from 1 to 100.").isVisible()) && (await sheet.getByRole("button", { name: "Apply" }).isDisabled()));
     await sheet.getByLabel("Height", { exact: true }).fill("24");

@@ -2,7 +2,7 @@
 // it (who types, that the stream is away, how it ended), and the buttons for it.
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, CircleStop, CircuitBoard, Copy, Download, Ellipsis, ExternalLink, EyeOff, HdmiPort, Keyboard, Proportions, Search, Server, SquareTerminal, X, ZoomIn, ZoomOut, Zap, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
 import { formatTime, useT } from "../../i18n";
@@ -36,6 +36,8 @@ export type Tab = {
   ever?: boolean;
   // restored is one that was there before the page was read again.
   restored?: boolean;
+  // asked is how often it was asked for again before it opened: the keyboard comes back to it each time.
+  asked?: number;
   // opener is who opened it, and account what it signed in to the device with.
   opener?: number;
   account?: string;
@@ -166,16 +168,39 @@ export function Pane({ tab, me, shown, on, onPick, strips = 0, look, patch, agai
           onFind={() => patch({ find: true })}
           onFound={(at, of) => patch({ found: { at, of } })}
         />
-      ) : tab.problem ? (
-        <Failed tab={tab} me={me} again={again} as={as} onClose={onClose} />
       ) : (
-        <div className="grid flex-1 place-items-center p-4 text-ink-2" role="status">
-          <span className="inline-flex items-center gap-2.5">
-            <span className="dot dot-info dot-wait" />
-            {t("console.opening", { name: tab.name })}
-          </span>
-        </div>
+        <Before asked={tab.asked} shown={shown} label={`${tab.name}, ${t(`console.kind.${tab.kind}`)}`} failed={!!tab.problem}>
+          {tab.problem ? (
+            <Failed tab={tab} me={me} again={again} as={as} onClose={onClose} />
+          ) : (
+            <div className="grid flex-1 place-items-center p-4 text-ink-2" role="status">
+              <span className="inline-flex items-center gap-2.5">
+                <span className="dot dot-info dot-wait" />
+                {t("console.opening", { name: tab.name })}
+              </span>
+            </div>
+          )}
+        </Before>
       )}
+    </div>
+  );
+}
+
+// Before is a pane until its console is open, and one that did not open. The keyboard is in it from the press that asked
+// for the console: left on that button, the space and the Enter of the first command pressed it again, and three refused
+// sign-ins put the credential of the device out of use. It is in the pane and not on a button of it, for the same reason.
+function Before({ asked, shown, label, failed, children }: { asked?: number; shown: boolean; label: string; failed: boolean; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (shown) el.current?.focus({ preventScroll: true });
+  }, [asked, shown]);
+  // The button that tried again went with the words it stood under.
+  useEffect(() => {
+    if (shown && document.activeElement === document.body) el.current?.focus({ preventScroll: true });
+  }, [failed, shown]);
+  return (
+    <div ref={el} tabIndex={-1} role="region" aria-label={label} data-opening={failed ? undefined : ""} className="flex min-h-0 flex-1 flex-col outline-none">
+      {children}
     </div>
   );
 }

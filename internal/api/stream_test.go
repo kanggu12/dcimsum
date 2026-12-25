@@ -229,3 +229,29 @@ func TestEventStreamsHaveAMost(t *testing.T) {
 	opens(a)
 	refused(v, http.StatusServiceUnavailable)
 }
+
+// Somebody who is given another room hears of it at once, also when the stream was only just checked: their page went on
+// showing the room of before until the next regular check.
+func TestEventStreamEndsWithTheRoom(t *testing.T) {
+	e := newEnv(t)
+	e.srv.streamCheck = time.Hour
+	a := e.setup()
+	a.do("POST", "/sites", map[string]any{"name": "S"}).want(t, 201)
+	for _, name := range []string{"R1", "R2"} {
+		a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": name, "width_mm": 6000, "depth_mm": 6000, "tile_mm": 600}).want(t, 201)
+	}
+	o := e.user(a, "hana", "operator")
+	id := userID(t, a, "hana")
+	in := func(room int) {
+		t.Helper()
+		got := a.do("GET", "/users/"+id, nil).want(t, 200).body
+		a.do("PUT", "/users/"+id, map[string]any{"display_name": "", "role": "operator", "disabled": false, "everywhere": false, "places": []any{map[string]any{"room_id": room, "role": "operator"}}},
+			"If-Match", `"`+itoa(int(got["version"].(float64)))+`"`).want(t, 200)
+	}
+	in(1)
+	lines := o.stream(t)
+	in(2)
+	if data := ends(t, lines, 5*time.Second); len(data) > 0 {
+		t.Errorf("told before it ended: %q", data)
+	}
+}

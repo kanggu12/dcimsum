@@ -183,7 +183,7 @@
         "additionalProperties": false,
         "properties": {
           "from": {
-            "description": "rule: a credential rule matches the device. scan: no rule does, and it keeps the one the scan signed in with.",
+            "description": "rule: a credential rule matches the device. scan: it keeps the one that the scan signed in to it with, which no rule gives it.",
             "enum": [
               "rule",
               "scan"
@@ -339,12 +339,13 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "name_twice: two of the items would have the name. recorded: a device is this machine already. gone: the last scan did not find it. failed: the detail says why.",
+            "description": "name_twice: two of the items would have the name. recorded: a device is this machine already. pending: the scan is still to sign in to it, or to what may be its other side. gone: the last scan did not find it. failed: the detail says why.",
             "enum": [
               "name_taken",
               "name_twice",
               "address_taken",
               "recorded",
+              "pending",
               "gone",
               "failed"
             ],
@@ -420,7 +421,7 @@
             ]
           },
           "rules_only": {
-            "description": "Give no device a credential of its own. Without it, one that no rule gives a credential keeps the one the scan signed in to it with, when an admin asks.",
+            "description": "Give no device a credential of its own. Without it, and when an admin asks, each keeps the one that the scan signed in to it with, unless a rule gives it the same.",
             "type": "boolean"
           },
           "status": {
@@ -11488,6 +11489,10 @@
             "description": "What it would be called by its own hostname, its name in DNS or, with neither, its address.",
             "type": "string"
           },
+          "pending": {
+            "description": "The scan is still to sign in to it, or to what may be the other side of it. A new machine is recorded once that is over, or the scan was stopped.",
+            "type": "boolean"
+          },
           "serial": {
             "type": "string"
           },
@@ -11526,6 +11531,7 @@
           "state",
           "by",
           "changes",
+          "pending",
           "twins"
         ],
         "type": "object"

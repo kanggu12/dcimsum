@@ -129,12 +129,21 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
 
   const open = useCallback(
     (d: Device, kind: Kind, own?: Own, way?: SerialWay) => {
+      // One that is on its way is the one that is meant, and one that did not open is tried again where it says so. Another
+      // is opened beside one that is there: pressed twice while it opened, two were, and signed in twice.
+      const there = now.current.find((x) => x.device === d.id && x.kind === kind && !x.ever && (x.problem || (x.way === way && x.own === own?.username)));
+      if (there) {
+        patch(there.key, { asked: (there.asked ?? 0) + 1, ...(there.problem ? { own: own?.username, way } : {}) });
+        show(there.key);
+        if (there.problem) void start(there.key, d, kind, { own, way });
+        return;
+      }
       const key = `new ${++made}`;
       setTabs((all) => [...all, { key, device: d.id, name: d.name, kind, own: own?.username, way }]);
       show(key);
       void start(key, d, kind, { own, way });
     },
-    [show, start],
+    [patch, show, start],
   );
   const join = useCallback(
     (c: S["Console"]) => {

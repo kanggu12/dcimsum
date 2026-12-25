@@ -92,7 +92,8 @@ export function useSave<T, F = undefined>({
   // form is what the sheet edits, for "keep my changes": what it started from, what it holds
   // now and how to set it, and how the thing the server sent with a conflict reads as the form.
   // With it only the fields changed here go over the newer version (lib/merge.ts).
-  form?: { start: F; value: F; set: (v: F) => void; from: (current: never) => F };
+  // merge is for a form with a list that is changed by its lines, in the place of mergeMine.
+  form?: { start: F; value: F; set: (v: F) => void; from: (current: never) => F; merge?: (start: F, mine: F, theirs: F) => F };
 }): Save {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
@@ -132,7 +133,7 @@ export function useSave<T, F = undefined>({
       setBase(cur.version);
       if (!form) return go(cur.version);
       const theirs = form.from(cur as never);
-      const merged = mergeMine(origin as F & object, form.value as F & object, theirs as F & object);
+      const merged = form.merge ? form.merge(origin as F, form.value, theirs) : mergeMine(origin as F & object, form.value as F & object, theirs as F & object);
       form.set(merged);
       setOrigin(theirs);
       await go(cur.version, merged);

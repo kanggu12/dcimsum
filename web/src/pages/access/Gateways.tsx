@@ -12,7 +12,7 @@ import { CodeBlock, withCode } from "../../components/Code";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Field, Segmented, Toggle } from "../../components/Fields";
 import { can } from "../../components/Header";
-import { Confirm, Sheet, useToast } from "../../components/Layer";
+import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ago, formatTime, useT } from "../../i18n";
 import { base } from "../../lib/base";
@@ -148,13 +148,38 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
   );
 }
 
-// Devices is how many go by a gateway or a path, which leads to them.
+// Devices is how many go by a gateway or a path, which leads to them. For a finger it takes the height of its row, as the
+// row opens something else.
 export function Devices({ n, by }: { n: number; by: string }) {
   if (!n) return <span className="text-ink-3">0</span>;
   return (
-    <Link to={`/devices?${by}`} className="hover:underline" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <Link to={`/devices?${by}`} className="hover:underline pointer-coarse:-my-3 pointer-coarse:-mr-3 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-end pointer-coarse:pr-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       {n}
     </Link>
+  );
+}
+
+// InUse is said in the place of the question whether to delete a gateway or a path that devices go by: it would be
+// refused, and asked for its name first. It leads to them.
+export function InUse({ title, body, n, by, onClose }: { title: string; body: string; n: number; by: string; onClose: () => void }) {
+  const { t } = useT();
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      actions={
+        <>
+          <Link className="btn" to={`/devices?${by}`}>
+            {t("access.used.show", { n })}
+          </Link>
+          <button type="button" className="btn btn-primary" autoFocus onClick={onClose}>
+            {t("action.close")}
+          </button>
+        </>
+      }
+    >
+      {body}
+    </Dialog>
   );
 }
 
@@ -428,10 +453,11 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
       {asking === "token" && (
         <Confirm title={t("gateways.token.title", { name: first.name })} body={t(g.linked ? "gateways.token.body.linked" : "gateways.token.body")} action={t("gateways.token.again")} onClose={() => setAsking(null)} onConfirm={renew} />
       )}
-      {asking === "delete" && (
+      {asking === "delete" && g.devices > 0 && <InUse title={t("gateways.used.title", { name: first.name })} body={t("gateways.delete.used")} n={g.devices} by={`gateway=${g.id}`} onClose={() => setAsking(null)} />}
+      {asking === "delete" && !g.devices && (
         <Confirm
           title={t("gateways.delete.title", { name: first.name })}
-          body={t(g.devices > 0 ? "gateways.delete.used" : g.paths > 0 ? "gateways.delete.paths" : "gateways.delete.body")}
+          body={t(g.paths > 0 ? "gateways.delete.paths" : "gateways.delete.body")}
           action={t("action.delete")}
           name={first.name}
           onClose={() => setAsking(null)}

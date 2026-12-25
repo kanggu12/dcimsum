@@ -11,13 +11,14 @@ import { Copyable } from "../../components/Copyable";
 import { CustomMore } from "../../components/Custom";
 import { PhotoPane } from "../../components/photos/album";
 import { ShellCopy } from "../../components/ShellCopy";
+import { can } from "../../components/Header";
 import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
 import { useMatch } from "../../lib/match";
 import { kgText } from "../../lib/weight";
-import { hasWay, isPassive, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
+import { bySNMP, hasWay, isPassive, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
 import { CheckFinding } from "../rack/Checked";
 import { BmcPage } from "../../components/BmcPage";
 import { Knock } from "./Knock";
@@ -25,7 +26,7 @@ import { PanelPairs } from "./NetworkTab";
 import { Now } from "./Now";
 import { Outlets } from "./Outlets";
 import { Seat } from "./Seat";
-import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, noWay, Why } from "./parts";
+import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, noWay, useFixLink, Why } from "./parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
 const local = (a: string) => a.startsWith("127.") || a === "::1" || a.toLowerCase().startsWith("fe80:");
@@ -282,7 +283,9 @@ function Differences({ items, wide = false }: { items: S["DriftItem"][]; wide?: 
 // wide lays it out in columns, under the record of a device that is in no rack.
 function Collection({ wide = false }: { wide?: boolean }) {
   const { t, locale } = useT();
-  const { device: d, operator, collectOff, enableCollect } = useDevice();
+  const { device: d, me, operator, collectOff, enableCollect } = useDevice();
+  // Where one that is read over SNMP is given what it takes to be read over SSH too.
+  const shell = useFixLink(bySNMP(d) ? "not_configured" : "", "ssh", d.id, can(me, "admin"));
   const errorText = useErrorText();
   const runs = useRuns(d.id);
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
@@ -306,6 +309,17 @@ function Collection({ wide = false }: { wide?: boolean }) {
     const { at, outcome, error: cls } = lastTry(o, source);
     // A refusal for a connection that waits for an admin is amber and says only that.
     const held = cls === "reach_unconfirmed";
+    if (source === "ssh" && bySNMP(d))
+      return (
+        <span className="text-ink-3">
+          {t("detail.by_snmp")}
+          {shell && (
+            <Link to={shell.to} className="ml-2 whitespace-nowrap text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]">
+              {t("detail.by_snmp.shell")}
+            </Link>
+          )}
+        </span>
+      );
     if (!at) return <span className="text-ink-3">{t("detail.never")}</span>;
     const run = lastRun(runs.data?.items, source);
     return (

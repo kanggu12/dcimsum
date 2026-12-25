@@ -41,6 +41,12 @@ function openerBehind(el: Element | null): HTMLElement | null {
   return null;
 }
 
+// toPage puts the keyboard at the beginning of the page when what opened a layer went with what was done in it, as the bar
+// of the devices that were picked does: the next Tab was at the top of the window, in front of the menu.
+function toPage() {
+  if (document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+}
+
 // useFocusLayer keeps the keyboard in an open layer: it starts inside (on a field the layer
 // focuses itself, or on the layer), Tab and Shift+Tab go round inside it, and when the layer
 // closes the keyboard goes back to what had it before, often the row or button that opened it.
@@ -63,7 +69,10 @@ export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leavin
     const to = opener?.isConnected ? opener : behind;
     if (to?.isConnected) to.focus({ preventScroll: true });
     // With no opener left on the page the field in the layer still lets go of it.
-    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    else {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      toPage();
+    }
   }, [leaving, opener, behind]);
   useEffect(() => {
     // Only when nothing inside has it: taking it always moved it off the field a form had just
@@ -76,7 +85,9 @@ export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leavin
       // but not out of a layer that took this one's place, whose first field has it by now: a name
       // typed right after the way of adding was changed went nowhere.
       const to = opener?.isConnected ? opener : behind;
-      if (!given.current && to?.isConnected && !document.activeElement?.closest('[aria-modal="true"]')) to.focus({ preventScroll: true });
+      if (given.current || document.activeElement?.closest('[aria-modal="true"]')) return;
+      if (to?.isConnected) to.focus({ preventScroll: true });
+      else toPage();
     };
   }, [panel, opener, behind]);
   // onKeyDown goes on the layer's element: Tab from its last stop goes to its first, Shift+Tab

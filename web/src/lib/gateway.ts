@@ -88,3 +88,40 @@ export function awayOf(d: Pick<S["Device"], "collect_enabled" | "host_ip" | "snm
 
 // The way that a key or certificate was seen on, with the gateway by its name: the server keeps it by its id.
 export const wayOf = (k: { via: string; gateway: string }) => (k.gateway ? k.via.replace(/^gateway#\d+/, () => k.gateway) : k.via);
+
+// rangeOf is a network as its first and its last address, or null for what is none. Those of IPv4 and of IPv6 are apart.
+function rangeOf(network: string): { four: boolean; from: bigint; to: bigint } | null {
+  const [address = "", length] = network.trim().split("/");
+  const four = !address.includes(":");
+  if (network === "private" || !isNetwork(network)) return null;
+  let n: bigint;
+  if (four) n = address.split(".").reduce((sum, b) => sum * 256n + BigInt(b), 0n);
+  else {
+    const [head = "", tail] = address.split("::");
+    const words = (s: string) => s.split(":").filter(Boolean);
+    const [left, right] = [words(head), words(tail ?? "")];
+    n = [...left, ...Array<string>(tail === undefined ? 0 : 8 - left.length - right.length).fill("0"), ...right].reduce((sum, w) => sum * 65536n + BigInt(`0x${w}`), 0n);
+  }
+  const bits = BigInt((four ? 32 : 128) - Number(length ?? (four ? 32 : 128)));
+  const from = (n >> bits) << bits;
+  return { four, from, to: from + (1n << bits) - 1n };
+}
+
+// LOOKED is how many addresses are offered to be looked through with one press: more take long, and are asked for by
+// writing them.
+const LOOKED = 4096n;
+
+// toLook are the networks that a search from a gateway is offered: those that it was given, and those on record that it
+// goes to. The ones of the server's own site are refused there.
+export function toLook(networks: string[], recorded: { cidr: string; name?: string }[]): { cidr: string; name: string }[] {
+  const may = networks.map(rangeOf).filter((r) => r !== null);
+  const small = networks.filter((n) => {
+    const r = rangeOf(n);
+    return r && r.to - r.from < LOOKED;
+  });
+  const inside = recorded.filter((p) => {
+    const r = rangeOf(p.cidr);
+    return r && r.to - r.from < LOOKED && may.some((m) => m.four === r.four && m.from <= r.from && r.to <= m.to);
+  });
+  return [...small.filter((n) => !inside.some((p) => p.cidr === n)).map((cidr) => ({ cidr, name: "" })), ...inside.map(({ cidr, name = "" }) => ({ cidr, name }))];
+}

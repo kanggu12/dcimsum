@@ -21,6 +21,15 @@ export function hasWay(d: Reached, way: Way): boolean {
   return !!d.snmp_enabled && !!(d.snmp_address || d.host_ip);
 }
 
+// ownAgent are the kinds that say over SNMP all there is to know of them. One that has it turned on is read over SSH as
+// well only when it has a credential for that of its own, or answered over SSH before; the server has the same list
+// (internal/store/onlysnmp.go), and decides.
+const ownAgent = ["switch", "pdu", "ups", "cooling", "sensor"];
+export const hasOwnAgent = (kind: string) => ownAgent.includes(kind);
+
+// bySNMP is whether a device is read over SNMP in the place of SSH.
+export const bySNMP = (d: Pick<S["Device"], "kind" | "observed"> & Reached) => hasWay(d, "snmp") && hasOwnAgent(d.kind) && !d.observed.last_ssh_at && !d.observed.ssh_seen_at;
+
 // isPassive is a patch panel that nothing reaches: it has cables and no electronics, so there is
 // nothing to collect from it and none of what would be collected. One given an address, as the
 // panels that watch their own ports have, is a device like any other.

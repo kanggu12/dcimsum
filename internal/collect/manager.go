@@ -829,19 +829,10 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	return out
 }
 
-// onlySNMP tells whether a device with a host address is read over SNMP and has no SSH credential.
-// The address is where SNMP goes, and SSH is none of the device's ways: a failed run every few
-// minutes would say that something is wrong with a switch that is read as it should be.
+// onlySNMP tells whether a device with a host address is read over SNMP and not over SSH.
 func (m *Manager) onlySNMP(ctx context.Context, q store.Querier, d *model.Device) bool {
-	if !hasWay(d, SourceSNMP) {
-		return false
-	}
-	creds, err := m.store.ResolveCredentials(ctx, q, d.ID)
-	if err != nil {
-		return false
-	}
-	_, ssh := creds[SourceSSH]
-	return !ssh
+	only, err := store.OnlySNMP(ctx, q, d)
+	return err == nil && only
 }
 
 // runStandin keeps what a machine of the example says, as a run like any other.

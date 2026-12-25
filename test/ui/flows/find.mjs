@@ -80,6 +80,8 @@ async function flow(t, api, server) {
   await api.post("/devices", device("web02", { ...rack, collect_enabled: false }));
   await api.post("/credentials", { name: "node password", kind: "ssh_password", username: "dcimsum", secret: "right for nodes" });
   await api.post("/credentials", { name: "bmc password", kind: "bmc", username: "operator", secret: "right for bmcs" });
+  const elsewhere = await api.post("/credentials", { name: "of another site", kind: "ssh_password", username: "root", secret: "wrong for nodes" });
+  await api.post("/credential-rules", { purpose: "ssh", match: "all", value: "", credential_id: elsewhere.id, priority: 0 });
 
   const { page } = await t.open("admin", "/devices/find");
   const addresses = page.getByLabel("Targets", { exact: true });
@@ -99,6 +101,10 @@ async function flow(t, api, server) {
     await page.getByLabel("BMCs").click();
     await page.getByRole("option", { name: "Sign in with bmc password" }).click();
     await page.getByRole("button", { name: "Scan", exact: true }).click();
+    // The two sides of a machine are two machines until both are signed in to: added now they would stay so.
+    await waitFor(async () => (await rows(page)) >= 2, 15_000);
+    const early = await page.locator("table tbody").innerText();
+    await t.check("while it works what was found waits for the sign-in and is not to be added", /Waiting/.test(early) && (await page.locator("tbody input[type=checkbox]").count()) === 0 && (await page.getByRole("progressbar").isVisible()), early.replace(/\s+/g, " "));
     // Left while it works, and come back to.
     await page.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog", { name: "Manage" }).getByRole("button", { name: "Job history", exact: true }).click();
@@ -152,8 +158,13 @@ async function flow(t, api, server) {
     await names.first().waitFor();
     const list = () => names.evaluateAll((xs) => xs.map((x) => x.value).join(","));
     await t.check("the names are the hostnames", (await list()) === "cn01,cn02,cn03", await list());
-    // Without a rule, each would keep what signed in to it.
+    // Each keeps what signed in to it, though a rule has another for every device.
     await t.check("each says the credential it gets", /node password/.test(await sheet.locator("tbody tr").first().innerText()) && /bmc password/.test(await sheet.locator("tbody tr").first().innerText()));
+    const own = sheet.getByRole("switch", { name: "Assign the credential that signed in" });
+    await own.click();
+    await t.check("left to the rules, each has the one of the rule", await waitFor(async () => /of another site\s+by a rule/.test(await sheet.locator("tbody tr").first().innerText())), await sheet.locator("tbody tr").first().innerText());
+    await own.click();
+    await waitFor(async () => /node password/.test(await sheet.locator("tbody tr").first().innerText()));
     await sheet.getByRole("radio", { name: "Prefix and number" }).click();
     await sheet.getByLabel("Prefix", { exact: true }).fill("web");
     await waitFor(async () => (await list()) === "web03,web04,web05");
@@ -177,11 +188,13 @@ async function flow(t, api, server) {
     const made = (await api.get("/devices?tag=found&limit=10")).items;
     const one = made.find((d) => d.name === "web01");
     await t.check("all three are devices, with the tag", made.length === 3, made.map((d) => d.name).join(","));
+    const runs = async () => (await api.get(`/devices/${one.id}/runs?limit=10`)).items ?? [];
+    await t.check("and read with what signed in", await waitFor(async () => (await runs()).some((r) => r.source === "ssh" && r.outcome === "ok"), 15_000), JSON.stringify((await runs()).map((r) => [r.source, r.outcome, r.error_class])));
     await t.check("and with both addresses", one?.host_ip === "127.0.1.1" && one?.bmc_address === "127.0.1.101", JSON.stringify([one?.host_ip, one?.bmc_address]));
     await waitFor(async () => (await scan()).machines.every((m) => m.state === "recorded"));
     await t.check("nothing found is new any more", (await scan()).machines.every((m) => m.state === "recorded"));
-    const runs = (await api.get("/jobs?limit=10")).items.filter((j) => j.kind === "collect");
-    await t.check("they are collected from at once", runs.length >= 1, `${runs.length} jobs`);
+    const jobs = (await api.get("/jobs?limit=10")).items.filter((j) => j.kind === "collect");
+    await t.check("they are collected from at once", jobs.length >= 1, `${jobs.length} jobs`);
   });
 
   await t.step("stop", async () => {

@@ -1,6 +1,6 @@
 // What stands in for a page that could not be drawn. Without it one value the page did not
 // expect took everything away, the bar and the menu too, and left an empty window.
-import { Component, type ReactNode } from "react";
+import { Component, useEffect, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { at } from "../lib/base";
 import { askAgain } from "../lib/lost";
@@ -20,9 +20,44 @@ export class Broken extends Component<{ children: ReactNode; whole?: boolean; at
   }
 }
 
+// Away is that the code of a page did not come while the server did not answer. Once it does the page is read again, with
+// nobody pressing anything: a line that was gone for a second left the note there for good.
+export class Away extends Error {}
+
+const LOOKS = 3_000;
+
 // The error's own words go under the note, for a report.
 function BrokenNote({ error, whole }: { error: unknown; whole?: boolean }) {
   const { t } = useT();
+  const away = error instanceof Away;
+  useEffect(() => {
+    if (!away) return;
+    let on = true;
+    let timer = 0;
+    const look = async () => {
+      window.clearTimeout(timer);
+      if (!(await reload(() => on)) && on) timer = window.setTimeout(look, LOOKS);
+    };
+    timer = window.setTimeout(look, LOOKS);
+    window.addEventListener("online", look);
+    return () => {
+      on = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", look);
+    };
+  }, [away]);
+  if (away)
+    return (
+      <div className={`mx-auto max-w-[560px] ${whole ? "px-4 pt-24" : "pt-[26px]"}`}>
+        <div className="panel flex items-start gap-3 px-5 pt-4 pb-5" role="alert" data-broken="">
+          <span className="dot dot-bad mt-1.5" />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">{t("broken.title")}</div>
+            <p className="mt-1 text-ink-2">{t("broken.away")}</p>
+          </div>
+        </div>
+      </div>
+    );
   return (
     <div className={`mx-auto max-w-[560px] ${whole ? "px-4 pt-24" : "pt-[26px]"}`}>
       <div className="panel flex items-start gap-3 px-5 pt-4 pb-5" role="alert" data-broken="">
@@ -48,7 +83,7 @@ function BrokenNote({ error, whole }: { error: unknown; whole?: boolean }) {
 //
 // Only for a page the person went to, which the way there has asked about work not saved. A
 // script that was fetched ahead and did not come is no reason to take a form away.
-export async function readAgain(here: () => boolean): Promise<boolean> {
+export async function readAgain(here: () => boolean): Promise<boolean | "away"> {
   let last = 0;
   try {
     last = Number(sessionStorage.getItem("dcimsum.reloaded"));
@@ -57,16 +92,21 @@ export async function readAgain(here: () => boolean): Promise<boolean> {
     // Nothing kept here: without knowing whether it was tried, it is not.
     return false;
   }
-  return Date.now() - last >= 60_000 && (await reload(here));
+  if (Date.now() - last < 60_000) return (await answers()) ? false : "away";
+  return (await reload(here)) || "away";
 }
+
+// answers is whether the server does.
+const answers = () =>
+  fetch(at("/api/v1/info")).then(
+    (r) => r.ok,
+    () => false,
+  );
 
 // reload reads the page again if the server answers, and if the person is still here by then:
 // one who went to another page while it was asked may be typing there.
 export async function reload(here: () => boolean): Promise<boolean> {
-  const up = await fetch(at("/api/v1/info")).then(
-    (r) => r.ok,
-    () => false,
-  );
+  const up = await answers();
   if (up) await askAgain();
   if (up && here()) window.location.reload();
   return up;

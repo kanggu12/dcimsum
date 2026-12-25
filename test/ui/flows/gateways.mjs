@@ -103,6 +103,8 @@ export default async function (t) {
       await page.goto(`${t.base}/devices/${far.id}`);
       await page.getByRole("button", { name: "Test the connection" }).click().catch(async () => page.getByRole("button", { name: /^Test/ }).first().click());
       await t.check("test: an address that the gateway does not go to is said to be one", await said(page, "Not allowed by the gateway") && await said(page, "The gateway Plant 2 may not go to this address."));
+      // No command for a terminal of one's own, to which the address leads nowhere, and the path in its place.
+      await t.check("device: its address says what it is behind", await said(page, "through Plant 2") && (await page.getByRole("button", { name: "Copy the SSH command" }).count()) === 0);
       await t.check("device: nothing is said of the gateway while it is connected", (await page.getByText("lost its connection").count()) === 0);
       await end(first);
       await t.check("device: it says that it is not read once the gateway is gone, without being read again", await said(page, /Nothing new comes in: the gateway Plant 2 lost its connection/));
@@ -110,6 +112,8 @@ export default async function (t) {
       await t.check("devices: those behind one that is away have its sign", await waitFor(async () => (await row(page, "pdu-far").getByRole("img", { name: "The gateway Plant 2 is not connected" }).count()) === 1, 8000) && (await page.getByRole("img", { name: /^The gateway/ }).count()) === 1);
       await page.goto(`${t.base}/devices/${far.id}`);
       await page.getByRole("link", { name: "Gateways" }).click();
+      // The page of the device names it in a row as well.
+      await page.locator("main h1", { hasText: "Access" }).waitFor();
       await row(page, "Plant 2").waitFor();
       const text = (await row(page, "Plant 2").innerText()).replace(/\s+/g, " ");
       await t.check("list: it is not connected, and why", /Not connected program stopped/.test(text), text);
@@ -153,9 +157,11 @@ export default async function (t) {
         await box(page).getByRole("textbox").fill("Plant 2");
         await box(page).getByRole("button", { name: "Delete" }).click();
       };
-      await remove();
-      await t.check("delete: not while a path begins at it", await waitFor(async () => /access path/i.test(await box(page).innerText()), 5000) && (await api.get("/gateways")).items.length === 1);
-      await box(page).getByRole("button", { name: /Cancel|Close/ }).first().click();
+      // While a device is reached through it there is no question to answer, and the way to that device.
+      await row(page, "Plant 2").click();
+      await sheet(page).getByRole("button", { name: "Delete" }).click();
+      await t.check("delete: not while devices are reached through it, which it leads to", await waitFor(async () => /Devices are reached through Plant 2[\s\S]*another access path first/.test(await box(page).innerText()), 5000) && (await box(page).getByRole("textbox").count()) === 0 && (await box(page).getByRole("link", { name: "Show the device" }).getAttribute("href")) === `/devices?gateway=${gateway.id}`, await box(page).innerText());
+      await box(page).getByRole("button", { name: "Close" }).click();
       await page.keyboard.press("Escape");
       await sheet(page).waitFor({ state: "detached" });
       const d = await api.get(`/devices/${far.id}`);

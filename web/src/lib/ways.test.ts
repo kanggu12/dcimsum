@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { hasWay, isPassive, systemWay } from "./ways";
+import { bySNMP, hasWay, isPassive, systemWay } from "./ways";
 
 const device = (d: Partial<S["Device"]>, o: Partial<S["Glance"]> = {}) =>
   ({ host_ip: "192.0.2.9", bmc_address: null, bmc_protocol: "auto", snmp_enabled: true, snmp_address: null, ...d, observed: { last_ssh: "", last_ssh_at: null, last_snmp: "", last_snmp_at: null, ...o } }) as unknown as S["Device"];
+
+describe("bySNMP", () => {
+  it("is a switch or a PDU that was never read over SSH", () => {
+    expect(bySNMP(device({ kind: "pdu" }))).toBe(true);
+    expect(bySNMP(device({ kind: "pdu", snmp_enabled: false }))).toBe(false);
+    expect(bySNMP(device({ kind: "server" }))).toBe(false);
+    expect(bySNMP(device({ kind: "switch" }, { last_ssh: "failed", last_ssh_at: "x" }))).toBe(false);
+  });
+});
 
 describe("hasWay", () => {
   it("has SNMP only where it is turned on and there is an address to ask", () => {

@@ -95,6 +95,9 @@ give it a community of its own or, better, a version 3 user with authentication 
 turn SNMP on for the device in dcimsum, on its form or with `dcimsum set NAME --snmp on`: it is not guessed, so that no
 community goes to a device that has nothing to do with it.
 
+With SNMP on they are read over SSH as well only when they answered over SSH before, or have an SSH credential that is
+meant for them: one of their own, or that of a rule with their name. A rule for all devices, a network or a role is not.
+
 To switch the outlets of a PDU, dcimsum uses a second credential that may write ([Switching PDU
 outlets](connections.md#switching-pdu-outlets)).
 
@@ -241,7 +244,8 @@ The setup asks for one account for all servers and one for all BMCs. More are un
 1. **Credentials** holds the account: a password, a key, a community. It is stored encrypted and never shown again.
 2. **Rules** says which devices it is for: all of them, or those of a role, a tag, a room, a name such as `gpu*`, or a
    network. The rule with the highest priority wins, and its form lists the devices it fits before it is saved.
-3. A device can also have a credential of its own, on its form, over every rule.
+3. A device can also have a credential of its own, over every rule: the one that the [network
+   scan](features.md#network-scan) signed in to it with, unless a rule gives it the same.
 
 Try it on one device before the schedule gets to all of them. On its page, **Test connection** knocks at every port
 without signing in, and **Collect now** reads it. In a terminal:

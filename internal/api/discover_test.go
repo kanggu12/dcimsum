@@ -185,6 +185,77 @@ func (e *env) runsOK(id int64) bool {
 	return n > 0
 }
 
+// What signed in to a machine is what it is given, also where a rule for every device has another: that was never tried on
+// it. An admin can leave it to the rules.
+func TestAddFoundKeepsWhatSignedIn(t *testing.T) {
+	e := newCollectEnv(t)
+	a := e.setup()
+	for _, name := range []string{"here", "there"} {
+		a.do("POST", "/credentials", map[string]any{"name": name, "kind": "ssh_password", "username": "root", "secret": sshSecret}).want(t, 201)
+	}
+	a.do("POST", "/credential-rules", map[string]any{"priority": 10, "purpose": "ssh", "credential_id": 1, "match": "all"}).want(t, 201)
+	there := int64(2)
+	f := e.plant(model.ScanInput{SSHCredentialID: &there},
+		model.ScanFind{Side: "ssh", Address: "192.0.2.1", Hostname: "cn01", SignIn: "ok"},
+		model.ScanFind{Side: "ssh", Address: "192.0.2.2", Hostname: "cn02", SignIn: "refused"},
+	)
+	body := map[string]any{"items": []any{map[string]any{"ssh": f[0].ID}, map[string]any{"ssh": f[1].ID}}, "dry_run": true}
+	given := func(r reply, i int) string {
+		c := r.body["items"].([]any)[i].(map[string]any)["ssh_credential"].(map[string]any)
+		return fmt.Sprintf("%v by %v", c["name"], c["from"])
+	}
+	if r := a.do("POST", "/scan/add", body).want(t, 200); given(r, 0) != "there by scan" || given(r, 1) != "here by rule" {
+		t.Errorf("the one that signed in and the one that did not: %s, %s", given(r, 0), given(r, 1))
+	}
+	body["rules_only"] = true
+	if r := a.do("POST", "/scan/add", body).want(t, 200); given(r, 0) != "here by rule" {
+		t.Errorf("left to the rules: %s", given(r, 0))
+	}
+	delete(body, "rules_only")
+	delete(body, "dry_run")
+	r := a.do("POST", "/scan/add", body).want(t, 200)
+	id := r.body["items"].([]any)[0].(map[string]any)["device_id"]
+	if r = a.do("GET", fmt.Sprintf("/devices/%v/credentials", id), nil).want(t, 200); !strings.Contains(string(r.raw), `"name":"there"`) {
+		t.Errorf("the device has another: %s", r.raw)
+	}
+	// The same one by a rule is the rule's, so that the device goes on with what the rule says later.
+	a.do("POST", "/credential-rules", map[string]any{"priority": 20, "purpose": "ssh", "credential_id": 2, "match": "name_glob", "value": "cn*"}).want(t, 201)
+	f = e.plant(model.ScanInput{SSHCredentialID: &there}, model.ScanFind{Side: "ssh", Address: "192.0.2.3", Hostname: "cn03", SignIn: "ok"})
+	if r = a.do("POST", "/scan/add", map[string]any{"items": []any{map[string]any{"ssh": f[0].ID}}, "dry_run": true}).want(t, 200); given(r, 0) != "there by rule" {
+		t.Errorf("the same by a rule: %s", given(r, 0))
+	}
+}
+
+// While the scan is still to sign in, a machine is not recorded: its BMC would be another device.
+func TestAddFoundTooSoon(t *testing.T) {
+	e := newCollectEnv(t)
+	a := e.setup()
+	a.do("POST", "/credentials", map[string]any{"name": "scan", "kind": "ssh_password", "username": "root", "secret": sshSecret}).want(t, 201)
+	cred := int64(1)
+	f := e.plant(model.ScanInput{SSHCredentialID: &cred}, model.ScanFind{Side: "ssh", Address: "192.0.2.1"})
+	state := func(is string) {
+		if err := e.st.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE jobs SET state = ?, done = 8 WHERE kind = 'scan'", is)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := map[string]any{"items": []any{map[string]any{"ssh": f[0].ID}}}
+	state("running")
+	if m := a.machines()["192.0.2.1"]; m["pending"] != true {
+		t.Errorf("the machine: %v", m)
+	}
+	if r := a.do("POST", "/scan/add", body).want(t, 200); problems(r, 0) != "pending" || r.body["added"] != 0.0 {
+		t.Errorf("while it looks: %s", r.raw)
+	}
+	// Stopped, it is as much as there is to know.
+	state("canceled")
+	if r := a.do("POST", "/scan/add", body).want(t, 200); problems(r, 0) != "" || r.body["added"] != 1.0 {
+		t.Errorf("stopped: %s", r.raw)
+	}
+}
+
 func TestAddFoundRows(t *testing.T) {
 	e := newCollectEnv(t)
 	a := e.setup()
