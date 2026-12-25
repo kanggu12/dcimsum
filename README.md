@@ -126,6 +126,8 @@ The recorded value beside the collected one, taken over with a press.
   kernel, goes to Slack, Teams, mail and others, or opens a ticket in Jira or ServiceNow.
 - **Goes easy on the machines.** Twelve reads take one sign-in, a slow machine is read less often, and
   [what a read costs](docs/collection.md#what-a-read-costs) is measured.
+- **Reaches other sites.** A [gateway](docs/gateways.md) there connects out to the server, so that nothing has to be let
+  in, and goes on reading while its line is cut.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
   the BMC or the PDU outlet.
 - **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
@@ -135,7 +137,7 @@ The recorded value beside the collected one, taken over with a press.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by
   group, for all of it or for the rooms and racks of a [team](docs/features.md#teams-and-places).
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [119 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [122 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
@@ -175,6 +177,7 @@ in Docker.
 - [Installing](docs/install.md), also [on Kubernetes](docs/kubernetes.md)
 - [Reading your machines](docs/collection.md): accounts, sudo and ports, the makers of PDUs and sensors, what a read
   costs, and what a failed collection means
+- [Gateways](docs/gateways.md): machines of another site or a management network
 - [Running](docs/running.md): settings, PostgreSQL and MySQL, several servers, HTTPS, backups, upgrades
 - [Connecting](docs/connections.md): alerts, clusters, NetBox, openDCIM
 - [Sign-in](docs/sign-in.md): Keycloak, Entra ID, SAML, Active Directory and OpenLDAP

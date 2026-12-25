@@ -88,6 +88,9 @@ in.
 to dcimsum under **Access**, with a rule that says which devices each is for, try one device with **Collect now** on its
 page, and then leave it to the schedule.
 
+Devices in a network that the server does not reach are read through a [gateway](gateways.md) there, or a
+[jump host](collection.md#behind-a-jump-host).
+
 A device that does not answer is under **Issues** with the reason. [When a collection does not
 work](collection.md#when-a-collection-does-not-work) goes through them.
 
