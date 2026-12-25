@@ -312,9 +312,11 @@ func TestTCP(t *testing.T) {
 func TestFailuresAreAsFromHere(t *testing.T) {
 	f := newFront(t, nil)
 	f.run(f.site(func(s *site) {
+		// The gateway runs on 192.0.2.5.
+		s.policy.own = here
 		s.policy.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
 			if host == "itself.example" {
-				return []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("169.254.169.254")}, nil
+				return []netip.Addr{netip.MustParseAddr("192.0.2.5"), netip.MustParseAddr("169.254.169.254")}, nil
 			}
 			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 		}
