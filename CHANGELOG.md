@@ -9,7 +9,8 @@ date when the release is tagged.
 
 Gateways: dcimsum runs in another site or a management network as well, connects out from there, and reads, opens
 consoles and controls power as if the server stood in it. A long line does not slow the readings down, and one that is
-cut leaves no gap in the graphs.
+cut leaves no gap in the graphs. The pages pass into one another without a break, and the menu and the panes arrange
+themselves for any width of a window.
 
 ### Added
 
@@ -102,9 +103,11 @@ cut leaves no gap in the graphs.
 - In a window made narrower than 1024 pixels the overview stayed as wide as it had been and ran out of it, and the cells
   of a device were cut on a phone that was turned.
 - On a phone the button that saves a sheet was under the keys of the screen, and bars at the foot under its own line.
+- A graphical console whose page was read again in Firefox over a slow line said that it had ended.
 - The racks of the first room could not be told from its floor in the dark theme.
 - In the demo a console said that the line to its server was lost, again and again, while a slow browser made up the
   weeks before.
+
 ## [0.9.3] - 2026-12-25
 
 A fix for the pages in Chrome 150 and later, and in the browsers built on it.
