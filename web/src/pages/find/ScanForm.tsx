@@ -24,16 +24,16 @@ const formOf = (s: S["Scan"]): Form => ({
   port: String(s.ssh_port ?? 22),
 });
 
-export function ScanForm({ scan, ready, running, primary, prefill }: { scan: S["Scan"] | null; ready: boolean; running: boolean; primary: boolean; prefill: string }) {
+export function ScanForm({ scan, ready, running, primary, prefill, path }: { scan: S["Scan"] | null; ready: boolean; running: boolean; primary: boolean; prefill: string; path?: number | null }) {
   const { t } = useT();
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
   const watch = useWatchJob();
-  const [f, setF] = useState<Form>({ ...blank, targets: tidy(prefill) });
+  const [f, setF] = useState<Form>({ ...blank, targets: tidy(prefill), path: path ?? null });
   // What was asked last is filled in once, when it comes, unless the link here named a network or
   // something was typed meanwhile.
-  const [filled, setFilled] = useState(!!prefill);
+  const [filled, setFilled] = useState(!!prefill || path != null);
   useEffect(() => {
     if (!ready || filled) return;
     setFilled(true);

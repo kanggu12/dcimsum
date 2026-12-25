@@ -353,7 +353,7 @@ export function DeviceForm({
     ...(racks.data?.items ?? []).filter((r) => r.id === f.rack_id || racksFor(who, [r]).length > 0).map((r) => ({ value: r.id, label: `${r.name}`, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
   ];
   const roleOptions: Option<number | null>[] = [{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))];
-  const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? (device?.access_path_id ? [{ id: device.access_path_id, name: device.access_path_name }] : [])).map((p) => ({ value: p.id, label: p.name }))];
+  const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? (device?.access_path_id ? [{ id: device.access_path_id, name: device.access_path_name, gateway_name: "" }] : [])).map((p) => ({ value: p.id, label: p.name, hint: p.gateway_name && p.gateway_name !== p.name ? p.gateway_name : undefined }))];
 
   // another keeps the form open for the next device of the kind: in the same rack, under the next
   // name, without what only one device can have.

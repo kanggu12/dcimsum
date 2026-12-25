@@ -24,13 +24,13 @@ export const codes = [
 export const rackCodes = ["rack.power_over", "rack.weight_over", "check.overdue", "space.reservation_over"] as const;
 
 // siteCodes are those of a room or of the installation as a whole, dcimsum's own among them.
-export const siteCodes = ["cluster.unreachable", "netbox.failed", "secret_store.error", "backup.failed", "server.disk", "server.lost", "alert.failed", "spare.low", "secret.old"] as const;
+export const siteCodes = ["gateway.offline", "cluster.unreachable", "netbox.failed", "secret_store.error", "backup.failed", "server.disk", "server.lost", "alert.failed", "spare.low", "secret.old"] as const;
 
 export const allCodes: string[] = [...codes, ...rackCodes, ...siteCodes];
 
 // groups are the kinds by who looks after them, as the server has them (health.Groups).
 export const groups: { name: string; codes: string[] }[] = [
-  { name: "access", codes: ["ssh", "bmc", "snmp", "bmc.other_machine", "power_off", "link", "ib_port"] },
+  { name: "access", codes: ["ssh", "bmc", "snmp", "gateway.offline", "bmc.other_machine", "power_off", "link", "ib_port"] },
   { name: "hardware", codes: ["drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "gpu_link", "pci_link", "dimm", "bmc.log", "kernel.hardware", "sensor", "bmc_health"] },
   { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "snmp.bank_over", "snmp.battery_replace", "snmp.self_test", "rack.power_over", "cooling.alarm", "leak.detected", "snmp.smoke", "inlet", "gpu_temp"] },
   { name: "capacity", codes: ["filesystem.hung", "filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low", "space.reservation_over"] },
@@ -41,7 +41,7 @@ export const groups: { name: string; codes: string[] }[] = [
 
 // Where a fault of a room or of the installation is seen.
 const sitePaths: Record<string, string> = {
-  "power.over": "/power", "spare.low": "/spares?low=1", "cluster.unreachable": "/clusters", "netbox.failed": "/import", "secret_store.error": "/access/stores", "secret.old": "/access/credentials",
+  "power.over": "/power", "spare.low": "/spares?low=1", "cluster.unreachable": "/clusters", "netbox.failed": "/import", "secret_store.error": "/access/stores", "gateway.offline": "/access/gateways", "secret.old": "/access/credentials",
   "backup.failed": "/settings", "server.disk": "/settings", "server.lost": "/settings", "alert.failed": "/alerts",
 };
 
@@ -167,7 +167,7 @@ export function faultName(t: Translate, code: string): string {
 }
 
 // systemKinds are the faults of another system, whose detail is the class of what failed.
-const systemKinds = new Set(["cluster.unreachable", "netbox.failed", "secret_store.error", "alert.failed"]);
+const systemKinds = new Set(["cluster.unreachable", "netbox.failed", "secret_store.error", "alert.failed", "gateway.offline"]);
 
 const driveWords = new Set(["smart", "pending", "wear", "failed", "offline", "predicted"]);
 
