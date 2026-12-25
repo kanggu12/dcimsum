@@ -607,10 +607,19 @@ type Place struct {
 	Room string `json:"room,omitempty" doc:"The room of the racks the rows name, for rows with no room; may be left out when there is one."`
 }
 
-// rowOf is the sheet row a problem of a table names.
-func rowOf(p Problem) int {
-	n, _ := strconv.Atoi(strings.TrimPrefix(p.Key, "row "))
-	return n
+// nameRows gives the problems of devices that came from a sheet the rows they are on. Each name is on one row by then.
+func (d *Document) nameRows(problems []Problem) {
+	rows := map[string]int{}
+	for _, v := range d.Devices {
+		if v.row > 0 {
+			rows[v.Name] = v.row
+		}
+	}
+	for i := range problems {
+		if p := &problems[i]; p.Entity == "device" && p.Row == 0 {
+			p.Row = rows[p.Key]
+		}
+	}
 }
 
 // FromTable turns the rows of a table into devices with the mapping. An empty cell leaves the
@@ -634,7 +643,7 @@ func FromTable(t *Table, m Mapping, at Place, custom ...model.CustomField) (*Doc
 		// unread is a cell that cannot be read, with a code of its own where "not allowed here" says
 		// less than what is wrong with it; bad is one whose value is not among those of its field.
 		unread := func(field, code, value, message string) {
-			problems = append(problems, Problem{Entity: "device", Key: key, Field: field, Code: code, Message: message, Value: valueText(value)})
+			problems = append(problems, Problem{Entity: "device", Key: key, Row: t.FirstRow + i, Field: field, Code: code, Message: message, Value: valueText(value)})
 		}
 		bad := func(field, value, message string) { unread(field, "invalid", value, message) }
 		v := Device{Has: map[string]bool{"name": true}}
@@ -834,14 +843,14 @@ func FromTable(t *Table, m Mapping, at Place, custom ...model.CustomField) (*Doc
 			if more := len(at) - 1 - len(others); more > 0 {
 				where += fmt.Sprintf(" and %d more", more)
 			}
-			problems = append(problems, Problem{Entity: "device", Key: fmt.Sprintf("row %d", n), Field: "name", Code: "duplicate",
+			problems = append(problems, Problem{Entity: "device", Key: fmt.Sprintf("row %d", n), Row: n, Field: "name", Code: "duplicate",
 				Message: fmt.Sprintf("%s is also the name on row %s", short(v.Name), where), Value: v.Name})
 		}
 	}
 	d.Devices = kept
 	// In the order of the sheet, as a person goes down it to put them right: the names given
 	// twice came in the order of the names, rows 3, 2 and 4.
-	slices.SortStableFunc(problems, func(a, b Problem) int { return rowOf(a) - rowOf(b) })
+	slices.SortStableFunc(problems, func(a, b Problem) int { return a.Row - b.Row })
 	return d, problems
 }
 
@@ -850,7 +859,7 @@ func FromTable(t *Table, m Mapping, at Place, custom ...model.CustomField) (*Doc
 func (d *Document) WithoutRows(problems []Problem) {
 	wrong := map[int]bool{}
 	for _, p := range problems {
-		wrong[rowOf(p)] = true
+		wrong[p.Row] = true
 	}
 	d.Devices = slices.DeleteFunc(d.Devices, func(v Device) bool { return wrong[v.row] })
 }

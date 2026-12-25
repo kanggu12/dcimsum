@@ -9922,6 +9922,11 @@
           "message": {
             "type": "string"
           },
+          "row": {
+            "description": "The row of the sheet that it is about, for a spreadsheet.",
+            "format": "int64",
+            "type": "integer"
+          },
           "value": {
             "description": "The value that is not right, as the file or sheet had it: one refused, or a name that is not there or given twice; of an overlap what stands in the way.",
             "type": "string"

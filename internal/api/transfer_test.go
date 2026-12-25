@@ -152,6 +152,12 @@ func TestImportTable(t *testing.T) {
 	if res := r.body["result"].(map[string]any); res["applied"] != false || len(res["problems"].([]any)) != 2 {
 		t.Fatalf("%s", r.raw)
 	}
+	// Said by its row as a cell that cannot be read is, though only the installation knows the racks.
+	for i, p := range r.body["result"].(map[string]any)["problems"].([]any) {
+		if p := p.(map[string]any); p["row"] != float64(i+2) || p["key"] != fmt.Sprintf("cn%02d", i+1) {
+			t.Errorf("problem %d: %v", i, p)
+		}
+	}
 	// Making the racks needs a room for them: an empty installation has none to take.
 	body["create_missing"] = true
 	r = op.do("POST", "/import/table", body).want(t, 200)
