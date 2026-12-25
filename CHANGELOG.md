@@ -51,6 +51,7 @@ cut leaves no gap in the graphs.
 - Of a cable whose other end has a device, the form says that its port is needed.
 - Two admins who change the values of one custom field at the same time no longer take back what the other did.
 - An access path that devices use is not asked about before it is refused, and leads to them.
+- A page opened for the first time while the server is away comes by itself once the server is back.
 - A connection test gives how long each answer took, which was always 0 ms.
 - A device is read as soon as an admin has confirmed how it is reached. It waited for the next full reading, hours
   later.

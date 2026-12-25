@@ -4,7 +4,7 @@
 // back until 300 ms have passed, against flicker. A page's code is here in some 20 ms, so each
 // first opening stood on its skeleton for 300 ms more, and asked for its data only after that.
 import { useEffect, useState, type ComponentType } from "react";
-import { readAgain, reload } from "./Broken";
+import { Away, readAgain, reload } from "./Broken";
 import { SkeletonPage } from "./Skeleton";
 
 // load brings the code ahead of time; a second call waits for the first.
@@ -43,12 +43,15 @@ export function later<P extends object>(from: () => Promise<{ default: Component
         // the note, went elsewhere and came back: without that a script that never comes would
         // have the page read again for ever.
         const { error } = told;
-        void reload(() => on).then((again) => again || fail(error));
+        void reload(() => on).then((again) => again || fail(new Away(String(error))));
       } else {
         load().then(
           () => on && setCome(true),
           // The skeleton stays while the page is read again.
-          async (error) => on && ((await readAgain(() => on)) || fail(error)),
+          async (error) => {
+            const again = on && (await readAgain(() => on));
+            if (on && again !== true) fail(again === "away" ? new Away(String(error)) : error);
+          },
         );
       }
       return () => {

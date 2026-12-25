@@ -115,7 +115,7 @@ export function App() {
   const setup = useSetup(setupNeeded || !!rest);
   const user = me.data?.user;
   // Of the person signed in, or before that of the browser.
-  const locale = useWords((user?.locale as Locale) || browserLocale(), user?.id, readAgain);
+  const locale = useWords((user?.locale as Locale) || browserLocale(), user?.id, async (here) => (await readAgain(here)) === true);
   const theme: Theme = user ? (user.theme as Theme) : storedTheme();
   useTheme(theme);
 

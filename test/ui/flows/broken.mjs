@@ -38,6 +38,26 @@ export default async function (t) {
     await t.check("and opens once the script can be had", came);
   });
 
+  // The line is gone for a moment, just as a page is opened for the first time: it comes with the line, and nobody presses
+  // anything. (Its script is held back alone, as the other pages' are here by then.)
+  await t.step("a page whose script does not come while the server is away", async () => {
+    const { page, ctx } = await t.open("admin", "/devices");
+    let away = false;
+    let looks = 0;
+    await ctx.route("**/assets/Spares-*.js", (r) => (away ? r.abort() : r.continue()));
+    await ctx.route("**/api/v1/info", (r) => (away ? (looks++, r.abort()) : r.continue()));
+    await page.goto(t.base + "/devices");
+    await page.getByText("web-01").first().waitFor();
+    away = true;
+    await page.evaluate(() => (history.pushState({}, "", "/spares"), dispatchEvent(new PopStateEvent("popstate"))));
+    const said = await waitFor(async () => (await page.getByText("The page opens once it does.").count()) > 0, 8000);
+    await sleep(3500);
+    const still = await page.getByText("The page opens once it does.").isVisible();
+    away = false;
+    const came = await waitFor(async () => (await page.getByRole("main").getByRole("button", { name: /Add/ }).count()) > 0, 15_000);
+    await t.check("a page that did not come says that the server is away, and opens by itself", said && still && came, `said ${said}, still ${still} after ${looks} looks, came ${came}`);
+  });
+
   // The other pages' scripts are fetched ahead, a moment after the first page. One that does not
   // come is no reason to read the page again, which would take away what is being typed.
   await t.step("a script fetched ahead that does not come", async () => {
