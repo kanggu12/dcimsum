@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Power } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
-import { useT } from "../i18n";
+import { formatTime, useT } from "../i18n";
 import { Sk } from "./Skeleton";
 
 // The light each device status shows, like the LED on a front panel.
@@ -60,6 +60,17 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
         {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
     </div>
+  );
+}
+
+// Moment is a time in a cell that may break its lines: between the day and the hour, and nowhere else.
+export function Moment({ at }: { at: string }) {
+  const said = formatTime(useT(), at);
+  const cut = said.lastIndexOf(" ");
+  return (
+    <>
+      <span className="whitespace-nowrap">{said.slice(0, cut)}</span> <span className="whitespace-nowrap">{said.slice(cut + 1)}</span>
+    </>
   );
 }
 

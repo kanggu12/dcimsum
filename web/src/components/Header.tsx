@@ -215,7 +215,7 @@ function NavBlock({ pathname, at }: { pathname: string; at: string }) {
     const nav = pill.current?.parentElement;
     if (!nav) return;
     const measure = (moved: boolean) => {
-      const a = nav.querySelector<HTMLElement>('a[aria-current="page"], [data-current]');
+      const a = nav.querySelector<HTMLElement>("[data-current]");
       setBox((b) => (a ? { left: a.offsetLeft, width: a.offsetWidth, moved: moved && !!b } : null));
     };
     measure(was.current !== pathname);

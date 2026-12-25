@@ -124,6 +124,26 @@ export default async function (t) {
     await page.context().close();
   });
 
+  // The block of ink stands on the word that was pressed from the press on, and stays there.
+  await t.step("answers that take long", async () => {
+    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 800 } } });
+    await page.locator("main h1").first().waitFor();
+    await sleep(2500);
+    await page.route(/\/api\/v1\/(?!events)/, async (r) => (await sleep(1500), r.continue().catch(() => {})));
+    const off = async (name) => {
+      const [w, b] = [await word(page, name).boundingBox(), await page.locator("header nav > span[aria-hidden]").first().boundingBox()];
+      return Math.round(Math.abs(w.x - b.x) + Math.abs(w.width - b.width));
+    };
+    await word(page, "Cables").click();
+    await sleep(600);
+    const early = await off("Cables");
+    await page.getByRole("heading", { name: "Cables", exact: true }).waitFor();
+    await sleep(2500);
+    const late = await off("Cables");
+    await t.check("the menu's block goes to the word that was pressed", early <= 1 && late <= 1, `${early} px off after 0.6 s, and ${late} at the end`);
+    await page.context().close();
+  });
+
   // Somebody who knows the way does not wait for the picture to end.
   await t.step("in the middle of it", async () => {
     const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 800 } } });

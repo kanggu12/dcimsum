@@ -6,7 +6,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { useFieldOf } from "../../components/Custom";
-import { ErrorNote } from "../../components/Bits";
+import { ErrorNote, Moment } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { FaultText } from "../../components/Health";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
@@ -57,7 +57,7 @@ function Issues() {
         <table className="table">
           <thead>
             <tr>
-              <th className="w-[150px]">{t("issues.col.since")}</th>
+              <th className="sm:w-[150px]">{t("issues.col.since")}</th>
               <th className="hidden w-[150px] sm:table-cell">{t("issues.col.ended")}</th>
               <th className="hidden w-[120px] sm:table-cell">{t("detail.history.lasted")}</th>
               <th>{t("issues.col.what")}</th>
@@ -66,7 +66,7 @@ function Issues() {
           <tbody>
             {items.map((i) => (
               <tr key={i.id}>
-                <td className="text-ink-2 tabular-nums max-sm:max-w-[88px] max-sm:!whitespace-normal">{formatTime(ctx, i.opened_at)}</td>
+                <td className="text-ink-2 tabular-nums max-sm:!whitespace-normal"><Moment at={i.opened_at} /></td>
                 <td className="hidden text-ink-2 tabular-nums sm:table-cell">{formatTime(ctx, i.closed_at)}</td>
                 <td className="hidden text-ink-2 sm:table-cell">{duration(locale, Math.max(60, (Date.parse(i.closed_at!) - Date.parse(i.opened_at)) / 1000))}</td>
                 <td className="!whitespace-normal">
@@ -392,8 +392,8 @@ function Runs() {
               {!runs.data && <SkeletonRows rows={3} cols={[{ w: 120 }, "", "hidden sm:table-cell", "", "num", "hidden md:table-cell", "hidden sm:table-cell", "hidden sm:table-cell"]} />}
               {items.map((r) => (
                 <tr key={r.id}>
-                  <td className="tabular-nums max-sm:max-w-[84px] max-sm:text-[12px] max-sm:!whitespace-normal" title={formatTime(ctx, r.started_at, "long")}>
-                    <span className="sm:hidden">{formatTime(ctx, r.started_at)}</span>
+                  <td className="tabular-nums max-sm:text-[12px] max-sm:!whitespace-normal" title={formatTime(ctx, r.started_at, "long")}>
+                    <span className="sm:hidden"><Moment at={r.started_at} /></span>
                     <span className="max-sm:hidden">{formatTime(ctx, r.started_at, "long")}</span>
                   </td>
                   <td>{sourceNames[r.source]}</td>
