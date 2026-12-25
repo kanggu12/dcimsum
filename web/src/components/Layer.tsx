@@ -212,7 +212,9 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
-        className={`fixed inset-x-0 top-[60px] bottom-0 z-50 glass-sheet flex flex-col overflow-hidden rounded-t-[var(--r-xl)] outline-none sm:right-3 sm:bottom-3 sm:left-auto sm:w-[min(var(--w),calc(100vw-24px))] sm:rounded-[var(--r-xl)] ${
+        // Clipped and not hidden: what is hidden is still scrolled to bring a field into sight, and the head with the button
+        // that closes it went out at the top of a phone.
+        className={`fixed inset-x-0 top-[60px] bottom-0 z-50 glass-sheet flex flex-col overflow-clip rounded-t-[var(--r-xl)] outline-none sm:right-3 sm:bottom-3 sm:left-auto sm:w-[min(var(--w),calc(100vw-24px))] sm:rounded-[var(--r-xl)] ${
           leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : still ? "" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
         }`}
         style={{ "--w": `${width}px` } as React.CSSProperties}
