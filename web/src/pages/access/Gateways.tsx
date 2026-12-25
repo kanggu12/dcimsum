@@ -148,11 +148,12 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
   );
 }
 
-// Devices is how many go by a gateway or a path, which leads to them.
+// Devices is how many go by a gateway or a path, which leads to them. For a finger it takes the height of its row, as the
+// row opens something else.
 export function Devices({ n, by }: { n: number; by: string }) {
   if (!n) return <span className="text-ink-3">0</span>;
   return (
-    <Link to={`/devices?${by}`} className="hover:underline" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <Link to={`/devices?${by}`} className="hover:underline pointer-coarse:-my-3 pointer-coarse:-mr-3 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-end pointer-coarse:pr-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       {n}
     </Link>
   );

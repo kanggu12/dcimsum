@@ -62,7 +62,7 @@ export function CodeBlock({ text, lines, off, className = "" }: { text: string; 
       >
         {text}
       </pre>
-      <button type="button" disabled={off} className="disabled:opacity-40" onClick={() => void copy()} aria-label={t("action.copy_what", { what: text })} title={t(done ? "action.copied" : "action.copy")}>
+      <button type="button" disabled={off} className="disabled:opacity-40" onClick={() => void copy()} aria-label={t("action.copy_what", { what: text.includes("\n") ? t("code.block") : text })} title={t(done ? "action.copied" : "action.copy")}>
         {done ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
       </button>
       <span className="sr-only" aria-live="polite">
