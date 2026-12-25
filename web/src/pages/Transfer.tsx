@@ -15,6 +15,7 @@ import { DevicesFile } from "../components/DevicesFile";
 import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
+import { useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { base64, MOST_IMPORT, MOST_SHEET } from "../lib/file";
 import { base } from "../lib/base";
@@ -37,54 +38,60 @@ export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const [open, setOpen] = useState<"" | "sheet" | "file" | "netbox" | "opendcim" | "devices">("");
   const admin = can(me, "admin");
+  // The tiles come once it is known whether the example's is one of them: coming after the others it moved them all.
+  const example = useQuery({ ...ask.example(), enabled: admin });
+  const known = !admin || !!example.data || !!example.error;
+  const arrive = useArrive(known);
   return (
     <>
       <PageHead title={t("transfer.title")} />
       {/* What comes in and what goes out, apart: two groups, each with its name, 16 px between
           tiles as on every page of tiles and 24 px between the groups. */}
-      <div className="flex flex-col gap-6">
-        <Group title={t("transfer.group.in")}>
-          <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
-            <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
-              <FileUp size={14} />
-              {t("transfer.sheet.open")}
-            </button>
-          </Tile>
-          {admin && (
-            <Tile title={t("transfer.file.title")} body={t("transfer.file.body")}>
-              <button className="btn" onClick={() => setOpen("file")}>
+      {known && (
+        <div className={`flex flex-col gap-6 ${arrive}`}>
+          <Group title={t("transfer.group.in")}>
+            <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
+              <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
                 <FileUp size={14} />
-                {t("transfer.file.open")}
+                {t("transfer.sheet.open")}
               </button>
             </Tile>
-          )}
-          {/* NetBox and openDCIM in one tile: both are another DCIM read over its API, and a tile
-              each made the row five long while the example is there. */}
-          {admin && (
-            <Tile title={t("opendcim.tile.title")} body={t("opendcim.tile.body")}>
-              <button className="btn" onClick={() => setOpen("netbox")}>
-                <Network size={14} />
-                {t("transfer.netbox.open")}
-              </button>
-              <button className="btn" onClick={() => setOpen("opendcim")}>
-                <Network size={14} />
-                {t("opendcim.open")}
+            {admin && (
+              <Tile title={t("transfer.file.title")} body={t("transfer.file.body")}>
+                <button className="btn" onClick={() => setOpen("file")}>
+                  <FileUp size={14} />
+                  {t("transfer.file.open")}
+                </button>
+              </Tile>
+            )}
+            {/* NetBox and openDCIM in one tile: both are another DCIM read over its API, and a tile
+                each made the row five long while the example is there. */}
+            {admin && (
+              <Tile title={t("opendcim.tile.title")} body={t("opendcim.tile.body")}>
+                <button className="btn" onClick={() => setOpen("netbox")}>
+                  <Network size={14} />
+                  {t("transfer.netbox.open")}
+                </button>
+                <button className="btn" onClick={() => setOpen("opendcim")}>
+                  <Network size={14} />
+                  {t("opendcim.open")}
+                </button>
+              </Tile>
+            )}
+            {admin && <ExampleTile />}
+          </Group>
+          <Group title={t("transfer.group.out")}>
+            <ExportTile />
+            <Tile title={t("transfer.devices.title")} body={t("transfer.devices.body")}>
+              <button className="btn" onClick={() => setOpen("devices")}>
+                <Download size={14} />
+                {t("devices.file.open")}
               </button>
             </Tile>
-          )}
-          {admin && <ExampleTile />}
-        </Group>
-        <Group title={t("transfer.group.out")}>
-          <ExportTile />
-          <Tile title={t("transfer.devices.title")} body={t("transfer.devices.body")}>
-            <button className="btn" onClick={() => setOpen("devices")}>
-              <Download size={14} />
-              {t("devices.file.open")}
-            </button>
-          </Tile>
-        </Group>
-      </div>
-      {admin && <NetBoxes />}
+          </Group>
+        </div>
+      )}
+      {known && admin && <NetBoxes />}
       {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
       {open === "file" && <FileImport onClose={() => setOpen("")} />}
       {open === "netbox" && <NetBoxImport onClose={() => setOpen("")} />}
@@ -102,7 +109,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
     <section>
       {/* As tall as a row with a button, as the followed NetBoxes under these have it. */}
       <h2 className="mb-3 flex min-h-[30px] items-center text-ink-2">{title}</h2>
-      <div className="grid gap-4 md:grid-cols-2 md:max-xl:[&>*:last-child:nth-child(odd):not(:only-child)]:col-span-2 xl:grid-cols-[1fr_1fr_minmax(max-content,1fr)] xl:has-[>:nth-child(2):last-child]:grid-cols-2 xl:has-[>:nth-child(4)]:grid-cols-4">{children}</div>
+      <div data-flow className="grid gap-4 md:grid-cols-2 md:max-xl:[&>*:last-child:nth-child(odd):not(:only-child)]:col-span-2 xl:grid-cols-[1fr_1fr_minmax(max-content,1fr)] xl:has-[>:nth-child(2):last-child]:grid-cols-2 xl:has-[>:nth-child(4)]:grid-cols-4">{children}</div>
     </section>
   );
 }
