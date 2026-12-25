@@ -198,7 +198,8 @@ func TestUpgradeFromRelease(t *testing.T) {
 	}
 	var w struct{ Months []struct{ Devices int64 } }
 	cur.call(http.MethodGet, "/warranties", nil, &w)
-	if cur.total("/spares") != 0 || len(w.Months) != 12 {
+	// The example of a release that had spare parts has some.
+	if n := cur.total("/spares"); n != int64(len(before["spares"])) || len(w.Months) != 12 {
 		t.Errorf("the new parts: %+v", w)
 	}
 	cur.call(http.MethodPost, "/example/remove", nil, nil)
