@@ -3,10 +3,13 @@ package site
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"reflect"
@@ -448,4 +451,114 @@ func TestPartialAtTheGateway(t *testing.T) {
 	if there := read(f.hub.Gateway(f.id, "Busan"), 12); len(there.Facts) == 0 {
 		t.Error("nothing of what was read there arrived")
 	}
+}
+
+// pausing is a server that looks at something before it stores.
+type pausing struct {
+	*notes
+	before func(side collect.Side)
+}
+
+func (p pausing) TakeKept(ctx context.Context, id int64, stream string, side collect.Side, list []collect.Kept, last bool) error {
+	p.before(side)
+	return p.notes.TakeKept(ctx, id, stream, side, list, last)
+}
+
+// After more than a day some of what is handed over gets too old meanwhile. That is passed over, and the rest goes on: a
+// device is not read before what came earlier is stored. So it is when the line breaks once more, or the server is
+// started again, in between.
+func TestTooOldWhileHandingOver(t *testing.T) {
+	for name, cut := range map[string]bool{"in one go": false, "with the line cut in between": true} {
+		t.Run(name, func(t *testing.T) {
+			n := &notes{got: map[collect.Side][]collect.Kept{}}
+			var s *site
+			var once sync.Once
+			var f *front
+			first := make(chan struct{})
+			f = newFront(t, func(f *front) {
+				n.hub = f.hub
+				f.hub.SetKeeper(pausing{n, func(collect.Side) {
+					once.Do(func() {
+						// It took so long that the oldest of the last device are of more than a day ago by now.
+						s.kept.mu.Lock()
+						s.kept.age = 22 * time.Hour
+						s.kept.mu.Unlock()
+						s.kept.state()
+						close(first)
+						if cut {
+							f.line.close()
+						}
+					})
+				}})
+			})
+			said := &saying{Handler: storeLog(t).Handler()}
+			s = f.site(func(s *site) { s.o.Log = slog.New(said) })
+			// More than goes onto the line before the first of it is stored.
+			big := make([]byte, 30<<10)
+			dev, last := f.behind()
+			sides := []collect.Side{{Device: dev, Source: collect.SourceSNMP}, {Device: last, Source: collect.SourceSNMP}}
+			now := time.Now()
+			const each = 100
+			for d, side := range sides {
+				for i := range each {
+					at := now.Add(-time.Hour)
+					if d == 1 && i%2 == 0 {
+						at = now.Add(-23 * time.Hour)
+					}
+					rand.Read(big)
+					if err := s.kept.add(collect.Kept{Side: side, Run: "snmp", From: at.UnixMilli(), TookMS: 1, Result: &collect.Result{Facts: map[string]any{"snmp.location": base64.StdEncoding.EncodeToString(big)}}}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			f.run(s)
+			<-first
+			if cut {
+				until(t, "the server knows", func() bool { return !f.linked() })
+				f.line.open()
+				until(t, "the gateway is back", f.linked)
+			}
+			for end := time.Now().Add(30 * time.Second); s.kept.state().Waiting > 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				if !cut && !f.hub.Filling(f.id, sides[1]) && len(n.of(sides[1])) == 0 {
+					t.Error("the last device can be read before what came earlier is stored")
+					break
+				}
+			}
+			until(t, "all are gone from the gateway", func() bool { return s.kept.state().Waiting == 0 })
+			for d, want := range []int{each, each / 2} {
+				numbers := map[int64]bool{}
+				for _, k := range n.of(sides[d]) {
+					numbers[k.N] = true
+				}
+				if len(numbers) != want {
+					t.Errorf("device %d: %d readings and not %d", d, len(numbers), want)
+				}
+			}
+			if said.warned("cannot be handed over") {
+				t.Error("what is only too old is said to be a fault")
+			}
+		})
+	}
+}
+
+// saying notes what is logged as a warning.
+type saying struct {
+	slog.Handler
+	mu   sync.Mutex
+	said []string
+}
+
+func (s *saying) Handle(ctx context.Context, r slog.Record) error {
+	if r.Level >= slog.LevelWarn {
+		s.mu.Lock()
+		s.said = append(s.said, r.Message)
+		s.mu.Unlock()
+	}
+	return s.Handler.Handle(ctx, r)
+}
+
+func (s *saying) warned(of string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.said, func(m string) bool { return strings.Contains(m, of) })
 }
