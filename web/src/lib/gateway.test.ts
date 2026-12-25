@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { awayOf, hows, namedOf, networksOf, onlyHere, serverOf, startGateway, wayOf } from "./gateway";
+import { awayOf, hows, namedOf, networksOf, onlyHere, serverOf, startGateway, toLook, wayOf } from "./gateway";
 
 const at = { server: "https://dcimsum.example.com", token: "T0KEN", version: "v0.10.0" };
 
@@ -70,4 +70,16 @@ test("what is said of a gateway that is away is what goes through it", () => {
   expect(of({ gateways: [g({ host: true })], collect_enabled: false })).toEqual([]);
   // A switch is read over SNMP alone, at an address of its own.
   expect(of({ gateways: [g({ host: true })], host_ip: null, snmp_enabled: true, snmp_address: "10.40.0.9", bmc_address: null })).toEqual(["all"]);
+});
+
+test("a search from a gateway is offered the networks that it goes to", () => {
+  const recorded = [{ cidr: "192.0.2.0/24", name: "Management" }, { cidr: "10.77.4.0/24", name: "Racks" }, { cidr: "10.77.0.0/16", name: "All" }, { cidr: "fd00:77::/120", name: "Six" }, { cidr: "fd00:78::/120", name: "Elsewhere" }];
+  const of = (...networks: string[]) => toLook(networks, recorded).map((n) => n.cidr + (n.name && ` ${n.name}`));
+  // What was typed for the gateway, once, and none of the server's own site.
+  expect(of("10.40.0.0/24")).toEqual(["10.40.0.0/24"]);
+  expect(of("10.77.4.0/24", "10.40.0.7")).toEqual(["10.40.0.7", "10.77.4.0/24 Racks"]);
+  // One too large for a press has those on record that are in it.
+  expect(of("10.77.0.0/16", "fd00:77::/64")).toEqual(["10.77.4.0/24 Racks", "fd00:77::/120 Six"]);
+  expect(of("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")).toEqual(["10.77.4.0/24 Racks", "fd00:77::/120 Six", "fd00:78::/120 Elsewhere"]);
+  expect(of()).toEqual([]);
 });
