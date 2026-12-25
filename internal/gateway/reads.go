@@ -114,7 +114,12 @@ func (r reader) ReadIPMI(ctx context.Context, t collect.BMCTarget, scope collect
 func (h *Hub) read(ctx context.Context, to *collect.Gateway, q ReadRequest) (*collect.Result, error) {
 	q.WithinMS = (90 * time.Second).Milliseconds()
 	if end, ok := ctx.Deadline(); ok {
-		q.WithinMS = time.Until(end).Milliseconds()
+		left := time.Until(end)
+		if q.SNMP != nil {
+			// What it has read by then is an answer too, and needs some of the time for its way.
+			left -= min(max(left/10, time.Second), 5*time.Second, left/2)
+		}
+		q.WithinMS = left.Milliseconds()
 	}
 	var tried []*link
 	for {

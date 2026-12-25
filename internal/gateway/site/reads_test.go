@@ -422,3 +422,30 @@ func TestPlansAreNoBurden(t *testing.T) {
 		t.Errorf("worked out %d times in two seconds, at 0.2 seconds each", got)
 	}
 }
+
+// A device that does not answer all in the time that there is leaves what it did answer, also when it is read at the
+// gateway: that has to end before the server does, for the way back.
+func TestPartialAtTheGateway(t *testing.T) {
+	f := newFront(t, nil)
+	f.run(f.site(nil))
+	until(t, "the gateway is connected", f.linked)
+	read := func(g *collect.Gateway, id int64) *collect.Result {
+		t.Helper()
+		_, target := pdu(t, id, func(a *agent.Agent) { a.Lag = 150 * time.Millisecond })
+		target.Gateway, target.Scope = g, collect.Full
+		ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+		defer cancel()
+		res, err := snmp.New().Read(ctx, target)
+		if res == nil || !res.Partial || collect.ClassOf(err) != collect.Timeout {
+			t.Errorf("a partial result: %v, with %v (%s)", res != nil && res.Partial, err, collect.ClassOf(err))
+			return &collect.Result{}
+		}
+		return res
+	}
+	if here := read(nil, 11); len(here.Facts) == 0 {
+		t.Fatal("nothing is read from here in that time either")
+	}
+	if there := read(f.hub.Gateway(f.id, "Busan"), 12); len(there.Facts) == 0 {
+		t.Error("nothing of what was read there arrived")
+	}
+}
