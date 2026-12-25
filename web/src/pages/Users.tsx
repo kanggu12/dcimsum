@@ -300,6 +300,7 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
     <EditSheet
       title={user.display_name || user.username}
       subtitle={<span className="mono">{user.username}</span>}
+      creating={false}
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}

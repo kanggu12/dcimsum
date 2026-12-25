@@ -802,6 +802,7 @@ function ReserveForm({ reservation, suggest = "", first, prefix, onClose }: { re
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
       canSave={f.address.trim() !== "" && !outside}
+      creating={!reservation}
       saveLabel={reservation ? undefined : t("ip.reserve.action")}
     >
       <FormSection>

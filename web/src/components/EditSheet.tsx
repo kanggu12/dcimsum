@@ -169,6 +169,8 @@ export function EditSheet({
   dirty: boolean;
   state: Save;
   canSave?: boolean;
+  // creating is whether what the form is of is made by it. False, it changes a thing that is there, and with nothing
+  // changed yet there is nothing to save; left out, the form says itself when it can be.
   creating?: boolean;
   saveLabel?: string;
   // primary stands where the button that saves is, while there is a step before saving.
@@ -198,6 +200,7 @@ export function EditSheet({
   const stray = general ? state.stray() : [];
   const atFields = !!general && (general.problem.fields?.length ?? 0) > 0 && stray.length === 0;
   const body = useRef<HTMLDivElement>(null);
+  const ready = canSave && (creating !== false || dirty);
   useEffect(() => {
     if (!atFields) return;
     const first = body.current?.parentElement?.querySelector<HTMLElement>("[aria-invalid=true]");
@@ -222,12 +225,12 @@ export function EditSheet({
             {t("action.cancel")}
           </button>
           {onAnother && (
-            <button className="btn" disabled={state.busy || !canSave} onClick={onAnother}>
+            <button className="btn" disabled={state.busy || !ready} onClick={onAnother}>
               {t("device.save_another")}
             </button>
           )}
           {primary ?? (
-            <button className="btn btn-primary" disabled={state.busy || !canSave} onClick={() => state.save()}>
+            <button className="btn btn-primary" disabled={state.busy || !ready} onClick={() => state.save()}>
               {state.busy ? t("action.saving") : saveLabel || (creating ? t("action.create") : t("action.save"))}
             </button>
           )}

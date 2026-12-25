@@ -121,6 +121,7 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
       state={state}
       canSave={ready}
       width={looking ? 640 : 520}
+      creating={!box}
       saveLabel={box ? undefined : t("netbox.form.start")}
       // A new one goes by what it would take in to the button that stores it.
       primary={!box && !looking ? look : undefined}

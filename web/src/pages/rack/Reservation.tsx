@@ -139,6 +139,7 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
       dirty={JSON.stringify(found ? { ...f, position_u: start.position_u } : f) !== JSON.stringify(start)}
       state={state}
       canSave={!!f.name.trim() && !!rack && !!unit && !above && !short && (way.length === 0 || stays)}
+      creating={!reservation}
       saveLabel={reservation ? undefined : t("take.reserve.go")}
       // As wide as its fields until there is a rack to be drawn beside them.
       width={rack ? 720 : 440}
