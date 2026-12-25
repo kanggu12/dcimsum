@@ -948,7 +948,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
             {(id) => <PasswordField id={id} autoComplete="off" aria-invalid={!!fields.token} value={token} onChange={(e) => setToken(e.target.value)} />}
           </Field>
           <Field label={t("netbox.form.ca")} hint={t("netbox.form.ca.hint")} error={fields.ca} optional>
-            {(id) => <textarea id={id} className="field mono text-[12px]" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={ca} onChange={(e) => setCA(e.target.value)} />}
+            {(id) => <textarea id={id} className="field mono text-[12px] pointer-coarse:text-[16px]" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={ca} onChange={(e) => setCA(e.target.value)} />}
           </Field>
           <Toggle checked={insecure} onChange={setInsecure} label={t("transfer.netbox.insecure")} />
         </div>

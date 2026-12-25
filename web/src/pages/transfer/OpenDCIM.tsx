@@ -328,7 +328,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
             {(id) => <TagInput id={id} value={form.attributes} onChange={(attributes) => set({ attributes })} />}
           </Field>
           <Field label={t("netbox.form.ca")} hint={t("opendcim.ca.hint")} error={fields.ca} optional>
-            {(id) => <textarea id={id} className="field mono text-xs" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={form.ca} onChange={(e) => set({ ca: e.target.value })} />}
+            {(id) => <textarea id={id} className="field mono text-xs pointer-coarse:text-[16px]" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={form.ca} onChange={(e) => set({ ca: e.target.value })} />}
           </Field>
           <Toggle checked={form.insecure} onChange={(v) => set({ insecure: v })} label={t("opendcim.insecure")} />
           {box && (

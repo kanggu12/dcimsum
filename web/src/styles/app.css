@@ -1638,6 +1638,10 @@
     }
     .field {
       height: 40px;
+    }
+    /* Also in the data face: at less than 16 px a phone zooms into the page at each of them. */
+    .field,
+    .field.mono {
       font-size: 16px;
     }
     .cal {
@@ -1645,6 +1649,10 @@
     }
     .field-sign {
       width: 38px;
+    }
+    /* A row with a button that has an edge is taller than the button, whose edges lay on the rules. */
+    .table td:has(> .btn-sm:not(.btn-quiet)) {
+      height: 48px;
     }
     .drop-row,
     .drop-filter > input {

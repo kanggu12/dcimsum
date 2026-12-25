@@ -262,7 +262,7 @@ export function ProviderForm({ provider, tried, onSaved, onClose }: { provider?:
                   {(id) => (
                     <textarea
                       id={id}
-                      className="field mono text-xs"
+                      className="field mono text-xs pointer-coarse:text-[16px]"
                       rows={4}
                       spellCheck={false}
                       placeholder="-----BEGIN CERTIFICATE-----"
@@ -298,7 +298,7 @@ export function ProviderForm({ provider, tried, onSaved, onClose }: { provider?:
               {(id) => (
                 <textarea
                   id={id}
-                  className="field mono text-xs"
+                  className="field mono text-xs pointer-coarse:text-[16px]"
                   rows={4}
                   spellCheck={false}
                   placeholder="-----BEGIN CERTIFICATE-----"

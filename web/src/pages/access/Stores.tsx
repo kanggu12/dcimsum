@@ -296,7 +296,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
           {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.namespace} onChange={(e) => set({ namespace: e.target.value })} />}
         </Field>
         <Field label={t("clusters.form.ca")} hint={t("clusters.form.ca.hint")} error={fe("ca")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field mono text-[12px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
+          {(id) => <textarea id={id} className="field mono text-[12px] pointer-coarse:text-[16px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
         </Field>
         <Field label={t("device.description")} optional className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
