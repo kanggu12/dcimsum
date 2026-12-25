@@ -12,7 +12,9 @@ import { Confirm, useToast } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
+import { mergePicks, type Pick } from "../lib/choices";
 import { fieldKinds, isKey, keyOf, type CustomField, type FieldKind, type Target } from "../lib/custom";
+import { mergeMine } from "../lib/merge";
 
 const targets = ["device", "rack"] as const;
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -146,7 +148,6 @@ export default function Fields() {
 }
 
 // A choice in the form: what it is called there and here, so that one with another name is not taken for a new one.
-type Pick = { id: number; was: string; name: string };
 type Form = { name: string; key: string; typed: boolean; kind: FieldKind; unit: string; description: string; targets: Target[]; picks: Pick[] };
 
 let made = 0;
@@ -187,9 +188,17 @@ function FieldSheet({ field, onClose }: { field?: CustomField; onClose: () => vo
   const choices = f.picks.map((p) => p.name.trim());
   const twice = (at: number) => !!choices[at] && choices.some((c, i) => i !== at && c.toLowerCase() === choices[at]!.toLowerCase());
 
+  // lost are the values that a form takes away from what has them, of those that it began with: one that somebody else
+  // added or renamed since is not its to take.
+  const uses = now?.uses ?? [];
+  const lost = (v: Form) => {
+    const kept = new Set(v.picks.filter((p) => p.name.trim()).map((p) => p.was));
+    return uses.filter((u) => start.picks.some((p) => p.was === u.value) && !kept.has(u.value));
+  };
+
   const state = useSave<S["CustomField"], Form>({
     version: field?.version,
-    form: { start, value: f, set: setF, from: formOf as (c: never) => Form },
+    form: { start, value: f, set: setF, from: formOf as (c: never) => Form, merge: (was, mine, theirs) => ({ ...mergeMine(was, mine, theirs), picks: mergePicks(was.picks, mine.picks, theirs.picks) }) },
     run: (version, v) => {
       const names = v.picks.map((p) => p.name.trim()).filter(Boolean);
       const body: S["CustomFieldWrite"] = {
@@ -203,7 +212,7 @@ function FieldSheet({ field, onClose }: { field?: CustomField; onClose: () => vo
         renamed: Object.fromEntries(v.picks.filter((p) => p.was && p.name.trim() && p.was !== p.name.trim()).map((p) => [p.was, p.name.trim()])),
       };
       if (!field) return call(api.POST("/fields", { body: { ...body, renamed: undefined } }));
-      return call(api.PUT("/fields/{id}", { params: { path: { id: field.id }, query: losses.length ? { with_values: true } : {} }, body, headers: ifMatch(version) }));
+      return call(api.PUT("/fields/{id}", { params: { path: { id: field.id }, query: lost(v).length ? { with_values: true } : {} }, body, headers: ifMatch(version) }));
     },
     done: (r) => {
       // In the list at once: opened again before its new answer came, the form was of the version before, and said that
@@ -227,12 +236,10 @@ function FieldSheet({ field, onClose }: { field?: CustomField; onClose: () => vo
 
   // What a save would take away: the values of a choice that is not in the form any more, and of what has the field no
   // more.
-  const uses = now?.uses ?? [];
-  const kept = new Set(f.picks.filter((p) => p.name.trim()).map((p) => p.was));
   const losses = field
     ? [
         ...targets.filter((x) => start.targets.includes(x) && !f.targets.includes(x)).map((x) => ({ key: x as string, text: t(`fields.loss.target.${x}`, { what: spread(t, x === "device" ? devices : 0, x === "rack" ? racks : 0) }), n: x === "device" ? devices : racks })),
-        ...uses.filter((u) => !kept.has(u.value)).map((u) => ({ key: u.value, text: t("fields.loss.choice", { choice: u.value, what: spread(t, u.devices, u.racks) }), n: u.devices + u.racks })),
+        ...lost(f).map((u) => ({ key: u.value, text: t("fields.loss.choice", { choice: u.value, what: spread(t, u.devices, u.racks) }), n: u.devices + u.racks })),
       ].filter((x) => x.n > 0)
     : [];
   const whole = !!f.name.trim() && isKey(f.key) && f.targets.length > 0 && (f.kind !== "choice" || (choices.some(Boolean) && !choices.some((_, i) => twice(i))));

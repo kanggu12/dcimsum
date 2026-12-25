@@ -278,6 +278,27 @@ export default async function (t) {
     await t.check("fields: and nothing was taken away", (await fieldsOf(one.id)).cost_center === "CC-1150");
   });
 
+  await t.step("two people at the values of one field", async () => {
+    const tier = await api.post("/fields", { key: "tier", name: "Tier", kind: "choice", unit: "", description: "", targets: ["device"], choices: ["daily", "weekly"] });
+    const d = await api.get(`/devices/${one.id}`);
+    await api.post("/devices/bulk", { items: [{ id: d.id, version: d.version }], set: { fields: { tier: "daily" } } });
+    const { page } = await t.open("admin", "/fields");
+    await page.getByRole("button", { name: "Edit Tier" }).click();
+    const s = sheet(page);
+    await s.getByLabel("Choice 2", { exact: true }).fill("each week");
+    // Somebody else gives the other one a new name and adds a third.
+    await api.put(`/fields/${tier.id}`, { key: "tier", name: "Tier", kind: "choice", unit: "", description: "", targets: ["device"], choices: ["every day", "weekly", "never"], renamed: { daily: "every day" } }, tier.version);
+    await s.getByRole("button", { name: "Save", exact: true }).click();
+    const ask = page.getByRole("alertdialog");
+    await t.check("fields: a value that somebody else renamed is not asked to be taken away", await waitFor(() => ask.getByRole("button", { name: "Keep my changes" }).isVisible()), await ask.innerText().catch(() => ""));
+    await ask.getByRole("button", { name: "Keep my changes" }).click({ timeout: 3000 }).catch(() => {});
+    const now = async () => (await api.get(`/fields/${tier.id}`)).choices.join(", ");
+    await t.check("fields: what each of them did to the values is so", await waitFor(async () => (await now()) === "every day, each week, never"), await now());
+    await t.check("fields: and the device keeps its own", (await fieldsOf(one.id)).tier === "every day", JSON.stringify(await fieldsOf(one.id)));
+    const last = await api.get(`/fields/${tier.id}`);
+    await api.del(`/fields/${tier.id}?with_values=true`, last.version);
+  });
+
   await t.step("a sheet fills them in", async () => {
     const { page } = await t.open("olive", "/import");
     await page.getByRole("button", { name: "Import a spreadsheet" }).click();
