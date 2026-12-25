@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { ask } from "../../api/ask";
 import { ApiError, api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Combo, Field } from "../../components/Fields";
@@ -110,4 +111,4 @@ export function AddRacks({ racks, rooms, room, onClose }: { racks: S["Rack"][]; 
 }
 
 // useRooms is every server room, to choose one from.
-export const useRooms = (on: boolean) => useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")), enabled: on }).data?.items;
+export const useRooms = (on: boolean) => useQuery({ ...ask.rooms(), enabled: on }).data?.items;

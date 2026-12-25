@@ -16,10 +16,28 @@ import { PageHead } from "./Bits";
 import { useWidth } from "./Chart";
 import { can } from "./Header";
 
+// How long the blocks on the page have stood there, in ms. They are seen only after a moment (.skeleton in app.css), and
+// those that take the place of others (a page's own, of what stood there while its code came) go on where those were:
+// begun anew they went out and came again. Read once for all that are drawn together.
+let clock = { read: -Infinity, ran: 0 };
+function ran(): number {
+  const now = performance.now();
+  if (now - clock.read < 8) return clock.ran;
+  const el = [...document.querySelectorAll<HTMLElement>(".skeleton")].find((x) => x.offsetWidth > 0);
+  const fade = el?.getAnimations().find((a) => (a as CSSAnimation).animationName === "fade-in");
+  clock = { read: now, ran: !el ? 0 : fade ? Number(fade.currentTime) || 0 : 1000 };
+  return clock.ran;
+}
+const useWaited = (): CSSProperties | undefined => {
+  const [since] = useState(ran);
+  return since > 0 ? { animationDelay: `${Math.round(160 - since)}ms` } : undefined;
+};
+
 // Sk is one block. w and h are CSS lengths; a number is pixels. Its corners are .skeleton's small
 // ones; r rounds it otherwise, only for what is round itself (a status dot).
 export function Sk({ w = "100%", h = 12, r, className = "", style }: { w?: number | string; h?: number | string; r?: number | string; className?: string; style?: CSSProperties }) {
-  return <span aria-hidden="true" className={`skeleton ${className}`} style={{ width: w, height: h, borderRadius: r, ...style }} />;
+  const waited = useWaited();
+  return <span aria-hidden="true" className={`skeleton ${className}`} style={{ width: w, height: h, borderRadius: r, ...waited, ...style }} />;
 }
 
 // SkText is a block in a line of words. The line keeps the height of the words it stands for
@@ -41,15 +59,17 @@ export function SkText({ w = 120, h = 10, className = "" }: { w?: number | strin
 // included; .skeleton, written outside the layers, gives it its fill and its small corners over
 // the button's, and the edge is made clear. Nothing to press: the pointer goes through.
 export function SkButton({ w = 96, small = false, icon = false, className = "" }: { w?: number | string; small?: boolean; icon?: boolean; className?: string }) {
+  const waited = useWaited();
   // The button's classes for its size, then the block's look over them.
   const size = `btn ${small ? "btn-sm" : ""} ${icon ? "btn-icon" : ""}`;
   // An icon button is as wide as .btn-icon makes it; any other as wide as asked.
-  return <span aria-hidden="true" className={`${size} skeleton pointer-events-none flex-none border-transparent ${className}`} style={icon ? undefined : { width: w }} />;
+  return <span aria-hidden="true" className={`${size} skeleton pointer-events-none flex-none border-transparent ${className}`} style={{ width: icon ? undefined : w, ...waited }} />;
 }
 
 // SkField is a field's place: as tall as .field makes a field, the same way SkButton is a button's.
 export function SkField({ w = 180, className = "" }: { w?: number | string; className?: string }) {
-  return <span aria-hidden="true" className={`field skeleton pointer-events-none flex-none border-transparent ${className}`} style={{ width: w }} />;
+  const waited = useWaited();
+  return <span aria-hidden="true" className={`field skeleton pointer-events-none flex-none border-transparent ${className}`} style={{ width: w, ...waited }} />;
 }
 
 // arrive fades in what took a skeleton's place. Filled backwards only: once in, the part's own

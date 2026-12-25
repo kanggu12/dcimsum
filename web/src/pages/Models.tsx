@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Download, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask } from "../api/ask";
+import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { FileList, fileHref } from "../components/DevicesFile";
 import { Combo, useDebounced } from "../components/Fields";
@@ -56,8 +57,8 @@ export default function Models({ me }: { me: S["Me"] }) {
   }, [typed]);
 
   // With the devices that have no model on record and say one themselves.
-  const list = useQuery({ queryKey: ["device-models", { seen: true }], queryFn: () => call(api.GET("/device-models", { params: { query: { seen: true } } })) });
-  const today = useQuery({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) }).data?.today;
+  const list = useQuery(ask.models());
+  const today = useQuery(ask.warranties()).data?.today;
   const all = list.data?.items;
   const over = (m: ModelRow) => !!m.end_of_support && !!today && m.end_of_support < today;
   const rows = useMemo(() => {

@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { Square } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, lost, useProblemText, Under } from "../components/Bits";
 import { SkText, SkeletonRows, SkeletonSections, useArrive } from "../components/Skeleton";
@@ -15,7 +16,7 @@ import { Confirm, useToast } from "../components/Layer";
 import { useOrderWords } from "../components/PowerWords";
 import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData, lookup } from "../lib/facts";
-import { olderThan, shownOf } from "../lib/pages";
+import { shownOf } from "../lib/pages";
 import { idOf, notThere } from "../lib/route";
 import { sourceNames, wayOf, ways } from "../lib/ways";
 import { PowerResults } from "./jobs/PowerResults";
@@ -28,7 +29,7 @@ export default function Jobs({ me }: { me: S["Me"] }) {
 }
 
 // PAGE is how many jobs the list shows at first and adds each time.
-const PAGE = 100;
+const PAGE = sizes.jobs;
 
 // took is how long a job ran, or has been running.
 function took(locale: "en" | "ko", j: { started_at: string | null; finished_at: string | null }): string {
@@ -82,13 +83,7 @@ function JobList({ me }: { me: S["Me"] }) {
   const cancel = useCancel();
   // The newest jobs, and older ones a page at a time by "older than the last shown", as the audit
   // log pages; events about jobs fetch the list again, so progress moves without a reload.
-  const jobs = useInfiniteQuery({
-    queryKey: ["jobs", { limit: PAGE }],
-    // One more than a page shows, to know whether there is an older page (lib/pages.ts).
-    queryFn: ({ pageParam }) => call(api.GET("/jobs", { params: { query: { limit: PAGE + 1, before: pageParam || undefined } } })),
-    initialPageParam: 0,
-    getNextPageParam: (last) => olderThan(last.items, PAGE),
-  });
+  const jobs = useInfiniteQuery(ask.jobs());
   const items = useMemo(() => jobs.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [], [jobs.data]);
   const running = items.filter((j) => !jobEnded(j.state)).length;
   // Devices held back for an admin to confirm their connection are counted in a column of their

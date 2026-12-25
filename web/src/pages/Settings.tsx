@@ -5,6 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { Backups, BackupState } from "../components/Backups";
 import { Storage, StorageState } from "../components/Storage";
@@ -89,9 +90,9 @@ function Tiles() {
   const { group } = useParams();
   // The limits of one place, in the stead of the sheet it was chosen in.
   const [limits, setLimits] = useState<LimitsOf | null>(null);
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  const settings = useQuery(ask.settings());
   // The servers on one database, looked at again now and then as one that is gone tells nobody.
-  const servers = useQuery({ queryKey: ["servers"], queryFn: () => call(api.GET("/servers")), refetchInterval: 10_000 }).data?.items ?? [];
+  const servers = useQuery({ ...ask.servers(), refetchInterval: 10_000 }).data?.items ?? [];
   const several = servers.length > 1;
   const groups = useMemo(() => {
     const m = new Map<string, Item[]>();

@@ -5,6 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { ask } from "../../api/ask";
 import { ApiError, api, call, type S } from "../../api/client";
 import { useMe } from "../../api/queries";
 import { BayField } from "../../components/BayField";
@@ -31,12 +32,7 @@ import { rackKeys, type Move, type Place } from "./move";
 type Device = S["Device"];
 type Ghost = Mount & { name: string };
 
-// The rack's devices, under the one key every page asks for them with.
-export const rackDevices = (id: number | null) => ({
-  queryKey: ["devices", { rack: id, limit: 5000 }],
-  queryFn: () => call(api.GET("/devices", { params: { query: { rack: id!, limit: 5000, sort: "name" } } })),
-});
-export const useRackDevices = (id: number | null) => useQuery({ ...rackDevices(id), enabled: !!id });
+export const useRackDevices = (id: number | null) => useQuery({ ...ask.devicesOf(id), enabled: !!id });
 
 // PlaceDrawing is the rack with the devices drawn where they would stand. A free unit pressed is
 // where they start. A move step of a work order draws its device with it too.

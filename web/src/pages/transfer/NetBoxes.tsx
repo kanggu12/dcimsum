@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, Pencil, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
+import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
@@ -18,7 +19,7 @@ type Open = { what: "form"; box?: S["NetBox"] } | { what: "results" | "preview";
 export function NetBoxes() {
   const { t } = useT();
   const [open, setOpen] = useState<Open>(null);
-  const list = useQuery({ queryKey: ["netboxes"], queryFn: () => call(api.GET("/netboxes")) });
+  const list = useQuery(ask.netboxes());
   const items = list.data?.items ?? [];
   // A job's page leads to the results of its run: /import?netbox=3&run=12.
   const [asked, setAsked] = useSearchParams();

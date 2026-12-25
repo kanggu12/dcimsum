@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ArrowDown, ArrowUp, CircleQuestionMark, Diff, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask, sizes } from "../api/ask";
 import { api, call, collectsNothing, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
@@ -47,7 +48,7 @@ import { everywhere, noneFor } from "../lib/where";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
-const PAGE = 50;
+const PAGE = sizes.devices;
 
 export function Devices({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
@@ -164,20 +165,19 @@ export function Devices({ me }: { me: S["Me"] }) {
     offset,
   };
   const list = useQuery({
-    queryKey: ["devices", query],
-    queryFn: () => call(api.GET("/devices", { params: { query } })),
+    ...ask.devices(query),
     placeholderData: keepPreviousData,
     enabled: custom.known,
   });
   // The column and the filter for what clusters say are there once there is a cluster to say it.
-  const clusters = useQuery({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }).data?.items ?? [];
+  const clusters = useQuery(ask.clusters()).data?.items ?? [];
   const clustered = clusters.length > 0;
   // The watts and the model make room for it on a narrower window: with all of them when the last
   // collection was stood outside the list.
   const modelAt = clustered ? "hidden min-[1640px]:table-cell" : "hidden min-[1400px]:table-cell";
   // The days of the warranty and of the model's support are columns while the list is about them.
   const life = show === "warranty_within" || show === "warranty_month" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
-  const warranties = useQuery({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) });
+  const warranties = useQuery(ask.warranties());
   const days = warranties.data?.days ?? 90;
   // With a cluster there is room for the kind, which the filter over the list says too, only past a laptop.
   const kindAt = clustered ? "hidden min-[1900px]:table-cell" : "hidden min-[1640px]:table-cell";

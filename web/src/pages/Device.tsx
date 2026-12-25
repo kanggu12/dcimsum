@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, Gauge, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, collectsNothing, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
 import { ConsoleMenu } from "../components/console/Open";
@@ -58,7 +59,7 @@ export default function DevicePage({ me }: { me: S["Me"] }) {
   // The time chosen in the graphs goes along to the next device, and is there again after another tab.
   const chosen = useRef("");
   const n = idOf(id);
-  const at = useQuery({ queryKey: ["device", n], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: n } } })), enabled: n > 0 }).data;
+  const at = useQuery({ ...ask.device(n), enabled: n > 0 }).data;
   return <DeviceView key={id} me={useMeAt(me, at)} chosen={chosen} />;
 }
 
@@ -97,12 +98,8 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
   const [collectOff, setCollectOff] = useState(false);
   const watch = useWatchJob();
 
-  const device = useQuery({
-    queryKey: ["device", id],
-    queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id } } })),
-    enabled: id > 0,
-  });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const device = useQuery({ ...ask.device(id), enabled: id > 0 });
+  const rooms = useQuery(ask.rooms());
 
   // A collection started here is followed by its job, which events keep up to date.
   const job = useQuery({

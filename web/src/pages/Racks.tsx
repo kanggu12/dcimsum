@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, MapPinned, Plus, Search, TextCursorInput, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
 import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
@@ -167,7 +168,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
 
-  const list = useQuery({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) });
+  const list = useQuery(ask.racksCounted());
   const all = list.data?.items;
   // When each rack was last checked at the rack, asked once for all of them.
   const checked = useRacksChecked().by;

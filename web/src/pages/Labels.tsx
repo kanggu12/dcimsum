@@ -7,6 +7,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Printer, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo, Field, Segmented, Toggle, useDebounced } from "../components/Fields";
@@ -19,7 +20,7 @@ import { APART, MARGIN, sheetsFor } from "../lib/paper";
 type Entity = "cable" | "rack" | "device";
 const entities: Entity[] = ["cable", "rack", "device"];
 // The rows a list shows: more is found by searching.
-const SHOWN = 100;
+const SHOWN = sizes.labels;
 
 // The sizes of the labels most printers and sheets take, in millimeters.
 const presets: [number, number][] = [
@@ -303,9 +304,9 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
   const query = { q: q || undefined, limit: SHOWN };
-  const cables = useQuery({ queryKey: ["cables", "labels", query], queryFn: () => call(api.GET("/cables", { params: { query } })), enabled: tab === "cable", placeholderData: keepPreviousData });
-  const racks = useQuery({ queryKey: ["racks", "labels", query], queryFn: () => call(api.GET("/racks", { params: { query } })), enabled: tab === "rack", placeholderData: keepPreviousData });
-  const devices = useQuery({ queryKey: ["devices", "labels", query], queryFn: () => call(api.GET("/devices", { params: { query } })), enabled: tab === "device", placeholderData: keepPreviousData });
+  const cables = useQuery({ ...ask.labelled.cables(query), enabled: tab === "cable", placeholderData: keepPreviousData });
+  const racks = useQuery({ ...ask.labelled.racks(query), enabled: tab === "rack", placeholderData: keepPreviousData });
+  const devices = useQuery({ ...ask.labelled.devices(query), enabled: tab === "device", placeholderData: keepPreviousData });
   const list = tab === "cable" ? cables : tab === "rack" ? racks : devices;
   const end = (e?: S["CableEnd"] | null, elsewhere?: boolean) => (e ? `${e.device_name} ${e.port}` : t(elsewhere ? "teams.elsewhere.device" : "cables.open_end"));
   const rows: Row[] | undefined =

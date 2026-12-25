@@ -2,7 +2,8 @@
 // wizard; with nobody signed in, the sign-in card; otherwise the header and the pages.
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
+import { createBrowserRouter, Navigate, redirect, Route, Routes, useLocation, useNavigate } from "react-router";
+import { RouterProvider } from "react-router/dom";
 import { Logo } from "./components/Logo";
 import { later, type LaterPage } from "./components/Later";
 import { Broken, readAgain } from "./components/Broken";
@@ -23,6 +24,7 @@ import { useLive } from "./lib/live";
 import { everywhere } from "./lib/where";
 import { useScreenKeys } from "./lib/screenkeys";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
+import { first } from "./api/first";
 import { useInfo, useMe } from "./api/queries";
 import { Login, Setup, useSetup } from "./pages/Start";
 import { useRest } from "./pages/setup/rest";
@@ -30,7 +32,9 @@ import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
 import { signedOut, type S } from "./api/client";
 import { askLeave, LeaveBlocker } from "./components/Leave";
-import { base } from "./lib/base";
+import { ahead } from "./lib/ahead";
+import { base, inside } from "./lib/base";
+import { softly } from "./lib/softly";
 
 // Pages that are not the first thing anyone opens load when first visited, or a moment after the
 // first page has been drawn (Shell), so that going to one for the first time is as quick as
@@ -103,11 +107,18 @@ const pages: Record<string, LaterPage<Mine>> = {
 
 // loadPage asks for the code of the page at an address, beside the questions the app starts with
 // (who is signed in), not after their answers.
-export function loadPage(path: string) {
+export function loadPage(path: string): Promise<void> {
   // A rack, the list of racks and what belongs to it are pages under one name.
   const page = path === "/racks" ? Racks : path === "/racks/find" ? Space : path === "/racks/reserved" ? Reserved : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : pages[path.split("/")[1] ?? ""];
-  void page?.load().catch(() => {});
+  return page?.load().catch(() => {}) ?? Promise.resolve();
 }
+
+// How long the page being left stays for the next one, in ms, so that the one gives way to the other whole and not to
+// blocks where its parts will be. What takes longer is waited for on the new page.
+const STAYS = 120;
+
+// ready gets the page at an address together: its code, and what it shows first.
+const ready = (path: string) => Promise.all([loadPage(path), first(path)]);
 
 export function App() {
   const info = useInfo();
@@ -169,7 +180,27 @@ function Splash() {
 // <Routes> pick the page; the shell reads who is signed in from the query.
 let router: ReturnType<typeof createBrowserRouter> | undefined;
 function routerOnce() {
-  router ??= createBrowserRouter([{ path: "*", element: <SignedIn /> }], { basename: base || "/" });
+  router ??= softly(
+    createBrowserRouter(
+      [
+        {
+          id: "app",
+          path: "*",
+          element: <SignedIn />,
+          loader: async ({ request }) => {
+            const path = inside(new URL(request.url).pathname);
+            // Before anything is drawn: drawn first, a page that only leads on was a blank one between the two.
+            if (path === "/monitor") return redirect("/monitor/os");
+            await Promise.race([ready(path), new Promise((go) => window.setTimeout(go, STAYS))]);
+            return null;
+          },
+          shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname,
+        },
+      ],
+      // The first page is not waited for: it stands on its own blocks.
+      { basename: base || "/", hydrationData: { loaderData: { app: null } } },
+    ),
+  );
   return router;
 }
 
@@ -227,6 +258,8 @@ function Shell({ me }: { me: S["Me"] }) {
     const id = window.setTimeout(() => [...Object.values(pages), Racks, Space, Reserved, Find, Compare].forEach((p) => void p.load().catch(() => {})), 1500);
     return () => window.clearTimeout(id);
   }, []);
+
+  useEffect(() => ahead((path) => void ready(path === "/monitor" ? "/monitor/os" : path)), []);
 
   // "/" opens the search from anywhere but a field, Ctrl+K from a field too, as no field has a use
   // for it, and "?" the list of shortcuts. The plan

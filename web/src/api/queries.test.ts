@@ -4,13 +4,13 @@ import { affects } from "./queries";
 // Every source file of the pages, as text: the keys the pages really ask with are read from it.
 const sources = import.meta.glob("../**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-// asked is the first part of every query key a page defines with useQuery or useInfiniteQuery.
+// asked is the first part of every query key a page defines, by itself or with the questions of ask.ts.
 // An invalidation names a key too, but only a query that asks with it is refreshed by it.
 function asked(): Set<string> {
   const keys = new Set<string>();
   for (const [file, text] of Object.entries(sources)) {
     if (file.endsWith(".test.ts")) continue;
-    for (const m of text.matchAll(/use(?:Infinite)?Query\(\{\s*queryKey:\s*\[\s*"([a-z-]+)"/g)) keys.add(m[1]!);
+    for (const m of text.matchAll(/(?:use(?:Infinite)?Query|(?:infiniteQ|q)ueryOptions)\(\{\s*queryKey:\s*\[\s*"([a-z-]+)"/g)) keys.add(m[1]!);
   }
   return keys;
 }

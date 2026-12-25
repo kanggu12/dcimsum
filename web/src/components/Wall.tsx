@@ -5,7 +5,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask } from "../api/ask";
+import type { S } from "../api/client";
 import { formatNumber, useT } from "../i18n";
 import { numberText, withUnit } from "../lib/facts";
 import { useHeat } from "../lib/heat";
@@ -17,7 +18,7 @@ import { ScaleKey } from "./Strip";
 
 // useWall is the mounted devices of a room, or of all.
 export function useWall(room?: number, on = true) {
-  return useQuery({ queryKey: ["devices", "wall", room ?? 0], queryFn: () => call(api.GET("/wall", { params: { query: { room } } })), enabled: on });
+  return useQuery({ ...ask.wall(room), enabled: on });
 }
 
 type Over = { d: WallDevice; rack: S["Rack"]; room: string; x: number; y: number };

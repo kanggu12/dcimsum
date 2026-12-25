@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask } from "../api/ask";
+import type { S } from "../api/client";
 import { PageHead } from "../components/Bits";
 import { SkButton } from "../components/Skeleton";
 import { can } from "../components/Header";
@@ -52,14 +53,14 @@ export default function Access({ me }: { me: S["Me"] }) {
     if (loc.search) nav(loc.pathname, { replace: true });
   };
 
-  const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
-  const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
-  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
-  const gateways = useQuery({ queryKey: ["gateways"], queryFn: () => call(api.GET("/gateways")) });
-  const hostKeys = useQuery({ queryKey: ["host-keys"], queryFn: () => call(api.GET("/host-keys")) });
-  const stores = useQuery({ queryKey: ["secret-stores"], queryFn: () => call(api.GET("/secret-stores")) });
-  const definitions = useQuery({ queryKey: ["snmp-definitions"], queryFn: () => call(api.GET("/snmp/definitions")) });
-  const pins = useQuery({ queryKey: ["tls-pins"], queryFn: () => call(api.GET("/tls-pins")) });
+  const creds = useQuery(ask.credentials());
+  const rules = useQuery(ask.rules());
+  const paths = useQuery(ask.accessPaths());
+  const gateways = useQuery(ask.gateways());
+  const hostKeys = useQuery(ask.hostKeys());
+  const stores = useQuery(ask.stores());
+  const definitions = useQuery(ask.definitions());
+  const pins = useQuery(ask.pins());
   // A changed key stops collection from its address until an admin decides: it is the one
   // thing on these pages that needs someone, so it is said in the head of every part.
   const changed = (hostKeys.data?.items ?? []).filter((k) => k.state === "changed").length + (pins.data?.items ?? []).filter((k) => k.state === "changed").length;

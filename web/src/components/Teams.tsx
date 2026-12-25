@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
@@ -12,7 +13,7 @@ import { Combo, Field, withGone, type Option } from "./Fields";
 import { useToast } from "./Layer";
 
 export function useTeams() {
-  return useQuery({ queryKey: ["teams"], queryFn: () => call(api.GET("/teams")) });
+  return useQuery(ask.teams());
 }
 
 // OfTeam is the team of a rack or a device on its own page: its name, which leads to it.
@@ -83,7 +84,7 @@ export function TeamFilter({ value, onChange, className = "" }: { value: number;
 export function usePlaceFilter(room: number, team: number, onChange: (v: { room: number | null; team: number | null }) => void, none = true) {
   const { t } = useT();
   const teams = useTeams().data?.items;
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }).data?.items;
+  const rooms = useQuery(ask.rooms()).data?.items;
   const value = [room && `room:${room}`, team && `team:${team}`].filter(Boolean).join(" ");
   const options = useMemo(() => {
     const all = rooms ?? [];

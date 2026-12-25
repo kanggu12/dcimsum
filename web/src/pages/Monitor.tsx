@@ -4,7 +4,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Navigate, useParams, useSearchParams } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask } from "../api/ask";
+import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo } from "../components/Fields";
 import { NothingYet } from "../components/NothingYet";
@@ -24,14 +25,14 @@ export default function Monitor({ me }: { me: S["Me"] }) {
   const [params, setParams] = useSearchParams();
   const room = Number(params.get("room")) || 0;
   const query = { room: room || undefined };
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
-  const systems = useQuery({ queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })), enabled: side === "os", refetchInterval: EVERY });
-  const bmcs = useQuery({ queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })), enabled: side === "bmc", refetchInterval: EVERY });
+  const rooms = useQuery(ask.rooms());
+  const settings = useQuery(ask.settings());
+  const systems = useQuery({ ...ask.systems(query), enabled: side === "os", refetchInterval: EVERY });
+  const bmcs = useQuery({ ...ask.bmcs(query), enabled: side === "bmc", refetchInterval: EVERY });
   const q = side === "bmc" ? bmcs : systems;
   const items = q.data?.items;
   // With nothing read, whether there is anything that could be.
-  const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: items?.length === 0 && !room });
+  const overview = useQuery({ ...ask.overview(), enabled: items?.length === 0 && !room });
   const arrive = useArrive(!!items);
   const names = useMemo(() => roomNames(rooms.data?.items), [rooms.data]);
   if (side !== "os" && side !== "bmc") return <Navigate to="/monitor/os" replace />;

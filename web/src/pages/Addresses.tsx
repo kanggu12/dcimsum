@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Pencil, Plus, Radar, Trash2, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { AddressMap, AddressStrip } from "../components/AddressMap";
 import { Empty, ErrorNote, PageHead, Pager, lost, Under } from "../components/Bits";
@@ -68,10 +69,10 @@ function PrefixList({ me }: { me: S["Me"] }) {
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
   const [adding, setAdding] = useState(false);
-  const list = useQuery({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) });
+  const list = useQuery(ask.networks());
   // Reservations that no network shows: an address set aside in a network that was never recorded,
   // or is deleted now, would be seen and freed nowhere.
-  const outside = useQuery({ queryKey: ["reservations", "outside"], queryFn: () => call(api.GET("/reservations", { params: { query: { outside: true } } })) });
+  const outside = useQuery(ask.outside());
   const loose = outside.data?.items ?? [];
   const items = list.data?.items ?? [];
   const { q, text, setText } = useListQuery();

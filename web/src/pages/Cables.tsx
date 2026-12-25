@@ -5,7 +5,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Search, Tag, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask, sizes } from "../api/ask";
+import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { CableForm, CableStatus, WireKind, cableKinds, type CableKind } from "../components/CableForm";
 import { LinksButton } from "../components/CableLinks";
@@ -23,7 +24,7 @@ import { mayCable, noneFor } from "../lib/where";
 import { CableMap } from "./cables/CableMap";
 import { CableTabs } from "./cables/Tabs";
 
-const PAGE = 50;
+const PAGE = sizes.cables;
 
 export default function Cables({ me }: { me: S["Me"] }) {
   return useParams().view === "map" ? <CableMap me={me} /> : <CableList me={me} />;
@@ -69,8 +70,7 @@ function CableList({ me }: { me: S["Me"] }) {
 
   const query = { q: q || undefined, device_id: device || undefined, kind: kind || undefined, id: one || undefined, open: open || undefined, limit: PAGE, offset };
   const list = useQuery({
-    queryKey: ["cables", query],
-    queryFn: () => call(api.GET("/cables", { params: { query } })),
+    ...ask.cables(query),
     placeholderData: keepPreviousData,
   });
   // An offset past the end goes to the last page, as on the device list.
@@ -81,7 +81,7 @@ function CableList({ me }: { me: S["Me"] }) {
   }, [past]);
   // What LLDP saw differently at a recorded cable's port, by device and port.
   // Only the cable kind, filtered on the server: every difference was megabytes on a large site.
-  const drift = useQuery({ queryKey: ["drift", { kind: "cable" }], queryFn: () => call(api.GET("/drift", { params: { query: { kind: "cable" } } })) });
+  const drift = useQuery(ask.drift({ kind: "cable" }));
   const differs = useMemo(() => {
     const m = new Map<string, string>();
     for (const d of drift.data?.items ?? []) m.set(`${d.device_id}|${d.field}`, d.observed);

@@ -520,6 +520,12 @@
     visibility: visible;
     opacity: 1;
   }
+  /* With the page that it belongs to, where the one comes in over the other (lib/cross.ts). */
+  @supports (view-transition-name: none) {
+    .desk {
+      transition: none;
+    }
+  }
   .desk[data-desk="units"] {
     background-image: var(--desk-units);
   }
@@ -554,8 +560,10 @@
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  /* Selected text in the ice of what is picked. */
-  ::selection {
+  /* Selected text in the ice of what is picked. Said of the body and not of everything: of the root as well, Chromium
+     styles every element anew whenever the root's own style changes, as at both ends of a crossing (lib/cross.ts). */
+  body::selection,
+  body ::selection {
     background: var(--ring);
   }
   :focus-visible {
@@ -2593,11 +2601,13 @@
     opacity: 1;
   }
 }
-/* A page comes in softly: a fade only. Moving it as well would give it a transform, and while
-   that lasts (and in Chromium while it holds its end) what is fixed inside the page (the plan,
-   the bar of picked rows) is placed by the page's box, not the window's. */
-.page-in {
-  animation: fade-in 280ms var(--glide);
+/* A page comes in over the one before it (lib/cross.ts). Where the browser cannot do that it fades in by itself: moving
+   it as well would give it a transform, and while that lasts what is fixed inside the page (the plan, the bar of picked
+   rows) is placed by the page's box, not the window's. */
+@supports not (view-transition-name: none) {
+  .page-in {
+    animation: fade-in 280ms var(--glide);
+  }
 }
 @keyframes check-pop {
   0% {
@@ -2730,8 +2740,10 @@ a:hover > .logo .logo-lid {
   }
 }
 
-/* Waiting for what a page shows: soft blocks where it will be, with a light passing over them. */
+/* Waiting for what a page shows: soft blocks where it will be, with a light passing over them. They have their places at
+   once and are seen only after a moment: most waits are over by then, and the blocks were a flash. */
 .skeleton {
+  animation: fade-in 260ms 160ms ease-out backwards;
   display: block;
   border-radius: var(--r-sm);
   background: var(--track);
@@ -2762,8 +2774,14 @@ a:hover > .logo .logo-lid {
     animation: none;
   }
 }
-/* What came in place of the skeleton fades in. */
-.arrive {
+/* What came in place of the skeleton fades in. Glass stays, and what is on it comes: glass inside something that is not
+   whole yet has nothing behind it to blur, and turned dull and clear again. The names of the page and of its panes stood
+   there with the blocks, and went out and came again. */
+.arrive:not(:has(.panel)),
+.arrive:has(.panel) .panel > :not(.pane-head),
+.arrive:has(.panel) .pane-head > :not(h2, :has(h2)),
+.arrive:has(.panel) > :not(.panel, :has(.panel, h1)),
+.arrive:has(.panel) h1 ~ * {
   animation: fade-in 260ms var(--glide) both;
 }
 
@@ -2789,7 +2807,11 @@ a:hover > .logo .logo-lid {
   width: 30%;
   border-radius: 999px;
   background: var(--brand);
-  animation: fetching 1.1s var(--glide) infinite;
+  animation: fetching 1.1s var(--glide) infinite paused;
+}
+/* Not while it cannot be seen: the browser drew frame after frame for it. */
+.fetching[data-on="true"]::after {
+  animation-play-state: running;
 }
 @keyframes fetching {
   from {
@@ -2800,11 +2822,31 @@ a:hover > .logo .logo-lid {
   }
 }
 
-/* The theme turns with a soft fade of the whole page (lib/theme.ts). */
+/* One look of the page over the other (lib/cross.ts). Both fade by the same curve, so that what they have in common
+   stands still. The theme turns more slowly than a page comes. */
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-old(root),
 ::view-transition-new(root) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+}
+html[data-cross="theme"]::view-transition-old(root),
+html[data-cross="theme"]::view-transition-new(root) {
   animation-duration: 360ms;
   animation-timing-function: var(--glide);
+}
+/* The bar is the same for all pages: over the two it is the one there is, with its block of ink on its way. */
+.bar[data-still] {
+  view-transition-name: bar;
+}
+::view-transition-group(bar),
+::view-transition-new(bar) {
+  animation: none;
+}
+::view-transition-old(bar) {
+  display: none;
 }
 
 /* A rack's sheet for its door (pages/rack/Share.tsx): not seen on the screen, and the only thing

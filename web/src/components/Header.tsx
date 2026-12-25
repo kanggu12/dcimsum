@@ -7,10 +7,11 @@ import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { ChevronDown, Ellipsis, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { NavLink, useLocation, useNavigate, useNavigation } from "react-router";
 import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
+import { inside } from "../lib/base";
 import { fitting } from "../lib/menu";
 import { forgetSeen } from "../lib/recent";
 import { everywhere } from "../lib/where";
@@ -165,6 +166,8 @@ function MenuRow({ children, onClick, to, current }: { children: ReactNode; onCl
     <button
       className={`flex h-9 w-full flex-none items-center gap-2.5 rounded-[var(--r-md)] px-3 text-left text-[14px] transition-colors duration-150 pointer-coarse:h-12 pointer-coarse:text-[16px] ${current ? "bg-[var(--primary)] font-semibold text-[var(--on-primary)]" : "font-medium hover:bg-[var(--hover)]"}`}
       aria-current={current ? "page" : undefined}
+      // What opens it soon gets it together (lib/ahead.ts).
+      data-to={to}
       onClick={() => {
         onClick?.();
         if (to) nav(to);
@@ -226,7 +229,7 @@ function NavBlock({ pathname, at }: { pathname: string; at: string }) {
       ref={pill}
       aria-hidden="true"
       className="pointer-events-none absolute top-[10px] h-7 rounded-xs bg-[var(--primary)]"
-      style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
+      style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 260ms var(--glide), width 260ms var(--glide)" : "none" } : { display: "none" }}
     />
   );
 }
@@ -320,7 +323,10 @@ function DemoMark() {
 export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: boolean; onSearch: () => void; onKeys: () => void }) {
   const { t, locale } = useT();
   const info = useInfo().data;
-  const { pathname } = useLocation();
+  // The page that was asked for, from the press on: it may be a moment until it takes the place of this one.
+  const here = useLocation().pathname;
+  const next = useNavigation().location?.pathname;
+  const pathname = next === undefined ? here : inside(next);
   // Whether work is running (a collection, an import): the mark's lid hops while it does. The
   // newest few jobs are enough, as the list is newest first. Asked once; after that the live
   // updates put each job into it (lib/live.ts), and a reconnection asks again.
@@ -370,9 +376,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // A page of the menu, as tall as a button; the current one in the page's own tone on its block
   // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
   // is opened. From 1440 px down to 1280 its sides get 2 px narrower, for one or two more of them: little by little, or
-  // the room that gave would put back what had just gone. A finger has all of the bar's height for each.
+  // the room that gave would put back what had just gone. A finger has all of the bar's height for each. A word turns as
+  // the block comes to it or leaves: more slowly, both were for a while of the colour of what they stood on.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 flex-none pointer-coarse:h-12 items-center rounded-xs px-[clamp(6px,calc(6px+(100vw-1280px)/80),8px)] text-[14px] font-medium whitespace-nowrap transition-[color,background-color,opacity] duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 flex-none pointer-coarse:h-12 items-center rounded-xs px-[clamp(6px,calc(6px+(100vw-1280px)/80),8px)] text-[14px] font-medium whitespace-nowrap ${isActive ? "text-[var(--on-primary)] [transition:background-color_200ms,opacity_200ms,color_80ms_50ms]" : "hover:bg-[var(--hover)] [transition:background-color_200ms,opacity_200ms,color_60ms]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>

@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, ClipboardList, Columns3, Copy, FileImage, Image as ImageIcon, ImagePlus, ListChecks, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Tag, Undo2, Weight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { ask } from "../api/ask";
 import { ApiError, api, call, collectsNothing, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, PowerMark, lost, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
@@ -109,7 +110,7 @@ export default function Rack({ me }: { me: S["Me"] }) {
   // one is not carried over to it.
   const { id } = useParams();
   const n = idOf(id);
-  const at = useQuery({ queryKey: ["rack", n], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id: n } } })), enabled: n > 0 }).data;
+  const at = useQuery({ ...ask.rack(n), enabled: n > 0 }).data;
   return <RackView key={id} me={useMeAt(me, at)} />;
 }
 
@@ -124,7 +125,7 @@ function RackView({ me }: { me: S["Me"] }) {
   // An address whose id is not one (/racks/abc, /racks/0) is a rack that is not there.
   const id = idOf(useParams().id);
   const operator = can(me, "operator");
-  const rackQ = useQuery({ queryKey: ["rack", id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id } } })), enabled: id > 0 });
+  const rackQ = useQuery({ ...ask.rack(id), enabled: id > 0 });
   const devsQ = useRackDevices(id);
   const rack = rackQ.data;
   const roomQ = useQuery({
@@ -132,7 +133,7 @@ function RackView({ me }: { me: S["Me"] }) {
     queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id: rack!.room_id } } })),
     enabled: !!rack,
   });
-  const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  const rolesQ = useQuery(ask.roles());
   // What the plates say is in the address, so that a rack can be sent as it is looked at.
   const [params, setParams] = useSearchParams();
   const view = views.find((v) => v === params.get("view")) ?? "model";

@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo, Segmented } from "../components/Fields";
@@ -76,11 +77,11 @@ const FEW = 10;
 export function Overview({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
   const number = (n: number) => formatNumber(locale, n);
-  const o = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")) });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const o = useQuery(ask.overview());
+  const rooms = useQuery(ask.rooms());
   // Every rack with what its devices come to, for the fullest, the heaviest and the warmest: the
   // list of the racks page.
-  const racks = useQuery({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) });
+  const racks = useQuery(ask.racksCounted());
   const admin = can(me, "admin");
   // The page is drawn once all it shows has come (or failed), so it comes in one piece: drawn
   // with the counts alone, the rooms filled in under them.

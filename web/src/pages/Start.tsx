@@ -53,7 +53,7 @@ function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; 
               what stands 24 px in. */}
           {/* The card's title is the form's, in the body's face: the name's face is in the mark
               beside it or above it. */}
-          <div className={`panel page-in rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
+          <div className={`panel arrive rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
             {aside ? (
               <div className="mb-5 flex items-center gap-4">
                 {/* A step smaller on a phone, where the box beside it left room for half of it. */}

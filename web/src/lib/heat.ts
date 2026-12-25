@@ -3,7 +3,7 @@
 // rack stood in red on the plan with nothing wrong in any list.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { api, call } from "../api/client";
+import { ask } from "../api/ask";
 
 export type Heat = { warm: number; hot: number };
 
@@ -18,7 +18,7 @@ export const inkOf = (tone: "warn" | "bad" | undefined): string | undefined => (
 
 // useHeat is the limits as the settings have them.
 export function useHeat(): Heat {
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  const settings = useQuery(ask.settings());
   return useMemo(() => {
     const of = (key: string, usual: number) => {
       const v = settings.data?.items.find((s) => s.key === key)?.value;

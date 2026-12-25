@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileUp, Network } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { ask } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
 import { PageHead, useProblemText } from "../components/Bits";
@@ -168,7 +169,7 @@ function ExampleTile() {
   const problem = useProblemText();
   const [asking, setAsking] = useState(false);
   const [left, setLeft] = useState<Result | null>(null);
-  const example = useQuery({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), retry: false });
+  const example = useQuery(ask.example());
   const counts = example.data?.counts ?? {};
   if (!example.data || Object.keys(counts).length === 0) return null;
   // What a removal would take out, and what of the example would stay for being changed or in use.

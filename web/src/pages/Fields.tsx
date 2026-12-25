@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -32,7 +33,7 @@ export default function Fields() {
   const toast = useToast();
   const problem = useProblemText();
   // How many are filled in moves with every device that is saved, so it is asked for with each visit.
-  const list = useQuery({ queryKey: ["fields", "counted"], queryFn: () => call(api.GET("/fields", { params: { query: { counts: true } } })), refetchOnMount: "always" });
+  const list = useQuery({ ...ask.fieldsCounted(), staleTime: 2_000 });
   const items = list.data?.items ?? [];
   const arrive = useArrive(!!list.data);
   const [open, setOpen] = useState<CustomField | "new" | null>(null);
