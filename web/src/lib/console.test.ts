@@ -179,6 +179,19 @@ describe("a console's stream", () => {
     expect(Fake.all[0]!.closed).toBe(true);
   });
 
+  test("the server of the demo, which is in the page, is waited for however long it is silent", async () => {
+    vi.stubGlobal("dcimsumDemo", {});
+    const { w, ws, log } = wire();
+    ws().onopen!();
+    ws().tells({ type: "alive", run: "a", typed: 0 });
+    await vi.advanceTimersByTimeAsync(120_000);
+    w.type("ls");
+    expect([Fake.all.length, log]).toEqual([1, []]);
+    // Its word is not answered: what comes late from a page that answers is dropped.
+    expect(ws().sent.filter((m) => (m as { type?: string }).type === "alive")).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   test("a stream that does not open, and a question that is not answered, are given up", async () => {
     let answers = 0;
     const { ws } = wire(() => (answers++ ? Promise.resolve(here) : new Promise(() => {})));
