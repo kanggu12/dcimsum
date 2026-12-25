@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.10.0] - 2026-12-25
+## [0.10.0] - 2026-12-26
 
 Gateways: dcimsum runs in another site or a management network as well, connects out from there, and reads, opens
 consoles and controls power as if the server stood in it. A long line does not slow the readings down, and one that is
