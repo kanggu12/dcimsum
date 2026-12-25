@@ -322,8 +322,8 @@ function Dock({ me, tabs, active, beside, setBeside, mode, setMode, show, patch,
   return (
     <section
       aria-label={t("console.title")}
-      className={`dock fixed inset-x-0 bottom-0 z-[35] box-content px-[env(safe-area-inset-left,0px)] pb-[env(safe-area-inset-bottom,0px)] flex flex-col ${mode === "max" ? "top-12" : ""} ${mode === "open" ? "max-sm:top-12 max-sm:!h-auto" : ""} ${drawn ? "select-none" : ""}`}
-      style={mode === "max" ? undefined : { height: mode === "min" ? BAR : tall }}
+      className={`dock fixed inset-x-0 bottom-0 z-[35] px-[env(safe-area-inset-left,0px)] pb-[env(safe-area-inset-bottom,0px)] flex flex-col ${mode === "max" ? "top-12" : ""} ${mode === "open" ? "max-sm:top-12 max-sm:!h-auto" : ""} ${drawn ? "select-none" : ""}`}
+      style={mode === "max" ? undefined : { height: `calc(${mode === "min" ? BAR : tall}px + env(safe-area-inset-bottom, 0px))` }}
     >
       {mode === "open" && (
         <div
