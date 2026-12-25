@@ -1,0 +1,102 @@
+name: records
+
+# The signed records of a release: from which commit and by which workflow its files and its image were built, for `gh
+# attestation verify`. The release workflow calls this once both are out. It is apart from the job that publishes them:
+# where the signing or its log does not answer, this alone is run again, and nothing that is out already is built or
+# published a second time. What has its record already is left as it is, so it can be run again as often as it takes.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      # What the job that built them says of the two, so that nothing else is signed than what came out of it.
+      checksums:
+        description: the SHA-256 of the file with the checksums
+        type: string
+      digest:
+        description: the digest of the image
+        type: string
+  # By hand, when the run of the release is too old to be run again. The record names the commit that this runs on, so it
+  # is started on the tag: gh workflow run records.yml --ref v1.2.3 -f version=v1.2.3
+  workflow_dispatch:
+    inputs:
+      version:
+        description: release to sign the records of, as v1.2.3, and the tag of it to run on
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  records:
+    name: signed records of the files and the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The record of the image goes beside it into the registry.
+      packages: write
+      # A token to sign the records with, and the right to store them with the repository's attestations.
+      id-token: write
+      attestations: write
+    steps:
+      - name: this runs on the commit of the release
+        env:
+          V: ${{ inputs.version }}
+        run: |
+          [[ "$V" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "give the release as v1.2.3"; exit 1; }
+          [ "$GITHUB_REF" = "refs/tags/$V" ] ||
+            { echo "the record would name the commit of $GITHUB_REF: gh workflow run records.yml --ref $V -f version=$V"; exit 1; }
+      - name: the files as they are published
+        id: files
+        env:
+          V: ${{ inputs.version }}
+          BUILT: ${{ inputs.checksums }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$V" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/files"
+          cd "$RUNNER_TEMP/files"
+          sums="dcimsum-${V#v}-checksums.txt"
+          [ -z "$BUILT" ] || echo "$BUILT  $sums" | sha256sum --check
+          sha256sum --check "$sums"
+          # Not one more than the checksums have, and none without its line: only those get a record.
+          find . -type f -printf '%f\n' | grep -vxF "$sums" | sort | diff - <(sed 's/^[0-9a-f]*  //' "$sums" | sort)
+          echo "sums=$PWD/$sums" >>"$GITHUB_OUTPUT"
+          for f in *; do
+            [ "$f" = "$sums" ] || gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || echo "sign=yes" >>"$GITHUB_OUTPUT"
+          done
+      # The digest of the manifest for both processors.
+      - name: the image as it is published
+        id: image
+        env:
+          V: ${{ inputs.version }}
+          BUILT: ${{ inputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=$(docker buildx imagetools inspect "ghcr.io/$GITHUB_REPOSITORY:${V#v}" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "the registry names no image: $digest"; exit 1; }
+          [ -z "$BUILT" ] || [ "$digest" = "$BUILT" ] || { echo "the image is $digest, and $BUILT was built"; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          gh attestation verify "oci://ghcr.io/$GITHUB_REPOSITORY@$digest" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || echo "sign=yes" >>"$GITHUB_OUTPUT"
+      # `gh attestation verify FILE --repo kanggu12/dcimsum` checks a download against it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.files.outputs.sign == 'yes'
+        with:
+          subject-checksums: ${{ steps.files.outputs.sums }}
+      # The attestation signs in to the registry with the login docker keeps.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.image.outputs.sign == 'yes'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # `gh attestation verify oci://ghcr.io/kanggu12/dcimsum:X.Y.Z --repo kanggu12/dcimsum`.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.image.outputs.sign == 'yes'
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          # Beside the image too, for tools that look for it there.
+          push-to-registry: true
+          create-storage-record: false

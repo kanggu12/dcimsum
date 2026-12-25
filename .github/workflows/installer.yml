@@ -4,7 +4,7 @@ name: installer
 # release's linux-installer.sh from the address the docs give and with nothing set, so that it
 # installs the release it came with; and the image with its version. Each checks that the binary is
 # that release and that a server it starts answers. The chart is looked at for the image it runs,
-# and the signed records of both are checked. A release made by the release workflow does not start
+# and the signed records of all of them are checked. A release made by the release workflow does not start
 # other workflows, so that workflow calls this one once the release is out.
 on:
   workflow_call:
@@ -113,10 +113,12 @@ jobs:
         run: |
           helm template dcimsum "oci://ghcr.io/${{ github.repository_owner }}/charts/dcimsum" --version "${V#v}" >chart.yaml
           grep -F "image: ghcr.io/${{ github.repository }}:${V#v}" chart.yaml
-      - name: signed records of the image and the chart
+      - name: signed records of the files, the image and the chart
         env:
           V: ${{ steps.release.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release download "$V" --repo "$GITHUB_REPOSITORY" --pattern "dcimsum-${V#v}-linux-*" --dir files
+          for f in files/*; do gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"; done
           gh attestation verify "oci://ghcr.io/${{ github.repository }}:${V#v}" --repo "$GITHUB_REPOSITORY"
           gh attestation verify "oci://ghcr.io/${{ github.repository_owner }}/charts/dcimsum:${V#v}" --repo "$GITHUB_REPOSITORY"

@@ -157,12 +157,18 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
 ## Release
 
 A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens with a sentence on what the release is,
-`make badges`, which puts the release into the README's badge, the commands of the guides and the chart, a commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
-`.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for x64 and arm64, the
-install script, the container image and the Helm chart, signs a record of where each was built, puts the demo onto
-GitHub Pages, and then installs the release on x64 and on arm64 as people would. Where the registry fails on the chart
-alone, `gh workflow run chart.yml -f version=vX.Y.Z` publishes it, and `demo.yml` does the same for the demo. `make snapshot` builds the same files in `dist/`. Versions follow [semantic
-versioning](https://semver.org/).
+`make badges`, which puts the release into the README's badge, the commands of the guides and the chart, a commit, and
+an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes: `.github/workflows/release.yml`
+refuses a tag without one before it does anything else (`scripts/versions.sh vX.Y.Z` asks the same here). The workflow
+builds the archives for x64 and arm64, the install script, the container image and the Helm chart, signs a record of
+where each was built, puts the demo onto GitHub Pages, and then installs the release on x64 and on arm64 as people
+would. `make snapshot` builds the same files in `dist/`. Versions follow [semantic versioning](https://semver.org/).
+
+Where a part of it fails that has nothing to do with the release, `gh run rerun --failed RUN` goes on from there. What is
+out by then is left as it is: the job that publishes puts out only what is missing, and the records, the chart and the
+demo are jobs of their own. Those three can be started by hand as well, as long after as need be: `gh workflow run
+records.yml --ref vX.Y.Z -f version=vX.Y.Z`, on the tag, as the record names the commit it runs on, and `gh workflow run
+chart.yml -f version=vX.Y.Z` and `demo.yml`.
 
 ## Style
 
