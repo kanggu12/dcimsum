@@ -431,6 +431,18 @@ Devices that are ticked in a list or in a rack are read, switched, compared, lab
 gives all of them a role, a team, a warranty, tags or a custom field in one go. What is left alone stays as it is on
 each.
 
+### In any window
+
+The pages take the width there is, from a phone to a large monitor. As a window gets narrower the search gives up its
+room first, and then the menu its words, one at a time, into a list beside **Manage**; the page that is open stays in
+the menu. Figures, panes and filters stand in as many columns as fit with none left alone in the last line, and lists
+give up their least important columns first. A wide window shows more: the BMC address, the serial number and the
+operating system in the list of devices, and the power and the links of a rack beside its drawings. On a phone a sheet
+keeps its buttons over the keys of the screen, and a plan has the height of a phone that lies on its side.
+
+A page comes in over the one before it, and going back leads to where the page and its list were. Where the system asks
+for less motion, nothing moves.
+
 ### Import and export
 
 Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a dcimsum file, from a
