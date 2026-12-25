@@ -324,7 +324,8 @@ The device's page says why its last collection failed, and **Issues** lists ever
 | Not configured | No credential fits the device, or SNMP is off for it | A rule that fits it, or SNMP turned on |
 | Not possible through a jump host | SNMP or IPMI to a device behind one | A [gateway](gateways.md) there, or an address the dcimsum server reaches itself |
 | Gateway not connected | The program in the other network does not run, or does not reach the server | Its state and the reason are under **Access**, **Gateways** |
-| Not allowed by the gateway | The address is in none of the networks that the gateway goes to | `--allow` with the network of the device, where the gateway is started |
+| Not allowed by the gateway | The address is in none of the networks that the gateway goes to | `--allow` with the network of the device beside those it has, where the gateway is started |
+| Machine that the gateway runs on | A gateway never connects to its own machine | The gateway in a container there, or another access path for the device |
 | Jump host connection limit reached | Up to 8 devices are read through one path at a time, and the others before this one took all of its time | A second path for some of the devices, or a longer **Time limit per device** |
 | Invalid response, Not supported | Something else is at that address, or the BMC does not speak what the device says it does | The address, and **BMC protocol** on the device's form |
 

@@ -149,6 +149,8 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
       {t("error.in_use.blockers")}{" "}
       {blockers.map((b, i) => {
         const h = href(b);
+        // The path that was made with a gateway has the name of that.
+        const name = b.entity === "access_path" ? t("devices.by_path", { name: b.name }) : b.name;
         return (
           // One that is not saved yet (another of the same batch) has no id, only its name.
           <span key={`${b.entity}${b.id || b.name || i}`}>
@@ -158,10 +160,10 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
               t("teams.other.thing")
             ) : h ? (
               <Link className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]" to={h}>
-                {b.name}
+                {name}
               </Link>
             ) : (
-              b.name
+              name
             )}
             {/* Whose the units are, of a reservation. */}
             {b.by && ` (${b.by})`}

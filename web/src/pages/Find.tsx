@@ -20,6 +20,7 @@ import { AddFound } from "./find/AddFound";
 import { FoundTable, foundCols } from "./find/FoundTable";
 import { MachineSheet } from "./find/MachineSheet";
 import { ScanForm } from "./find/ScanForm";
+import { useErrorText } from "./device/parts";
 
 // PAGE is how many machines the list shows at once: a look may find a few thousand.
 const PAGE = 100;
@@ -64,7 +65,7 @@ export default function Find({ me }: { me: S["Me"] }) {
         : scan?.state === "done"
           ? t("find.none", { n: scan.addresses })
           : scan
-            ? t("find.none.before")
+            ? t(scan.state === "failed" ? "find.none.failed" : "find.none.before")
             : t(admin ? "find.first" : "find.nobody");
 
   // A tick goes with its machine: added, or folded into another once its BMC was told.
@@ -233,8 +234,11 @@ const working = (s: S["Scan"] | null | undefined) => s?.state === "running" || s
 // did not go as asked is said.
 function Progress({ scan, found, waiting }: { scan: S["Scan"]; found: number; waiting: number }) {
   const { t } = useT();
-  const lines: { dot: string; text: string; detail?: string }[] = [];
-  if (scan.state === "failed") lines.push({ dot: "dot-bad", text: t("find.failed"), detail: scan.error });
+  const errorText = useErrorText();
+  const lines: { dot: string; text: string; why?: string; detail?: string }[] = [];
+  // In words where there are some for the class of it, and else as the server has it.
+  const why = scan.error_class && errorText(scan.error_class) !== scan.error_class ? errorText(scan.error_class) : "";
+  if (scan.state === "failed") lines.push({ dot: "dot-bad", text: t("find.failed"), why, detail: why ? undefined : scan.error });
   if (scan.state === "canceled" || scan.state === "interrupted") lines.push({ dot: "dot-warn", text: t(`find.${scan.state}`, { done: scan.done, total: scan.addresses }) });
   if (scan.unresolved.length > 0) lines.push({ dot: "dot-warn", text: t("find.unresolved", { names: scan.unresolved.join(", ") }) });
   if (!working(scan) && lines.length === 0) return null;
@@ -254,7 +258,8 @@ function Progress({ scan, found, waiting }: { scan: S["Scan"]; found: number; wa
         <div key={l.text} className="flex items-start gap-2.5">
           <span className={`dot ${l.dot} mt-1.5`} />
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {l.text} {l.detail && <span className="mono text-[12px] text-ink-3">{l.detail}</span>}
+            {l.text} {l.why && <span className="text-ink-2">{l.why}</span>}
+            {l.detail && <span className="mono text-[12px] text-ink-3">{l.detail}</span>}
           </span>
         </div>
       ))}
