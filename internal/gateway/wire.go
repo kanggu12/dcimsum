@@ -170,7 +170,8 @@ type Packets struct {
 	refused bool
 	// ended is why there are no more.
 	ended error
-	// changed is closed and replaced when any of these, or the deadline, is another.
+	// changed is closed and replaced when any of these, or the deadline, is another. The deadline is that of the reads: a
+	// packet is written at once or the line is gone.
 	changed  chan struct{}
 	deadline time.Time
 	once     sync.Once
@@ -273,13 +274,10 @@ func (p *Packets) Write(b []byte) (int, error) {
 		return 0, p.failed("write", syscall.EMSGSIZE)
 	}
 	p.mu.Lock()
-	ended, late := p.ended, !p.deadline.IsZero() && !time.Now().Before(p.deadline)
+	ended := p.ended
 	p.mu.Unlock()
-	switch {
-	case ended != nil:
+	if ended != nil {
 		return 0, p.failed("write", ended)
-	case late:
-		return 0, p.failed("write", os.ErrDeadlineExceeded)
 	}
 	if err := p.frame(framePacket, b); err != nil {
 		return 0, p.failed("write", err)
@@ -319,7 +317,7 @@ func (p *Packets) Close() error {
 func (p *Packets) LocalAddr() net.Addr  { return p.local }
 func (p *Packets) RemoteAddr() net.Addr { return p.remote }
 
-// SetDeadline is for reading and writing alike. A write waits for nothing but the window of the channel.
+// SetDeadline is that of the reads, as a write waits for nothing but the window of the channel.
 func (p *Packets) SetDeadline(t time.Time) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -330,7 +328,7 @@ func (p *Packets) SetDeadline(t time.Time) error {
 
 func (p *Packets) SetReadDeadline(t time.Time) error { return p.SetDeadline(t) }
 
-// SetWriteDeadline does nothing by itself: a packet is written at once or the line is gone.
+// SetWriteDeadline does nothing.
 func (p *Packets) SetWriteDeadline(time.Time) error { return nil }
 
 // Millis is a time as the two ends write it.

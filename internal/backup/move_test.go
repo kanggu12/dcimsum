@@ -275,6 +275,8 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO store_secrets (store_id, sealed) VALUES (1, ?)", []any{every}},
 			{"INSERT INTO credentials (name, kind, username, secret, store_id, store_path, store_field, secret_at, created_at, updated_at) VALUES ('elsewhere', 'bmc', 'ops', ?, 1, 'secret/a#b', '비밀 ', 9007199254740993, 1, 1)", []any{[]byte{}}},
 			{"INSERT INTO place_hours (kind, place_id, hour, watts, peak, devices, metered, inlet) VALUES ('rack', 1, 494000, 1.5, 2.25, 3, 1, 24.125)", nil},
+			{"INSERT INTO gateways (id, name, description, token_prefix, token_hash, token_at, networks, created_at, updated_at) VALUES (1, 'Busan  부산', '', 'p', 'h', 9007199254740993, '[\"10.20.0.0/16\"]', 1, 1)", nil},
+			{"INSERT INTO gateway_taken (stream, device_id, source, upto, at) SELECT '0123456789abcdef', min(id), 'snmp', 9007199254740993, 1 FROM devices", nil},
 			{"INSERT INTO serial_log (device_id, at, data) SELECT min(id), 9007199254740993, ? FROM devices", []any{every}},
 			{"INSERT INTO issues (room_id, code, subject, level, limit_value, opened_at) VALUES (1, 'spare.low', '부품', 'warning', 1.5, 1)", nil},
 			{"INSERT INTO place_limits (device_id, limits, created_at, updated_at) SELECT min(id), '{\"memory_warning_percent\": 99}', 1, 1 FROM devices", nil},

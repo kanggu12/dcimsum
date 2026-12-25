@@ -436,9 +436,13 @@ func TestUDP(t *testing.T) {
 	if _, err := c.Read(buf); !errors.As(err, &ne) || !ne.Timeout() || !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Errorf("after the deadline: %v", err)
 	}
+	// It is that of the reads: whoever listens with a short one after the other writes meanwhile, as a serial port does.
+	if _, err := c.Write([]byte("still")); err != nil {
+		t.Errorf("a write after the deadline of a read: %v", err)
+	}
 	c.SetDeadline(time.Time{})
-	c.Write([]byte("still"))
 	c.Write([]byte("there"))
+	c.Write([]byte("too"))
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if _, err := c.Read(buf); err != nil {
 		t.Error(err)
@@ -544,8 +548,9 @@ func TestTwoPrograms(t *testing.T) {
 // Stopped, a gateway says so, and with another token the connection of the one before ends.
 func TestHowItEnds(t *testing.T) {
 	f := newFront(t, nil)
-	stop := f.run(f.site(nil))
-	until(t, "the gateway is connected", f.linked)
+	s := f.site(nil)
+	stop := f.run(s)
+	until(t, "the gateway is connected, as it knows itself", func() bool { s.keep.mu.Lock(); defer s.keep.mu.Unlock(); return s.keep.cut.IsZero() })
 	stop()
 	until(t, "it is not any more", func() bool { return !f.state().Linked })
 	if s := f.state(); s.LostWhy != model.GatewayClosed {

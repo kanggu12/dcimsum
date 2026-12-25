@@ -263,6 +263,10 @@ func (p *pool) connect(ctx context.Context, path collect.Path, keys collect.Host
 		for j := len(clients) - 1; j >= 0; j-- {
 			clients[j].Close()
 		}
+		if collect.ClassOf(err) == collect.GatewayOffline {
+			// No host was asked for anything.
+			return nil, nil, err
+		}
 		return nil, nil, &collect.HopError{Hop: i, Address: hops[i].Address, Err: err}
 	}
 	for i, hop := range hops {

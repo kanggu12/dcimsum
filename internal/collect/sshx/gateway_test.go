@@ -2,6 +2,7 @@ package sshx
 
 import (
 	"context"
+	"errors"
 	"net"
 	"slices"
 	"sync"
@@ -125,6 +126,9 @@ func TestFromGateways(t *testing.T) {
 	through.DeviceID = 10
 	_, err = c.Collect(ctx(t), through, keys)
 	wantClass(t, err, collect.GatewayOffline)
+	if errors.As(err, new(*collect.HopError)) {
+		t.Errorf("the jump host is said to have failed, which nobody asked: %v", err)
+	}
 	gone.Store(false)
 	read(through, "inner")
 
