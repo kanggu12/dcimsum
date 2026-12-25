@@ -28,6 +28,7 @@ export function Rules({
   creds,
   adding,
   aim,
+  onFirst,
   onAdd,
   onAdded,
 }: {
@@ -36,6 +37,8 @@ export function Rules({
   creds: S["Credential"][];
   adding: boolean;
   aim?: Aim;
+  // onFirst adds the credential that a rule needs, while there is none.
+  onFirst?: () => void;
   onAdd: () => void;
   onAdded: () => void;
 }) {
@@ -117,11 +120,16 @@ export function Rules({
           </table>
           {list.data && items.length === 0 && (
             <Empty
-              title={t("access.rules.none")}
+              title={
+                <span className="flex flex-col items-center gap-1.5">
+                  <span className="text-ink">{t("access.rules.none")}</span>
+                  <span className="max-w-[560px] text-balance">{t("access.rules.none.body")}</span>
+                </span>
+              }
               action={
                 admin && (
-                  <button className="btn btn-primary" onClick={onAdd} disabled={creds.length === 0}>
-                    <Plus size={14} /> {t("access.add.rules")}
+                  <button className="btn btn-primary" onClick={onFirst ?? onAdd}>
+                    <Plus size={14} /> {t(onFirst ? "access.add.credentials" : "access.add.rules")}
                   </button>
                 )
               }

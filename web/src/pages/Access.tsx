@@ -144,7 +144,19 @@ export default function Access({ me }: { me: S["Me"] }) {
         <Route path="credentials" element={<Credentials me={me} list={creds} adding={adding === "credentials"} onAdded={added} onAdd={() => setAdding("credentials")} />} />
         <Route
           path="rules"
-          element={<Rules me={me} list={rules} creds={creds.data?.items ?? []} adding={adding === "rules"} aim={aim.device ? aim : undefined} onAdded={added} onAdd={() => setAdding("rules")} />}
+          element={
+            <Rules
+              me={me}
+              list={rules}
+              creds={creds.data?.items ?? []}
+              // A rule gives a credential: with none there is nothing it could give, and the first step is one.
+              onFirst={creds.data?.items.length === 0 ? () => (setAdding("credentials"), nav("/access/credentials")) : undefined}
+              adding={adding === "rules"}
+              aim={aim.device ? aim : undefined}
+              onAdded={added}
+              onAdd={() => setAdding("rules")}
+            />
+          }
         />
         <Route path="paths" element={<Paths me={me} list={paths} gateways={gateways.data?.items ?? []} creds={creds.data?.items ?? []} adding={adding === "paths"} onAdded={() => setAdding(null)} onAdd={() => setAdding("paths")} />} />
         <Route path="gateways" element={<Gateways me={me} list={gateways} adding={adding === "gateways"} onAdded={() => setAdding(null)} onAdd={() => setAdding("gateways")} />} />
