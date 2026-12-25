@@ -60,6 +60,8 @@
   /* What the consoles take of the window's foot (components/console/Dock.tsx); bars at the foot of
      a page stand on it. */
   --dock: 0px;
+  /* How wide a page gets at the most: all of a window of 3200 px, past which a row is a long way for the eye. */
+  --page: 3200px;
   /* A row of what drops down. */
   --drop-row: 32px;
   /* The ground of a terminal, as lib/console.ts draws on it. */
@@ -446,6 +448,8 @@
 }
 
 @theme inline {
+  /* A window with room for what stands under each other to stand beside each other: 2200 px. */
+  --breakpoint-3xl: 137.5rem;
   --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-display: "Unbounded", "Pretendard Variable", Pretendard, system-ui, sans-serif;
@@ -633,6 +637,29 @@
 }
 
 @layer components {
+  /* What goes from side to side of a page: the bar, the page, and the bar at its foot. */
+  .frame {
+    width: 100%;
+    max-width: var(--page);
+    margin-inline: auto;
+    padding-inline: max(var(--side), env(safe-area-inset-left)) max(var(--side), env(safe-area-inset-right));
+    --side: 16px;
+  }
+  @media (min-width: 1024px) {
+    .frame {
+      --side: 24px;
+    }
+  }
+  @media (min-width: 1920px) {
+    .frame {
+      --side: 32px;
+    }
+  }
+  /* A column nobody gave a width is as narrow as the grid is and not as what it holds is now: a drawing takes its width
+     from its column, so that in a window made narrower each held the other as wide as they had been. */
+  .grid {
+    grid-auto-columns: minmax(0, 1fr);
+  }
   /* A pane of frosted glass. The prefixed backdrop-filter comes first: the build's minifier keeps
      only the last of the two, and Chromium knows only the unprefixed one. */
   .panel {

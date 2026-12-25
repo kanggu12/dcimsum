@@ -270,7 +270,7 @@ function Shell({ me }: { me: S["Me"] }) {
         {t("nav.skip")}
       </a>
       <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
-      <main id="main" tabIndex={-1} className="mx-auto max-w-[1680px] px-4 pb-[calc(64px+var(--dock))] outline-none lg:px-6">
+      <main id="main" tabIndex={-1} className="frame overflow-x-clip pb-[calc(64px+var(--dock))] outline-none">
         <div key={section} className="page-in">
           <Broken at={pathname}>
             <Routes>

@@ -186,7 +186,7 @@ export default function Find({ me }: { me: S["Me"] }) {
           devices. */}
       {chosen.length > 0 && (
         <FootBar>
-          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2.5 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
+          <div className="frame flex flex-wrap items-center gap-2.5 py-3 sm:h-14 sm:flex-nowrap sm:py-0">
             <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: chosen.length })}</span>
             <div className="order-2 grid w-full grid-cols-2 gap-2.5 sm:order-1 sm:flex sm:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
               {fresh.length > 0 && (

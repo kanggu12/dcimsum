@@ -45,7 +45,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
   return (
     <>
       <FootBar>
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2.5 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
+        <div className="frame flex flex-wrap items-center gap-2.5 py-3 lg:h-14 lg:flex-nowrap lg:py-0">
           <span className="mr-2 font-medium whitespace-nowrap">{t("rack.selected", { n: devices.length })}</span>
           {/* On a phone the buttons share a row, without their signs, and the two lists the one
               under it; up to the width that holds all of it in one row they stand under the count. */}
