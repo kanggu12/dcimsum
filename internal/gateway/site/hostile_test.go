@@ -466,6 +466,9 @@ func TestOneDeviceThatCannotBeStored(t *testing.T) {
 	}
 	f.run(s)
 	until(t, "those of the other are stored", func() bool { return len(n.of(collect.Side{Device: far, Source: collect.SourceSNMP})) == 30 })
+	// The gateway hears of the last ones a moment after they are stored.
+	until(t, "the gateway has let go of those and of no other", func() bool { return s.kept.state().Waiting <= 30 })
+	time.Sleep(100 * time.Millisecond)
 	if w := s.kept.state().Waiting; w != 30 {
 		t.Errorf("%d are waiting, of 30 that could not be stored", w)
 	}
