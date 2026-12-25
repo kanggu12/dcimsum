@@ -420,17 +420,20 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     const high = size.h - toolsBottom - 12;
     return at(frameW - KEY, high - 48) > at(frameW, high - 104);
   }, [room, floor, narrow, editing, size.h, frameW, toolsBottom, margin]);
-  const beside = aside ? KEY : 0;
+  // On a phone that lies on its side the tools and the legend stand at the left, one over the other, and the room has all
+  // of the height beside them: over and under it they left it a third of that.
+  const lying = !editing && size.h > 0 && size.h < 480 && size.w >= 560;
+  const beside = lying ? Math.round(size.w * 0.46) : aside ? KEY : 0;
   const fitted = useMemo(() => {
     if (!room || !size.w) return null;
     // Under the toolbar, as tall as it is: on a phone it takes two lines.
-    const top = toolsBottom + 12;
-    const bottom = narrow ? 120 : aside ? 48 : 104;
+    const top = lying ? 0 : toolsBottom + 12;
+    const bottom = lying ? 0 : narrow ? 120 : aside ? 48 : 104;
     const v = fit(floor.room, size.w - rail - beside, Math.max(120, size.h - top - bottom), margin);
     // On a phone the paper sits just under the toolbar, since a picked rack's sheet rises
     // over the lower half; on a wider screen it is centred, beside the rail while editing.
-    return { ...v, tx: v.tx + rail + beside, ty: narrow ? top + margin : v.ty + top };
-  }, [room, floor, size.w, size.h, narrow, toolsBottom, rail, aside, beside, margin]);
+    return { ...v, tx: v.tx + rail + beside, ty: narrow && !lying ? top + margin : v.ty + top };
+  }, [room, floor, size.w, size.h, narrow, lying, toolsBottom, rail, aside, beside, margin]);
   // glideTo moves the view to another one smoothly, in 420 ms that ease out: the drawing is
   // drawn by its viewBox, which CSS cannot animate, so each frame sets the view on the way.
   const viewNow = useRef(view);
@@ -1991,7 +1994,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   // The toolbar folds by its own width, not by where the side panel goes: a tablet has room for one
   // line. Editing has more tools: on a tablet two lines of them, and beside the panel of a laptop
   // one line with two of them as signs alone.
-  const slim = editing ? narrow : size.w < 640;
+  const slim = editing ? narrow : size.w < 640 || lying;
   // Looking, the same where a small laptop's panel stands open: as words, Edit plan went to a line
   // of its own under the rest.
   const tight = editing ? narrow || frameW - PANEL < 980 : size.w < 900;
@@ -2324,7 +2327,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         {/* Waiting: the paper's place, where the drawing will fit the room under the toolbar
             (the same room left as fitted below), and the legend's bar at its foot. */}
         {(!loaded || (!in3d && !view)) && size.w > 0 && (
-          <SkeletonPaper top={toolsBottom + 12 + margin} bottom={(narrow ? 120 : aside ? 48 : 104) + margin} left={beside + margin} right={margin} />
+          <SkeletonPaper top={(lying ? 0 : toolsBottom + 12) + margin} bottom={(lying ? 0 : narrow ? 120 : aside ? 48 : 104) + margin} left={beside + margin} right={margin} />
         )}
         {!room && <SkeletonLegend narrow={narrow} aside={aside} top={toolsBottom + 12} />}
         {room && loaded && size.w > 0 && in3d && (
@@ -2345,8 +2348,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               width={size.w}
               height={size.h}
               left={beside}
-              top={toolsBottom + 12}
-              bottom={narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : aside ? 48 : 104}
+              top={lying ? 12 : toolsBottom + 12}
+              bottom={lying && !panelOpen ? 12 : narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : aside ? 48 : 104}
               maxZoom={zoom3dMax}
               cam={cam}
               setCam={setCam}
@@ -2423,7 +2426,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
 
         {/* The toolbar: where this is, zoom, and the edit tools. Framed buttons stand 10 px in
             from its edges and 6 px from each other: closer, two edges read as a double line. */}
-        <div ref={toolbar} className="glass absolute top-3 left-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-[var(--r-lg)] p-2.5">
+        <div ref={toolbar} className="glass absolute top-3 left-3 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-[var(--r-lg)] p-2.5" style={lying ? { maxWidth: beside - 12 } : undefined}>
           <Link to="/plan" className="btn btn-quiet btn-icon" title={t("plan.rooms.back")} aria-label={t("plan.rooms.back")}>
             <ChevronLeft size={16} />
           </Link>
@@ -2600,6 +2603,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
             aside={aside}
             top={toolsBottom + 12}
             narrow={narrow}
+            within={lying ? beside - 12 : undefined}
             box={legendBar}
             racks={racksNow.length > 0}
             paint={paint}
