@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net"
@@ -160,15 +161,29 @@ func errText(err error) string {
 type notes struct {
 	mu    sync.Mutex
 	items []collect.KeepItem
+	// tried are when it was asked to store something.
+	tried []time.Time
 	got   map[collect.Side][]collect.Kept
 	fails int
 	hub   *gateway.Hub
+	// planned counts the plans, each of which takes takes, or until hold is closed.
+	planned int
+	takes   time.Duration
+	hold    chan struct{}
 	// unfilled counts the readings that were taken while their device could be read from here.
 	unfilled int
 	streams  []string
 }
 
 func (n *notes) PlanFor(_ context.Context, id int64, ssh bool) (*collect.KeepPlan, error) {
+	n.mu.Lock()
+	n.planned++
+	takes, hold := n.takes, n.hold
+	n.mu.Unlock()
+	time.Sleep(takes)
+	if hold != nil {
+		<-hold
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return &collect.KeepPlan{Gateway: id, TimeoutSec: 20, Items: slices.Clone(n.items)}, nil
@@ -177,6 +192,7 @@ func (n *notes) PlanFor(_ context.Context, id int64, ssh bool) (*collect.KeepPla
 func (n *notes) TakeKept(_ context.Context, id int64, stream string, side collect.Side, list []collect.Kept, last bool) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	n.tried = append(n.tried, time.Now())
 	if n.fails > 0 {
 		n.fails--
 		return errors.New("the database is away")
@@ -200,7 +216,7 @@ func (n *notes) of(side collect.Side) []collect.Kept {
 func TestReadsOn(t *testing.T) {
 	a, target := pdu(t, 7, nil)
 	_, silent := pdu(t, 8, func(a *agent.Agent) { a.Community = "another" })
-	n := &notes{got: map[collect.Side][]collect.Kept{}, fails: 1}
+	n := &notes{got: map[collect.Side][]collect.Kept{}, fails: 2}
 	for _, one := range []collect.SNMPTarget{target, silent} {
 		n.items = append(n.items, collect.KeepItem{Side: collect.Side{Device: one.DeviceID, Source: collect.SourceSNMP}, EverySec: 1, SNMP: &one})
 	}
@@ -228,9 +244,11 @@ func TestReadsOn(t *testing.T) {
 	}
 	f.line.open()
 	until(t, "the gateway is back", f.linked)
-	if !f.hub.Filling(f.id, side) && len(n.of(side)) == 0 {
+	// Before the first try to store it, that is: when that cannot be done, the devices are read meanwhile.
+	if n.mu.Lock(); !f.hub.Filling(f.id, side) && len(n.tried) == 0 {
 		t.Error("the device can be read before what came earlier is stored")
 	}
+	n.mu.Unlock()
 	until(t, "all are handed over", func() bool { return s.kept.state().Waiting == 0 && f.state().Waiting == 0 })
 	got := n.of(side)
 	if len(got) < 3 {
@@ -249,6 +267,11 @@ func TestReadsOn(t *testing.T) {
 			t.Errorf("a device that does not answer: %+v", k)
 		}
 	}
+	n.mu.Lock()
+	if len(n.tried) < 4 || n.tried[1].Sub(n.tried[0]) < time.Second || n.tried[2].Sub(n.tried[1]) < time.Second {
+		t.Errorf("after one that could not be stored it is tried again at %v", n.tried)
+	}
+	n.mu.Unlock()
 	if n.unfilled > 0 || slices.Compact(n.streams)[0] != s.kept.stream {
 		t.Errorf("%d were taken while the device could be read; %v", n.unfilled, n.streams)
 	}
@@ -306,5 +329,71 @@ func TestStopsAfterRefusals(t *testing.T) {
 	time.Sleep(2500 * time.Millisecond)
 	if a.Asked() != asked || k.kept.state().Waiting != collect.AuthStrikes {
 		t.Errorf("it goes on: %d readings, %d questions after %d", k.kept.state().Waiting, a.Asked(), asked)
+	}
+}
+
+// The time between two readings is counted from when one was due and not from when it was looked for, which is always a
+// little later: a graph with a step for each has none that is empty.
+func TestKeepsTime(t *testing.T) {
+	k := newKeeper(NewPolicy(nil), logAt(t, ""), storetest.Log(t))
+	side := collect.Side{Device: 7, Source: collect.SourceSNMP}
+	k.give(&collect.KeepPlan{Items: []collect.KeepItem{{Side: side, EverySec: 60, SNMP: &collect.SNMPTarget{}}}})
+	start := time.Now()
+	k.cut = start
+	k.did(side, start)
+	seen := map[int]bool{}
+	for now := start; now.Before(start.Add(time.Hour)); now = now.Add(7 * time.Second) {
+		for _, it := range k.due(now) {
+			it.busy = false
+			seen[int(now.Sub(start)/time.Minute)] = true
+		}
+	}
+	if len(seen) != 59 {
+		t.Errorf("read in %d minutes of the 59 after the first", len(seen))
+	}
+	// After a rest, as of a machine that slept, once and not for each time that was missed.
+	n := 0
+	for now := start.Add(3 * time.Hour); now.Before(start.Add(3*time.Hour + 50*time.Second)); now = now.Add(time.Second) {
+		for _, it := range k.due(now) {
+			it.busy = false
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("read %d times at once", n)
+	}
+}
+
+// Working out what a gateway goes on with takes seconds with some thousand devices behind it: the hub looks after its
+// connections meanwhile, and does not do it over and over while somebody changes the devices one after the other.
+func TestPlansAreNoBurden(t *testing.T) {
+	n := &notes{got: map[collect.Side][]collect.Kept{}, hold: make(chan struct{})}
+	f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+	f.run(f.site(nil))
+	calls := func() int { n.mu.Lock(); defer n.mu.Unlock(); return n.planned }
+	until(t, "a plan is worked out", func() bool { return calls() == 1 })
+	other := f.hub.Gateway(f.id, "Busan")
+	c, err := other.Dial(t.Context(), "tcp", echo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, "that a connection is open is written down meanwhile", func() bool { return f.state().Connections == 1 })
+	c.Close()
+	n.mu.Lock()
+	n.takes = 200 * time.Millisecond
+	close(n.hold)
+	n.hold = nil
+	n.mu.Unlock()
+	was := calls()
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if err := f.st.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE gateways SET version = version + 1")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := calls() - was; got < 1 || got > 3 {
+		t.Errorf("worked out %d times in two seconds, at 0.2 seconds each", got)
 	}
 }

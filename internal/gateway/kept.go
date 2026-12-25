@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"runtime/debug"
 	"slices"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // What a gateway goes on with while it is cut off, and what it read then. The server that leads gives it the first while
@@ -52,11 +54,17 @@ const (
 	maxKept = 32 << 20
 	// takeAtOnce is how many readings are stored in one write: the others who write have their turns in between.
 	takeAtOnce = 20
+	// takeRests is after how many questions whether a gateway is there it is tried again when some could not be stored: a
+	// minute.
+	takeRests = 12
 	// planEvery is how often it is looked whether a gateway is to go on with something else, and planLast after how
 	// long it is told anew though nothing on record says so: whether a sign-in was refused, or what answers over IPMI, is
 	// not on record.
 	planEvery = 30 * time.Second
 	planLast  = 10 * time.Minute
+	// planShare is how many times as long as it took to work it out it rests at least: a tenth of a processor goes into it
+	// at most.
+	planShare = 10
 )
 
 // SetKeeper has the gateways go on with what k says while they are cut off, and k take what they read. Call it before
@@ -113,7 +121,7 @@ func (h *Hub) FillingDevices() []int64 {
 // takeFrom takes over what a gateway kept, when it has something and nobody is at it.
 func (h *Hub) takeFrom(l *link) {
 	h.mu.Lock()
-	waits := l.state.Waiting > 0
+	waits := l.state.Waiting > 0 && !time.Now().Before(l.rests)
 	h.mu.Unlock()
 	if !waits || h.keeper == nil {
 		return
@@ -123,9 +131,21 @@ func (h *Hub) takeFrom(l *link) {
 	}
 	go func() {
 		defer l.taking.Store(false)
+		defer func() {
+			// What a gateway sends may be anything, and is no reason for the server to end.
+			if p := recover(); p != nil {
+				h.o.Log.Error("taking over what a gateway read stopped on an internal fault", "gateway", l.g.id, "panic", p, "stack", string(debug.Stack()))
+				l.end(model.GatewayBroken)
+			}
+		}()
 		n, err := h.take(l)
 		h.mu.Lock()
 		l.g.filling, l.g.fillingAll = nil, false
+		if err != nil {
+			// What could not be stored may not be the next time either, and that is no line in the log every few
+			// seconds of a day.
+			l.rests = time.Now().Add(takeRests * h.ping)
+		}
 		h.mu.Unlock()
 		switch {
 		case err != nil && l.over():
@@ -262,20 +282,28 @@ func unpackKept(b []byte) (*collect.Kept, error) {
 	return &k, nil
 }
 
+// keepPlans gives the gateways what they go on with, as soon as one is connected and whenever that is another, until ctx
+// ends.
+func (h *Hub) keepPlans(ctx context.Context) {
+	if h.keeper == nil {
+		return
+	}
+	t := time.NewTicker(h.plans)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-h.came:
+		case <-t.C:
+		}
+		h.plan(ctx)
+	}
+}
+
 // plan gives each gateway what it goes on with when that is something else than it has. Of several programs with one
 // token the first has it, and the others none: two that went on would each ask every device.
 func (h *Hub) plan(ctx context.Context) {
-	if h.keeper == nil || time.Since(h.planned) < planEvery {
-		return
-	}
-	h.planned = time.Now()
-	stamp, err := h.o.Store.PlanStamp(ctx, h.o.Store.Read())
-	if err != nil {
-		if ctx.Err() == nil {
-			h.o.Log.Warn("looking whether what the gateways go on with has changed", "error", err)
-		}
-		return
-	}
 	type todo struct {
 		l     *link
 		first bool
@@ -290,12 +318,22 @@ func (h *Hub) plan(ctx context.Context) {
 	}
 	h.mu.Unlock()
 	for _, t := range list {
-		want := ""
+		began, want := time.Now(), ""
 		if t.first {
-			want = stamp
+			var err error
+			if want, err = h.o.Store.PlanStamp(ctx, h.o.Store.Read(), t.l.g.id); err != nil {
+				if ctx.Err() == nil {
+					h.o.Log.Warn("looking whether what a gateway goes on with has changed", "gateway", t.l.g.id, "error", err)
+				}
+				continue
+			}
 		}
 		had := t.l.planned.Load()
 		if had != nil && had.stamp == want && (want == "" || time.Since(had.at) < planLast) {
+			continue
+		}
+		if had != nil && had.stamp != "" && want != "" && time.Since(had.at) < planShare*had.took {
+			// Somebody changes the devices one after the other: it is worked out again once that has its time.
 			continue
 		}
 		p := &collect.KeepPlan{}
@@ -317,7 +355,7 @@ func (h *Hub) plan(ctx context.Context) {
 			}
 			continue
 		}
-		t.l.planned.Store(&planned{stamp: want, at: time.Now()})
+		t.l.planned.Store(&planned{stamp: want, at: time.Now(), took: time.Since(began)})
 	}
 }
 
@@ -332,10 +370,11 @@ func (h *Hub) Did(id int64, side collect.Side) {
 	_, _, _ = l.conn.SendRequest(Did, false, b)
 }
 
-// planned is what a program was given to go on with: as of what was on record, and when.
+// planned is what a program was given to go on with: as of what was on record, when, and how long that took.
 type planned struct {
 	stamp string
 	at    time.Time
+	took  time.Duration
 }
 
 // give sends a plan and waits until it is taken.

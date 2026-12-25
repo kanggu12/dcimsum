@@ -1,11 +1,13 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/facts"
@@ -88,23 +90,26 @@ func (m *Manager) PlanFor(ctx context.Context, gateway int64, ssh bool) (*KeepPl
 	if err != nil {
 		return nil, err
 	}
-	devs, err := m.store.DevicesBehind(ctx, m.store.Read(), gateway)
+	behind, err := m.store.DevicesBehind(ctx, m.store.Read(), gateway)
 	if err != nil {
 		return nil, err
 	}
-	news := m.newSecrets()
-	vias := map[string]bool{}
-	for _, id := range devs {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		d, err := m.store.GetDevice(ctx, m.store.Read(), id)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
+	var devs []model.Device
+	for ids := range slices.Chunk(behind, 500) {
+		some, _, err := m.store.ListDevices(ctx, m.store.Read(), store.DeviceFilter{IDs: ids, NoFields: true})
 		if err != nil {
 			return nil, err
 		}
+		devs = append(devs, some...)
+	}
+	slices.SortFunc(devs, func(a, b model.Device) int { return cmp.Compare(a.ID, b.ID) })
+	news := m.newSecrets()
+	vias := map[string]bool{}
+	for i := range devs {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		d := &devs[i]
 		if !d.CollectEnabled || d.Status == "planned" || d.ReachUnconfirmed || m.standin != nil && m.standin.Covers(ctx, d) {
 			continue
 		}
@@ -265,6 +270,10 @@ func (m *Manager) TakeKept(ctx context.Context, gateway int64, stream string, si
 		}
 		// A clock that was put right in between can say of a reading that it is still to come.
 		from := min(model.Millis(r.From), now-model.Millis(r.TookMS))
+		if from < now-model.Millis((2*store.KeptFor).Milliseconds()) {
+			// No gateway keeps one that long, unless its clock was wrong: every hour since would be added up again for it.
+			continue
+		}
 		var err error
 		if r.Class != "" {
 			var e error = &Error{Class: r.Class, Detail: r.Detail}

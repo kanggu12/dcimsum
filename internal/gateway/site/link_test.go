@@ -651,7 +651,7 @@ func TestCertificate(t *testing.T) {
 		}
 		return err
 	}
-	if err := with(ts.URL, ""); err == nil || !strings.Contains(err.Error(), "certificate") || seen.Load() != 0 {
+	if err := with(ts.URL, ""); err == nil || !strings.Contains(err.Error(), "certificate") || !strings.Contains(err.Error(), "--ca-file") || seen.Load() != 0 {
 		t.Errorf("a certificate that nobody vouches for: %v, asked %d times", err, seen.Load())
 	}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ts.Certificate().Raw})

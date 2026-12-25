@@ -195,7 +195,11 @@ func (k *keeper) due(now time.Time) []*item {
 			continue
 		}
 		it.busy = true
-		k.last[s] = now
+		// From when it was due, as it is always looked for a little later: counted from then the readings came later and
+		// later. One that is far behind begins anew.
+		if k.last[s] = next; now.Sub(next) >= every {
+			k.last[s] = now
+		}
 		out = append(out, it)
 	}
 	return out
