@@ -273,8 +273,10 @@ func (s *Server) registerSystem(api huma.API) {
 					return
 				}
 				// Checked before telling, as well, unless just checked: a busy stream would
-				// otherwise read the database for every event.
-				if time.Since(checked) > time.Second && !allowed() {
+				// otherwise read the database for every event. An account or a team that changed is
+				// always looked at: the event itself is for admins, and passed over it left a page with
+				// the rooms of a moment ago.
+				if (e.Entity == "user" || e.Entity == "team" || time.Since(checked) > time.Second) && !allowed() {
 					return
 				}
 				if ok, err := mine.passes(ctx, e); err != nil {
