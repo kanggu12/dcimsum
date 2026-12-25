@@ -18,7 +18,11 @@ export function versions<T>(list: readonly T[], of: (x: T) => string): { version
   const by = new Map<string, T[]>();
   for (const x of list) {
     const v = of(x);
-    if (v) by.set(v, [...(by.get(v) ?? []), x]);
+    if (!v) continue;
+    // Thousands of machines have the same one: a new list for each of them took most of a second.
+    const same = by.get(v);
+    if (same) same.push(x);
+    else by.set(v, [x]);
   }
   return [...by].map(([version, items]) => ({ version, items })).sort((a, b) => newer(a.version, b.version));
 }

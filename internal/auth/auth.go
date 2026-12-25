@@ -74,18 +74,6 @@ func (p *Principal) Actor() string {
 	return p.Username
 }
 
-// Lower is the lower of two roles; an unknown role is the lowest of all, no rights.
-func Lower(a, b string) string {
-	ra, rb := model.RoleRank(a), model.RoleRank(b)
-	if ra < 0 || rb < 0 {
-		return ""
-	}
-	if ra < rb {
-		return a
-	}
-	return b
-}
-
 // Passwords are hashed with argon2id with OWASP's settings for it (19 MiB, two passes, one
 // lane): strong enough, and a login burst does not take the server's memory.
 const (

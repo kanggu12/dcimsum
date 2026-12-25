@@ -208,6 +208,11 @@ func (s *Store) Systems(ctx context.Context, q querier, room int64) ([]SystemRow
 	return out, closeRows(rows)
 }
 
+// bmcFacts are the facts that BMCs shows as words. They are written into the query, as glanceKeys are, so that the index
+// facts_bmc alone answers it: looked up one by one in the table, among rows that hold the lists of all parts, they were most
+// of the 830 ms that 20,000 machines took.
+const bmcFacts = `'bmc.power_state', 'bmc.health', 'bmc.system.model', 'bmc.firmware', 'bmc.bios.version', 'bmc.clock_offset_seconds'`
+
 // BMCs are the machines whose BMCs are read, by name, of one room when room is not 0.
 func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, error) {
 	fresh := seenSince()
@@ -215,14 +220,9 @@ func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, erro
 	if room != 0 {
 		where, args = " AND m.id = ?", append(args, room)
 	}
-	// The facts that are words are few and small: each is looked up by its key for all machines at once.
-	fact := func(alias, key string) string {
-		return " LEFT JOIN facts " + alias + " ON " + alias + ".device_id = d.id AND " + alias + ".key = '" + key + "'"
-	}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.rack_id, ifnull(r.name, ''), m.id, ifnull(m.name, ''), ifnull(n.bmc_ok, 0), n.bmc_seen_at,
-		p.value, h.value, iif(n.power_from = 'bmc', n.power_watts, NULL), n.inlet_temp, b.psu_watts, ifnull(b.psus, 0), ifnull(b.psus_ok, 0), ifnull(b.fans, 0), ifnull(b.fans_ok, 0), b.margin_c, ifnull(b.margin_sensor, ''), b.margin_at,
-		y.value, f.value, i.value, c.value`+placedFrom+` LEFT JOIN bmc_now b ON b.device_id = d.id`+
-		fact("p", "bmc.power_state")+fact("h", "bmc.health")+fact("y", "bmc.system.model")+fact("f", "bmc.firmware")+fact("i", "bmc.bios.version")+fact("c", "bmc.clock_offset_seconds")+`
+		iif(n.power_from = 'bmc', n.power_watts, NULL), n.inlet_temp, b.psu_watts, ifnull(b.psus, 0), ifnull(b.psus_ok, 0), ifnull(b.fans, 0), ifnull(b.fans_ok, 0), b.margin_c, ifnull(b.margin_sensor, ''), b.margin_at`+placedFrom+`
+		LEFT JOIN bmc_now b ON b.device_id = d.id
 		WHERE d.collect_enabled = 1 AND d.status <> 'planned' AND ifnull(d.bmc_address, '') <> '' AND d.bmc_protocol <> 'none'`+where, args...)
 	if err != nil {
 		return nil, err
@@ -230,31 +230,78 @@ func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, erro
 	out := []BMCRow{}
 	for rows.Next() {
 		var x BMCRow
-		var power, health, name, firmware, bios, clock sql.NullString
-		if err := rows.Scan(&x.ID, &x.Name, &x.RackID, &x.Rack, &x.RoomID, &x.Room, &x.Answers, &x.SeenAt, &power, &health, &x.Watts, &x.InletC, &x.SupplyW, &x.PSUs, &x.PSUsOK, &x.Fans, &x.FansOK,
-			&x.MarginC, &x.Sensor, &x.SensorC, &name, &firmware, &bios, &clock); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.RackID, &x.Rack, &x.RoomID, &x.Room, &x.Answers, &x.SeenAt, &x.Watts, &x.InletC, &x.SupplyW, &x.PSUs, &x.PSUsOK, &x.Fans, &x.FansOK, &x.MarginC, &x.Sensor, &x.SensorC); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		x.Model, x.Firmware, x.BIOS = plainFact(name), plainFact(firmware), plainFact(bios)
-		if x.Answers = x.Answers && x.SeenAt != nil && *x.SeenAt >= fresh; x.Answers {
-			x.Power, x.Health = plainFact(power), plainFact(health)
-			var ahead float64
-			if _, err := fmt.Sscan(clock.String, &ahead); err == nil {
-				x.ClockAhead = &ahead
-			}
-			if x.Power == "off" {
-				// Its fans rest, and the sensors that say anything say how warm the room is.
-				x.Fans, x.FansOK, x.MarginC, x.Sensor, x.SensorC = 0, 0, nil, "", nil
-			}
-		} else {
-			// What it is stays as it was; how it is nobody knows.
-			x.Watts, x.InletC, x.MarginC, x.Sensor, x.SensorC, x.Fans, x.FansOK, x.PSUs, x.PSUsOK = nil, nil, nil, "", nil, 0, 0, 0, 0
-		}
+		x.Answers = x.Answers && x.SeenAt != nil && *x.SeenAt >= fresh
 		out = append(out, x)
 	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
 	sort.Slice(out, func(i, j int) bool { return model.NaturalLess(out[i].Name, out[j].Name) })
-	return out, closeRows(rows)
+	for some := range slices.Chunk(out, fillChunk) {
+		if err := fillBMCWords(ctx, q, some); err != nil {
+			return nil, err
+		}
+	}
+	for i := range out {
+		if x := &out[i]; !x.Answers {
+			// What it is stays as it was; how it is nobody knows.
+			x.Watts, x.InletC, x.MarginC, x.Sensor, x.SensorC, x.Fans, x.FansOK, x.PSUs, x.PSUsOK = nil, nil, nil, "", nil, 0, 0, 0, 0
+		} else if x.Power == "off" {
+			// Its fans rest, and the sensors that say anything say how warm the room is.
+			x.Fans, x.FansOK, x.MarginC, x.Sensor, x.SensorC = 0, 0, nil, "", nil
+		}
+	}
+	return out, nil
+}
+
+// fillBMCWords adds the facts of bmcFacts, of at most fillChunk machines.
+func fillBMCWords(ctx context.Context, q querier, list []BMCRow) error {
+	ids, pos := make([]any, len(list)), make(map[int64]int, len(list))
+	for i := range list {
+		ids[i], pos[list[i].ID] = list[i].ID, i
+	}
+	rows, err := q.QueryContext(ctx, "SELECT device_id, key, value FROM facts WHERE device_id IN ("+marks(len(ids))+") AND key IN ("+bmcFacts+")", ids...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var key string
+		var value sql.NullString
+		if err := rows.Scan(&id, &key, &value); err != nil {
+			rows.Close()
+			return err
+		}
+		x := &list[pos[id]]
+		switch key {
+		case "bmc.system.model":
+			x.Model = plainFact(value)
+		case "bmc.firmware":
+			x.Firmware = plainFact(value)
+		case "bmc.bios.version":
+			x.BIOS = plainFact(value)
+		}
+		// How it is nobody knows of one that does not answer.
+		if !x.Answers {
+			continue
+		}
+		switch key {
+		case "bmc.power_state":
+			x.Power = plainFact(value)
+		case "bmc.health":
+			x.Health = plainFact(value)
+		case "bmc.clock_offset_seconds":
+			var ahead float64
+			if _, err := fmt.Sscan(value.String, &ahead); err == nil {
+				x.ClockAhead = &ahead
+			}
+		}
+	}
+	return closeRows(rows)
 }
 
 // EventsGraph is how many entries there were in each step of a time, by how bad they are.

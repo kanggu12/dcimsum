@@ -566,12 +566,15 @@ func (s *Server) registerReach(api huma.API) {
 		}
 		var conflicts []LayoutConflict
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			var before, after []any
+			ids := make([]int64, len(items))
+			for i, it := range items {
+				ids[i] = it.ID
+			}
+			was, err := s.store.GetDevices(ctx, store.Seen(tx), ids)
+			if err != nil {
+				return nil, err
+			}
 			for _, it := range items {
-				b, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
-				if err != nil {
-					return nil, err
-				}
 				err = s.store.ConfirmReach(ctx, tx, it.ID, it.Version)
 				var ve *store.VersionError
 				if errors.As(err, &ve) {
@@ -582,18 +585,19 @@ func (s *Server) registerReach(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
-				a, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
-				if err != nil {
-					return nil, err
-				}
-				cb, ca := changedFields(b, a)
-				before, after = append(before, cb), append(after, ca)
-				out.Body.Items = append(out.Body.Items, *a)
 			}
 			if len(conflicts) > 0 {
 				p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these devices in the meantime. Nothing was confirmed.")
 				p.Current = conflicts
 				return nil, p
+			}
+			if out.Body.Items, err = s.store.GetDevices(ctx, store.Seen(tx), ids); err != nil {
+				return nil, err
+			}
+			var before, after []any
+			for i := range was {
+				b, a := changedFields(&was[i], &out.Body.Items[i])
+				before, after = append(before, b), append(after, a)
 			}
 			return &edit{Action: "reach_confirm", Entity: "device", ID: soleDevice(out.Body.Items), Summary: deviceNames(out.Body.Items), Before: before, After: after}, nil
 		})
@@ -713,33 +717,39 @@ func (s *Server) registerBulk(api huma.API) {
 				return nil, err
 			}
 			var conflicts []LayoutConflict
+			ids := make([]int64, len(items))
+			for i, it := range items {
+				ids[i] = it.ID
+			}
 			err = s.store.Write(ctx, func(tx *sql.Tx) error {
-				for _, it := range items {
-					before, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
-					if err != nil {
-						return err
-					}
-					if before.Version != it.Version {
-						conflicts = append(conflicts, LayoutConflict{Entity: "device", ID: it.ID, Current: before})
+				was, err := s.store.GetDevices(ctx, store.Seen(tx), ids)
+				if err != nil {
+					return err
+				}
+				for i, it := range items {
+					if was[i].Version != it.Version {
+						conflicts = append(conflicts, LayoutConflict{Entity: "device", ID: it.ID, Current: &was[i]})
 						continue
 					}
-					d := applyBulk(before.DeviceInput, in.Body.Set)
+					d := applyBulk(was[i].DeviceInput, in.Body.Set)
 					// Moving many devices is not a bulk edit, so placement does not change and
 					// cannot newly overlap; force keeps an existing overlap from blocking the
 					// rest of the change.
 					if err := s.store.UpdateDevice(ctx, tx, it.ID, it.Version, &d, true); err != nil {
 						return err
 					}
-					after, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
-					if err != nil {
-						return err
-					}
-					out.Body.Items = append(out.Body.Items, BulkResult{ID: it.ID, Name: after.Name, Before: *before, After: *after})
 				}
 				if len(conflicts) > 0 {
 					p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these devices in the meantime. Nothing was saved.")
 					p.Current = conflicts
 					return p
+				}
+				is, err := s.store.GetDevices(ctx, store.Seen(tx), ids)
+				if err != nil {
+					return err
+				}
+				for i := range is {
+					out.Body.Items = append(out.Body.Items, BulkResult{ID: is[i].ID, Name: is[i].Name, Before: was[i], After: is[i]})
 				}
 				if in.Body.DryRun {
 					// Rolling back is how a dry run leaves nothing behind, while running every
@@ -760,10 +770,6 @@ func (s *Server) registerBulk(api huma.API) {
 				return nil, s.fail(ctx, err)
 			}
 			if !in.Body.DryRun {
-				ids := make([]int64, len(out.Body.Items))
-				for i, r := range out.Body.Items {
-					ids[i] = r.ID
-				}
 				s.events.ChangedAll("device", ids)
 				s.audited()
 			}

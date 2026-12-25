@@ -25,8 +25,6 @@ var (
 	snowID     = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	snowNumber = regexp.MustCompile(`^[A-Z]{2,10}[0-9]{4,20}$`)
 	snowValue  = regexp.MustCompile(`^-?[0-9A-Za-z_]{1,40}$`)
-	// An address of a record has its id in it, once or twice escaped.
-	snowPath = regexp.MustCompile(`(?i)sys_id(?:=|%3D|%253D)([0-9a-f]{32})`)
 )
 
 // snowFields are what is read of a record.
@@ -214,25 +212,6 @@ func (n *serviceNow) search(ctx context.Context, query string, most int) ([]snow
 
 func (n *serviceNow) find(ctx context.Context, ref string) (*store.TicketNow, outcome) {
 	list, out := n.search(ctx, "correlation_id="+inQuery(ref), 1)
-	if out.Error != "" || len(list) == 0 {
-		return nil, out
-	}
-	return n.now(&list[0]), out
-}
-
-func (n *serviceNow) get(ctx context.Context, key string) (*store.TicketNow, outcome) {
-	key = strings.TrimSpace(key)
-	query := ""
-	if m := snowPath.FindStringSubmatch(key); m != nil {
-		query = "sys_id=" + strings.ToLower(m[1])
-	} else if snowID.MatchString(key) {
-		query = "sys_id=" + key
-	} else if key = strings.ToUpper(key); snowNumber.MatchString(key) {
-		query = "number=" + key
-	} else {
-		return nil, outcome{}
-	}
-	list, out := n.search(ctx, query, 1)
 	if out.Error != "" || len(list) == 0 {
 		return nil, out
 	}

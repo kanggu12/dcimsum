@@ -185,9 +185,6 @@ func TestRoles(t *testing.T) {
 	if nobody.Can("viewer") {
 		t.Fatal("nobody can read")
 	}
-	if Lower("admin", "viewer") != "viewer" || Lower("operator", "admin") != "operator" || Lower("admin", "x") != "" {
-		t.Fatal("Lower is wrong")
-	}
 }
 
 func TestLimiter(t *testing.T) {

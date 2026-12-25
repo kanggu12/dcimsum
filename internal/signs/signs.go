@@ -272,11 +272,3 @@ func rank(level string) int {
 	}
 	return 0
 }
-
-// Worse is the worse of two levels.
-func Worse(a, b string) string {
-	if rank(b) > rank(a) {
-		return b
-	}
-	return a
-}

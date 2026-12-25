@@ -342,8 +342,5 @@ func (p *Packets) SetReadDeadline(t time.Time) error { return p.SetDeadline(t) }
 // SetWriteDeadline does nothing.
 func (p *Packets) SetWriteDeadline(time.Time) error { return nil }
 
-// Millis is a time as the two ends write it.
-func Millis(t time.Time) int64 { return t.UnixMilli() }
-
-// At is that time by the clock of this end, when the other one is ahead of it by ahead milliseconds.
+// At is a time as the other end wrote it by the clock of this end, when the other one is ahead of it by ahead milliseconds.
 func At(ms, ahead int64) model.Millis { return model.Millis(ms - ahead) }

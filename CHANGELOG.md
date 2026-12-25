@@ -55,6 +55,10 @@ cut leaves no gap in the graphs.
 - Labels on A4 sheets say how many sheets they take.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
+- With 20,000 devices the BMCs under **Monitoring** are there after 1.0 second and not 2.8.
+- A plan on which 200 racks were moved is saved in 0.7 seconds and not 4.6, and 500 devices are changed at once in 1.7
+  seconds and not 2.2 in SQLite, in 8 and not 30 in MySQL and in 8 and not 12 in PostgreSQL. Whoever else saves
+  something meanwhile waits no longer than that.
 
 ### Fixed
 

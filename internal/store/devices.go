@@ -370,6 +370,31 @@ func (s *Store) GetDevice(ctx context.Context, q querier, id int64) (*model.Devi
 	return &out[0], nil
 }
 
+// GetDevices are several devices, in the order of their ids. A change of many reads them at once, before it and after: one
+// after the other they took a quarter of its time, for which everybody else who saves something waits.
+func (s *Store) GetDevices(ctx context.Context, q querier, ids []int64) ([]model.Device, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	found, _, err := s.ListDevices(ctx, q, DeviceFilter{IDs: ids})
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[int64]int, len(found))
+	for i := range found {
+		at[found[i].ID] = i
+	}
+	out := make([]model.Device, len(ids))
+	for i, id := range ids {
+		j, ok := at[id]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		out[i] = found[j]
+	}
+	return out, nil
+}
+
 // GetStoredDevice is a device as it is stored, without the names, the glance at collection and
 // the disagreements GetDevice adds: for comparing it with what a file says. Adding them for each
 // device of a file took 2.4 s of the preview of 20,000 devices, all of it holding the write.
@@ -431,17 +456,20 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	if err != nil {
 		return err
 	}
-	paths, err := namesBy(ctx, q, "SELECT id, name FROM access_paths")
-	if err != nil {
-		return err
-	}
-	gateways, err := gatewaysOfPaths(ctx, q)
-	if err != nil {
-		return err
-	}
-	hosts, err := namesBy(ctx, q, "SELECT DISTINCT path_id, '' FROM access_path_hops")
-	if err != nil {
-		return err
+	// The ways that begin at a gateway or go through hosts, where one of them is reached so. For somebody who sees some
+	// rooms alone, which paths there are is found among all devices they see: that is not asked for a device that has none.
+	var paths, hosts map[int64]string
+	var gateways map[int64]model.GatewayRef
+	if slices.ContainsFunc(devs, func(d model.Device) bool { return d.AccessPathID != nil || d.BMCAccessPathID != nil }) {
+		if paths, err = namesBy(ctx, q, "SELECT id, name FROM access_paths"); err != nil {
+			return err
+		}
+		if gateways, err = gatewaysOfPaths(ctx, q); err != nil {
+			return err
+		}
+		if hosts, err = namesBy(ctx, q, "SELECT DISTINCT path_id, '' FROM access_path_hops"); err != nil {
+			return err
+		}
 	}
 	// Rack, room and the room's id in one pass over the racks these devices are in.
 	type place struct {

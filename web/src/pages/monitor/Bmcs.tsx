@@ -184,7 +184,12 @@ function Firmware({ rows }: { rows: Row[] }) {
   const [whole, setWhole] = useState(false);
   const models = useMemo(() => {
     const by = new Map<string, Row[]>();
-    for (const r of rows) if (r.model && (r.firmware || r.bios)) by.set(r.model, [...(by.get(r.model) ?? []), r]);
+    for (const r of rows) {
+      if (!r.model || !(r.firmware || r.bios)) continue;
+      const same = by.get(r.model);
+      if (same) same.push(r);
+      else by.set(r.model, [r]);
+    }
     return [...by].sort((a, b) => b[1].length - a[1].length || inOrder(a[0], b[0]));
   }, [rows]);
   if (!models.length) return null;
