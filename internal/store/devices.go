@@ -428,6 +428,10 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	if err != nil {
 		return err
 	}
+	hosts, err := namesBy(ctx, q, "SELECT DISTINCT path_id, '' FROM access_path_hops")
+	if err != nil {
+		return err
+	}
 	// Rack, room and the room's id in one pass over the racks these devices are in.
 	type place struct {
 		rack, room string
@@ -491,6 +495,7 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		}
 		if d.BMCAccessPathID != nil {
 			d.BMCAccessPathName = paths[*d.BMCAccessPathID]
+			_, d.BMCBehindHosts = hosts[*d.BMCAccessPathID]
 			if g, ok := gateways[*d.BMCAccessPathID]; ok && (len(d.Gateways) == 0 || d.Gateways[0].ID != g.ID) {
 				d.Gateways = append(d.Gateways, g)
 			}

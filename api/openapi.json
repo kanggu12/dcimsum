@@ -5127,6 +5127,10 @@
               "null"
             ]
           },
+          "bmc_behind_hosts": {
+            "description": "Whether there are jump hosts on the way to the BMC, which pass on no UDP: IPMI and its serial console are not reached then.",
+            "type": "boolean"
+          },
           "bmc_protocol": {
             "default": "auto",
             "enum": [
@@ -5546,6 +5550,7 @@
           "room_name",
           "access_path_name",
           "bmc_access_path_name",
+          "bmc_behind_hosts",
           "gateways",
           "observed",
           "drift_count",

@@ -484,3 +484,24 @@ func TestTakeKeptRefused(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// The serial port of a machine behind a gateway is opened over IPMI, whose UDP the gateway passes on, and over SSH where
+// there is a jump host behind that.
+func TestSerialWayBehindAGateway(t *testing.T) {
+	e, _, _, gateway, server, _, _ := farEnv(t)
+	if d := e.device2(server); d.BMCBehindHosts || SerialWay(d, "") != SerialIPMI {
+		t.Errorf("behind a gateway alone it is %s", SerialWay(d, ""))
+	}
+	jump := e.cred("jump", "ssh_password", "jump", "none", vault.Secret{Secret: "jump-secret"})
+	var path int64
+	e.write(func(tx *sql.Tx) (err error) {
+		path, err = e.s.CreateAccessPath(e.ctx, tx, &model.AccessPathInput{Name: "inner", GatewayID: &gateway, Hops: []model.Hop{{Host: "10.20.0.1", CredentialID: jump}}})
+		return err
+	})
+	inner := e.device("inner-1", func(d *model.DeviceInput) {
+		d.BMCAddress, d.BMCProtocol, d.BMCAccessPathID = ptr("10.99.1.4"), "auto", &path
+	})
+	if d := e.device2(inner); !d.BMCBehindHosts || SerialWay(d, "") != SerialSSH {
+		t.Errorf("behind a jump host it is %s", SerialWay(d, ""))
+	}
+}
