@@ -74,6 +74,9 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
     // Of the window with its scroll bar: one that comes with the rows of a page moves nothing to another place.
     let width = window.innerWidth;
     let changed = -AFTER;
+    // How much wider or narrower it got the last time: the second of two columns goes to the side with the window, and the
+    // second of four, which becomes the second of two, by far more than that.
+    let step = 0;
 
     // away is how far from its place a pane is drawn while it moves.
     const away = (el: Element): Spot => {
@@ -130,7 +133,7 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
     const look = () => {
       const now = performance.now();
       const wide = window.innerWidth;
-      if (wide !== width) changed = now;
+      if (wide !== width) [changed, step] = [now, Math.abs(wide - width)];
       width = wide;
       const { panes, figures } = read();
       const was = seen;
@@ -150,7 +153,7 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
       const ways = waysOf(
         known.map((i) => {
           const old = was.spots.get(i.key)!;
-          return { left: i.at.x, right: i.at.x + i.at.w, from: old.y + away(i.el).y, tall: old.high - cut(i.el), to: i.at.y, high: i.at.h, kept: columns(was.cells.get(i.key)!) === columns(i.cells.join()) };
+          return { left: i.at.x, right: i.at.x + i.at.w, from: old.y + away(i.el).y, tall: old.high - cut(i.el), to: i.at.y, high: i.at.h, kept: columns(was.cells.get(i.key)!) === columns(i.cells.join()) && Math.abs(i.at.x - old.x) <= step + 24 };
         }),
         high,
       );
