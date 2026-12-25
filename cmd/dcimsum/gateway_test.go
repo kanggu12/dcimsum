@@ -305,8 +305,8 @@ func TestGatewayKeepsItsToken(t *testing.T) {
 	o.Accepted(another)
 	o, err = start()
 	is(o, err, another)
-	// Nothing but the token is left of the writing.
-	if list, err := os.ReadDir(dir); err != nil || len(list) != 1 {
+	// Nothing but the token and the networks is left of the writing.
+	if list, err := os.ReadDir(dir); err != nil || len(list) != 2 {
 		t.Errorf("%v %v", list, err)
 	}
 	if err := os.WriteFile(kept, []byte(token[:30]), 0o600); err != nil {
@@ -314,6 +314,60 @@ func TestGatewayKeepsItsToken(t *testing.T) {
 	}
 	if _, err := start(); err == nil || !strings.Contains(err.Error(), "not whole") || !strings.Contains(err.Error(), kept) {
 		t.Errorf("%v", err)
+	}
+}
+
+// A container that is made again without its token goes on with the networks that it had: without a word it went to all the
+// private ones, as nobody has to think of --allow then.
+func TestGatewayKeepsToItsNetworks(t *testing.T) {
+	token, file := tokenFile(t)
+	dir := filepath.Join(t.TempDir(), "data")
+	start := func(env string, args ...string) string {
+		t.Helper()
+		fs, g := gatewaySet()
+		if err := fs.Parse(append([]string{"--server", "https://dcim.example.com", "--data", dir}, args...)); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.env(fs, []string{env}); err != nil {
+			t.Fatal(err)
+		}
+		o, err := g.options()
+		if err != nil {
+			return err.Error()
+		}
+		o.Log = storetest.Log(t)
+		if o.Accepted != nil {
+			o.Accepted(token)
+		}
+		return strings.Join(site.NewPolicy(o.Allow).Networks(), " ")
+	}
+	const private = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7"
+	with := "DCIMSUM_GATEWAY_TOKEN=" + token
+	for _, c := range []struct {
+		what, env, want string
+		args            []string
+	}{
+		{"with none named", with, private, nil},
+		{"again", "", private, nil},
+		{"held to one", with, "10.40.0.0/16", []string{"--allow", "10.40.0.0/16"}},
+		{"again without a word of it", "", "10.40.0.0/16", nil},
+		{"held to others", "", "10.41.0.0/16 10.42.0.0/16", []string{"--allow", "10.41.0.0/16", "--allow", "10.42.0.0/16"}},
+		{"and again", "", "10.41.0.0/16 10.42.0.0/16", nil},
+		{"by a file with the token, which is a start of its own", "", private, []string{"--token-file", file}},
+		{"let into the private ones", "", private, []string{"--allow", "private"}},
+		{"and they stay", "", private, nil},
+		{"with the token, as at the first start", with, private, nil},
+	} {
+		if got := start(c.env, c.args...); got != c.want {
+			t.Errorf("%s: %s, want %s", c.what, got, c.want)
+		}
+	}
+	// What cannot be read is no reason to go everywhere.
+	if err := os.WriteFile(filepath.Join(dir, "networks"), []byte("10.40\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := start(""); !strings.Contains(got, `"10.40" is not a network`) {
+		t.Error(got)
 	}
 }
 

@@ -2,11 +2,19 @@
 export type How = "docker" | "service" | "hand";
 export const hows: How[] = ["docker", "service", "hand"];
 
+const isNetwork = (n: string) => {
+  if (n === "private") return true;
+  const four = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(n);
+  if (four) return four.slice(1, 5).every((b) => Number(b) < 256 && !/^0\d/.test(b)) && Number(four[5] ?? 32) <= 32;
+  const six = /^([0-9a-f:]+)(?:\/(\d{1,3}))?$/i.exec(n);
+  return !!six && URL.canParse(`http://[${six[1]}]/`) && Number(six[2] ?? 128) <= 128;
+};
+
 // networksOf reads what was typed as the networks a gateway may go to; null where one of them is none. "private" is a
 // word of the program for the private ones, to have others beside them.
 export function networksOf(typed: string): string[] | null {
   const all = typed.split(/[\s,]+/).filter(Boolean);
-  return all.every((n) => /^(private|\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-f:]*:[0-9a-f:]*(\/\d{1,3})?)$/i.test(n)) ? all : null;
+  return all.every(isNetwork) ? all : null;
 }
 
 // serverOf is an address of dcimsum as the program takes it, or null: it goes into a line of a shell as it is.

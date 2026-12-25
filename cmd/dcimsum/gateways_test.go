@@ -100,17 +100,27 @@ func TestGatewaysCommands(t *testing.T) {
 
 // Where the server says what it is and where people open it, the commands are of that version and to that address.
 func TestStartGateway(t *testing.T) {
-	out := startGateway("https://dcim.example.com", "v0.10.0", false)
+	out := startGateway("https://dcim.example.com", "v0.10.0", false, nil)
 	for _, want := range []string{"ghcr.io/kanggu12/dcimsum:0.10.0 gateway --server https://dcim.example.com\n", "dcimsum gateway install --server https://dcim.example.com --token-file gateway.token\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "--insecure") || strings.Contains(out, "docker rm") {
+	if strings.Contains(out, "--insecure") || strings.Contains(out, "docker rm") || strings.Contains(out, "--allow") {
+		t.Error(out)
+	}
+	// One that was held to some networks is held to them in each of the three; the private ones need no word.
+	if out := startGateway("https://dcim.example.com", "v0.10.0", true, []string{"10.40.0.0/16", "10.41.0.0/16"}); strings.Count(out, " --allow 10.40.0.0/16 --allow 10.41.0.0/16") != 3 {
+		t.Error(out)
+	}
+	if out := startGateway("https://dcim.example.com", "v0.10.0", true, []string{"10.40.0.0/16", "x;reboot"}); strings.Contains(out, "reboot") || !strings.Contains(out, "--allow NETWORK") {
+		t.Error(out)
+	}
+	if out := startGateway("https://dcim.example.com", "v0.10.0", true, []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"}); strings.Contains(out, "--allow") {
 		t.Error(out)
 	}
 	for _, version := range []string{"dev", "0.10.0-rc1", "dev-1234567", ""} {
-		if out := startGateway("https://dcim.example.com", version, false); !strings.Contains(out, "dcimsum:latest ") {
+		if out := startGateway("https://dcim.example.com", version, false, nil); !strings.Contains(out, "dcimsum:latest ") {
 			t.Errorf("%q: %s", version, out)
 		}
 	}

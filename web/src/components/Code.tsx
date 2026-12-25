@@ -27,8 +27,9 @@ export function withCode(text: ReactNode): ReactNode {
 
 // CodeBlock is a command, or some lines of them, with a button that copies them. lines keeps each on a
 // line of its own, and the box scrolls to its side; else a long one goes on below, at any letter where there are
-// several, as a line with an indent would start with an empty one.
-export function CodeBlock({ text, lines, className = "" }: { text: string; lines?: boolean; className?: string }) {
+// several, as a line with an indent would start with an empty one. off is one that is not to be run as it stands, as
+// something that goes into it is still wrong: it is there to be seen and not copied.
+export function CodeBlock({ text, lines, off, className = "" }: { text: string; lines?: boolean; off?: boolean; className?: string }) {
   const { t } = useT();
   const [done, setDone] = useState(false);
   const timer = useRef(0);
@@ -55,12 +56,13 @@ export function CodeBlock({ text, lines, className = "" }: { text: string; lines
     <div className={`code-block ${className}`}>
       <pre
         ref={box}
-        className={lines ? "overflow-x-auto whitespace-pre" : `whitespace-pre-wrap ${text.includes("\n") ? "break-all" : "wrap-anywhere"}`}
+        aria-disabled={off || undefined}
+        className={`${off ? "opacity-40 select-none" : ""} ${lines ? "overflow-x-auto whitespace-pre" : `whitespace-pre-wrap ${text.includes("\n") ? "break-all" : "wrap-anywhere"}`}`}
         {...(more && { tabIndex: 0, role: "group", "aria-label": t("code.block") })}
       >
         {text}
       </pre>
-      <button type="button" onClick={() => void copy()} aria-label={t("action.copy_what", { what: text })} title={t(done ? "action.copied" : "action.copy")}>
+      <button type="button" disabled={off} className="disabled:opacity-40" onClick={() => void copy()} aria-label={t("action.copy_what", { what: text })} title={t(done ? "action.copied" : "action.copy")}>
         {done ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
       </button>
       <span className="sr-only" aria-live="polite">

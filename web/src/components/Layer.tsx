@@ -328,6 +328,7 @@ export function Confirm({
   ownError = false,
   again,
   wait = false,
+  stay = false,
   onConfirm,
   onClose,
 }: {
@@ -346,6 +347,8 @@ export function Confirm({
   // wait holds the action while the body still reads what it asks about, or says at a field why
   // the action cannot go yet.
   wait?: boolean;
+  // stay has the focus on Cancel: for a question that a press of a key brought up, which the next press is not to answer.
+  stay?: boolean;
   onConfirm: () => Promise<unknown> | void;
   onClose: () => void;
 }) {
@@ -386,11 +389,11 @@ export function Confirm({
       hold={() => busy}
       actions={
         <>
-          <button className="btn" onClick={onClose} disabled={busy} autoFocus={refused}>
+          <button className="btn" onClick={onClose} disabled={busy} autoFocus={refused || stay}>
             {refused ? t("action.close") : t("action.cancel")}
           </button>
           {!refused && (
-            <button className={`btn btn-primary ${danger ? "btn-danger" : ""}`} disabled={!ok || busy || wait} onClick={go} autoFocus={!name}>
+            <button className={`btn btn-primary ${danger ? "btn-danger" : ""}`} disabled={!ok || busy || wait} onClick={go} autoFocus={!name && !stay}>
               {action}
             </button>
           )}

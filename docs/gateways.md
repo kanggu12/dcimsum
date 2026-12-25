@@ -68,6 +68,7 @@ It goes on trying, so what is put right on the server's side needs no new start.
 | --- | --- |
 | `the server does not take the token` | The token was replaced, or its gateway was deleted: make a new one on the gateway's page |
 | `certificate signed by unknown authority` | Give the file of the company's CA with [`--ca-file`](#what-has-to-be-open) |
+| `cannot validate certificate for …` | The certificate is for a name: give that with `--server`, and not the address |
 | `what is in front of dcimsum does not pass on WebSockets` | The reverse proxy needs [the two lines for them](running.md#behind-a-reverse-proxy) |
 | `no such host`, `connection refused`, `i/o timeout` | The address, or a firewall in between. `curl -I` to it from the same machine shows the same |
 | `the server sends on to …` | Give that address with `--server` |
@@ -100,7 +101,7 @@ A server at `http://` is refused unless `--insecure` says that this is meant.
 To private networks alone: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and fc00::/7. With `--allow 10.40.0.0/16`, which
 can be given several times, it goes to those networks and no others, whatever the server asks. `--allow private` names
 the private ones, to have others beside them. When it is started with other networks, the devices that it refused before
-are read again at once.
+are read again within a minute.
 
 It never goes to the machine that it runs on, nor to link-local addresses, where clouds have the credentials of their
 machines, nor to the other addresses that AWS, Google, Alibaba, Oracle and Azure are known to use for that. A name is
@@ -150,9 +151,9 @@ read before is held against the one that it had then, also when it moves behind 
 sight. Whoever holds the gateway at that moment can answer in its place and is given its password, so compare the
 fingerprints of new devices on that page with those of the machines.
 
-Those for SNMP and IPMI go to the gateway with each reading, over the encrypted line, and are held for that reading, and
-for going on while the line is cut, in its memory. With the setting above, those for SSH and Redfish are too. None is
-written to a disk there.
+The secrets for SNMP and IPMI go to the gateway with each reading, over the encrypted line, and are held for that
+reading, and for going on while the line is cut, in its memory. With the setting above, those for SSH and Redfish are
+too. None is written to a disk there.
 
 What the gateway sends into its own network is what the protocols are: SNMP 2c has its community in plain text on that
 network, as it would from anywhere.
@@ -180,7 +181,8 @@ Update the server first, and then the gateways. With two versions everything wor
 server meanwhile, and nothing is read while the line is cut. The list of gateways has the version of each that differs.
 
 A service is brought up to date by the [installer](install.md) and `sudo /usr/local/bin/dcimsum gateway install`, which
-needs no options then. A container is started anew from the new image. Its volume has the token, so this is without one:
+needs no options then. A container is started anew from the new image. Its volume has the token and the networks that it
+may go to, so neither has to be named again. `--ca-file` does, with the file:
 
 ```sh
 docker rm -f dcimsum-gateway
@@ -193,9 +195,9 @@ docker run -d --name dcimsum-gateway --restart unless-stopped --hostname "$(host
 | Option | Variable | |
 | --- | --- | --- |
 | `--server` | `DCIMSUM_GATEWAY_SERVER` | The address of dcimsum. Given several times, the next one is tried when one does not answer |
-| `--token-file` | `DCIMSUM_GATEWAY_TOKEN_FILE` | The file with the token. `DCIMSUM_GATEWAY_TOKEN` has the token itself, and is kept in the data folder once the server took it |
+| `--token-file` | `DCIMSUM_GATEWAY_TOKEN_FILE` | The file with the token. `DCIMSUM_GATEWAY_TOKEN` has the token itself, and is kept in the data folder, with the networks, once the server took it |
 | `--allow` | `DCIMSUM_GATEWAY_ALLOW` | A network that it goes to, in place of the private ones, which are `private` |
 | `--ca-file` | `DCIMSUM_GATEWAY_CA_FILE` | The CA of the server's certificate |
 | `--insecure` | `DCIMSUM_GATEWAY_INSECURE` | Take a server at `http://` |
-| `--data` | `DCIMSUM_DATA` | Where it keeps what it reads while the line is cut |
+| `--data` | `DCIMSUM_DATA` | Where it keeps what it reads while the line is cut, and a token that came in the variable |
 | `--log-level`, `--log-format` | `DCIMSUM_LOG_LEVEL`, `DCIMSUM_LOG_FORMAT` | As the server has them |

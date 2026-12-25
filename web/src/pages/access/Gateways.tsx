@@ -27,7 +27,8 @@ export const gatewayState = (g: Pick<Gateway, "linked" | "lost_at">) => (g.linke
 const rank = (g: Gateway) => (g.linked ? 2 : g.devices > 0 ? 0 : 1);
 const dotOf = (g: Gateway) => (g.linked ? "dot-ok" : g.devices > 0 ? "dot-bad" : "");
 
-function State({ g }: { g: Gateway }) {
+// row is for a list: on one line, so that the rows are of one height, but for a phone.
+function State({ g, row }: { g: Gateway; row?: boolean }) {
   const ctx = useT();
   const { t } = ctx;
   const at = g.linked ? g.linked_at : g.lost_at;
@@ -37,13 +38,22 @@ function State({ g }: { g: Gateway }) {
     <span className="flex items-baseline gap-2">
       <span className={`dot ${dotOf(g)} relative -top-px`} />
       {/* On a phone why and since when go under it: beside it they pushed the devices out of the list. */}
-      <span className="flex min-w-0 flex-wrap gap-x-2 max-sm:flex-col">
+      <span className={`flex min-w-0 gap-x-2 max-sm:flex-col ${row ? "whitespace-nowrap" : "flex-wrap"}`}>
         <span className={`whitespace-nowrap ${!g.linked && g.devices > 0 ? "text-bad" : ""}`}>{t(`gateways.state.${gatewayState(g)}`)}</span>
-        {(at || why) && <span className="text-ink-3">{[why, at && ago(ctx, at)].filter(Boolean).join(", ")}</span>}
+        {(at || why) && (
+          <span className="text-ink-3">
+            {/* On a phone a row of the list has no room for why, which its sheet has. */}
+            {why && <span className={row && at ? "max-sm:hidden" : ""}>{at ? `${why}, ` : why}</span>}
+            {at && ago(ctx, at)}
+          </span>
+        )}
       </span>
     </span>
   );
 }
+
+// The devices are the last column where there is no room for the connections, and end where the pane's other words do.
+const last = "num max-[1399px]:!pr-[var(--edge)]";
 
 export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list: ListQ<Gateway>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
   const { t } = useT();
@@ -66,22 +76,22 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
                 <th>{t("access.col.name")}</th>
                 <th>{t("access.col.state")}</th>
                 <th className="hidden md:table-cell">{t("gateways.col.from")}</th>
-                <th className="hidden lg:table-cell">{t("gateways.col.networks")}</th>
-                <th className="num">{t("access.col.devices")}</th>
-                <th className="num hidden sm:table-cell">{t("gateways.col.connections")}</th>
+                <th className="hidden xl:table-cell">{t("gateways.col.networks")}</th>
+                <th className={last}>{t("access.col.devices")}</th>
+                <th className="num hidden min-[1400px]:table-cell">{t("gateways.col.connections")}</th>
               </tr>
             </thead>
             <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={2} cols={["", "", "hidden md:table-cell", "hidden lg:table-cell", "num", "num hidden sm:table-cell"]} />}
+              {!list.data && <SkeletonRows rows={2} cols={["", "", "hidden md:table-cell", "hidden xl:table-cell", last, "num hidden min-[1400px]:table-cell"]} />}
               {items.map((g) => (
                 <tr key={g.id} {...opens(g)}>
-                  {/* A long name goes on under itself: the state beside it is what the list is for. */}
-                  <td className="!whitespace-normal font-medium max-sm:py-2.5" title={g.description || undefined}>
-                    <span className="block min-w-[72px] max-w-[320px] [overflow-wrap:anywhere]">{g.name}</span>
+                  {/* A long name is cut, or goes on once under itself on a phone: the state beside it is what the list is for. */}
+                  <td className="font-medium max-sm:py-2.5 max-sm:!whitespace-normal" title={[g.name.length > 14 && g.name, g.description].filter(Boolean).join("\n") || undefined}>
+                    <span className="break-words max-sm:line-clamp-2 max-sm:w-[108px] sm:block sm:max-w-[170px] sm:truncate lg:max-w-[240px] 2xl:max-w-[340px]">{g.name}</span>
                   </td>
                   <td className="max-sm:py-2.5">
                     <span className="flex items-baseline gap-2.5">
-                      <State g={g} />
+                      <State g={g} row />
                       {/* Every one of another release is to be updated, and here is where they all are. */}
                       {g.linked && g.reads_not === "other_version" && (
                         <span className="tag tag-warn mono max-sm:hidden" title={t("gateways.reads.other", { gateway: g.program, server: release ?? "" })}>
@@ -91,9 +101,9 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
                     </span>
                   </td>
                   <td className="hidden md:table-cell">
-                    <span className="flex max-w-[300px] items-baseline gap-2">
+                    <span className="flex max-w-[260px] items-baseline gap-2 2xl:max-w-[360px]">
                       {g.host && (
-                        <span className="min-w-0 truncate" title={g.host.length > 20 ? g.host : undefined}>
+                        <span className="hidden min-w-0 truncate lg:inline" title={g.host.length > 20 ? g.host : undefined}>
                           {g.host}
                         </span>
                       )}
@@ -101,14 +111,14 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
                       {g.programs.length > 1 && <span className="text-ink-3">+{g.programs.length - 1}</span>}
                     </span>
                   </td>
-                  <td className="mono hidden lg:table-cell" title={g.networks.length > 2 ? g.networks.join("\n") : undefined}>
+                  <td className="mono hidden xl:table-cell" title={g.networks.length > 2 ? g.networks.join("\n") : undefined}>
                     {g.networks.slice(0, 2).join(", ")}
                     {g.networks.length > 2 && <span className="text-ink-3"> +{g.networks.length - 2}</span>}
                   </td>
-                  <td className="num mono">
+                  <td className={`mono ${last}`}>
                     <Devices n={g.devices} by={`gateway=${g.id}`} />
                   </td>
-                  <td className="num mono hidden sm:table-cell">{g.connections || <span className="text-ink-3">0</span>}</td>
+                  <td className="num mono hidden min-[1400px]:table-cell">{g.connections || <span className="text-ink-3">0</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -268,14 +278,16 @@ function StartSheet({ made: { gateway, token, path, again }, onClose }: { made: 
       <FormSection>
         <p className="col-span-2 text-ink-2">{t("gateways.start.body")}</p>
         <Field label={t("gateways.start.server")} error={server === null ? t("gateways.start.server.bad") : onlyHere(server) ? t("gateways.start.server.here") : undefined} className="col-span-2 sm:col-span-1">
-          {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={address} onChange={(e) => setTyped(e.target.value)} aria-invalid={server === null || onlyHere(server)} />}
+          {/* Whoever copies the address of this page has it with the page. */}
+          {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={address} onChange={(e) => setTyped(e.target.value.replace(/\/access\/gateways\/?\s*$/, ""))} aria-invalid={server === null || onlyHere(server)} />}
         </Field>
         <Field label={t("gateways.start.networks")} optional hint={t("gateways.start.networks.hint")} error={networks === null ? t("gateways.start.networks.bad") : undefined} className="col-span-2 sm:col-span-1">
           {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" placeholder="10.40.0.0/16" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={networks === null} />}
         </Field>
         <div className="col-span-2 flex flex-col gap-3">
           <Segmented label={t("gateways.start.how")} value={how} onChange={setHow} options={hows.map((v) => ({ value: v, label: t(`gateways.start.${v}`) }))} />
-          <CodeBlock key={how} lines text={text} />
+          {/* With a field that is wrong it would be another gateway than was meant, let into every private network. */}
+          <CodeBlock key={how} lines off={server === null || networks === null} text={text} />
         </div>
       </FormSection>
       <FormSection>
@@ -293,7 +305,7 @@ function StartSheet({ made: { gateway, token, path, again }, onClose }: { made: 
           </Link>
         )}
       </FormSection>
-      {leaving && <Confirm title={t("gateways.start.leave")} body={t("gateways.start.leave.body")} action={t("action.close")} danger={false} onClose={() => setLeaving(false)} onConfirm={async () => onClose()} />}
+      {leaving && <Confirm title={t("gateways.start.leave")} body={t("gateways.start.leave.body")} action={t("action.close")} danger={false} stay onClose={() => setLeaving(false)} onConfirm={async () => onClose()} />}
     </Sheet>
   );
 }
@@ -414,7 +426,7 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
       {asking === "delete" && (
         <Confirm
           title={t("gateways.delete.title", { name: first.name })}
-          body={t(g.paths > 0 ? "gateways.delete.used" : "gateways.delete.body")}
+          body={t(g.devices > 0 ? "gateways.delete.used" : g.paths > 0 ? "gateways.delete.paths" : "gateways.delete.body")}
           action={t("action.delete")}
           name={first.name}
           onClose={() => setAsking(null)}

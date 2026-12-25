@@ -29,7 +29,7 @@ test("a new token for one that is there takes its container away first", () => {
 test("the networks that were typed are named, and nothing else gets into the line", () => {
   expect(networksOf(" 10.40.0.0/16, 203.0.113.7  fd00:40::/32 private")).toEqual(["10.40.0.0/16", "203.0.113.7", "fd00:40::/32", "private"]);
   expect(networksOf("")).toEqual([]);
-  for (const bad of ["plant", "10.40.0.0/16;reboot", "10.40/16", "$(id)"]) expect(networksOf(bad), bad).toBe(null);
+  for (const bad of ["plant", "10.40.0.0/16;reboot", "10.40/16", "$(id)", "10.87.0.0/99", "300.1.1.1/8", "fd00::/129", "fd00:::1", "PRIVATE"]) expect(networksOf(bad), bad).toBe(null);
   expect(startGateway("hand", { ...at, networks: ["10.40.0.0/16", "private"] })).toMatch(/--allow 10\.40\.0\.0\/16 --allow private \\\n\s+--token-file/);
   expect(namedOf(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"])).toBe("");
   expect(namedOf(["10.40.0.0/16", "10.41.0.0/16"])).toBe("10.40.0.0/16, 10.41.0.0/16");

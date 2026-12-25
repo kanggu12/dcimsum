@@ -38,8 +38,8 @@ const gatewayUsage = `Usage:
                                         service up to date
   dcimsum gateway remove                stop the service and take it out of systemd
 The token is made on the page of the gateways, or with dcimsum gateways add. It can also be in
-DCIMSUM_GATEWAY_TOKEN; once the server took that, it is kept in the data folder, and need not be given
-at the next start. Each flag can be in DCIMSUM_GATEWAY_ and its name too, as DCIMSUM_GATEWAY_SERVER;
+DCIMSUM_GATEWAY_TOKEN; once the server took that, it is kept in the data folder with the networks, and
+neither need be given at the next start. Each flag can be in DCIMSUM_GATEWAY_ and its name too, as DCIMSUM_GATEWAY_SERVER;
 --data, --log-format and --log-level are in DCIMSUM_DATA, DCIMSUM_LOG_FORMAT and DCIMSUM_LOG_LEVEL.
 
 `
@@ -143,29 +143,57 @@ func (g *gatewayFlags) readToken() (string, error) {
 
 // keptToken is where a token that came out of the environment is kept, empty without a data folder. The service has its
 // token at the same place in its folder.
-func (g *gatewayFlags) keptToken() string {
+func (g *gatewayFlags) keptToken() string { return g.kept("token") }
+
+// kept is where something is kept for the next start, empty without a data folder.
+func (g *gatewayFlags) kept(name string) string {
 	if g.data == "" {
 		return ""
 	}
-	return filepath.Join(g.data, "token")
+	return filepath.Join(g.data, name)
 }
 
-// keepToken keeps a token that the server took for the next start, when that need not have it in its environment: a
-// container is made again from a newer image without anybody having to know the token, which is shown once.
-func (g *gatewayFlags) keepToken(token string) error {
-	file := g.keptToken()
-	if b, err := os.ReadFile(file); err == nil && strings.TrimSpace(string(b)) == token {
+// heldTo has a gateway that goes on with the token of its data folder go to no more networks than it did with that: a
+// container that is made again from a newer image without its --allow would go to all the private ones without a word.
+func (g *gatewayFlags) heldTo() error {
+	if g.token != "" || g.tokenFile != "" || len(g.allow) > 0 {
+		return nil
+	}
+	b, err := os.ReadFile(g.kept("networks"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading the networks that it was started with before: %w", err)
+	}
+	if text := strings.TrimSpace(string(b)); text != "" {
+		return g.allow.Set(text)
+	}
+	return nil
+}
+
+// keepStart keeps a token that the server took, and the networks of this start, for the next one, which then need not have
+// them: a container is made again without anybody having to know the token, which is shown once.
+func (g *gatewayFlags) keepStart(token string) error {
+	// The networks first: a token without them is one that goes to the private ones.
+	return errors.Join(g.keep("networks", g.allow.String()), g.keep("token", token))
+}
+
+// keep writes one of them, if it is not there as it is.
+func (g *gatewayFlags) keep(name, text string) error {
+	file := g.kept(name)
+	if b, err := os.ReadFile(file); err == nil && strings.TrimSpace(string(b)) == text {
 		return nil
 	}
 	if err := os.MkdirAll(g.data, 0o700); err != nil {
 		return err
 	}
 	// Whole or not at all, and for nobody else at any moment.
-	f, err := os.CreateTemp(g.data, ".token-*")
+	f, err := os.CreateTemp(g.data, "."+name+"-*")
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(token + "\n")
+	_, err = f.WriteString(text + "\n")
 	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
 		err = os.Rename(f.Name(), file)
 	}
@@ -194,17 +222,20 @@ func (g *gatewayFlags) options() (*site.Options, error) {
 	if _, err := g.readToken(); err != nil {
 		return nil, err
 	}
+	if err := g.heldTo(); err != nil {
+		return nil, err
+	}
 	allow, err := site.ParseNetworks(g.allow)
 	if err != nil {
 		return nil, fmt.Errorf("--allow: %w", err)
 	}
 	said := false
 	o := &site.Options{Servers: g.servers, Token: g.readToken, Allow: allow, Insecure: g.insecure, Data: g.data, Version: version.String()}
-	if g.token != "" && g.data != "" {
+	if g.tokenFile == "" && g.data != "" {
 		o.Accepted = func(token string) {
-			if err := g.keepToken(token); err != nil && !said {
+			if err := g.keepStart(token); err != nil && !said {
 				said = true
-				o.Log.Warn("the token could not be kept, and has to be given at the next start too", "error", err)
+				o.Log.Warn("the token and the networks could not be kept, and have to be given at the next start too", "error", err)
 			}
 		}
 	}
@@ -231,7 +262,7 @@ func (g *gatewayFlags) options() (*site.Options, error) {
 func gatewaySet() (*flag.FlagSet, *gatewayFlags) {
 	fs, g := flag.NewFlagSet("dcimsum gateway", flag.ContinueOnError), &gatewayFlags{}
 	g.add(fs)
-	fs.StringVar(&g.data, "data", config.DefaultData(), "folder for what it reads while the connection is cut, up to 64 MiB of a day at most, and for a token that was given in the environment; no secret of a device is written there")
+	fs.StringVar(&g.data, "data", config.DefaultData(), "folder for what it reads while the connection is cut, up to 64 MiB of a day at most, and for a token that was given in the environment, with the networks; no secret of a device is written there")
 	return fs, g
 }
 

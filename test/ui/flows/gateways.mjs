@@ -46,11 +46,11 @@ export default async function (t) {
       const service = await codeOf(page);
       await t.check("start: as a service of a machine", service.includes("sudo /usr/local/bin/dcimsum gateway install --server") && service.includes("--token-file gateway.token"), service);
       await t.check("start: it says where the reason is when it does not connect", await said(s, "sudo journalctl -u dcimsum-gateway"));
-      await t.check("start: an address that no other machine reaches is said to be one", await said(s, "Only this machine reaches dcimsum there."));
+      await t.check("start: an address that no other machine reaches is said to be one", await said(s, "This address works only on this machine."));
       await s.getByLabel(/^Networks to connect to/).fill("10.40.0.0/16, 10.41.0.0/16");
       await t.check("start: the networks go into the command", (await codeOf(page)).includes("--allow 10.40.0.0/16 --allow 10.41.0.0/16"), await codeOf(page));
       await s.getByLabel(/^Networks to connect to/).fill("plant");
-      await t.check("start: what is no network does not", await said(s, "Enter networks like") && !(await codeOf(page)).includes("--allow"), await codeOf(page));
+      await t.check("start: what is no network does not", await said(s, "Enter networks like") && !(await codeOf(page)).includes("--allow") && await s.locator(".code-block button").isDisabled(), await codeOf(page));
       await s.getByLabel(/^Networks to connect to/).fill("");
       // The token is not shown again, so a press of Escape does not end it.
       await page.keyboard.press("Escape");

@@ -12,8 +12,11 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/gateway/site"
 )
 
 const gatewaysUsage = `Usage:
@@ -286,7 +289,7 @@ func (c *apiClient) gatewayToken(one *gateway, out string, stdout io.Writer) err
 	if _, err := c.do(http.MethodGet, "/info", nil, &info); err == nil && info.PublicURL != "" {
 		server = strings.TrimSuffix(info.PublicURL, "/")
 	}
-	fmt.Fprint(stdout, startGateway(visible(server), info.Version, one.HasToken))
+	fmt.Fprint(stdout, startGateway(visible(server), info.Version, one.HasToken, one.Networks))
 	return nil
 }
 
@@ -294,11 +297,23 @@ func (c *apiClient) gatewayToken(one *gateway, out string, stdout io.Writer) err
 var released = regexp.MustCompile(`^v?(\d+\.\d+\.\d+)$`)
 
 // startGateway are the commands that start a gateway with the token in gateway.token, as on its page. again is one that
-// had a token before, whose container is in the way of the new one.
-func startGateway(server, version string, again bool) string {
+// had a token before, whose container is in the way of the new one, and networks are those that it went to: a new token does
+// not let it into others.
+func startGateway(server, version string, again bool, networks []string) string {
 	to := "--server " + server
 	if !strings.HasPrefix(server, "https://") {
 		to += " --insecure"
+	}
+	if private := site.NewPolicy(nil).Networks(); len(networks) > 0 && !slices.Equal(networks, private) {
+		// They are what the gateway said of itself, and go into a line of a shell: as networks or not at all. What is
+		// none leaves a word that the program does not begin with, for somebody to put them in.
+		if held, err := site.ParseNetworks(networks); err != nil {
+			to += " --allow NETWORK"
+		} else {
+			for _, n := range held {
+				to += " --allow " + n.String()
+			}
+		}
 	}
 	image := "latest"
 	if v := released.FindStringSubmatch(version); v != nil {
@@ -312,7 +327,7 @@ func startGateway(server, version string, again bool) string {
 
 In a container:
 
-` + before + `  docker run -d --name dcimsum-gateway --restart unless-stopped \
+` + before + `  docker run -d --name dcimsum-gateway --restart unless-stopped --hostname "$(hostname)" \
     -e DCIMSUM_GATEWAY_TOKEN="$(cat gateway.token)" -v dcimsum-gateway:/data \
     ghcr.io/kanggu12/dcimsum:` + image + ` gateway ` + to + `
 
