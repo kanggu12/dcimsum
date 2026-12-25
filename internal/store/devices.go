@@ -456,17 +456,20 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	if err != nil {
 		return err
 	}
-	paths, err := namesBy(ctx, q, "SELECT id, name FROM access_paths")
-	if err != nil {
-		return err
-	}
-	gateways, err := gatewaysOfPaths(ctx, q)
-	if err != nil {
-		return err
-	}
-	hosts, err := namesBy(ctx, q, "SELECT DISTINCT path_id, '' FROM access_path_hops")
-	if err != nil {
-		return err
+	// The ways that begin at a gateway or go through hosts, where one of them is reached so. For somebody who sees some
+	// rooms alone, which paths there are is found among all devices they see: that is not asked for a device that has none.
+	var paths, hosts map[int64]string
+	var gateways map[int64]model.GatewayRef
+	if slices.ContainsFunc(devs, func(d model.Device) bool { return d.AccessPathID != nil || d.BMCAccessPathID != nil }) {
+		if paths, err = namesBy(ctx, q, "SELECT id, name FROM access_paths"); err != nil {
+			return err
+		}
+		if gateways, err = gatewaysOfPaths(ctx, q); err != nil {
+			return err
+		}
+		if hosts, err = namesBy(ctx, q, "SELECT DISTINCT path_id, '' FROM access_path_hops"); err != nil {
+			return err
+		}
 	}
 	// Rack, room and the room's id in one pass over the racks these devices are in.
 	type place struct {
