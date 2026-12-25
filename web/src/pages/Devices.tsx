@@ -179,9 +179,10 @@ export function Devices({ me }: { me: S["Me"] }) {
   const life = show === "warranty_within" || show === "warranty_month" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
   const warranties = useQuery({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) });
   const days = warranties.data?.days ?? 90;
-  // The page is no wider in a window wider than 1920 px, and with a cluster there is no room for the kind,
-  // which the filter over the list says too.
-  const kindAt = clustered ? "hidden" : "hidden min-[1640px]:table-cell";
+  // With a cluster there is room for the kind, which the filter over the list says too, only past a laptop.
+  const kindAt = clustered ? "hidden min-[1900px]:table-cell" : "hidden min-[1640px]:table-cell";
+  // What a large window has room for besides: what else a machine is looked up by.
+  const moreAt = custom.columns.length > 2 ? "hidden" : "hidden 3xl:table-cell";
   // The team is a column while the list is about teams, and else where there is room for it.
   const teams = useTeams().data?.items;
   const teamed = !!teams?.length;
@@ -399,6 +400,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     },
   ];
   // How many of them are set, on the phone's button.
+  // In two rows of filters the last one is two columns wide where it would stand beside an empty one.
+  const lone = filterBy.length % 4 === 3 || filterBy.length % 4 === 1;
   const chosen = [status, kind, room || team, power, health || issue, cluster, path || gateway, show].filter(Boolean).length;
   const clearFilters = () => {
     setText("");
@@ -480,10 +483,11 @@ export function Devices({ me }: { me: S["Me"] }) {
           </button>
         )}
         {/* One row from 1024 px, in shares of it: a chosen "other filter" takes a larger share, so
-            that "Warranty ends in Feb 2027" is read whole and the others are not cut. */}
-        <div className="hidden basis-full gap-2.5 sm:grid sm:grid-cols-3 lg:flex xl:contents">
+            that "Warranty ends in Feb 2027" is read whole and the others are not cut. Under that two rows, in as many
+            columns as leave none alone in the second: the last, with the longest choices, takes two. */}
+        <div className={`hidden basis-full gap-2.5 sm:grid lg:flex xl:contents ${[0, 3].includes(filterBy.length % 4) ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
           {filterBy.map((f) => (
-            <div key={f.key} className={`min-w-0 ${f.key === "show" && show ? "lg:flex-[1.5_1_0%]" : "lg:flex-[1_1_0%]"} ${f.width}`}>
+            <div key={f.key} className={`min-w-0 ${lone ? "sm:max-lg:last:col-span-2" : ""} ${f.key === "show" && show ? "lg:flex-[1.5_1_0%]" : "lg:flex-[1_1_0%]"} ${f.width}`}>
               {f.combo()}
             </div>
           ))}
@@ -568,7 +572,10 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th col="host_ip" className="hidden lg:table-cell">
                     {t("devices.col.ip")}
                   </Th>
+                  <Th className={moreAt}>{t("device.bmc_address")}</Th>
                   <Th className={modelAt}>{t("devices.col.model")}</Th>
+                  <Th className={moreAt}>{t("device.serial")}</Th>
+                  <Th className={moreAt}>{t("device.os")}</Th>
                   {custom.columns.map((f) => (
                     <Th key={f.key} col={`field.${f.key}`} className={`hidden sm:table-cell ${f.kind === "number" ? "num" : ""}`}>
                       <span className="max-w-[180px] truncate" title={f.name}>
@@ -616,7 +623,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", modelAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", moreAt, modelAt, moreAt, moreAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -705,7 +712,10 @@ export function Devices({ me }: { me: S["Me"] }) {
                         </td>
                       )}
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
-                      <td className={`${modelAt} max-w-[160px] truncate text-ink-2 min-[2000px]:max-w-[180px]`}>{d.observed.model || d.recorded_model}</td>
+                      <td className={`mono ${moreAt}`}>{d.bmc_address}</td>
+                      <td className={`${modelAt} max-w-[160px] truncate text-ink-2 min-[2000px]:max-w-[220px]`}>{d.observed.model || d.recorded_model}</td>
+                      <td className={`mono ${moreAt} max-w-[180px] truncate`}>{d.recorded_serial || d.observed.serial}</td>
+                      <td className={`${moreAt} max-w-[240px] truncate text-ink-2`}>{d.observed.os}</td>
                       {custom.columns.map((f) => (
                         <CustomCell key={f.key} f={f} v={d.fields?.[f.key]} />
                       ))}
@@ -807,7 +817,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           two columns, a last one alone taking both. */}
       {selected.size > 0 && (
         <FootBar>
-          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2.5 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
+          <div className="frame flex flex-wrap items-center gap-2.5 py-3 lg:h-14 lg:flex-nowrap lg:py-0">
             <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: selected.size })}</span>
             <div className="order-2 grid w-full grid-cols-2 gap-2.5 sm:flex sm:items-center lg:order-1 lg:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
               {operator && (

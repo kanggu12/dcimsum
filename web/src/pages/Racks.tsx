@@ -296,17 +296,17 @@ export default function Racks({ me }: { me: S["Me"] }) {
       <RackTabs />
       <ViewRow page="racks" me={me} />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:min-w-[236px] sm:flex-1">
+        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-[2_1_190px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("racks.find")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("racks.find")} />
         </div>
         {(rooms.length > 1 || (room > 0 && !!all)) && (
-          <div className="w-full sm:w-[200px]">
+          <div className="min-w-0 flex-[1_1_140px] sm:max-w-[200px] sm:flex-[1_1_120px]">
             <Combo value={room} onChange={(v) => update({ room: v })} label={t("racks.col.room")} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.map(([id, name]) => ({ value: id, label: name }))], room, !!all, t("views.gone"))} />
           </div>
         )}
-        <TeamFilter value={team} onChange={(v) => update({ team: v })} className="w-full sm:w-[180px]" />
-        <div className="w-full sm:w-[180px]">
+        <TeamFilter value={team} onChange={(v) => update({ team: v })} className="min-w-0 flex-[1_1_140px] sm:max-w-[180px] sm:flex-[1_1_120px]" />
+        <div className="min-w-0 flex-[1_1_140px] sm:max-w-[180px] sm:flex-[1_1_120px]">
           <Combo value={show} onChange={(v) => update({ show: v })} label={t("devices.filter.show")} options={[{ value: "" as typeof show, label: t("racks.show_all") }, ...shows.map((s) => ({ value: s as typeof show, label: t(`racks.only_${s}`) }))]} />
         </div>
         {filtered && (
@@ -443,8 +443,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td>
                         <span className="flex items-center gap-2.5">
-                          {/* Longer only where every column has its room: from 1536 px. */}
-                          <span data-drawing className="track relative hidden h-2.5 w-20 flex-none overflow-hidden sm:block 2xl:w-28" aria-hidden="true" title={r.reserved_u > 0 ? t("rack.reserved_u", { n: r.reserved_u }) : undefined}>
+                          {/* Longer only where every column has its room: from 1536 px, and on with the window. */}
+                          <span data-drawing className="track relative hidden h-2.5 w-20 flex-none overflow-hidden sm:block 2xl:w-[clamp(112px,9vw,280px)]" aria-hidden="true" title={r.reserved_u > 0 ? t("rack.reserved_u", { n: r.reserved_u }) : undefined}>
                             <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
                             {/* What is reserved, after what is taken: hatched, as in the drawing of the rack. */}
                             {r.reserved_u > 0 && <span className="absolute inset-y-0" style={{ left: `${(100 * r.used_u) / r.height_u}%`, width: `${(100 * Math.min(r.reserved_u, r.height_u - r.used_u)) / r.height_u}%`, backgroundImage: hatched("room") }} />}
@@ -461,7 +461,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         {/* What it draws of what it is allowed; with no limit there is no share to draw. Under 1280 px
                             the numbers say it alone: with the bar the list went past its pane in English. */}
                         {watts != null && !!r.power_budget_w && (
-                          <span data-drawing className="track hidden h-2.5 w-20 flex-none text-left xl:block 2xl:w-28" aria-hidden="true">
+                          <span data-drawing className="track hidden h-2.5 w-20 flex-none text-left xl:block 2xl:w-[clamp(112px,9vw,280px)]" aria-hidden="true">
                             <span className="block h-full" style={{ width: `${Math.min(100, (100 * watts) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
                           </span>
                         )}
@@ -520,7 +520,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
       )}
       {chosen.length > 0 && (
         <FootBar>
-          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2.5 px-4 lg:px-6">
+          <div className="frame flex h-14 items-center gap-2.5">
             <span className="mr-2 font-medium whitespace-nowrap">{t("rack.beside.selected", { n: chosen.length })}</span>
             <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
               <Columns3 size={14} /> {t("rack.beside.these")}

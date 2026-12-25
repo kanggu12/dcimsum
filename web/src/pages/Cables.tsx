@@ -139,13 +139,13 @@ function CableList({ me }: { me: S["Me"] }) {
 
       <CableTabs />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative w-full sm:w-[300px]">
+        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[340px] sm:flex-[2_1_180px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("cables.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("cables.search")} />
         </div>
-        {/* On a phone the two pickers share a row; from sm up each has its own width. */}
-        <DevicePicker className="min-w-0 flex-1 sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.any_device")} filter clearable />
-        <div className="min-w-0 flex-1 sm:w-[150px] sm:flex-none">
+        {/* On a phone the two pickers share a row; wider they give way, so that all of them stay in one. */}
+        <DevicePicker className="min-w-0 flex-1 sm:max-w-[200px] sm:flex-[1_1_130px]" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.any_device")} filter clearable />
+        <div className="min-w-0 flex-1 sm:max-w-[150px] sm:flex-[1_1_120px]">
           <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))]} />
         </div>
         <Toggle checked={open} onChange={(v) => update({ open: v ? 1 : null })} label={t("cables.only_open")} />

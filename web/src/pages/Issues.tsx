@@ -156,37 +156,42 @@ export default function Issues({ me }: { me: S["Me"] }) {
       />
       <ViewRow page="issues" me={me} />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
+        <div className="relative min-w-0 basis-full sm:flex-[2_1_200px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("issues.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("issues.search")} />
         </div>
-        <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_150px]">
-          <Combo<Level>
-            value={level}
-            onChange={(v) => update({ level: v })}
-            options={[
-              { value: "", label: t("issues.any_level") },
-              ...(["critical", "warning"] as const).map((l) => ({ value: l as Level, label: <span className="inline-flex items-center gap-2"><HealthDot state={l} />{t(`health.${l}`)}</span>, text: t(`health.${l}`) })),
-            ]}
-          />
-        </div>
-        <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_190px]">
-          <Combo<string>
-            value={group ? `group:${group}` : code}
-            onChange={(v) => update(v.startsWith("group:") ? { group: v.slice(6), code: null } : { code: v, group: null })}
-            options={[
-              { value: "", label: t("issues.any_code") },
-              // Each group, and under it its kinds.
-              ...groups.flatMap((g) => [
-                { value: `group:${g.name}`, label: <span className="font-medium">{t(`issue.group.${g.name}`)}</span>, text: t(`issue.group.${g.name}`) },
-                ...g.codes.map((c) => ({ value: c, label: <span className="pl-3">{faultName(t, c)}</span>, text: faultName(t, c) })),
-              ]),
-            ]}
-          />
-        </div>
-        {place.has && <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_160px]">{place.combo()}</div>}
-        <div className={`min-w-0 flex-[1_1_140px] ${range?.from ? "sm:flex-[1_1_230px]" : "sm:flex-[1_1_150px]"}`}>
-          <TimeFilter range={range} onChange={setRange} />
+        {/* All of it is one row in a wide window. In a narrower one what is open and what is closed stands beside the
+            search, and the filters share a row of their own: left to break where they would, those two had one to
+            themselves. */}
+        <div className="grid basis-full grid-cols-2 gap-2.5 sm:order-1 sm:flex min-[1320px]:contents">
+          <div className="min-w-0 sm:flex-[1_1_130px]">
+            <Combo<Level>
+              value={level}
+              onChange={(v) => update({ level: v })}
+              options={[
+                { value: "", label: t("issues.any_level") },
+                ...(["critical", "warning"] as const).map((l) => ({ value: l as Level, label: <span className="inline-flex items-center gap-2"><HealthDot state={l} />{t(`health.${l}`)}</span>, text: t(`health.${l}`) })),
+              ]}
+            />
+          </div>
+          <div className="min-w-0 sm:flex-[1_1_160px]">
+            <Combo<string>
+              value={group ? `group:${group}` : code}
+              onChange={(v) => update(v.startsWith("group:") ? { group: v.slice(6), code: null } : { code: v, group: null })}
+              options={[
+                { value: "", label: t("issues.any_code") },
+                // Each group, and under it its kinds.
+                ...groups.flatMap((g) => [
+                  { value: `group:${g.name}`, label: <span className="font-medium">{t(`issue.group.${g.name}`)}</span>, text: t(`issue.group.${g.name}`) },
+                  ...g.codes.map((c) => ({ value: c, label: <span className="pl-3">{faultName(t, c)}</span>, text: faultName(t, c) })),
+                ]),
+              ]}
+            />
+          </div>
+          {place.has && <div className="min-w-0 sm:flex-[1_1_140px]">{place.combo()}</div>}
+          <div className={`min-w-0 ${range?.from ? "sm:flex-[1_1_230px]" : "sm:flex-[1_1_140px]"}`}>
+            <TimeFilter range={range} onChange={setRange} />
+          </div>
         </div>
         <span className="flex basis-full flex-wrap items-center gap-x-5 gap-y-2 sm:basis-auto">
           {!byLink && <Segmented<State> value={state} onChange={(v) => update({ state: v === "open" ? null : v })} options={(["open", "closed", "all"] as const).map((v) => ({ value: v, label: t(`issues.state.${v}`) }))} />}
@@ -344,7 +349,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
       {/* The bar across the foot of the window, as the list of devices has it. */}
       {chosen.length > 0 && (
         <FootBar>
-          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-3 px-4 lg:px-6">
+          <div className="frame flex h-14 items-center gap-3">
             <span className="font-medium">{t("issues.selected", { n: chosen.length })}</span>
             <button className="btn" onClick={() => setAsking(true)}>
               <Check size={14} /> {t("issues.ack")}
