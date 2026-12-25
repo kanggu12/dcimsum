@@ -21,6 +21,7 @@ import { useWall, Wall, WallKey } from "../components/Wall";
 import { Tickets } from "../components/Tickets";
 import { ago, formatNumber, useT } from "../i18n";
 import { nodePaint, nodeStates } from "../lib/cluster";
+import { evenly } from "../lib/even";
 import { kwText } from "../lib/facts";
 import { allCodes, faultLine, faultName, issueLink, ofIssue } from "../lib/health";
 import { useHeat } from "../lib/heat";
@@ -176,17 +177,18 @@ export function Overview({ me }: { me: S["Me"] }) {
       />
       {/* The example has its accounts and its devices: there is nothing to set up in it. */}
       {admin && !hasExample && <Guide o={d} />}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* In a wide window the four panes of the middle stand in one row, and the day of power under them. */}
+      <div data-flow className="grid gap-4 lg:grid-cols-2 3xl:grid-cols-4">
         <Vitals o={d} racks={rackList} />
         {roomsError ? (
-          <section className="panel p-5 lg:col-span-2">
+          <section className="panel p-5 lg:col-span-full">
             <ErrorNote error={roomsError} retry={() => (rooms.refetch(), racks.refetch())} />
           </section>
         ) : (
           <Halls rooms={roomList} racks={rackList} small={small} />
         )}
 
-        <section className="panel flex min-w-0 flex-col">
+        <section className="panel @container flex min-w-0 flex-col">
           {/* The pane's head: its name, and on the same row what to do about it. */}
           <div className="pane-head">
             <h2>{t("overview.attention")}</h2>
@@ -235,7 +237,7 @@ export function Overview({ me }: { me: S["Me"] }) {
               told by length as well. Each leads to the devices that have it. */}
           {kindsOfFault.length > 0 && (
             // Its foot as far from the edge as the head's words, or its button, are from the top.
-            <ul className={`grid gap-x-8 border-t border-line-soft px-4 pt-2 sm:grid-cols-2 sm:px-5 ${nothingSeen && admin ? "pb-[3px]" : "pb-2"}`}>
+            <ul className={`grid gap-x-8 border-t border-line-soft px-4 pt-2 @min-[460px]:grid-cols-2 @min-[760px]:grid-cols-3 sm:px-5 ${nothingSeen && admin ? "pb-[3px]" : "pb-2"}`}>
               {kindsOfFault.map((c) => (
                 <li key={c}>
                   <Link to={`/issues?code=${c}&acked=no`} className="grid h-7 grid-cols-[minmax(0,1fr)_fit-content(88px)_auto] items-center gap-x-3 text-ink-2 hover:text-ink">
@@ -257,7 +259,7 @@ export function Overview({ me }: { me: S["Me"] }) {
         <DayOfPower rooms={roomList} racks={rackList} />
 
         {/* Side by side they share their rows; one under the other each is as high as it is. */}
-        <div className="grid min-w-0 gap-4 max-lg:order-1 lg:col-span-2 lg:grid-cols-2 lg:gap-y-0">
+        <div data-flow className="grid min-w-0 gap-4 max-lg:order-1 lg:col-span-2 lg:grid-cols-2 lg:gap-y-0">
           {/* With no device, a line says so: bars of nothing stood over zeros, under "By type". */}
           <Tile title={t("overview.devices")} to="/devices" figure={number(d.devices)} rows={2 + deep} whole={
             d.devices === 0 ? <p className="text-ink-3">{t("overview.devices.none")}</p> : <>
@@ -302,7 +304,7 @@ export function Overview({ me }: { me: S["Me"] }) {
               />
               {/* One column on a phone, as the status legend: three did not hold "Unknown"
                   and its count. */}
-              <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
+              <ul className="mt-3 grid gap-x-6 gap-y-1.5 @min-[400px]:grid-cols-3">
                 {(["on", "off", "unknown"] as const).map((p) => (
                   <li key={p}>
                     <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
@@ -317,7 +319,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             {nodes && (
               <Part title={t("overview.nodes")} to="/clusters">
                 <Parts parts={nodeStates.map((s) => ({ key: s, value: d.nodes[s] ?? 0, label: t(`node.state.${s}`), ...nodePaint[s] }))} />
-                <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
+                <ul className="mt-3 grid gap-x-6 gap-y-1.5 @min-[400px]:grid-cols-3">
                   {nodeStates
                     .filter((s) => (d.nodes[s] ?? 0) > 0)
                     .map((s) => (
@@ -360,8 +362,8 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
   const share = o.units_total ? (100 * o.units_used) / o.units_total : 0;
   const ill = (o.health.critical ?? 0) + (o.health.warning ?? 0);
   return (
-    <section className="panel overflow-hidden lg:col-span-2">
-      <ul className="-mr-px -mb-px grid grid-cols-2 xl:grid-cols-4">
+    <section className="panel @container overflow-hidden lg:col-span-full">
+      <ul data-flow className={`-mr-px -mb-px grid ${evenly(4).grid}`}>
         <Vital to="/devices" label={t("overview.devices")} more={ill > 0 ? t("overview.ill", { n: ill }) : undefined} figure={<Figure value={o.devices} className={HERO} />}>
           <Parts
             height={28}
@@ -447,7 +449,7 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
   const wall = useWall(room || undefined, racks.length > 0);
   const devices = wall.data?.items ?? [];
   return (
-    <section className={`panel min-w-0 max-lg:order-1 ${small ? "" : "lg:col-span-2"}`}>
+    <section className={`panel min-w-0 max-lg:order-1 ${small ? "" : "lg:col-span-full"}`}>
       <div className="pane-head flex-wrap gap-x-6 gap-y-2 max-sm:pt-3 sm:gap-y-1 sm:py-3">
         <h2>{t("overview.rooms")}</h2>
         {racks.length > 0 && (
@@ -600,7 +602,7 @@ function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
           el.scrollIntoView({ block: "start" });
         }
       }}
-      className="panel scroll-mt-16 max-lg:order-1 lg:col-span-2"
+      className="panel scroll-mt-16 max-lg:order-1 lg:col-span-full 3xl:order-1"
     >
       <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 max-sm:pt-[14px] sm:pt-[13px] sm:pb-[11px]">
         {/* On one line of writing: they are of two sizes, and one is in a field. */}
@@ -830,7 +832,12 @@ function RackTile({ racks, deep, many, unplaced }: { racks: Rack[]; deep: number
 // for their bars, and one beside two has both rows.
 function Ends({ n, deep, children }: { n: number; deep: number; children: ReactNode }) {
   if (n === deep || n === 0) return children;
-  return <div className={n > deep ? "xl:grid xl:grid-cols-2 xl:gap-x-8" : "lg:row-span-2"}>{children}</div>;
+  if (n < deep) return <div className="lg:row-span-2">{children}</div>;
+  return (
+    <div className="@container">
+      <div className="@min-[540px]:grid @min-[540px]:grid-cols-2 @min-[540px]:gap-x-8">{children}</div>
+    </div>
+  );
 }
 
 // The rows of a list of bars: name, bar, number, each in a column of its own across the rows. The
@@ -860,10 +867,10 @@ function OverviewSkeleton() {
     <div role="status" aria-live="polite">
       <span className="sr-only">{t("loading")}</span>
       <PageHead title={t("overview.title")} />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 3xl:grid-cols-4">
         {/* The four figures, each with its picture under it. */}
-        <section className="panel overflow-hidden lg:col-span-2">
-          <ul className="-mr-px -mb-px grid grid-cols-2 xl:grid-cols-4">
+        <section className="panel @container overflow-hidden lg:col-span-full">
+          <ul className={`-mr-px -mb-px grid ${evenly(4).grid}`}>
             {[t("overview.devices"), t("place.power"), t("place.inlet"), t("overview.space")].map((label) => (
               <li key={label} className="border-r border-b border-line-soft">
                 <div className="flex h-full min-h-[148px] flex-col px-4 pt-4 pb-5 text-ink-2 sm:px-5">
@@ -880,7 +887,7 @@ function OverviewSkeleton() {
           </ul>
         </section>
         {/* The wall: racks side by side. */}
-        <section className="panel max-lg:order-1 lg:col-span-2">
+        <section className="panel max-lg:order-1 lg:col-span-full">
           <div className="pane-head">
             <h2>{t("overview.rooms")}</h2>
           </div>
@@ -1002,15 +1009,14 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
   );
 }
 
-// legend is the grid of a tile's list of names and counts: one column on a phone, two, and three
-// on a wide screen where a tile is half the page.
-const legend = "grid gap-x-6 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3";
+// legend is the grid of a tile's list of names and counts: as many columns as the tile has room for, up to three.
+const legend = "grid gap-x-6 gap-y-1.5 @min-[320px]:grid-cols-2 @min-[520px]:grid-cols-3";
 
 // Part is a second breakdown in a tile: a line over it, its name (a link when it has a list of
 // its own), and what it holds. 12 px between the line and the name, as between any two parts.
 function Part({ title, to, children }: { title: string; to?: string; children: ReactNode }) {
   return (
-    <div className="mt-4 border-t border-line pt-3">
+    <div className="@container mt-4 border-t border-line pt-3">
       {to ? (
         <Link to={to} className="group mb-1.5 flex w-fit items-center gap-1 text-ink-3 hover:text-ink">
           {title}
@@ -1038,7 +1044,7 @@ function Tile({ title, figure, to, rows, whole, children }: { title: string; fig
     // One column that can be narrower than the bars in it are now: in a window made wide enough for two
     // tiles in a row, they kept this one as wide as the page.
     <section className="panel min-w-0 px-4 pb-4 sm:px-5 lg:grid lg:[grid-row:span_var(--rows)] lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid" style={{ "--rows": rows } as CSSProperties}>
-      <div className="min-w-0">
+      <div className="@container min-w-0">
         {/* Its number is higher than the name of a pane, which stands as far from the top as the others. */}
         <div className="pane-head -mx-4 max-sm:py-3 sm:-mx-5">
           <Link to={to} className="group flex items-center gap-1 hover:text-ink">

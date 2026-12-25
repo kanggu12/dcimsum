@@ -86,23 +86,26 @@ export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number
   // Never so narrow that a name of up to five letters does not go under its rack: cut to its last
   // two, A12 and B12 were both "12".
   const letters = Math.min(5, Math.max(...rooms.flatMap((r) => r.racks.map((x) => x.name.length))));
-  let w = Math.max(width < 600 ? 22 : 16, Math.ceil(letters * LETTER), Math.min(WIDEST, Math.floor((width - (rooms.length - 1) * ROOM_GAP) / n - gap)));
+  // A pane wider than any but a large screen gives has larger racks, as wide and as high alike.
+  const widest = width > 1800 ? LARGEST : WIDEST;
+  let w = Math.max(width < 600 ? 22 : 16, Math.ceil(letters * LETTER), Math.min(widest, Math.floor((width - (rooms.length - 1) * ROOM_GAP) / n - gap)));
   const most = Math.max(...rooms.map((r) => r.racks.length));
   let row = Math.min(most, Math.floor((width + gap) / (w + gap)));
-  if (w < WIDEST && row > 1 && (rooms.length === 1 || most > row)) {
+  if (w < widest && row > 1 && (rooms.length === 1 || most > row)) {
     row = Math.max(2, ...rooms.flatMap((r) => linesOf(r.racks, row).map((l) => l.length)));
-    w = Math.min(WIDEST, Math.floor((width + gap) / row - gap));
-    if (w < WIDEST) gap = (width - row * w) / (row - 1);
+    w = Math.min(widest, Math.floor((width + gap) / row - gap));
+    if (w < widest) gap = (width - row * w) / (row - 1);
   } else if (rooms.length > 1 && linesAt(width, rooms, w, gap) > 1) {
     // The rooms do not go beside each other in one line. As wide as leaves them in as many lines as they take anyway: the
     // largest ended far before the pane, with nothing beside it.
     const lines = linesAt(width, rooms, w, gap);
-    while (w < WIDEST && most * (w + 1 + gap) - gap <= width && linesAt(width, rooms, w + 1, gap) === lines) w++;
+    while (w < widest && most * (w + 1 + gap) - gap <= width && linesAt(width, rooms, w + 1, gap) === lines) w++;
     const all = (width - most * w) / Math.max(1, most - 1);
-    if (w < WIDEST && all - gap < 1 && linesAt(width, rooms, w, all) === lines) gap = all;
+    if (w < widest && all - gap < 1 && linesAt(width, rooms, w, all) === lines) gap = all;
     row = most;
   }
-  return { w, u: n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6, gap, row, one: linesAt(width, rooms, w, gap) === 1 };
+  const u = n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6;
+  return { w, u: Math.max(u, Math.min(u + 3, Math.round(w / 16))), gap, row, one: linesAt(width, rooms, w, gap) === 1 };
 }
 export const ROOM_GAP = 36;
 
@@ -120,6 +123,7 @@ function linesAt(width: number, rooms: WallRoom[], w: number, gap: number): numb
 // How wide a letter of a rack's name is under it.
 export const LETTER = 6.8;
 export const WIDEST = 96;
+export const LARGEST = 152;
 
 // slotOf is where a device is in its rack's drawing, in pixels: its units from the top, and its
 // part of the width when it shares them.

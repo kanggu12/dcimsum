@@ -42,8 +42,9 @@ export default function Account({ me }: { me: S["Me"] }) {
 
 function Profile({ me }: { me: S["Me"] }) {
   return (
-    // Two panels side by side on a wide screen, the same height; one above the other below.
-    <div className="grid items-stretch gap-4 lg:grid-cols-2">
+    // Two panels side by side on a wide screen, the same height; one above the other below. A field is no longer than what
+    // is written into it: in a large window they end before it does.
+    <div data-flow className="grid max-w-[1632px] items-stretch gap-4 lg:grid-cols-2">
       <Prefs me={me} />
       {me.user.provider_id ? <Elsewhere /> : <Password me={me} />}
     </div>

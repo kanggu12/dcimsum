@@ -146,8 +146,9 @@ export function OverviewTab() {
   return (
     <>
     <Now />
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
-      <div className="flex min-w-0 flex-col gap-4">
+    {/* What goes from side to side under the two columns is a third one in a wide window. */}
+    <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(340px,3fr)_minmax(0,4fr)]">
+      <div className={`flex min-w-0 flex-col gap-4 ${columns ? "3xl:col-span-2" : ""}`}>
         {/* What a PDU is asked about first. */}
         {d.kind === "pdu" && <Outlets />}
         {/* And what a patch panel is for. */}
@@ -218,9 +219,9 @@ export function OverviewTab() {
         {(columns || racked) && !passive && <Collection />}
         {(columns || !racked) && <About />}
       </div>
+      {differences && !columns && two && <Differences items={drift} wide />}
+      {!columns && (racked ? <About wide /> : <Collection wide />)}
     </div>
-    {differences && !columns && two && <Differences items={drift} wide />}
-    {!columns && (racked ? <About wide /> : <Collection wide />)}
     <PhotoPane album={album} className="mt-4" />
     </>
   );
@@ -230,7 +231,9 @@ export function OverviewTab() {
 const recordRow = "grid grow content-center items-baseline gap-x-3 border-t border-line px-4 [&>*]:py-2 grid-cols-2 sm:grid-cols-[minmax(0,9fr)_minmax(0,16fr)_minmax(0,16fr)] sm:px-5";
 
 // Names and values of a panel: in one column, or in as many as fit where it goes from side to side.
-const pairs = (wide?: boolean) => `grid items-baseline grid-cols-[136px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 ${wide ? "md:grid-cols-[repeat(2,136px_minmax(0,1fr))] xl:grid-cols-[repeat(3,136px_minmax(0,1fr))]" : ""}`;
+const pairs = (wide?: boolean) => `grid items-baseline grid-cols-[136px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 ${wide ? "@min-[640px]:grid-cols-[repeat(2,136px_minmax(0,1fr))] @min-[1100px]:grid-cols-[repeat(3,136px_minmax(0,1fr))]" : ""}`;
+// The pane of such a list: under the two columns, or the third beside them.
+const aside = "@container min-w-0 lg:col-span-full 3xl:col-span-1 3xl:col-start-3 3xl:row-start-1";
 
 // Differences lists every disagreement of the device, each with where to look at it.
 // wide has the two values in columns of their own, as in the record over it.
@@ -241,7 +244,7 @@ function Differences({ items, wide = false }: { items: S["DriftItem"][]; wide?: 
   const both = items.some((x) => x.recorded);
   const columns = both ? "grid-cols-[minmax(0,9fr)_minmax(0,14fr)_minmax(0,14fr)_96px]" : "grid-cols-[minmax(0,9fr)_minmax(0,28fr)_96px]";
   return (
-    <section className={`panel ${wide ? "mt-4" : ""}`}>
+    <section className={`panel ${wide ? "min-w-0 lg:col-span-full" : ""}`}>
       <div className="pane-head gap-2.5">
         <span className="dot dot-warn" />
         <h2 className="min-w-0 flex-1">{t("detail.differences", { n: items.length })}</h2>
@@ -348,7 +351,7 @@ function Collection({ wide = false }: { wide?: boolean }) {
 
   return (
     // The last of its column beside a record that is longer: it ends with that.
-    <section className={`panel ${wide ? "mt-4" : d.rack_id != null && d.kind !== "pdu" ? "grow" : ""}`}>
+    <section className={`panel ${wide ? aside : d.rack_id != null && d.kind !== "pdu" ? "grow" : ""}`}>
       <div className="pane-head">
         <h2>{t("detail.collection")}</h2>
       </div>
@@ -510,7 +513,7 @@ function About({ wide = false }: { wide?: boolean }) {
   const place = d.height_u === 0 ? [t("detail.mounting.side"), d.stand_side !== "auto" && t(`detail.mounting.side.${d.stand_side}`)].filter(Boolean).join(", ") : [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
     // An issue of its warranty or its model's support leads here.
-    <section id="life" className={`panel ${wide ? "mt-4" : d.kind === "pdu" || d.kind === "patch_panel" ? "" : "grow"}`}>
+    <section id="life" className={`panel ${wide ? aside : d.kind === "pdu" || d.kind === "patch_panel" ? "" : "grow"}`}>
       <div className="pane-head">
         <h2>{t("detail.about")}</h2>
       </div>
@@ -568,8 +571,8 @@ function About({ wide = false }: { wide?: boolean }) {
           <Since at={d.updated_at} />
         </dd>
         {/* On a line of its own: after an odd number of facts its text came under its name. */}
-        <dt className={`text-ink-3 ${wide ? "md:col-start-1" : ""}`}>{t("device.description")}</dt>
-        <dd className={`break-words whitespace-pre-wrap ${wide ? "md:col-span-3 xl:col-span-5" : ""}`}>{d.description || <Dash />}</dd>
+        <dt className={`text-ink-3 ${wide ? "@min-[640px]:col-start-1" : ""}`}>{t("device.description")}</dt>
+        <dd className={`break-words whitespace-pre-wrap ${wide ? "@min-[640px]:col-span-3 @min-[1100px]:col-span-5" : ""}`}>{d.description || <Dash />}</dd>
       </dl>
       <CustomMore target="device" values={d.fields} className={pairs(wide)} />
     </section>

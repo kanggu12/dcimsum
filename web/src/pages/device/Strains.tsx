@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { HealthDot } from "../../components/Health";
 import { Day, Figure } from "../../components/Mini";
 import { useT } from "../../i18n";
+import { evenly } from "../../lib/even";
 import { rowsOf } from "../../lib/facts";
 import { numberWriter } from "../../lib/writers";
 import { useGraph } from "./Now";
@@ -49,11 +50,11 @@ export function Strains({ value }: { value: (key: string) => unknown }) {
   count("throttled", t("os.throttled"), ["cpu.throttled"], rowsOf(value("cpu.throttling")).length > 0);
   count("oom", t("os.oom"), ["memory.oom"], typeof value("memory.new_oom_kills") === "number");
   if (cells.length === 0) return null;
-  const n = cells.length;
+  const row = evenly(cells.length);
   return (
-    <ul className={`-mr-px -mb-px grid grid-cols-2 border-line ${n === 7 || n === 4 ? "lg:grid-cols-4" : n === 5 ? "sm:grid-cols-3 xl:grid-cols-5" : n === 6 ? "sm:grid-cols-3 2xl:grid-cols-6" : "sm:grid-cols-3"}`}>
+    <ul data-flow className={`-mr-px -mb-px grid border-line ${row.grid}`}>
       {cells.map((c, i) => (
-        <li key={c.key} className={`border-r border-b border-line-soft ${i === n - 1 && n % 2 ? "max-sm:col-span-2" : ""}`}>
+        <li key={c.key} className={`border-r border-b border-line-soft ${i ? "" : row.lead}`}>
           <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
             <span className="flex items-center gap-2 text-ink-3">
               <span className="min-w-0 sm:truncate">{c.label}</span>

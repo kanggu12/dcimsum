@@ -141,7 +141,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
               {list.length === 0 ? (
                 <p className="text-ink-3">{t("plan.site.no_rooms")}</p>
               ) : (
-                <ul className={`grid gap-4 ${roomCols(list.length)}`}>
+                <ul data-flow className={`grid gap-4 ${roomCols(list.length)}`}>
                   {list.map((room) => (
                     <li key={room.id} className="min-w-0">
                       <RoomCard
@@ -189,12 +189,13 @@ function inRooms<T extends { room_id: number }>(things: T[]): Map<number, T[]> {
 
 // roomCols is the grid of a site's n rooms: no more columns than rooms, so that two rooms are
 // not two cards and an empty half on a wide screen.
-const roomCols = (n: number) => (n >= 4 ? "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" : n === 3 ? "sm:grid-cols-2 xl:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "");
+const roomCols = (n: number) =>
+  n >= 7 ? "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-6" : n === 6 ? "sm:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-6" : n === 5 ? "sm:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-5" : n === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : n === 3 ? "md:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "";
 
 // floorHeight is how tall a card draws its floor: fewer rooms make wider cards, and a taller
 // drawing keeps the floor from being a small shape in a wide strip of desk. Never more than half
-// the window's width, for a phone.
-const floorHeight = (n: number) => (n === 1 ? "min(280px, 50vw)" : n === 2 ? "min(220px, 50vw)" : 150);
+// the window's width, for a phone, and with the window past a laptop's.
+const floorHeight = (n: number) => (n === 1 ? "clamp(min(280px, 50vw), 14vw, 460px)" : n === 2 ? "clamp(min(220px, 50vw), 12vw, 400px)" : "clamp(150px, 8vw, 260px)");
 
 // RoomCard is a room at a glance: its floor drawn small with the racks on it, its name and
 // size, and how many of its units are used.

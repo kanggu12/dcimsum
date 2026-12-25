@@ -122,7 +122,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
           <div style={{ height: 104 }}>{g && <Counts title={title} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={104} at={at} onAt={setAt} />}</div>
         </div>
       )}
-      <ul className="border-t border-line">
+      <ul className="@container border-t border-line">
         {!list.data &&
           !list.error &&
           [62, 48, 71, 55].map((w, i) => (
@@ -160,7 +160,7 @@ function Entry({ event: e, named, time }: { event: Event; named: boolean; time: 
   const { t } = useT();
   const words = e.message || (["on", "off", "boot"].includes(e.kind) ? t(`event.did.${e.kind}`) : t(`event.kind.${e.kind}`));
   return (
-    <li className={`grid items-baseline gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:px-5 ${named ? "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[112px_84px_132px_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[112px_132px_minmax(0,1fr)]"}`}>
+    <li className={`grid items-baseline gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:px-5 ${named ? "grid-cols-[auto_minmax(0,1fr)] @min-[640px]:grid-cols-[112px_84px_132px_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)] @min-[560px]:grid-cols-[112px_132px_minmax(0,1fr)]"}`}>
       <span className="flex items-baseline gap-2.5 whitespace-nowrap text-ink-3 tabular-nums">
         <span className="self-center">
           <HealthDot state={e.level === "info" ? "unknown" : e.level} />
@@ -172,8 +172,8 @@ function Entry({ event: e, named, time }: { event: Event; named: boolean; time: 
           {e.device_name}
         </Link>
       )}
-      <span className={`truncate text-ink-2 ${named ? "max-md:col-start-1" : ""}`}>{e.part || t(`event.kind.${e.kind}`)}</span>
-      <span className={`min-w-0 break-words ${named ? "max-md:col-start-2" : "max-md:col-span-2"} ${e.level === "info" ? "text-ink-2" : ""}`}>{words}</span>
+      <span className={`truncate text-ink-2 ${named ? "@max-[640px]:col-start-1" : ""}`}>{e.part || t(`event.kind.${e.kind}`)}</span>
+      <span className={`min-w-0 break-words ${named ? "@max-[640px]:col-start-2" : "@max-[560px]:col-span-2"} ${e.level === "info" ? "text-ink-2" : ""}`}>{words}</span>
     </li>
   );
 }

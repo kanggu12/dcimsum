@@ -91,7 +91,7 @@ export function SoftwareTab() {
   const unread = facts.missing.some((m) => m.key === "kernel.errors");
   return (
     <div className={arrive}>
-      <div className="panel mb-4 overflow-hidden empty:hidden">
+      <div className="panel @container mb-4 overflow-hidden empty:hidden">
         <StaleNote source="ssh" runs={runs} />
         <Strains value={(k) => facts.facts.find((f) => f.key === k)?.value} />
       </div>

@@ -21,6 +21,8 @@ import { useAskedDevices, WishForm } from "./space/WishForm";
 
 // How many racks are drawn at first, and how many more with each press.
 const PAGE = 12;
+// In a number of columns that twelve divide into, so that a page of them has no hole at its end.
+const columns = "@min-[660px]:grid-cols-2 @min-[1000px]:grid-cols-3 @min-[1320px]:grid-cols-4 @min-[2000px]:grid-cols-6";
 
 // useAsked is what was asked, as the fields have it, and settled a moment later as the server is asked
 // and the address has it. A link to another question, or the back button, sets the fields.
@@ -155,8 +157,8 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
       {racks.length > 0 && (
         // Lines between the racks and none at the edges: each cell draws its right and its lower one, and the
         // region cuts off those that lie on its edge.
-        <div className="overflow-hidden">
-          <div className="-mr-px -mb-px grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] [&>*]:border-r [&>*]:border-b [&>*]:border-line">
+        <div className="@container overflow-hidden">
+          <div className={`-mr-px -mb-px grid ${columns} [&>*]:border-r [&>*]:border-b [&>*]:border-line`}>
             {racks.map((r, i) => (
               <FoundRack key={r.rack_id} found={r} wish={wish} uh={uh} tall={tall} first={i === 0} spread={spread}>
                 {!spread && acts([r], i === 0)}
@@ -225,11 +227,11 @@ function Refused({ a, n, wish }: { a: S["SpaceAnswer"]; n: number; wish: Wish })
 // Waiting stands where the racks will be, as high as they are.
 function Waiting() {
   return (
-    <div aria-hidden="true">
+    <div aria-hidden="true" className="@container">
       <div className="border-b border-line px-4 py-3 sm:px-5">
         <span className="skeleton block h-5 w-48" />
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))]">
+      <div className={`grid ${columns}`}>
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="p-4 sm:p-5">
             <span className="skeleton block h-5 w-32" />

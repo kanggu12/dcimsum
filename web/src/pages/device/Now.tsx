@@ -3,7 +3,7 @@
 // GPU, a scale with its limits for the air.
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Swatch } from "../../components/Chart";
@@ -177,6 +177,20 @@ export function rowsOf<T extends { wide?: boolean }>(cells: T[]): { cell: T; spa
   const beside = n <= 2 ? n : n === 3 ? 0 : n - Math.min(4, n - 1);
   const above = rest.slice(0, n - beside);
   return [...even(above), { cell: wide, span: beside ? 6 : 12 }, ...even(rest.slice(n - beside), 6)];
+}
+
+// doubled is which of the cells take both columns where there are two: a wide one, and the first of an odd number of the
+// others, so that none stands alone in its line.
+export function doubled(cells: readonly { wide?: boolean }[]): boolean[] {
+  const out = cells.map((c) => !!c.wide);
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i]!.wide) continue;
+    let end = i;
+    while (end < cells.length && !cells[end]!.wide) end++;
+    out[i] = (end - i) % 2 === 1;
+    i = end;
+  }
+  return out;
 }
 
 // Now is how the device is doing: a cell for each thing there is a reading of.
@@ -419,9 +433,13 @@ export function Now() {
   // One that answers and says nothing of what its kind is there for: its maker is not one of those known here,
   // and an admin can say how it is read.
   const unlisted = bySNMP.has(d.kind) && o.snmp_seen_at && !o.snmp_stale && facts.data && !facts.data.facts.some((f) => /^(pdu|ups|cooling|env)\./.test(f.key));
+  // A pane of a large window has them all in one row, the wide ones taking two of its columns.
+  const rows = rowsOf(cells);
+  const both = doubled(rows.map((r) => r.cell));
+  const one = cells.reduce((a, c) => a + (c.wide ? 2 : 1), 0);
   if (cells.length === 0 && d.issues.length === 0 && d.nodes.length === 0 && !silent && !unlisted) return null;
   return (
-    <section className="panel mb-4 overflow-hidden">
+    <section className="panel @container mb-4 overflow-hidden">
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
         <h2>{t("now.title")}</h2>
         <span className="flex flex-wrap gap-x-4 text-ink-3">
@@ -444,9 +462,9 @@ export function Now() {
       )}
       {/* Cells of one ruled grid: each draws the line at its right and its foot, and the last ones'
           fall outside the pane and are cut. */}
-      <ul hidden={cells.length === 0} className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-12">
-        {rowsOf(cells).map(({ cell: c, span }) => (
-          <li key={c.key} className={`border-r border-b border-line-soft ${spans[span]} ${c.wide ? "sm:max-xl:col-span-2" : ""}`}>
+      <ul hidden={cells.length === 0} data-flow className={`-mr-px -mb-px grid border-t border-line-soft @min-[560px]:grid-cols-2 @min-[1100px]:grid-cols-12 ${one <= 8 ? "@min-[2000px]:grid-cols-(--one)" : ""}`} style={{ "--one": `repeat(${one}, minmax(0, 1fr))` } as CSSProperties}>
+        {rows.map(({ cell: c, span }, i) => (
+          <li key={c.key} className={`border-r border-b border-line-soft ${spans[span]} ${both[i] ? "@min-[560px]:@max-[1100px]:col-span-2" : ""} ${one <= 8 ? (c.wide ? "@min-[2000px]:col-span-2" : "@min-[2000px]:col-span-1") : ""}`}>
             {/* Most lead to their graphs, and one without any to the table it is out of. */}
             <Link to={c.to.startsWith("../") ? `/devices/${d.id}/${c.to.slice(3)}` : `/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
               <span className="flex items-center gap-2 text-ink-3">
@@ -498,7 +516,7 @@ function Air({ v, way, colour }: { v: number; way: string; colour: string }) {
 }
 
 // How many of the twelve columns of a wide screen a cell takes.
-const spans: Record<number, string> = { 2: "xl:col-span-2", 3: "xl:col-span-3", 4: "xl:col-span-4", 6: "xl:col-span-6", 12: "xl:col-span-12" };
+const spans: Record<number, string> = { 2: "@min-[1100px]:col-span-2", 3: "@min-[1100px]:col-span-3", 4: "@min-[1100px]:col-span-4", 6: "@min-[1100px]:col-span-6", 12: "@min-[1100px]:col-span-12" };
 
 // Rate is a way's traffic as a figure, with a block in the colour the way has in the graph.
 function Rate({ v, way, colour }: { v: number; way: string; colour: string }) {

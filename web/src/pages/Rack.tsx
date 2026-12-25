@@ -554,130 +554,134 @@ function RackView({ me }: { me: S["Me"] }) {
           grip={operator ? mover.grip : undefined}
         />
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
-          {(["front", "rear"] as const).map((face) => (
-            <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
-              <div className="mb-2 flex items-baseline gap-3 pl-7">
-                <h2>{t(`rack.${face}`)}</h2>
-                {/* How much is free is known once the devices are. */}
-                {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: freeOn(face) })}</span>}
+        // In a wide window what else there is of the rack stands beside its drawings: across all of it they were slabs.
+        <div className="3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+            {(["front", "rear"] as const).map((face) => (
+              <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
+                <div className="mb-2 flex items-baseline gap-3 pl-7">
+                  <h2>{t(`rack.${face}`)}</h2>
+                  {/* How much is free is known once the devices are. */}
+                  {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: freeOn(face) })}</span>}
+                </div>
+                {devicesWaiting ? (
+                  // As tall as this rack's drawing will be. On a phone, where empty runs fold, a
+                  // guess from what the rack says it holds: its units taken, a row of free units
+                  // beside each device, and the folded row over them.
+                  <SkeletonElevation height={rack.height_u} folded={rack.used_u + rack.devices + 1} />
+                ) : (
+                  // In a box of its own, to fade in where the block stood.
+                  <div className={arrive}>
+                    <Elevation
+                      height={rack.height_u}
+                      fit={fit}
+                      devices={byId}
+                      face={face}
+                      uh={uh}
+                      fold={narrow}
+                      say={say}
+                      strip={edge}
+                      picked={picked}
+                      dim={dim}
+                      hot={hot}
+                      moving={moving}
+                      ghosts={ghosts}
+                      kept={kept}
+                      onKept={keptSheets.open}
+                      onPick={setPeek}
+                      onToggle={operator ? toggle : undefined}
+                      onAdd={operator ? (s) => addAt(id, s) : undefined}
+                      grip={operator ? mover.grip : undefined}
+                    />
+                  </div>
+                )}
+              </section>
+            ))}
+
+            {/* Beside the drawings the list ends where they end: of no height of its own there
+                (contain: size), it stretches to theirs and scrolls inside, where a long list ran
+                25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
+                it showed one row. Stacked on a narrower window it is as tall as it is. */}
+            <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
+              {!devicesWaiting && (devices.length > 0 || kept.length > 0) && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
+              <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
+                {devices.length > 0 && (
+                  <input
+                    type="checkbox"
+                    className="check"
+                    ref={(el) => {
+                      if (el) el.indeterminate = picked.size > 0 && picked.size < devices.length;
+                    }}
+                    checked={picked.size > 0 && picked.size === devices.length}
+                    onChange={() => setPicked(picked.size ? new Set() : new Set(shown(devices).map((d) => d.id)))}
+                    aria-label={t("rack.select_all")}
+                  />
+                )}
+                <h2 className="flex-1">
+                  {t("rack.list")}
+                  {/* The list may go on under its foot. */}
+                  {!devicesWaiting && devices.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{devices.length}</span>}
+                </h2>
+                {hits && <span className="text-ink-3">{t("rack.found", { n: hits.size })}</span>}
               </div>
               {devicesWaiting ? (
-                // As tall as this rack's drawing will be. On a phone, where empty runs fold, a
-                // guess from what the rack says it holds: its units taken, a row of free units
-                // beside each device, and the folded row over them.
-                <SkeletonElevation height={rack.height_u} folded={rack.used_u + rack.devices + 1} />
+                <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
+              ) : devices.length === 0 && kept.length === 0 ? (
+                <p className={`px-4 pb-4 text-ink-3 sm:px-5 ${arrive}`}>{t("rack.empty")}</p>
               ) : (
-                // In a box of its own, to fade in where the block stood.
-                <div className={arrive}>
-                  <Elevation
-                    height={rack.height_u}
-                    fit={fit}
-                    devices={byId}
-                    face={face}
-                    uh={uh}
-                    fold={narrow}
-                    say={say}
-                    strip={edge}
-                    picked={picked}
-                    dim={dim}
-                    hot={hot}
-                    moving={moving}
-                    ghosts={ghosts}
-                    kept={kept}
-                    onKept={keptSheets.open}
-                    onPick={setPeek}
-                    onToggle={operator ? toggle : undefined}
-                    onAdd={operator ? (s) => addAt(id, s) : undefined}
-                    grip={operator ? mover.grip : undefined}
-                  />
-                </div>
+                <ul ref={more} className={`more min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
+                  {shown(listed).map(line)}
+                  {shown(unitless).length > 0 && (
+                    <>
+                      <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.unitless")}</li>
+                      {shown(unitless).map(line)}
+                    </>
+                  )}
+                  {!hits && kept.length > 0 && (
+                    <>
+                      <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.reserved")}</li>
+                      {kept.map((r) => (
+                        <KeptRow key={r.id} r={r} onOpen={() => keptSheets.open(r)} />
+                      ))}
+                    </>
+                  )}
+                </ul>
               )}
-            </section>
-          ))}
-
-          {/* Beside the drawings the list ends where they end: of no height of its own there
-              (contain: size), it stretches to theirs and scrolls inside, where a long list ran
-              25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
-              it showed one row. Stacked on a narrower window it is as tall as it is. */}
-          <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
-            {!devicesWaiting && (devices.length > 0 || kept.length > 0) && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
-            <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
-              {devices.length > 0 && (
-                <input
-                  type="checkbox"
-                  className="check"
-                  ref={(el) => {
-                    if (el) el.indeterminate = picked.size > 0 && picked.size < devices.length;
-                  }}
-                  checked={picked.size > 0 && picked.size === devices.length}
-                  onChange={() => setPicked(picked.size ? new Set() : new Set(shown(devices).map((d) => d.id)))}
-                  aria-label={t("rack.select_all")}
-                />
-              )}
-              <h2 className="flex-1">
-                {t("rack.list")}
-                {/* The list may go on under its foot. */}
-                {!devicesWaiting && devices.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{devices.length}</span>}
-              </h2>
-              {hits && <span className="text-ink-3">{t("rack.found", { n: hits.size })}</span>}
-            </div>
-            {devicesWaiting ? (
-              <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
-            ) : devices.length === 0 && kept.length === 0 ? (
-              <p className={`px-4 pb-4 text-ink-3 sm:px-5 ${arrive}`}>{t("rack.empty")}</p>
-            ) : (
-              <ul ref={more} className={`more min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
-                {shown(listed).map(line)}
-                {shown(unitless).length > 0 && (
-                  <>
-                    <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.unitless")}</li>
-                    {shown(unitless).map(line)}
-                  </>
-                )}
-                {!hits && kept.length > 0 && (
-                  <>
-                    <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.reserved")}</li>
-                    {kept.map((r) => (
-                      <KeptRow key={r.id} r={r} onOpen={() => keptSheets.open(r)} />
-                    ))}
-                  </>
-                )}
-              </ul>
-            )}
-            {/* At the foot of the pane, however short the list is. */}
-            <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 pt-3 pb-4 text-xs text-ink-3 sm:px-5">
-              <span className="flex items-center gap-1.5">
-                <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-[var(--behind)] bg-[var(--bay)]" />
-                {t("rack.legend.behind")}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="cabinet inline-block h-3 w-4 rounded-[1px] border-[1.5px] border-[var(--bad-dot)] bg-[var(--bay)]" />
-                {t("rack.legend.overlap")}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span
-                  className="cabinet inline-block h-3 w-4 rounded-[1px] border border-black/50 bg-[var(--bay)]"
-                  style={{ backgroundImage: "linear-gradient(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.3))", backgroundSize: "100% 1px", backgroundPosition: "0 50%", backgroundRepeat: "no-repeat" }}
-                />
-                {t("rack.legend.free")}
-              </span>
-              {kept.length > 0 && (
+              {/* At the foot of the pane, however short the list is. */}
+              <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 pt-3 pb-4 text-xs text-ink-3 sm:px-5">
                 <span className="flex items-center gap-1.5">
-                  <span className="cabinet inline-block h-3 w-4 rounded-[1px] border bg-[var(--bay)]" style={{ borderColor: KEPT_LINE, backgroundImage: HATCH }} />
-                  {t("rack.legend.reserved")}
+                  <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-[var(--behind)] bg-[var(--bay)]" />
+                  {t("rack.legend.behind")}
                 </span>
-              )}
-            </div>
-          </aside>
+                <span className="flex items-center gap-1.5">
+                  <span className="cabinet inline-block h-3 w-4 rounded-[1px] border-[1.5px] border-[var(--bad-dot)] bg-[var(--bay)]" />
+                  {t("rack.legend.overlap")}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span
+                    className="cabinet inline-block h-3 w-4 rounded-[1px] border border-black/50 bg-[var(--bay)]"
+                    style={{ backgroundImage: "linear-gradient(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.3))", backgroundSize: "100% 1px", backgroundPosition: "0 50%", backgroundRepeat: "no-repeat" }}
+                  />
+                  {t("rack.legend.free")}
+                </span>
+                {kept.length > 0 && (
+                  <span className="flex items-center gap-1.5">
+                    <span className="cabinet inline-block h-3 w-4 rounded-[1px] border bg-[var(--bay)]" style={{ borderColor: KEPT_LINE, backgroundImage: HATCH }} />
+                    {t("rack.legend.reserved")}
+                  </span>
+                )}
+              </div>
+            </aside>
+          </div>
+          <div className="min-w-0 3xl:pt-[30px] 3xl:[&>*:first-child]:mt-0">
+            <CustomPane target="rack" values={rack.fields} className="mt-4" />
+            <PhotoPane album={album} className="mt-4" />
+            <TrendPanel rack={id} budget={rack.power_budget_w} className="mt-4" />
+            <Uplinks rack={id} />
+          </div>
         </div>
       )}
 
-      {/* Of this rack alone, so not under its row. */}
-      {!row && <CustomPane target="rack" values={rack.fields} className="mt-4" />}
-      {!row && <PhotoPane album={album} className="mt-4" />}
-      {!row && <TrendPanel rack={id} budget={rack.power_budget_w} className="mt-4" />}
-      {!row && <Uplinks rack={id} />}
       {/* The note over the foot of the window must not hide the page's last rows; the bar of what is
           picked has room of its own. */}
       {refused && chosen.length === 0 && <div className="h-28 sm:h-12" aria-hidden="true" />}
@@ -690,7 +694,7 @@ function RackView({ me }: { me: S["Me"] }) {
         // again over them. At the foot of the window, over the bar of what is picked: over the
         // drawings it was out of sight for a device put down low in a tall rack.
         <div role="alert" className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-[31] border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
-          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 sm:min-h-14 lg:px-6">
+          <div className="frame flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 sm:min-h-14">
             {/* The light on the first line of the words, where they take two on a phone. */}
             <span className="flex min-w-0 flex-[1_1_240px] items-start gap-3">
               <span className="dot dot-bad mt-1.5" />

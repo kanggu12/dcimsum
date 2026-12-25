@@ -8,6 +8,7 @@ import { EventLog } from "../../components/EventLog";
 import { Figure, Parts } from "../../components/Mini";
 import { StateKey } from "../../components/Strip";
 import { useT } from "../../i18n";
+import { evenly } from "../../lib/even";
 import { kwText, numberText, withUnit } from "../../lib/facts";
 import { useHeat } from "../../lib/heat";
 import { heatOf, shadeOf, type Shade, type Warmth } from "../../lib/hues";
@@ -46,12 +47,13 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
   const fanned = on.filter((r) => r.fans > 0);
   const stopped = fanned.filter((r) => r.fans_ok < r.fans);
   const names = (list: Row[]) => (list.length === 0 ? "" : list.length === 1 ? list[0]!.name : t("monitor.and_more", { name: list[0]!.name, n: numberText(locale, list.length - 1) }));
+  const row = evenly(5);
   return (
     <>
-      <section className="panel mb-4 overflow-hidden">
-        <ul className="-mr-px -mb-px grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 xl:grid-cols-10">
+      <section className="panel @container mb-4 overflow-hidden">
+        <ul data-flow className={`-mr-px -mb-px grid ${row.grid}`}>
           <Tile
-            span="lg:col-span-2"
+            span={row.lead}
             label={t("monitor.bmc.power")}
             figure={<Figure value={watts / 1000} unit="kW" digits={1} />}
             more={supply > 0 && t("monitor.bmc.of_supply", { n: Math.round((100 * watts) / supply), kw: kwText(locale, supply) })}
@@ -63,21 +65,21 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
             }
           />
           <Tile
-            span="lg:col-span-2"
+            span=""
             label={t("monitor.bmc.margin")}
             figure={nearest[0] ? <Figure value={Math.round(nearest[0].margin_c!)} unit="°C" /> : null}
             more={nearest[0]?.name}
             picture={<Columns spread={margins} shade={marginShade} limits={[{ value: CLOSE, level: "warning" }]} text={degrees} label={t("monitor.bmc.margin")} />}
           />
           <Tile
-            span="lg:col-span-2"
+            span=""
             label={t("monitor.bmc.inlet")}
             figure={inlets.median != null ? <Median value={inlets.median} unit="°C" digits={1} /> : null}
             more={warmest?.inlet_c != null && t("monitor.most", { v: withUnit(locale, warmest.inlet_c, "celsius"), name: warmest.name })}
             picture={<Columns spread={inlets} shade={(v) => heatOf(v, warmth)} limits={[{ value: heat.warm, level: "warning" }, { value: heat.hot, level: "critical" }]} text={degrees} label={t("monitor.bmc.inlet")} />}
           />
           <Tile
-            span="lg:col-span-3 xl:col-span-2"
+            span=""
             label={t("monitor.bmc.psus")}
             figure={<Count n={broken.length} of={supplied.length} bad={broken.length > 0} />}
             more={names(broken)}
@@ -89,7 +91,7 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
             }
           />
           <Tile
-            span="sm:max-lg:col-span-2 lg:col-span-3 xl:col-span-2"
+            span=""
             label={t("monitor.bmc.fans")}
             figure={<Count n={stopped.length} of={fanned.length} bad={stopped.length > 0} />}
             more={names(stopped)}
@@ -103,8 +105,8 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
         </ul>
         <Silent items={silent} tab="/history" title={t("monitor.silent.bmc", { n: numberText(locale, silent.length) })} />
       </section>
-      <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className={`panel flex min-w-0 flex-col ${older ? "xl:sticky xl:top-16 xl:self-start" : ""}`}>
+      <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] 3xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,5fr)]">
+        <section className={`panel flex min-w-0 flex-col ${older ? "lg:sticky lg:top-16 lg:self-start" : ""}`}>
           <div className="pane-head">
             <h2 className="mr-auto">{t("monitor.bmc.nearest")}</h2>
           </div>
@@ -116,8 +118,8 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
           </ol>
         </section>
         <EventLog source="bmc" title={t("monitor.bmc.log")} room={room} page={8} onOlder={() => setOlder(true)} />
+        <Firmware rows={rows} />
       </div>
-      <Firmware rows={rows} />
     </>
   );
 }
@@ -197,8 +199,8 @@ function Firmware({ rows }: { rows: Row[] }) {
     const v = versions(list, (r) => r[what]);
     return (
       <div className="min-w-0">
-        {/* The heads of the columns are not there on a phone. */}
-        <span className="mb-1.5 block text-xs text-ink-3 md:hidden">{what === "firmware" ? t("monitor.bmc.own_firmware") : "BIOS"}</span>
+        {/* The heads of the columns are not there where the pane is narrow. */}
+        <span className="mb-1.5 block text-xs text-ink-3 @min-[700px]:hidden">{what === "firmware" ? t("monitor.bmc.own_firmware") : "BIOS"}</span>
         <Parts fill height={14} parts={v.map((x, i) => ({ key: x.version, value: x.items.length, label: x.version, colour: ages[Math.min(i, ages.length - 1)]! }))} />
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
           {v.map((x, i) => {
@@ -234,19 +236,19 @@ function Firmware({ rows }: { rows: Row[] }) {
     );
   };
   return (
-    <section className="panel">
+    <section className="panel @container min-w-0 lg:max-3xl:col-span-2">
       <div className="pane-head">
         <h2 className="mr-auto">{t("monitor.bmc.firmware")}</h2>
         <StateKey items={[{ css: ages[0]!, label: t("monitor.bmc.newest") }, { css: ages[3]!, label: t("monitor.bmc.older") }]} />
       </div>
-      <div className="max-md:hidden grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)] gap-x-8 border-t border-line-soft px-5 pt-3 text-xs text-ink-3">
+      <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)] gap-x-8 @min-[700px]:grid border-t border-line-soft px-5 pt-3 text-xs text-ink-3">
         <span>{t("device.model")}</span>
         <span>{t("monitor.bmc.own_firmware")}</span>
         <span>BIOS</span>
       </div>
       <ul>
         {models.map(([model, list], i) => (
-          <li key={model} className={`grid items-start gap-x-8 gap-y-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)] ${i ? "border-t border-line-soft" : "max-md:border-t max-md:border-line-soft md:pt-2.5"}`}>
+          <li key={model} className={`grid items-start gap-x-8 gap-y-3 px-4 py-4 sm:px-5 @min-[700px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)] ${i ? "border-t border-line-soft" : "@max-[700px]:border-t @max-[700px]:border-line-soft @min-[700px]:pt-2.5"}`}>
             <span className="min-w-0">
               <span className="block truncate font-medium">{model}</span>
               <span className="text-ink-3">{t("monitor.machines", { n: numberText(locale, list.length) })}</span>

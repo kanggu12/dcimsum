@@ -9,6 +9,7 @@ import { EventLog } from "../../components/EventLog";
 import { Segmented } from "../../components/Fields";
 import { ScaleKey } from "../../components/Strip";
 import { useT } from "../../i18n";
+import { evenly } from "../../lib/even";
 import { numberText } from "../../lib/facts";
 import { shadeOf, type Shade } from "../../lib/hues";
 import type { RoomNames } from "../../lib/rooms";
@@ -96,18 +97,18 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
     return (least ? with_.reverse() : with_).slice(0, RANKED);
   }, [rows, m, least]);
   const silent = rows.filter((r) => !r.answers);
-  const columns = there.length;
+  const row = evenly(there.length);
   return (
     <>
-      <section className="panel mb-4 overflow-hidden">
-        <ul role="radiogroup" aria-label={t("monitor.measure")} className={`-mr-px -mb-px grid grid-cols-2 ${columns >= 5 ? "lg:grid-cols-5" : columns === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-          {there.map((x) => {
+      <section className="panel @container mb-4 overflow-hidden">
+        <ul role="radiogroup" aria-label={t("monitor.measure")} data-flow className={`-mr-px -mb-px grid ${row.grid}`}>
+          {there.map((x, i) => {
             const s = spreads[x]!;
             const top = answering.reduce<Row | null>((a, r) => ((valueOf[x](r) ?? -1) > (a ? (valueOf[x](a) ?? -1) : -1) ? r : a), null);
             return (
               <Tile
                 key={x}
-                span={columns % 2 ? "max-lg:last:col-span-2" : ""}
+                span={i ? "" : row.lead}
                 label={t(`monitor.os.${x}`)}
                 picked={x === m}
                 onPick={() => keep("measure", x)}
@@ -119,7 +120,8 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
           })}
         </ul>
       </section>
-      <div className="mb-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+      {/* In a wide window the log stands beside both and not under them. */}
+      <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(320px,3fr)_minmax(0,6fr)]">
         <section className="panel flex min-w-0 flex-col">
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2>{t("monitor.os.each", { what: t(`monitor.os.${m}`) })}</h2>
@@ -165,8 +167,8 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
             })}
           </ol>
         </section>
+        <EventLog source="os" title={t("monitor.os.log")} room={room} className="lg:max-3xl:col-span-2" />
       </div>
-      <EventLog source="os" title={t("monitor.os.log")} room={room} />
     </>
   );
 }
@@ -194,9 +196,13 @@ function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hal
   const WIDE = 44;
   // A cell is 15 px wide at the least: with more machines in a rack its row takes two lines.
   const most = Math.max(1, Math.floor((width + GAP) / (LABEL + 6 * 18 + GAP)));
-  const cols = Math.min(most, racks <= 10 ? 1 : racks <= 32 ? 2 : racks <= 72 ? 3 : 4);
-  const each = (width - (cols - 1) * GAP) / cols - LABEL;
-  const inRow = Math.min(widest, Math.max(1, Math.floor((each + 3) / 18)));
+  const rowOf = (cols: number) => Math.min(widest, Math.max(1, Math.floor(((width - (cols - 1) * GAP) / cols - LABEL + 3) / 18)));
+  const wished = Math.min(most, racks <= 10 ? 1 : racks <= 32 ? 2 : racks <= 72 ? 3 : 4);
+  // One column less where every rack then has its machines in one line: in two lines each, a cell or two hung under it.
+  let cols = wished;
+  while (cols > 1 && rowOf(cols) < widest) cols--;
+  if (rowOf(cols) < widest) cols = wished;
+  const inRow = rowOf(cols);
   const lines = Math.ceil(racks / cols) * Math.ceil(widest / inRow);
   const high = lines <= 9 ? 30 : lines <= 13 ? 22 : 16;
   return (

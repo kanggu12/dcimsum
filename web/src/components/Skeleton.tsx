@@ -10,10 +10,10 @@ import { useLocation } from "react-router";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
 import { dealt } from "../lib/columns";
-import { useMatch } from "../lib/match";
 import type { View } from "../lib/rackview";
 import { useUnit } from "../lib/unit";
 import { PageHead } from "./Bits";
+import { useWidth } from "./Chart";
 import { can } from "./Header";
 
 // Sk is one block. w and h are CSS lengths; a number is pixels. Its corners are .skeleton's small
@@ -206,21 +206,22 @@ function SkeletonTable({ cols, rows = 12 }: { cols: number; rows?: number }) {
   );
 }
 
-// TileColumns stands tiles of names and values in one, two or three columns by the window's width, each
+// TileColumns stands tiles of names and values in as many columns as there is room for, each
 // as tall as its lines; the last of a column goes on to where the longest column ends. lines is how
 // many lines a tile has: its head, padding and frame are 65 px, and a line 30 with the gap over it.
+const TILE = 330;
 export function TileColumns({ tiles }: { tiles: { key: string; lines: number; tile: ReactNode }[] }) {
-  const three = useMatch("(min-width: 1280px)");
-  const two = useMatch("(min-width: 768px)");
-  const n = three ? 3 : two ? 2 : 1;
+  const [box, width] = useWidth<HTMLDivElement>();
+  // Five make the longest tile the length of a column: more would only leave the others empty.
+  const n = Math.max(1, Math.min(5, Math.ceil(tiles.length / 2), Math.floor((width + 16) / (TILE + 16))));
   const tall = tiles.map((x) => x.lines).join();
   const columns = useMemo(() => dealt(tall ? tall.split(",").map((x) => 65 + 30 * Number(x)) : [], n), [tall, n]);
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {columns.map((c, n) => (
+    <div ref={box} data-flow className="grid gap-4" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      {width > 0 && columns.map((c, n) => (
         <div key={n} className="flex min-w-0 flex-col gap-4">
           {c.map((i) => (
-            <div key={tiles[i]!.key} className="flex flex-col last:flex-1">
+            <div key={tiles[i]!.key} data-flow-key={tiles[i]!.key} className="flex flex-col last:flex-1">
               {tiles[i]!.tile}
             </div>
           ))}
@@ -366,7 +367,7 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
         </div>
       </div>
       {/* The grid of pages/Rack.tsx: two faces and the list. */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px] 3xl:w-[calc(50%-12px)]">
         {(["front", "rear"] as const).map((face) => (
           <section key={face}>
             {/* The face's name is known before the rack; how much is free is not. */}

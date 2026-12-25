@@ -133,11 +133,11 @@ export function CustomPane({ target, values, className = "" }: { target: Target;
   const { fields } = useCustomFields(target);
   if (!fields.some((f) => values?.[f.key] !== null && values?.[f.key] !== undefined)) return null;
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel @container ${className}`}>
       <div className="pane-head">
         <h2>{t("custom.section")}</h2>
       </div>
-      <CustomMore target={target} values={values} className="grid grid-cols-[136px_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 md:grid-cols-[repeat(2,136px_minmax(0,1fr))] xl:grid-cols-[repeat(3,136px_minmax(0,1fr))]" />
+      <CustomMore target={target} values={values} className="grid grid-cols-[136px_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 @min-[640px]:grid-cols-[repeat(2,136px_minmax(0,1fr))] @min-[1100px]:grid-cols-[repeat(3,136px_minmax(0,1fr))]" />
     </section>
   );
 }

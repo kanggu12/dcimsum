@@ -10,7 +10,7 @@ import { formatNumber, useT } from "../i18n";
 import { numberText, withUnit } from "../lib/facts";
 import { useHeat } from "../lib/heat";
 import { heatOf, shadeOf, type Warmth } from "../lib/hues";
-import { LETTER, linesOf, mostOf, paintOf, roomsOf, ROOM_GAP, sizeOf, slotOf, WIDEST, type Measure, type WallDevice, type WallRoom } from "../lib/wall";
+import { LARGEST, LETTER, linesOf, mostOf, paintOf, roomsOf, ROOM_GAP, sizeOf, slotOf, WIDEST, type Measure, type WallDevice, type WallRoom } from "../lib/wall";
 import { useWidth } from "./Chart";
 import { HealthDot } from "./Health";
 import { ScaleKey } from "./Strip";
@@ -56,7 +56,7 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
     <div ref={box} className="relative" onPointerMove={point} onPointerLeave={() => setOver(null)} onClick={() => over && go(`/devices/${over.d.id}`)}>
       {/* The rooms share out what rounding the racks left over, so that the last ends with the pane. In several lines they
           stand as they come: a room would float in the middle of a line, over one that begins at the edge. */}
-      <div className={`flex flex-wrap gap-y-6 ${size.one && size.w < WIDEST ? "justify-between" : ""}`} style={{ columnGap: ROOM_GAP }}>
+      <div className={`flex flex-wrap gap-y-6 ${size.one && size.w < (width > 1800 ? LARGEST : WIDEST) ? "justify-between" : ""}`} style={{ columnGap: ROOM_GAP }}>
         {width > 0 &&
           halls.map((h) => {
             const from = nth;
