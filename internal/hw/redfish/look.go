@@ -3,7 +3,6 @@ package redfish
 import (
 	"context"
 	"crypto/x509"
-	"errors"
 	"net/http"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -47,8 +46,7 @@ func (r *Reader) Look(ctx context.Context, address string, dial collect.Dialer) 
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		var hop *collect.HopError
-		if errors.As(err, &hop) || collect.ClassOf(err) == collect.Busy {
+		if collect.OnTheWay(err) {
 			return nil, err
 		}
 		return nil, nil

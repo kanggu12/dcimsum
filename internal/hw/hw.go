@@ -50,7 +50,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 		res, err := r.redfish.Read(ctx, t, scope)
 		return "redfish", res, err
 	case "ipmi":
-		res, err := r.ipmi.Read(ctx, t, scope)
+		res, err := r.overIPMI(ctx, t, scope)
 		return "ipmi", res, err
 	case "", "auto":
 		// Below.
@@ -65,7 +65,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 		return "redfish", nil, perr
 	}
 	r.log.Debug("no Redfish on a BMC, trying IPMI", "device", t.Name, "err", err)
-	res, ierr := r.ipmi.Read(ctx, t, scope)
+	res, ierr := r.overIPMI(ctx, t, scope)
 	if ierr == nil {
 		return "ipmi", res, nil
 	}
@@ -88,6 +88,15 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 		cause = err
 	}
 	return "redfish", nil, &collect.Error{Class: rf.Class, Detail: rf.Detail + "; IPMI: " + detail, Err: cause}
+}
+
+// overIPMI reads a BMC over IPMI: at the gateway that the way to it begins at, where that makes readings. IPMI asks for
+// one sensor after the other, and a reading of a server goes back and forth some hundred times.
+func (r *Reader) overIPMI(ctx context.Context, t collect.BMCTarget, scope collect.Scope) (*collect.Result, error) {
+	if t.Gateway != nil && t.Gateway.Reader != nil {
+		return t.Gateway.Reader.ReadIPMI(ctx, t, scope)
+	}
+	return r.ipmi.Read(ctx, t, scope)
 }
 
 // pinKnower is a certificate check that can tell whether it has a certificate to compare with.

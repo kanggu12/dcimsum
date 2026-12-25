@@ -44,6 +44,9 @@ const (
 	// With waitThrough it keeps the connections sshd still tries after the scan gave up on them
 	// below its 1024 open files.
 	slotsThrough = 24
+	// atOnceFrom is how many addresses are looked at at once from a gateway, which has no such limit: three connections
+	// an address, that all go over its one line.
+	atOnceFrom = 32
 	// wait is how long an address may take to accept a connection. On a server room's network
 	// the answer takes a millisecond; a second try of a lost packet goes out after one second.
 	wait        = 3 * time.Second
@@ -59,7 +62,7 @@ const (
 // Access is what a scan needs of collection: the credentials and the jump hosts a person picked.
 type Access interface {
 	OpenCredential(ctx context.Context, id int64, kinds ...string) (*model.Credential, collect.Auth, error)
-	OpenPath(ctx context.Context, id int64) ([]collect.Hop, error)
+	OpenPath(ctx context.Context, id int64) (collect.Path, error)
 }
 
 // BMCs is the BMC side: what a BMC says to anyone, and who it is once signed in to.
@@ -123,7 +126,7 @@ type credential struct {
 type Plan struct {
 	in      model.ScanInput
 	targets []target
-	hops    []collect.Hop
+	path    collect.Path
 	ssh     *credential
 	bmc     *credential
 }
@@ -144,9 +147,11 @@ func (m *Manager) Plan(ctx context.Context, in model.ScanInput) (*Plan, error) {
 	limit := MaxAddresses
 	var err error
 	if in.AccessPathID != nil {
-		limit = MaxThrough
-		if p.hops, err = m.access.OpenPath(ctx, *in.AccessPathID); err != nil {
+		if p.path, err = m.access.OpenPath(ctx, *in.AccessPathID); err != nil {
 			return nil, &FieldError{"access_path_id", err}
+		}
+		if len(p.path.Hops) > 0 {
+			limit = MaxThrough
 		}
 	}
 	if p.targets, err = parse(in.Targets, limit); err != nil {
@@ -198,7 +203,7 @@ func (m *Manager) Start(ctx context.Context, p *Plan, userID *int64, actor strin
 		m.busy.Store(false)
 		return nil, err
 	}
-	v := &model.Scan{JobID: job, ScanInput: p.in, Via: collect.Chain(p.hops), Addresses: int64(len(p.targets))}
+	v := &model.Scan{JobID: job, ScanInput: p.in, Via: collect.Chain(p.path), Addresses: int64(len(p.targets))}
 	write := func(tx *sql.Tx) (*model.Scan, error) {
 		id, err := m.store.CreateScan(ctx, tx, v)
 		if err != nil {
@@ -257,9 +262,12 @@ type round struct {
 	job  *jobs.Job
 	ssh  *sshx.Collector
 	keys *collect.HostKeyStore
-	// dial goes through the jump hosts; nil without any.
+	// dial goes from the gateway and through the jump hosts; nil without any.
 	dial collect.Dialer
 	via  string
+	// denied is that the gateway does not go to an address, and open whether it went to any.
+	denied atomic.Pointer[collect.Error]
+	open   atomic.Bool
 
 	mu    sync.Mutex
 	finds []*model.ScanFind
@@ -268,16 +276,24 @@ type round struct {
 
 // run looks at every address, then signs in to what answered.
 func (m *Manager) run(ctx context.Context, j *jobs.Job, id int64, p *Plan) (any, error) {
-	r := &round{Manager: m, p: p, id: id, job: j, keys: collect.NewHostKeys(m.store), via: collect.Chain(p.hops)}
+	r := &round{Manager: m, p: p, id: id, job: j, keys: collect.NewHostKeys(m.store), via: collect.Chain(p.path)}
 	r.ssh = sshx.NewFor(slotsThrough, waitThrough)
 	defer r.ssh.Close()
 	// Whatever becomes of it, the pages see the last state.
 	defer m.events.Changed("scan", id)
-	if len(p.hops) > 0 {
-		if err := r.ssh.Reach(ctx, p.hops, r.keys); err != nil {
+	if len(p.path.Hops) > 0 {
+		if err := r.ssh.Reach(ctx, p.path, r.keys); err != nil {
 			return nil, err
 		}
-		r.dial = r.ssh.Dialer(p.hops, r.keys)
+	}
+	if r.dial = r.ssh.Dialer(p.path, r.keys); r.dial != nil && len(p.path.Hops) == 0 {
+		// Jump hosts bound this by themselves (NewFor).
+		from := r.dial
+		r.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(ctx, waitThrough)
+			defer cancel()
+			return from(ctx, network, address)
+		}
 	}
 	list, err := r.resolve(ctx)
 	if err != nil {
@@ -331,7 +347,12 @@ func (r *round) resolve(ctx context.Context) ([]target, error) {
 		}
 		nctx, cancel := context.WithTimeout(ctx, nameTime)
 		defer cancel()
-		got, err := r.lookup(nctx, t.name)
+		lookup := r.lookup
+		if g := r.p.path.Gateway; g != nil && len(r.p.path.Hops) == 0 && g.Lookup != nil {
+			// A name of that network is known there.
+			lookup = g.Lookup
+		}
+		got, err := lookup(nctx, t.name)
 		if err == nil && len(got) > 0 {
 			// IPv4 first: it is what a server room's machines are reached on when they have both.
 			t.addr = got[0].Unmap()
@@ -416,11 +437,7 @@ func each(ctx context.Context, some, n int, fn func(ctx context.Context, i int) 
 
 // lookAll looks at the addresses and stores what answered as it goes.
 func (r *round) lookAll(ctx context.Context, list []target) error {
-	some := atOnce
-	if r.dial != nil {
-		some = slotsThrough / 2
-	}
-	return each(ctx, some, len(list), func(ctx context.Context, i int) error {
+	err := each(ctx, r.some(atOnce, atOnceFrom), len(list), func(ctx context.Context, i int) error {
 		f, err := r.look(ctx, list[i])
 		if err != nil {
 			return err
@@ -437,6 +454,22 @@ func (r *round) lookAll(ctx context.Context, list []target) error {
 		r.job.Step(false)
 		return nil
 	})
+	if denied := r.denied.Load(); err == nil && denied != nil && !r.open.Load() {
+		// Nothing was found, and that is no news of the network.
+		return denied
+	}
+	return err
+}
+
+// some is how many are done at once: straight, from a gateway, or through jump hosts, which carry the fewest.
+func (r *round) some(straight, from int) int {
+	switch {
+	case len(r.p.path.Hops) > 0:
+		return slotsThrough / 2
+	case r.p.path.Gateway != nil:
+		return from
+	}
+	return straight
 }
 
 // tell has the pages read the scan again, once a second at most.
@@ -476,14 +509,24 @@ func (r *round) look(ctx context.Context, t target) (*model.ScanFind, error) {
 			}
 			r.door(address, func() { svc, bmcErr = r.bmcs.Look(ctx, r.bmcAddress(address), dial) })
 		})
-		if r.dial == nil {
+		if len(r.p.path.Hops) == 0 {
+			// UDP, which no jump host passes on.
 			wg.Go(func() { r.door(address, func() { ipmi = r.askIPMI(ctx, address) }) })
 		}
 	}
 	wg.Wait()
+	for _, err := range []*error{&sshErr, &bmcErr} {
+		var ce *collect.Error
+		if errors.As(*err, &ce) && ce.Class == collect.GatewayRefused {
+			// The gateway goes to some networks and not to itself: one address that is left out is no end of the scan.
+			r.denied.Store(ce)
+			return nil, ctx.Err()
+		}
+	}
 	if err := cmpErr(ctx.Err(), sshErr, bmcErr); err != nil {
 		return nil, err
 	}
+	r.open.Store(true)
 	f := &model.ScanFind{ScanID: r.id, Address: address, Name: t.name, MACs: model.Tags{}}
 	if srv != nil {
 		f.Banner = srv.Banner
@@ -545,7 +588,11 @@ func (r *round) bmcAddress(address string) string {
 
 // askIPMI tells whether a BMC answers IPMI at an address.
 func (r *round) askIPMI(ctx context.Context, address string) bool {
-	conn, err := (&net.Dialer{Timeout: wait}).DialContext(ctx, "udp", net.JoinHostPort(address, strconv.Itoa(r.ipmiPort)))
+	dial := r.dial
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: wait}).DialContext
+	}
+	conn, err := dial(ctx, "udp", net.JoinHostPort(address, strconv.Itoa(r.ipmiPort)))
 	if err != nil {
 		return false
 	}
@@ -565,8 +612,8 @@ func (r *round) called(ctx context.Context, address string) string {
 	return strings.TrimSuffix(names[0], ".")
 }
 
-// hostKeys checks the keys of the hosts looked at, as reached through the jump hosts.
-func (r *round) hostKeys() collect.HostKeys { return collect.KeysVia(r.keys, r.p.hops) }
+// hostKeys checks the keys of the hosts looked at, as reached on the path.
+func (r *round) hostKeys() collect.HostKeys { return collect.KeysVia(r.keys, r.p.path) }
 
 // signInAll signs in to what was found with the credentials that were picked, each machine once.
 func (r *round) signInAll(ctx context.Context) error {
@@ -607,11 +654,7 @@ func (r *round) signInAll(ctx context.Context) error {
 	}
 	r.events.Changed("scan", r.id)
 	commonFirst(list)
-	some := signInsAtOnce
-	if r.dial != nil {
-		some = slotsThrough / 2
-	}
-	return each(ctx, some, len(list), func(ctx context.Context, i int) error { return r.signIn(ctx, list[i]) })
+	return each(ctx, r.some(signInsAtOnce, signInsAtOnce), len(list), func(ctx context.Context, i int) error { return r.signIn(ctx, list[i]) })
 }
 
 // credential is the one picked for a find, nil when none was.
@@ -793,7 +836,7 @@ func (r *round) askSSH(ctx context.Context, f *model.ScanFind, c *credential) (*
 	if sudo == "" {
 		sudo = "none"
 	}
-	t := collect.SSHTarget{Name: f.Address, Address: f.Address, Port: int(f.Port), Hops: r.p.hops, Auth: c.auth, Sudo: sudo}
+	t := collect.SSHTarget{Name: f.Address, Address: f.Address, Port: int(f.Port), Gateway: r.p.path.Gateway, Hops: r.p.path.Hops, Auth: c.auth, Sudo: sudo}
 	return r.ssh.Identify(sctx, t, seenKey{keyType: f.KeyType, fingerprint: f.Fingerprint}, r.keys)
 }
 
@@ -804,6 +847,9 @@ func (r *round) askBMC(ctx context.Context, f *model.ScanFind, c *credential) (*
 	defer cancel()
 	t := collect.BMCTarget{Name: f.Address, Address: r.bmcAddress(f.Address), Protocol: "redfish", TLS: "pin",
 		Username: c.auth.Username, Password: c.auth.Password, Dial: r.dial, Pins: seenCert(f.Fingerprint)}
+	if len(r.p.path.Hops) == 0 {
+		t.Gateway = r.p.path.Gateway
+	}
 	if f.Redfish == "" {
 		t.Protocol, t.Address = "ipmi", net.JoinHostPort(f.Address, strconv.Itoa(r.ipmiPort))
 	}

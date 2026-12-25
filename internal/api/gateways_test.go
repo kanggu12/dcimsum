@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/kanggu12/dcimsum/internal/gateway"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -37,10 +38,10 @@ func (h *madeHub) Serve(_ context.Context, _ int64, _, from string, conn net.Con
 	}
 }
 
-func (h *madeHub) Drop(gateway int64) {
+func (h *madeHub) Drop(id int64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.dropped = append(h.dropped, gateway)
+	h.dropped = append(h.dropped, id)
 	for _, c := range h.links {
 		c.Close()
 	}
@@ -55,7 +56,7 @@ func (h *madeHub) count() int {
 // dialLink connects as a gateway does, and gives the status when it is refused.
 func (e *env) dialLink(token string) (*websocket.Conn, int) {
 	c, res, err := websocket.Dial(e.t.Context(), "ws"+strings.TrimPrefix(e.ts.URL, "http")+"/gateway/link", &websocket.DialOptions{
-		Subprotocols: []string{gatewayProtocol}, HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
+		Subprotocols: []string{gateway.Protocol}, HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
 	if err != nil {
 		if res == nil {
 			e.t.Fatal(err)
@@ -115,7 +116,7 @@ func TestGateways(t *testing.T) {
 		t.Fatal("somebody is connected")
 	}
 	c, status := e.dialLink(token)
-	if status != 101 || c.Subprotocol() != gatewayProtocol {
+	if status != 101 || c.Subprotocol() != gateway.Protocol {
 		t.Fatal(status)
 	}
 	for hub.count() == 0 {

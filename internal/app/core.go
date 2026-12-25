@@ -130,7 +130,14 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	}
 	secrets := b.secrets(log)
 	deps.Stores = secrets
-	collector, scans, stopCollect := startCollection(ctx, c, st, v, secrets, jm, ev, sc, world, log)
+	// Without collection nothing goes through a gateway, and none is taken.
+	var gates *hub
+	if !c.NoCollect {
+		if gates = newHub(st, ev, log); gates != nil {
+			deps.Gateways = gates
+		}
+	}
+	collector, scans, stopCollect := startCollection(ctx, c, st, v, secrets, jm, ev, sc, world, gates, log)
 	if collector != nil {
 		deps.Collector, deps.Scans = collector, scans
 	}
@@ -183,6 +190,9 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 		boxes.Stop()
 		stopClusters()
 		stopCollect()
+		if gates != nil {
+			gates.stop(until)
+		}
 		stopAlerts()
 		for _, over := range []chan struct{}{serial, backups} {
 			select {

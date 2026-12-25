@@ -1,0 +1,59 @@
+# A gateway of dcimsum as a systemd service, run by a system user of its own. "sudo dcimsum gateway
+# install --server URL --token-file FILE" puts it in place and starts it.
+#
+# Settings are DCIMSUM_GATEWAY_ variables in a drop-in made with `sudo systemctl edit
+# dcimsum-gateway`, such as Environment=DCIMSUM_GATEWAY_ALLOW=10.20.0.0/16.
+
+[Unit]
+Description=dcimsum gateway, a way to the devices of this network
+Documentation=https://github.com/kanggu12/dcimsum
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=dcimsum-gateway
+Group=dcimsum-gateway
+ExecStart=/usr/local/bin/dcimsum gateway
+Environment=DCIMSUM_DATA=/var/lib/dcimsum-gateway
+Environment=DCIMSUM_GATEWAY_TOKEN_FILE=/var/lib/dcimsum-gateway/token
+# systemd makes /var/lib/dcimsum-gateway for the user above, closed to others, and keeps it there.
+StateDirectory=dcimsum-gateway
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStopSec=15
+# It goes on trying by itself while the server is away, and ends only for what somebody has to put right.
+Restart=on-failure
+RestartSec=5
+# A connection to each device that is open, and a kept one to each server that is read.
+LimitNOFILE=65536
+
+# It only needs its data folder, the network and the files every program reads.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RemoveIPC=yes
+# AF_NETLINK is for asking the kernel for this machine's addresses, to which it does not connect.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# The calls that services make; any other fails with an error and does not end the program. The
+# group came with systemd 239: for an older one the install takes the line out.
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

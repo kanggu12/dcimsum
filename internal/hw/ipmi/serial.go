@@ -74,7 +74,7 @@ func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (c
 // signIn opens the session with the BMC that the port goes over.
 func (s *serial) signIn(ctx context.Context) (err error) {
 	// Most BMCs give the port to an administrator alone, as they come; some to an operator.
-	s.c, s.suite, err = s.r.connectOver(ctx, s.t, s.host, s.port, pacedDialer{got: s.got}, types.PrivilegeLevelAdministrator, types.PrivilegeLevelOperator)
+	s.c, s.suite, err = s.r.connectOver(ctx, s.t, s.host, s.port, pacedDialer{got: s.got, from: s.t.Gateway}, types.PrivilegeLevelAdministrator, types.PrivilegeLevelOperator)
 	return err
 }
 
@@ -775,14 +775,22 @@ func (s *serial) unstick(ctx context.Context, tick time.Duration) {
 }
 
 // pacedDialer makes the connections that a console runs over, and counts what they read in got.
-type pacedDialer struct{ got *meter }
+type pacedDialer struct {
+	got *meter
+	// from is the gateway they are made from, nil for here.
+	from *collect.Gateway
+}
 
 func (d pacedDialer) Dial(network, address string) (net.Conn, error) {
 	return d.DialContext(context.Background(), network, address)
 }
 
 func (d pacedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	c, err := (&net.Dialer{}).DialContext(ctx, network, address)
+	dial := (&net.Dialer{}).DialContext
+	if d.from != nil {
+		dial = d.from.Dial
+	}
+	c, err := dial(ctx, network, address)
 	if err != nil {
 		return nil, err
 	}

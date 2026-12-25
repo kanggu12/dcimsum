@@ -181,7 +181,7 @@ func notePower(ctx context.Context, tx *sql.Tx, runID, deviceID int64, obs *Obse
 // powerOrders is what orders from here mean for a device's faults: whether it is off on purpose,
 // whether it is starting because of one, and whether its BMC is.
 func powerOrders(ctx context.Context, q querier, deviceID int64) (off, starting, bmc bool, err error) {
-	since := model.Now() - startGrace
+	since := asOf(ctx) - startGrace
 	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM device_now WHERE device_id = ? AND turned_off_at IS NOT NULL),
 		EXISTS (SELECT 1 FROM power_actions WHERE device_id = ? AND action IN ('on', 'restart', 'force_restart')
 			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?)),

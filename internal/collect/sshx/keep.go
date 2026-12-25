@@ -60,7 +60,7 @@ func newKeeper() *keeper {
 // a changed credential the old connection is not found, and ends for want of use.
 func lineKey(t collect.SSHTarget) string {
 	hops := append(append([]collect.Hop{}, t.Hops...), collect.Hop{Address: t.Address, Port: t.Port, Auth: t.Auth})
-	return strconv.FormatInt(t.DeviceID, 10) + " " + chainKey(hops)
+	return strconv.FormatInt(t.DeviceID, 10) + " " + chainKey(collect.Path{Gateway: t.Gateway, Hops: hops})
 }
 
 // take gives the connection kept under key, out of the keeper: it is the caller's until it is put back.
@@ -179,7 +179,7 @@ func (c *Collector) fit(ctx context.Context, l *line, t collect.SSHTarget, keys 
 			return false
 		}
 	}
-	if yes, err := trusted(ctx, collect.KeysVia(keys, t.Hops), t.Address, t.Port, l.keyType, l.key); err != nil || !yes {
+	if yes, err := trusted(ctx, collect.KeysVia(keys, t.Path()), t.Address, t.Port, l.keyType, l.key); err != nil || !yes {
 		return false
 	}
 	// A machine that lost its power says nothing of it: without the question the run would wait for its whole time.

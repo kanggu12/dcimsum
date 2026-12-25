@@ -126,6 +126,8 @@ type Manager struct {
 	workload Workload
 	// stores read the secrets that are not kept here; nil where none are read.
 	stores Secrets
+	// gateways are those that ways begin at; nil where there are none.
+	gateways Gateways
 
 	sshLimit  *limiter
 	bmcLimit  *limiter
@@ -337,6 +339,13 @@ func (m *Manager) schedule(ctx context.Context) {
 	}
 	now := m.now()
 	news := m.newSecrets()
+	ways, err := m.waysOut(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			m.log.Error("reading which access paths begin at a gateway", "error", err)
+		}
+		return
+	}
 	for i := range devs {
 		d := &devs[i]
 		// A planned device is not there yet; a device with collection off is left alone.
@@ -344,21 +353,21 @@ func (m *Manager) schedule(ctx context.Context) {
 			continue
 		}
 		o := &d.Observed
-		if hasWay(d, SourceSSH) {
+		if hasWay(d, SourceSSH) && ways.open(d, SourceSSH) {
 			k := runKey{d.ID, SourceSSH}
 			// A refused sign-in is not tried again every few minutes: three of them pause the
 			// credential on the device until a person asks, and a sign-in server that was away
 			// for a quarter of an hour would have paused every device.
 			// Unless the password was changed since: then it is another one that is tried.
 			last, full := news.since(ctx, d, o.LastSSHError, o.LastSSHAt, "ssh"), news.since(ctx, d, o.LastSSHFullError, o.LastSSHFullAt, "ssh")
-			if m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, m.interval(d, SettingSSHInterval, DefaultSSHInterval), now) {
+			if every := m.interval(d, SettingSSHInterval, DefaultSSHInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, every, now) {
 				m.launch(ctx, d.ID, SourceSSH, Full, now)
-			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && !needsPerson(last) && last != AuthFailed &&
+			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !needsPerson(last) && last != AuthFailed &&
 				m.due(k, o.LastSSHAt, soon(d, o.LastSSH, every), now) {
 				m.launch(ctx, d.ID, SourceSSH, Status, now)
 			}
 		}
-		if hasWay(d, SourceBMC) && m.bmc != nil {
+		if hasWay(d, SourceBMC) && m.bmc != nil && ways.open(d, SourceBMC) {
 			k := runKey{d.ID, SourceBMC}
 			class := o.LastBMCFullError
 			if o.LastBMC != OutcomeFailed && class == AuthFailed {
@@ -370,18 +379,18 @@ func (m *Manager) schedule(ctx context.Context) {
 			if at := turned[d.ID]; o.LastBMCFullAt != nil && at > *o.LastBMCFullAt {
 				every = min(every, healthSettles)
 			}
-			if m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) {
+			if ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) {
 				m.launch(ctx, d.ID, SourceBMC, Full, now)
-			} else if !needsPerson(o.LastBMCError) && m.due(k, o.LastBMCAt, m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval), now) {
+			} else if every := m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval); ways.turn(d, k, false, every, now) && !needsPerson(o.LastBMCError) && m.due(k, o.LastBMCAt, every, now) {
 				m.launch(ctx, d.ID, SourceBMC, Status, now)
 			}
 		}
-		if hasWay(d, SourceSNMP) && m.snmp != nil {
+		if hasWay(d, SourceSNMP) && m.snmp != nil && ways.open(d, SourceSNMP) {
 			k := runKey{d.ID, SourceSNMP}
 			last, full := news.since(ctx, d, o.LastSNMPError, o.LastSNMPAt, "snmp"), news.since(ctx, d, o.LastSNMPFullError, o.LastSNMPFullAt, "snmp")
-			if m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval), now) {
+			if every := m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, every, now) {
 				m.launch(ctx, d.ID, SourceSNMP, Full, now)
-			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && !needsPerson(last) && last != AuthFailed &&
+			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !needsPerson(last) && last != AuthFailed &&
 				m.due(k, o.LastSNMPAt, soon(d, o.LastSNMP, every), now) {
 				m.launch(ctx, d.ID, SourceSNMP, Status, now)
 			}
@@ -444,7 +453,7 @@ func (n *newSecrets) since(ctx context.Context, d *model.Device, class string, a
 // half hour.
 func needsPerson(class string) bool {
 	switch class {
-	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported, NoUDP:
+	case NotConfigured, ReachUnconfirmed, HostKeyChanged, TLSPinChanged, Unsupported, NoUDP, GatewayRefused:
 		return true
 	}
 	return false
@@ -803,6 +812,9 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	default:
 		out = m.runBMC(ctx, w, scope, jobID, manual)
 	}
+	if w.gateway != nil && m.gateways != nil && out != OutcomeSkipped {
+		m.gateways.Did(w.gateway.ID, Side{id, source})
+	}
 	if scope == Status && (out == OutcomeOK || out == OutcomePartial) {
 		// Of one that did not answer it says how long was waited, and not how hard it works.
 		took := time.Since(began)
@@ -1002,7 +1014,7 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 	if m.events != nil {
 		m.events.Changed("device", device)
 	}
-	if werr == nil {
+	if werr == nil && class != GatewayOffline {
 		m.wake(ctx, device, source, obs, outcome, class)
 	}
 	return outcome
@@ -1080,11 +1092,15 @@ func (m *Manager) runSSH(ctx context.Context, w *way, scope Scope, jobID *int64,
 	}
 	rctx, cancel := m.budget(ctx)
 	var res *Result
+	lost := w.watch()
 	cerr := m.guard(d.ID, func() (err error) {
 		res, err = m.ssh.Collect(rctx, t.target, m.keys)
 		return err
 	})
 	cancel()
+	if cerr = lost(cerr); jobID == nil && res == nil && ClassOf(cerr) == GatewayOffline {
+		return m.unmade(ctx, runID, k)
+	}
 	if res != nil && t.target.NoWatts {
 		// Not asked for, and so not gone.
 		delete(res.Missing, "system.power_watts")
@@ -1127,11 +1143,15 @@ func (m *Manager) runSNMP(ctx context.Context, w *way, scope Scope, jobID *int64
 	t.Scope = scope
 	rctx, cancel := m.budget(ctx)
 	var res *Result
+	lost := w.watch()
 	cerr := m.guard(d.ID, func() (err error) {
 		res, err = m.snmp.Read(rctx, t)
 		return err
 	})
 	cancel()
+	if cerr = lost(cerr); jobID == nil && res == nil && ClassOf(cerr) == GatewayOffline {
+		return m.unmade(ctx, runID, runKey{d.ID, SourceSNMP})
+	}
 	m.rates(runKey{d.ID, SourceSNMP}, res)
 	outcome, obs := Judge(res, cerr, SourceSNMP, scope == Status)
 	if res != nil && res.Counters != nil && res.Facts["net.traffic"] == nil {
@@ -1159,13 +1179,16 @@ func (m *Manager) known(k runKey) (counters, unfinished bool) {
 
 // rates works out how busy a device was since the run before this one, in place of the one second
 // the run itself could watch, and keeps its counters for the next.
-func (m *Manager) rates(device runKey, res *Result) {
+func (m *Manager) rates(device runKey, res *Result) { m.ratesAt(device, res, m.now()) }
+
+// ratesAt is rates for a run that ended at a time.
+func (m *Manager) ratesAt(device runKey, res *Result, at time.Time) {
 	if res == nil || res.Counters == nil {
 		return
 	}
 	m.mu.Lock()
 	last := m.counters[device]
-	m.counters[device], m.countedAt[device] = res.Counters, m.now()
+	m.counters[device], m.countedAt[device] = res.Counters, at
 	m.mu.Unlock()
 	if last == nil {
 		return
@@ -1255,11 +1278,15 @@ func (m *Manager) runBMC(ctx context.Context, w *way, scope Scope, jobID *int64,
 	rctx, cancel := m.budget(ctx)
 	var got string
 	var res *Result
+	lost := w.watch()
 	err := m.guard(d.ID, func() (err error) {
 		got, res, err = m.bmc.Read(rctx, t.target, scope)
 		return err
 	})
 	cancel()
+	if err = lost(err); jobID == nil && res == nil && ClassOf(err) == GatewayOffline {
+		return m.unmade(ctx, runID, runKey{d.ID, SourceBMC})
+	}
 	if source == "" {
 		source = sourceOr(got)
 		if !open(source) {

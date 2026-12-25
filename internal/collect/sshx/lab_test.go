@@ -171,11 +171,11 @@ func labPhase1(t *testing.T, l lab) {
 	// which machine it is, as root where the account may.
 	t.Run("look and identify", func(t *testing.T) {
 		hops := []collect.Hop{l.jumpHop()}
-		srv, err := Look(labCtx(t), c.Dialer(hops, tr), l.target, 22, nil, 3*time.Second)
+		srv, err := Look(labCtx(t), c.Dialer(collect.Path{Hops: hops}, tr), l.target, 22, nil, 3*time.Second)
 		if err != nil || srv == nil || !strings.HasPrefix(srv.Banner, "SSH-2.0-OpenSSH") || len(srv.Key) == 0 {
 			t.Fatalf("%+v, %v", srv, err)
 		}
-		if srv, err := Look(labCtx(t), c.Dialer(hops, tr), l.target, 2222, nil, 3*time.Second); srv != nil || err != nil {
+		if srv, err := Look(labCtx(t), c.Dialer(collect.Path{Hops: hops}, tr), l.target, 2222, nil, 3*time.Second); srv != nil || err != nil {
 			t.Fatalf("a port nothing listens on: %+v, %v", srv, err)
 		}
 		for user, sudo := range map[string]string{"probe-none": "none", "probe-nopw": "nopasswd", "probe-pw": "password"} {

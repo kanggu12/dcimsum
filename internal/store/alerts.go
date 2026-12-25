@@ -443,6 +443,23 @@ func channelScope(c *model.AlertChannel) (string, []any) {
 	return strings.Join(conds, " AND "), args
 }
 
+// HoldAlerts has nothing told of the devices that f gives, for as long as it gives them: what a gateway read of them
+// while it was cut off is being stored, and until the last of it is there the faults are those of a time that is over.
+func (s *Store) HoldAlerts(f func() []int64) { s.held.Store(&f) }
+
+// notHeld is the SQL that leaves them out, with its AND, and empty where there are none.
+func (s *Store) notHeld() string {
+	f := s.held.Load()
+	if f == nil {
+		return ""
+	}
+	ids := (*f)()
+	if len(ids) == 0 {
+		return ""
+	}
+	return " AND ifnull(i.device_id, 0) NOT IN (" + inList(ids) + ")"
+}
+
 // channelRule is the SQL for the open faults a channel tells of now, by its rules: those it is for, that last long
 // enough and are not in a quiet time.
 func channelRule(c *model.AlertChannel, now model.Millis) (string, []any) {
@@ -487,6 +504,8 @@ func (s *Store) AlertsDue(ctx context.Context, q querier, c *model.AlertChannel,
 			and = " AND i.level = 'critical'"
 		}
 	}
+	held := s.notHeld()
+	and += held
 	rule, args := channelRule(c, now)
 	const told = " LEFT JOIN alert_told t ON t.channel_id = ? AND t.issue_id = i.id"
 	// What there is to say to a ticket that takes nothing waits for its next turn.
@@ -526,9 +545,9 @@ func (s *Store) AlertsDue(ctx context.Context, q querier, c *model.AlertChannel,
 	}
 	if c.TellEnded {
 		// The end of what is in a quiet time is told after it.
-		at := ""
-		if and != "" {
-			at = " AND t.level = 'critical'"
+		at := held
+		if and != held {
+			at += " AND t.level = 'critical'"
 		}
 		args := []any{now, now, c.ID, now, now}
 		if model.OpensTickets(c.Kind) {

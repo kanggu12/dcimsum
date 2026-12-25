@@ -226,7 +226,7 @@ func TestPublicOperationsAreExactlyListed(t *testing.T) {
 		}
 	}
 	slices.Sort(open)
-	want := []string{"finishOpenID", "finishSAML", "getHealth", "getInfo", "getSAMLMetadata", "getSetup", "login", "readCalendar", "setupAdmin", "startOpenID", "startSAML", "takeSAML"}
+	want := []string{"finishOpenID", "finishSAML", "getHealth", "getInfo", "getSAMLMetadata", "getSetup", "linkGateway", "login", "readCalendar", "setupAdmin", "startOpenID", "startSAML", "takeSAML"}
 	if !slices.Equal(open, want) {
 		t.Fatalf("public operations are %v, want %v", open, want)
 	}

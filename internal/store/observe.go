@@ -120,6 +120,12 @@ func (s *Store) StartRun(ctx context.Context, tx *sql.Tx, deviceID int64, source
 // wayOf is the SQL for the way a run was made by: ssh, snmp, or bmc for Redfish and IPMI both.
 const wayOf = "CASE source WHEN 'ssh' THEN 'ssh' WHEN 'snmp' THEN 'snmp' ELSE 'bmc' END"
 
+// DropRun takes back a run that was never made, as the way to the device was cut.
+func (s *Store) DropRun(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM runs WHERE id = ? AND finished_at IS NULL", id)
+	return err
+}
+
 // runsOf is the SQL that keeps the runs of one way, empty for a word that is none. It names the
 // sources, so that the index of runs by source answers it.
 func runsOf(way string) string {
@@ -209,18 +215,29 @@ type Observation struct {
 // of the device is worked out again. A run that failed outright passes no observation and leaves
 // the facts as they were.
 func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64, source string, obs *Observation, outcome, errClass, errDetail string, durationMS int64) error {
-	now := model.Now()
-	sudo := false
+	return s.finishRun(ctx, tx, runID, deviceID, source, obs, outcome, errClass, errDetail, durationMS, model.Now())
+}
+
+// endRun closes the row of a run.
+func endRun(ctx context.Context, tx *sql.Tx, runID int64, sudo bool, outcome, errClass, errDetail string, durationMS int64, now model.Millis) error {
+	_, err := tx.ExecContext(ctx, `UPDATE runs SET finished_at = ?, outcome = ?, error_class = ?, error_detail = ?, sudo_used = ?, duration_ms = ? WHERE id = ?`,
+		now, outcome, errClass, truncate(errDetail, 2000), sudo, durationMS, runID)
+	return err
+}
+
+// finishRun is FinishRun of a run that ended at a time.
+func (s *Store) finishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64, source string, obs *Observation, outcome, errClass, errDetail string, durationMS int64, now model.Millis) error {
 	if obs != nil {
-		sudo = obs.SudoUsed
 		if err := s.saveObservation(ctx, tx, runID, deviceID, source, obs, now); err != nil {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE runs SET finished_at = ?, outcome = ?, error_class = ?, error_detail = ?, sudo_used = ?, duration_ms = ? WHERE id = ?`,
-		now, outcome, errClass, truncate(errDetail, 2000), sudo, durationMS, runID)
-	if err != nil {
+	if err := endRun(ctx, tx, runID, obs != nil && obs.SudoUsed, outcome, errClass, errDetail, durationMS, now); err != nil {
 		return err
+	}
+	if obs == nil && errClass == "gateway_offline" {
+		// The way to the device begins at a gateway that is away: how it was read last stays.
+		return nil
 	}
 	// When this side answered last before now, which its being up is held against.
 	var seen sql.NullInt64
@@ -969,7 +986,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM drift_items WHERE device_id = ?", deviceID); err != nil {
 		return err
 	}
-	now := model.Now()
+	now := asOf(ctx)
 	b := batch{tx: tx, into: "INSERT INTO drift_items (device_id, kind, field, recorded, observed, peer_id, since)", after: " ON CONFLICT DO NOTHING"}
 	for _, it := range items {
 		at, ok := since[[2]string{it.Kind, it.Field}]

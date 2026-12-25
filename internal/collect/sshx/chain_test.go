@@ -184,7 +184,7 @@ func TestSlowForwardKeepsTheChain(t *testing.T) {
 	// A is running its probe through the chain by now.
 	time.Sleep(500 * time.Millisecond)
 	// The BMC side dials the dead address through the same chain, then the SSH side does.
-	conn, errB := c.Dialer(hops, newTrust())(ctx(t), "tcp", "127.0.0.1:1")
+	conn, errB := c.Dialer(collect.Path{Hops: hops}, newTrust())(ctx(t), "tcp", "127.0.0.1:1")
 	if conn != nil {
 		conn.Close()
 	}

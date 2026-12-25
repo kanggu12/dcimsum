@@ -145,7 +145,8 @@ func (f *Flags) SetEnv(env []string) error {
 			continue
 		}
 		if !known[name] {
-			if elsewhere[name] {
+			// Those of a gateway (dcimsum gateway), which may run on the same machine.
+			if elsewhere[name] || strings.HasPrefix(name, "GATEWAY_") {
 				continue
 			}
 			return fmt.Errorf("%s is not a setting dcimsum knows (known: %s)", k, strings.Join(envNames(f.fs), ", "))

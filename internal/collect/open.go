@@ -20,11 +20,11 @@ func (m *Manager) OpenCredential(ctx context.Context, id int64, kinds ...string)
 	return c, a, err
 }
 
-// OpenPath reads the hosts of an access path with how to sign in to each.
-func (m *Manager) OpenPath(ctx context.Context, id int64) (hops []Hop, err error) {
+// OpenPath reads an access path with how to sign in to each of its hosts.
+func (m *Manager) OpenPath(ctx context.Context, id int64) (p Path, err error) {
 	err = m.atOnce(ctx, func(q store.Querier) (err error) {
-		hops, _, err = m.hops(ctx, q, id)
+		p, _, err = m.path(ctx, q, id)
 		return err
 	})
-	return hops, err
+	return p, err
 }

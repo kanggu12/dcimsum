@@ -23,13 +23,13 @@ const (
 	SerialSSH = "ssh"
 )
 
-// SerialWay is the way to a device's serial port: the one asked for, or IPMI where the BMC is reached
-// straight and SSH where there is a host in front of it.
+// SerialWay is the way to a device's serial port: the one asked for, or SSH where there is a jump host in front of the
+// BMC, and IPMI where there is none.
 func SerialWay(d *model.Device, asked string) string {
 	switch {
 	case asked != "":
 		return asked
-	case d.BMCAccessPathID != nil:
+	case d.BMCBehindHosts:
 		return SerialSSH
 	}
 	return SerialIPMI

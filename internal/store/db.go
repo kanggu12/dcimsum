@@ -87,6 +87,8 @@ type Store struct {
 	// since the last look may have added some.
 	series    sync.Map
 	newSeries atomic.Bool
+	// held gives the devices of which nothing is told for a while (HoldAlerts).
+	held atomic.Pointer[func() []int64]
 	// onLeft and left are for what goes with a device that is deleted (leaving.go).
 	onLeft func(ctx context.Context, tx *sql.Tx, list []Left) error
 	leftMu sync.Mutex

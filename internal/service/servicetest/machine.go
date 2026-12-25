@@ -36,9 +36,14 @@ type Machine struct {
 	// Asked is the URL whose health was asked for last.
 	Asked string
 
-	t       testing.TB
+	t testing.TB
+	// enabled and state are of the server, and gateway of the gateway's service, which may be there beside it.
 	enabled bool
 	state   string
+	gateway struct {
+		enabled bool
+		state   string
+	}
 }
 
 // pid is the process the server gets.
@@ -48,6 +53,7 @@ const pid = "4242"
 func New(t testing.TB) *Machine {
 	t.Helper()
 	m := &Machine{t: t, Systemd: "255", Users: map[string]bool{}, Groups: map[string]bool{}, Fails: map[string]string{}, Taken: map[string]error{}, state: "inactive"}
+	m.gateway.state = "inactive"
 	m.System = &service.System{Root: t.TempDir(), UID: 0, Run: m.run, Wait: 300 * time.Millisecond, Every: 10 * time.Millisecond, Out: &m.Said,
 		Free: func(addr string) error { return m.Taken[addr] },
 		Answers: func(url string) error {
@@ -147,7 +153,7 @@ func (m *Machine) run(name string, args ...string) (string, error) {
 		m.Users[last] = true
 	case "install":
 		return "", os.MkdirAll(m.Path(last), 0o700)
-	case "chgrp", "chmod":
+	case "chgrp", "chmod", "chown":
 	case "journalctl":
 		return m.Journal, nil
 	case "systemctl":
@@ -160,6 +166,9 @@ func (m *Machine) run(name string, args ...string) (string, error) {
 
 // systemctl is systemd as far as one service goes.
 func (m *Machine) systemctl(args []string) (string, error) {
+	if len(args) > 1 && args[1] == "dcimsum-gateway.service" {
+		return m.ofGateway(args[0])
+	}
 	switch args[0] {
 	case "--version":
 		return "systemd " + m.Systemd + " (" + m.Systemd + ".4-1)\n+PAM +AUDIT\n", nil
@@ -186,6 +195,31 @@ func (m *Machine) systemctl(args []string) (string, error) {
 	case "daemon-reload", "reset-failed":
 	default:
 		return "", fmt.Errorf("unknown command verb %s", args[0])
+	}
+	return "", nil
+}
+
+// ofGateway is systemctl for the service of the gateway.
+func (m *Machine) ofGateway(verb string) (string, error) {
+	g := &m.gateway
+	switch verb {
+	case "show":
+		if g.state == "active" {
+			return "MainPID=4343\nActiveState=active\nSubState=running\n", nil
+		}
+		sub := map[string]string{"inactive": "dead", "failed": "failed", "activating": "auto-restart"}[g.state]
+		return "MainPID=0\nActiveState=" + g.state + "\nSubState=" + sub + "\n", nil
+	case "enable", "disable":
+		g.enabled = verb == "enable"
+	case "stop":
+		g.state = "inactive"
+	case "restart":
+		if g.state = "active"; m.Dies {
+			g.state = "activating"
+		}
+	case "reset-failed":
+	default:
+		return "", fmt.Errorf("unknown command verb %s", verb)
 	}
 	return "", nil
 }
@@ -226,3 +260,7 @@ func (m *Machine) start() {
 // Active is whether the service runs, and Enabled whether it starts with the machine.
 func (m *Machine) Active() bool  { return m.state == "active" }
 func (m *Machine) Enabled() bool { return m.enabled }
+
+// GatewayActive and GatewayEnabled are the same of the gateway's service.
+func (m *Machine) GatewayActive() bool  { return m.gateway.state == "active" }
+func (m *Machine) GatewayEnabled() bool { return m.gateway.enabled }

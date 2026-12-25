@@ -8,7 +8,6 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/health"
@@ -160,7 +159,7 @@ func (o *openIssue) same(i *health.Issue) bool {
 // recomputeIssues finds a device's faults again, opens the new ones and closes those that are
 // gone.
 func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
-	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]string{}, Silent: map[string]bool{}, Now: time.Now()}
+	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]string{}, Silent: map[string]bool{}, Now: asOf(ctx).Time()}
 	var host, bmcAddr, snmpAddr sql.NullString
 	var bmcProto string
 	var snmp bool
@@ -316,7 +315,7 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 			return err
 		}
 	}
-	return saveIssues(ctx, tx, place{device: deviceID}, open, health.Check(in), model.Now())
+	return saveIssues(ctx, tx, place{device: deviceID}, open, health.Check(in), asOf(ctx))
 }
 
 // place is what an issue is of: one of the three, or with none of them the installation.

@@ -480,7 +480,7 @@ const logSpan = 24 * hourMS
 // hardwareLog are the errors in the logs of a device that somebody has to look at, of the last day.
 func hardwareLog(ctx context.Context, tx *sql.Tx, deviceID int64) ([]health.LogLine, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT source, kind, part, level, message FROM device_events WHERE device_id = ? AND at >= ?
-		AND fault = 1 ORDER BY at DESC, id DESC LIMIT 500`, deviceID, model.Now()-logSpan)
+		AND fault = 1 ORDER BY at DESC, id DESC LIMIT 500`, deviceID, asOf(ctx)-logSpan)
 	if err != nil {
 		return nil, err
 	}

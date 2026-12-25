@@ -4027,6 +4027,10 @@
             "description": "The failure in the words of the system or the jump host.",
             "type": "string"
           },
+          "gateway": {
+            "description": "The gateway it was opened from, empty for this server.",
+            "type": "string"
+          },
           "says": {
             "description": "What an SSH server calls itself.",
             "type": "string"
@@ -4050,7 +4054,9 @@
               "no_route",
               "no_name",
               "jump_host",
-              "udp_through_jump_host"
+              "udp_through_jump_host",
+              "gateway_offline",
+              "gateway_refused"
             ],
             "type": "string"
           },
@@ -4070,6 +4076,7 @@
         "required": [
           "source",
           "address",
+          "gateway",
           "via",
           "state",
           "took_ms"
@@ -5120,6 +5127,10 @@
               "null"
             ]
           },
+          "bmc_behind_hosts": {
+            "description": "Whether there are jump hosts on the way to the BMC, which pass on no UDP: IPMI and its serial console are not reached then.",
+            "type": "boolean"
+          },
           "bmc_protocol": {
             "default": "auto",
             "enum": [
@@ -5539,6 +5550,7 @@
           "room_name",
           "access_path_name",
           "bmc_access_path_name",
+          "bmc_behind_hosts",
           "gateways",
           "observed",
           "drift_count",

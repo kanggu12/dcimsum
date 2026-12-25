@@ -89,9 +89,9 @@ func (l *list) render() (string, error) {
 			return "", err
 		}
 		raw = squeeze(raw)
-		// 300 bytes are left for the end. The first row goes in whatever its size, or the next
-		// call would stop at it again.
-		if kept > 0 && b.Len()+len(raw)+300 > maxAnswer {
+		// Room is left for the end, which names what makes the list smaller: for a list of the API that is every
+		// parameter it has. The first row goes in whatever its size, or the next call would stop at it again.
+		if kept > 0 && b.Len()+len(raw)+200+len(l.narrow) > maxAnswer {
 			break
 		}
 		if kept > 0 {

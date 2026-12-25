@@ -494,6 +494,9 @@ type Device struct {
 	AccessPathName string `db:"-" json:"access_path_name"`
 	// BMCAccessPathName names bmc_access_path_id's path, empty when the BMC is reached straight.
 	BMCAccessPathName string `db:"-" json:"bmc_access_path_name"`
+	// BMCBehindHosts says whether there are jump hosts on that path. One that begins at a gateway and has none passes on
+	// UDP as well.
+	BMCBehindHosts bool `db:"-" json:"bmc_behind_hosts" doc:"Whether there are jump hosts on the way to the BMC, which pass on no UDP: IPMI and its serial console are not reached then."`
 	// Gateways are those that its paths begin at.
 	Gateways   []GatewayRef `db:"-" json:"gateways" nullable:"false" doc:"The gateways that it is reached through, the one to its own address first. While one is not connected, the device is not read through it, and nothing of that counts as a failure of the device."`
 	Observed   Glance       `db:"-" json:"observed"`

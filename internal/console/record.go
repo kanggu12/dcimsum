@@ -106,8 +106,11 @@ func pauseAfter(err error, n int) time.Duration {
 			return 20 * time.Second
 		}
 		return 5 * time.Minute
-	case collect.AuthFailed, collect.Permission, collect.Paused, collect.HostKeyChanged, collect.NotConfigured, collect.SerialUnknown, collect.Unsupported, collect.ReachUnconfirmed:
+	case collect.AuthFailed, collect.Permission, collect.Paused, collect.HostKeyChanged, collect.NotConfigured, collect.SerialUnknown, collect.Unsupported, collect.ReachUnconfirmed, collect.GatewayRefused:
 		return 10 * time.Minute
+	case collect.GatewayOffline:
+		// The BMC is not asked at all, and what a machine prints as it starts is not to be missed for long.
+		return 10 * time.Second
 	}
 	return min(time.Duration(n)*time.Minute, 10*time.Minute)
 }

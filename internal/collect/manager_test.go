@@ -60,9 +60,9 @@ func (f *fakeSSH) ForgetFailures() {
 	f.mu.Unlock()
 }
 
-func (f *fakeSSH) Dialer(hops []Hop, _ HostKeys) Dialer {
+func (f *fakeSSH) Dialer(p Path, _ HostKeys) Dialer {
 	f.mu.Lock()
-	f.dialHops = append(f.dialHops, hops)
+	f.dialHops = append(f.dialHops, p.Hops)
 	f.mu.Unlock()
 	return func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("not in tests") }
 }

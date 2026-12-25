@@ -21,7 +21,7 @@ import (
 // startCollection starts collecting from devices on the schedule and returns what the API starts
 // collections with, what it looks for machines with, and a function that stops it and waits for the runs it started.
 func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, secrets *secretstore.Keeper, jm *jobs.Manager,
-	ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (api.Collector, *discover.Manager, func()) {
+	ev *events.Broker, sc *settings.Cache, world *example.World, gates *hub, log *slog.Logger) (api.Collector, *discover.Manager, func()) {
 	// --no-collect: nothing is collected, on the schedule or by hand. A copy of a database
 	// opened to look at must not reach out to the devices it lists.
 	if c.NoCollect {
@@ -29,6 +29,10 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 		return nil, nil, func() {}
 	}
 	m, scans := newCollector(st, v, secrets, jm, ev, sc, world, log)
+	if gates != nil {
+		m.SetGateways(gates)
+		gates.start(ctx, st, m)
+	}
 	if secrets != nil {
 		secrets.Start(ctx)
 	}

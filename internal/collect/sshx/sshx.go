@@ -103,11 +103,14 @@ func (c *Collector) ForgetFailures() {
 }
 
 // Dialer opens TCP connections through hosts, sharing the chain with the collection runs. Each
-// connection holds one of the chain's slots until it is closed. With no hosts it is nil, which
-// the BMC side takes as a plain dial.
-func (c *Collector) Dialer(hops []collect.Hop, keys collect.HostKeys) collect.Dialer {
-	if len(hops) == 0 {
+// connection holds one of the chain's slots until it is closed. With no hosts it is that of the
+// gateway, which opens UDP too, or nil, which the BMC side takes as a plain dial.
+func (c *Collector) Dialer(p collect.Path, keys collect.HostKeys) collect.Dialer {
+	if p.Straight() {
 		return nil
+	}
+	if len(p.Hops) == 0 {
+		return p.Gateway.Dial
 	}
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		switch network {
@@ -116,7 +119,7 @@ func (c *Collector) Dialer(hops []collect.Hop, keys collect.HostKeys) collect.Di
 			// An SSH host forwards TCP only; IPMI over UDP cannot go this way.
 			return nil, collect.Errorf(collect.Unsupported, "%s cannot go through a jump host", network)
 		}
-		return c.pool.dialThrough(ctx, hops, keys, address)
+		return c.pool.dialThrough(ctx, p, keys, address)
 	}
 }
 

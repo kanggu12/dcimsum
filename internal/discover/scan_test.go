@@ -11,7 +11,9 @@ import (
 	"net/netip"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,6 +44,8 @@ type lab struct {
 	v   *vault.Vault
 	j   *jobs.Manager
 	m   *Manager
+	// access is what the scans have their credentials and paths from.
+	access *collect.Manager
 }
 
 func newLab(t *testing.T) *lab {
@@ -67,7 +71,7 @@ func newLab(t *testing.T) *lab {
 	t.Cleanup(func() { j.Shutdown(context.Background()) })
 	reader := hw.NewReader(quiet)
 	access := collect.New(s, v, j, ev, sshx.New(), reader, func(_ string, def int) int { return def })
-	l := &lab{t: t, ctx: ctx, s: s, v: v, j: j, m: New(s, j, ev, access, reader, quiet)}
+	l := &lab{t: t, ctx: ctx, s: s, v: v, j: j, m: New(s, j, ev, access, reader, quiet), access: access}
 	l.m.redfishPort, l.m.ipmiPort = redfishPort, ipmiPort
 	l.m.reverse = func(context.Context, string) ([]string, error) { return nil, nil }
 	l.m.lookup = func(_ context.Context, name string) ([]netip.Addr, error) {
@@ -340,6 +344,97 @@ func TestThroughAJumpHost(t *testing.T) {
 	}
 	if n := jump.Tries(); len(n) > 3 {
 		t.Errorf("the jump host was offered %d passwords", len(n))
+	}
+}
+
+// gateway is one that stands on this machine, and goes to all addresses but one.
+type gateway struct {
+	mu    sync.Mutex
+	dials map[string]int
+	only  string
+	gone  bool
+}
+
+func (g *gateway) Gateway(id int64, name string) *collect.Gateway {
+	return &collect.Gateway{ID: id, Name: name,
+		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			host, _, _ := net.SplitHostPort(address)
+			g.mu.Lock()
+			g.dials[network+" "+host]++
+			gone, no := g.gone, host == "127.0.1.9" || g.only != "" && host != g.only
+			g.mu.Unlock()
+			switch {
+			case gone:
+				return nil, collect.Errorf(collect.GatewayOffline, "the gateway %s is not connected", name)
+			case no:
+				return nil, collect.Errorf(collect.GatewayRefused, "the gateway %s does not go to %s", name, host)
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		},
+		Lookup: func(_ context.Context, name string) ([]netip.Addr, error) {
+			if name == "cn01" {
+				return []netip.Addr{netip.MustParseAddr("127.0.1.1")}, nil
+			}
+			return nil, &net.DNSError{Name: name, IsNotFound: true}
+		}}
+}
+func (g *gateway) Linked(int64) (bool, time.Time, time.Duration) { return !g.gone, time.Time{}, 0 }
+func (g *gateway) Filling(int64, collect.Side) bool              { return false }
+func (g *gateway) Did(int64, collect.Side)                       {}
+
+// Another network is looked at from the gateway that stands in it: its names, its IPMI, and what the gateway goes to.
+func TestFromAGateway(t *testing.T) {
+	l := newLab(t)
+	g := &gateway{dials: map[string]int{}}
+	l.access.SetGateways(g)
+	l.ssh("127.0.1.1", pretend.Machine{Hostname: "cn01", Serial: "S1", User: "root", Password: "right"})
+	l.redfish("127.0.1.2", pretend.Machine{Serial: "S1", User: "admin", Password: "right"})
+	l.up(pretend.IPMI("127.0.1.3:20623"))
+	l.ssh("127.0.1.9", pretend.Machine{Hostname: "not-to-be-seen"})
+	var id, path int64
+	l.write(func(tx *sql.Tx) (err error) {
+		if id, err = l.s.CreateGateway(l.ctx, tx, &model.GatewayInput{Name: "Busan"}); err != nil {
+			return err
+		}
+		path, err = l.s.CreateAccessPath(l.ctx, tx, &model.AccessPathInput{Name: "by Busan", GatewayID: &id})
+		return err
+	})
+	in := model.ScanInput{Targets: "cn01 127.0.1.2-9", AccessPathID: &path, BMC: true, SSH: true,
+		SSHCredentialID: l.cred("os", "ssh_password", "root", "right"), BMCCredentialID: l.cred("board", "bmc", "admin", "right")}
+	r := l.scan(in)
+	if r.Scan.State != "done" || r.Scan.Via != "gateway:"+strconv.FormatInt(id, 10) || len(r.Scan.Unresolved) != 0 {
+		t.Fatalf("%+v", r.Scan)
+	}
+	if one := at(t, r, "127.0.1.1"); one.SignIn != model.SignInOK || one.Hostname != "cn01" {
+		t.Errorf("%+v", one)
+	}
+	if one := at(t, r, "127.0.1.2"); one.SignIn != model.SignInOK {
+		t.Errorf("%+v", one)
+	}
+	if one := at(t, r, "127.0.1.3"); !one.IPMI {
+		t.Errorf("%+v", one)
+	}
+	if len(r.Machines) != 2 {
+		t.Errorf("%d machines", len(r.Machines))
+	}
+	if g.dials["udp 127.0.1.3"] == 0 || g.dials["tcp 127.0.1.1"] < 2 {
+		t.Errorf("not from the gateway: %v", g.dials)
+	}
+	// More addresses than jump hosts carry, as there is no such limit here.
+	if _, err := l.m.Plan(l.ctx, model.ScanInput{Targets: "10.0.0.0/20", SSHPort: sshPort, AccessPathID: &path, SSH: true}); err != nil {
+		t.Errorf("a network of 4096: %v", err)
+	}
+
+	// Nothing found where it does not go is no news of the network, and neither is it while it is away.
+	g.only = "127.0.9.9"
+	r = l.scan(in)
+	if r.Scan.State != "failed" || !strings.Contains(r.Scan.Error, "does not go to") {
+		t.Errorf("%+v", r.Scan)
+	}
+	g.only, g.gone = "", true
+	in.Targets = "127.0.1.1-9"
+	if r = l.scan(in); r.Scan.State != "failed" || !strings.Contains(r.Scan.Error, "is not connected") {
+		t.Errorf("%+v", r.Scan)
 	}
 }
 

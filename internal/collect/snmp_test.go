@@ -20,6 +20,8 @@ type fakeSNMP struct {
 	knocked []SNMPTarget
 	fn      func(t SNMPTarget) (*Result, error)
 	knock   error
+	// takes is how long the device takes over its answer to a knock.
+	takes time.Duration
 }
 
 func (f *fakeSNMP) Read(_ context.Context, t SNMPTarget) (*Result, error) {
@@ -36,6 +38,7 @@ func (f *fakeSNMP) Knock(_ context.Context, t SNMPTarget) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.knocked = append(f.knocked, t)
+	time.Sleep(f.takes)
 	return f.knock
 }
 

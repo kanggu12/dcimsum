@@ -174,7 +174,39 @@ const gatewayGone = 2 * time.Minute
 const gatewaysOff = `SELECT g.name, CASE g.lost_why WHEN '' THEN 'never' ELSE g.lost_why END FROM gateways g WHERE g.linked_at IS NULL AND coalesce(g.lost_at, g.token_at, g.created_at) < ?
 	AND EXISTS (SELECT 1 FROM access_paths p JOIN devices d ON d.access_path_id = p.id OR d.bmc_access_path_id = p.id WHERE p.gateway_id = g.id AND d.collect_enabled = 1 AND d.status <> 'planned')`
 
-// gatewayOfPath is a gateway that an access path begins at.
+// DevicesBehind are the ids of the devices with a path that begins at a gateway.
+func (s *Store) DevicesBehind(ctx context.Context, q querier, gateway int64) ([]int64, error) {
+	return ids(ctx, q, "SELECT DISTINCT d.id FROM access_paths p JOIN devices d ON d.access_path_id = p.id OR d.bmc_access_path_id = p.id WHERE p.gateway_id = ? ORDER BY d.id", gateway)
+}
+
+// LastRunSource is the protocol that the BMC of a device was read with last, empty when it never was.
+func (s *Store) LastRunSource(ctx context.Context, q querier, device int64) (string, error) {
+	var source string
+	err := q.QueryRowContext(ctx, "SELECT source FROM runs WHERE device_id = ? AND source IN ('redfish', 'ipmi') AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", device).Scan(&source)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return source, err
+}
+
+// PlanStamp changes when anything on record does that what the gateways go on with is made of: the devices, how they are
+// reached and with what, how often, and what is trusted there.
+func (s *Store) PlanStamp(ctx context.Context, q querier) (string, error) {
+	var out string
+	err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) || '.' || coalesce(sum(version), 0) FROM devices) || ' ' ||
+		(SELECT count(*) || '.' || coalesce(sum(version), 0) || '.' || coalesce(max(secret_at), 0) FROM credentials) || ' ' ||
+		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM credential_rules) || ' ' || (SELECT count(*) || '.' || coalesce(sum(credential_id), 0) FROM device_credentials) || ' ' ||
+		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM access_paths) || ' ' || (SELECT count(*) || '.' || coalesce(sum(version), 0) FROM gateways) || ' ' ||
+		(SELECT count(*) || '.' || coalesce(max(first_seen_at), 0) FROM host_keys) || ' ' || (SELECT count(*) || '.' || coalesce(max(first_seen_at), 0) FROM tls_pins) || ' ' ||
+		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM snmp_definitions) || ' ' || coalesce((SELECT group_concat(key || value, ',' ORDER BY key) FROM settings WHERE key LIKE 'collect.%'), '')`).Scan(&out)
+	return out, err
+}
+
+// PathGateways are the gateways that access paths begin at, by the path.
+func (s *Store) PathGateways(ctx context.Context, q querier) (map[int64]model.GatewayRef, error) {
+	return gatewaysOfPaths(ctx, q)
+}
+
 func gatewaysOfPaths(ctx context.Context, q querier) (map[int64]model.GatewayRef, error) {
 	rows, err := q.QueryContext(ctx, "SELECT p.id, g.id, g.name, g.linked_at IS NOT NULL, g.lost_at FROM access_paths p JOIN gateways g ON g.id = p.gateway_id")
 	if err != nil {

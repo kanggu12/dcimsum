@@ -82,8 +82,8 @@ var ErrNoJumpHost = errors.New("IPMI runs over UDP and cannot go through an SSH 
 
 // where is the host and port a target's IPMI is at, or why it cannot be reached at all.
 func where(t collect.BMCTarget) (string, int, error) {
-	if t.Dial != nil {
-		// SSH forwards TCP only; RMCP+ is UDP.
+	if t.Dial != nil && t.Gateway == nil {
+		// SSH forwards TCP only; RMCP+ is UDP. A gateway passes on both.
 		return "", 0, &collect.Error{Class: collect.Unsupported, Detail: "use Redfish for a BMC behind a jump host", Err: ErrNoJumpHost}
 	}
 	addr, err := bmc.ParseAddress(t.Address)
@@ -138,7 +138,26 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 // failed login. levels are the privileges asked for, the next one when the account has not the
 // one before.
 func (r *Reader) connect(ctx context.Context, t collect.BMCTarget, host string, port int, levels ...types.PrivilegeLevel) (*client.Client, types.CipherSuiteID, error) {
-	return r.connectOver(ctx, t, host, port, nil, levels...)
+	return r.connectOver(ctx, t, host, port, from(t), levels...)
+}
+
+// gate makes the library's connections from a gateway.
+type gate struct{ dial collect.Dialer }
+
+func (g gate) Dial(network, address string) (net.Conn, error) {
+	return g.dial(context.Background(), network, address)
+}
+
+func (g gate) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	return g.dial(ctx, network, address)
+}
+
+// from is where the connections to a BMC are made from: its gateway, or nil for here.
+func from(t collect.BMCTarget) proxy.Dialer {
+	if t.Gateway == nil {
+		return nil
+	}
+	return gate{t.Gateway.Dial}
 }
 
 // connectOver is connect over connections that dialer makes, the library's own when it is nil.
@@ -163,6 +182,11 @@ func (r *Reader) connectOver(ctx context.Context, t collect.BMCTarget, host stri
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 			_ = c.Close(cctx)
 			cancel()
+			var way *collect.Error
+			if errors.As(err, &way) && (way.Class == collect.GatewayOffline || way.Class == collect.GatewayRefused) {
+				// The BMC was never reached.
+				return nil, 0, way
+			}
 			next, e := connectError(ctx, err, host, port)
 			switch next {
 			case nextPrivilege:

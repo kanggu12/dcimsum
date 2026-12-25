@@ -30,11 +30,11 @@ func TestNoCollect(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer jm.Shutdown(context.Background())
-	if c, scans, stop := startCollection(ctx, &config.Config{NoCollect: true}, st, v, nil, jm, ev, sc, nil, log); c != nil || scans != nil {
+	if c, scans, stop := startCollection(ctx, &config.Config{NoCollect: true}, st, v, nil, jm, ev, sc, nil, nil, log); c != nil || scans != nil {
 		stop()
 		t.Fatal("--no-collect started collection")
 	}
-	c, scans, stop := startCollection(ctx, &config.Config{}, st, v, nil, jm, ev, sc, nil, log)
+	c, scans, stop := startCollection(ctx, &config.Config{}, st, v, nil, jm, ev, sc, nil, nil, log)
 	defer stop()
 	if c == nil || scans == nil {
 		t.Fatal("no collector without --no-collect")
