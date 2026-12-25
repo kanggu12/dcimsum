@@ -21,8 +21,9 @@ export function ShellCopy({ device: d, operator: asks }: { device: S["Device"]; 
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")), enabled: operator && d.access_path_id != null });
   const userOf = (id: number | null | undefined) => creds.data?.items.find((c) => c.id === id)?.username || undefined;
   const hops = d.access_path_id == null ? [] : (paths.data?.items.find((p) => p.id === d.access_path_id)?.hops ?? []);
-  // A gateway passes on what the server opens and no ssh of a person's: the address leads nowhere from where they are.
-  if (d.gateways.some((g) => g.host)) return null;
+  // A gateway passes on what the server opens and no ssh of a person's: the address leads nowhere from where they are. The
+  // path stands there, as beside the address of a BMC.
+  if (d.gateways.some((g) => g.host)) return <span className="ml-1 truncate font-sans text-xs text-ink-3">{t("bmcctl.web.via", { path: d.access_path_name })}</span>;
   const text = sshCommand(
     { host: d.host_ip!, port: d.ssh_port ?? 22, user: userOf(own.data?.items.find((c) => c.purpose === "ssh")?.credential_id) },
     hops.map((h) => ({ host: h.host, port: h.port ?? 22, user: userOf(h.credential_id) })),

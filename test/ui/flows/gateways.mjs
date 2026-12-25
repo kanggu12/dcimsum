@@ -103,6 +103,8 @@ export default async function (t) {
       await page.goto(`${t.base}/devices/${far.id}`);
       await page.getByRole("button", { name: "Test the connection" }).click().catch(async () => page.getByRole("button", { name: /^Test/ }).first().click());
       await t.check("test: an address that the gateway does not go to is said to be one", await said(page, "Not allowed by the gateway") && await said(page, "The gateway Plant 2 may not go to this address."));
+      // No command for a terminal of one's own, to which the address leads nowhere, and the path in its place.
+      await t.check("device: its address says what it is behind", await said(page, "through Plant 2") && (await page.getByRole("button", { name: "Copy the SSH command" }).count()) === 0);
       await t.check("device: nothing is said of the gateway while it is connected", (await page.getByText("lost its connection").count()) === 0);
       await end(first);
       await t.check("device: it says that it is not read once the gateway is gone, without being read again", await said(page, /Nothing new comes in: the gateway Plant 2 lost its connection/));
@@ -110,6 +112,8 @@ export default async function (t) {
       await t.check("devices: those behind one that is away have its sign", await waitFor(async () => (await row(page, "pdu-far").getByRole("img", { name: "The gateway Plant 2 is not connected" }).count()) === 1, 8000) && (await page.getByRole("img", { name: /^The gateway/ }).count()) === 1);
       await page.goto(`${t.base}/devices/${far.id}`);
       await page.getByRole("link", { name: "Gateways" }).click();
+      // The page of the device names it in a row as well.
+      await page.locator("main h1", { hasText: "Access" }).waitFor();
       await row(page, "Plant 2").waitFor();
       const text = (await row(page, "Plant 2").innerText()).replace(/\s+/g, " ");
       await t.check("list: it is not connected, and why", /Not connected program stopped/.test(text), text);
@@ -188,7 +192,7 @@ export default async function (t) {
     await t.step("only the BMC behind one", async () => {
       const id = (await api.get("/devices?q=annex-1")).items[0].id;
       const d = await api.get(`/devices/${id}`);
-      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address }), access_path_id: null, bmc_access_path_id: d.bmc_access_path_id }, d.version);
+      await api.put(`/devices/${id}`, { ...device("annex-1", { host_ip: d.host_ip, bmc_address: d.bmc_address, bmc_protocol: "auto" }), access_path_id: null, bmc_access_path_id: d.bmc_access_path_id }, d.version);
       await page.goto(`${t.base}/devices/${id}`);
       await t.check("bmc: it is said of the BMC alone", await said(page, "Nothing comes in of the BMC: the gateway Annex was never connected."));
       // A form with something typed into it is not lost to a key that reads the page again.
