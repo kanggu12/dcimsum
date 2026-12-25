@@ -88,7 +88,7 @@ dockers_v2:
       - ghcr.io/kanggu12/dcimsum
     tags:
       - "{{ .Version }}"
-      # A release candidate does not become what people get without naming a version.
+      # A tag with a suffix that is released by hand does not become what people get without naming a version.
       - "{{ if not .Prerelease }}latest{{ end }}"
     platforms:
       - linux/amd64
@@ -102,15 +102,15 @@ dockers_v2:
       org.opencontainers.image.source: https://github.com/kanggu12/dcimsum
       org.opencontainers.image.licenses: MIT
 
-# The release notes are the CHANGELOG.md section the release workflow passes with
+# The release notes are the CHANGELOG.md section (scripts/notes.sh) the release workflow passes with
 # --release-notes. The changelog must stay on for that: disabled, it drops them too.
 
 release:
   # The notes come from CHANGELOG.md, written by hand for each release.
   mode: replace
-  # A tag with a suffix, such as v0.2.0-rc.1, is a pre-release on GitHub, not "Latest": the
-  # install script and the installer workflow take "Latest" when no release is named, and
-  # leave release candidates out as the image's latest tag does.
+  # The release workflow takes no tag with a suffix, such as v0.2.0-rc.1 (scripts/versions.sh). One that is
+  # released by hand is a pre-release and not "Latest", which the install script and the installer
+  # workflow take when no release is named.
   prerelease: auto
   # The installer travels with the release, with the release written in, so that its address
   # names the release it installs.
