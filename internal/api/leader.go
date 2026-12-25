@@ -53,6 +53,7 @@ var leaderOperations = map[string]bool{
 	"tryNetBox": true, "previewNetBox": true, "runNetBox": true,
 	"listPresence": true, "putPresence": true, "deletePresence": true,
 	"setupFinish": true, "cancelJob": true,
+	"linkGateway": true, "deleteGateway": true, "createGatewayToken": true,
 }
 
 // lead passes on what only the leader can do.

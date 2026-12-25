@@ -1,0 +1,168 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// behind makes a gateway, a path that begins at it and a device that is reached by that.
+func behind(t *testing.T, s *Store, name string) (gateway, path, dev int64) {
+	t.Helper()
+	ctx := AsSystem(context.Background(), "test")
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if gateway, err = s.CreateGateway(ctx, tx, &model.GatewayInput{Name: name}); err != nil {
+			return err
+		}
+		if path, err = s.CreateAccessPath(ctx, tx, &model.AccessPathInput{Name: "by " + name, GatewayID: &gateway}); err != nil {
+			return err
+		}
+		in := device("at " + name)
+		in.HostIP, in.AccessPathID, in.BMCAddress, in.BMCAccessPathID = ptr("10.1.0.7"), &path, ptr("10.1.0.8"), &path
+		dev, err = s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	return gateway, path, dev
+}
+
+// A path begins at a gateway, goes through hosts, or both; one that does neither is refused, and a gateway that a path
+// begins at is not deleted.
+func TestGatewaysAndPaths(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	g, path, dev := behind(t, s, "Busan")
+	var fe *FieldError
+	if err := s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := s.CreateAccessPath(ctx, tx, &model.AccessPathInput{Name: "nowhere"})
+		return err
+	}); !errors.As(err, &fe) || fe.Field != "hops" {
+		t.Errorf("a path that leads nowhere: %v", err)
+	}
+	if err := s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := s.CreateAccessPath(ctx, tx, &model.AccessPathInput{Name: "gone", GatewayID: ptr(int64(999))})
+		return err
+	}); !errors.As(err, &fe) || fe.Field != "gateway_id" {
+		t.Errorf("a path at a gateway that is not there: %v", err)
+	}
+	p, err := s.GetAccessPath(ctx, s.Read(), path)
+	if err != nil || p.GatewayID == nil || *p.GatewayID != g || p.GatewayName != "Busan" || len(p.Hops) != 0 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	v, err := s.GetGateway(ctx, s.Read(), g)
+	if err != nil || v.Paths != 1 || v.Devices != 1 || v.Linked || v.ReadsNot != model.GatewayNotLinked || v.HasToken || v.Networks == nil {
+		t.Fatalf("%+v %v", v, err)
+	}
+	var used *InUseError
+	if err := s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteGateway(ctx, tx, g, v.Version) }); !errors.As(err, &used) || used.Blockers[0].Name != "by Busan" {
+		t.Errorf("deleting one that is in use: %v", err)
+	}
+	// Its state is told with the device, once for both of its sides, and a change of it is no other version.
+	now := model.Now()
+	write(t, s, func(tx *sql.Tx) error {
+		return s.NoteGateway(ctx, tx, g, &GatewayState{LinkedAt: &now, SeenAt: &now, Address: "203.0.113.5", Networks: model.Tags{"10.0.0.0/8"}, Links: 1})
+	})
+	d, err := s.GetDevice(ctx, s.Read(), dev)
+	if err != nil || len(d.Gateways) != 1 || !d.Gateways[0].Linked || d.Gateways[0].Name != "Busan" {
+		t.Fatalf("%+v %v", d.Gateways, err)
+	}
+	if v, err = s.GetGateway(ctx, s.Read(), g); err != nil || !v.Linked || !v.ReadsThere || v.Version != 1 || v.Networks[0] != "10.0.0.0/8" {
+		t.Fatalf("%+v %v", v, err)
+	}
+	// A server that begins to lead has none of the connections.
+	if were, err := s.UnlinkGateways(ctx); err != nil || !slices.Equal(were, []int64{g}) {
+		t.Fatal(were, err)
+	}
+	if v, err = s.GetGateway(ctx, s.Read(), g); err != nil || v.Linked || v.LostWhy != model.GatewayServer || v.LostAt == nil || v.Links != 0 || v.Address == "" {
+		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+// A token finds its gateway until another is made.
+func TestGatewayToken(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	g, _, _ := behind(t, s, "Busan")
+	for _, prefix := range []string{"aaaaaaaaaa", "bbbbbbbbbb"} {
+		write(t, s, func(tx *sql.Tx) error { return s.SetGatewayToken(ctx, tx, g, prefix, "hash of "+prefix) })
+	}
+	if _, _, err := s.GatewayByToken(ctx, s.Read(), "aaaaaaaaaa"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the token before: %v", err)
+	}
+	if id, hash, err := s.GatewayByToken(ctx, s.Read(), "bbbbbbbbbb"); err != nil || id != g || hash != "hash of bbbbbbbbbb" {
+		t.Errorf("%d %q %v", id, hash, err)
+	}
+	if v, err := s.GetGateway(ctx, s.Read(), g); err != nil || !v.HasToken || v.TokenAt == nil {
+		t.Errorf("%+v %v", v, err)
+	}
+	if err := s.Write(ctx, func(tx *sql.Tx) error { return s.SetGatewayToken(ctx, tx, 999, "cccccccccc", "x") }); !errors.Is(err, ErrNotFound) {
+		t.Errorf("of one that is not there: %v", err)
+	}
+}
+
+// A gateway that is away for longer than a restart takes is one issue, whatever stands behind it, and none when nothing
+// does or when it is back.
+func TestGatewayOffline(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	g, path, dev := behind(t, s, "Busan")
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreateGateway(ctx, tx, &model.GatewayInput{Name: "Unused"})
+		return err
+	})
+	state := func(v *GatewayState) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error { return s.NoteGateway(ctx, tx, g, v) })
+	}
+	look := func(want ...string) {
+		t.Helper()
+		if _, err := s.Rewatch(ctx, Watched{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := openCodes(t, s); !slices.Equal(got, append([]string{}, want...)) {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	ago := func(d time.Duration) *model.Millis {
+		at := model.Now() - model.Millis(d.Milliseconds())
+		return &at
+	}
+	state(&GatewayState{LostAt: ago(time.Minute), LostWhy: model.GatewaySilent})
+	look()
+	state(&GatewayState{LostAt: ago(3 * time.Minute), LostWhy: model.GatewaySilent})
+	look(": gateway.offline Busan critical")
+	if list, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{}); err != nil || list[0].Detail != "silent" {
+		t.Errorf("%+v %v", list, err)
+	}
+	state(&GatewayState{LinkedAt: ago(0), SeenAt: ago(0)})
+	look()
+	// One that never connected, with a device that waits for it.
+	state(&GatewayState{})
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE gateways SET created_at = ?", *ago(time.Hour))
+		return err
+	})
+	look(": gateway.offline Busan critical")
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE devices SET access_path_id = NULL, bmc_access_path_id = NULL WHERE id = ?", dev)
+		return err
+	})
+	look()
+	_ = path
+}
+
+// A run that failed for a gateway that is away says nothing of the device.
+func TestAGatewayAwayIsNoFaultOfTheDevice(t *testing.T) {
+	s := open(t)
+	_, run := watched(t, s, "gpu01")
+	run("ssh", "status", "ok", "", map[string]any{"os.hostname": "gpu01"})
+	run("ssh", "status", "failed", "gateway_offline", nil)
+	run("ssh", "status", "failed", "gateway_offline", nil)
+	if got := openCodes(t, s); len(got) != 0 {
+		t.Errorf("%q", got)
+	}
+}

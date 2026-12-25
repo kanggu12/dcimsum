@@ -1,0 +1,72 @@
+package model
+
+// GatewayInput is a gateway as an admin enters it: a program that runs in another network and connects outwards to
+// dcimsum, which then reaches the devices there from where it stands.
+type GatewayInput struct {
+	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	KeepReading bool   `db:"keep_reading" json:"keep_reading" required:"false" doc:"Go on reading over SSH and Redfish too while the line to the gateway is cut. The gateway then holds the secrets of the devices behind it in its memory. SNMP and IPMI it goes on with in any case."`
+}
+
+// Why the last connection of a gateway ended.
+const (
+	// GatewayClosed: the program was stopped, and said so.
+	GatewayClosed = "closed"
+	// GatewaySilent: it did not answer any more.
+	GatewaySilent = "silent"
+	// GatewayBroken: the connection broke.
+	GatewayBroken = "broken"
+	// GatewayServer: dcimsum itself was stopped, or another one of its servers leads now.
+	GatewayServer = "server"
+	// GatewayToken: its token was replaced.
+	GatewayToken = "token"
+)
+
+// Why the readings of a gateway are not made there, but over connections that go through it.
+const (
+	// GatewayNotLinked: it is not connected.
+	GatewayNotLinked = "not_linked"
+	// GatewayOtherVersion: it is of another version than the server, and might read a device in another way.
+	GatewayOtherVersion = "other_version"
+)
+
+// Gateway is a gateway with how it is.
+type Gateway struct {
+	Meta
+	GatewayInput
+	HasToken bool    `db:"-" json:"has_token" doc:"A token was made for it, without which nothing can connect as this gateway."`
+	TokenAt  *Millis `db:"token_at" json:"token_at" doc:"When its token was made."`
+
+	Linked   bool    `db:"-" json:"linked" doc:"It is connected now."`
+	LinkedAt *Millis `db:"linked_at" json:"linked_at" doc:"Since when it is connected; null while it is not."`
+	SeenAt   *Millis `db:"seen_at" json:"seen_at" doc:"When it was last heard of; null when it never was."`
+	LostAt   *Millis `db:"lost_at" json:"lost_at" doc:"When its last connection ended."`
+	LostWhy  string  `db:"lost_why" json:"lost_why" enum:",closed,silent,broken,server,token" doc:"How that ended. closed: the program was stopped. silent: it did not answer any more. broken: the connection broke. server: dcimsum was stopped, or another of its servers leads since then. token: its token was replaced."`
+
+	Address  string `db:"address" json:"address" doc:"Where it connected from last."`
+	Host     string `db:"host" json:"host" doc:"What the machine it runs on calls itself."`
+	Program  string `db:"program" json:"program" doc:"The version of dcimsum that it is."`
+	Networks Tags   `db:"networks" json:"networks" nullable:"false" doc:"The networks it goes to, as it says: those it was started with, or the private ones."`
+	Links    int64  `db:"links" json:"links" doc:"How many programs are connected with its token. New connections go through the one that was there first."`
+
+	Connections int64 `db:"connections" json:"connections" doc:"How many connections to devices go through it, some seconds ago at most."`
+	Devices     int64 `db:"-" json:"devices" doc:"How many devices are reached through it, their systems or their BMCs."`
+	Paths       int64 `db:"-" json:"paths" doc:"How many access paths begin at it."`
+
+	ReadsThere bool   `db:"-" json:"reads_there" doc:"The readings over SNMP and IPMI are made at the gateway, which takes one round trip of the line to it in place of hundreds."`
+	ReadsNot   string `db:"reads_not" json:"reads_not" enum:",not_linked,other_version" doc:"Why they are not. other_version: it is of another version than this server, and they are made over connections that go through it."`
+
+	Waiting     int64   `db:"waiting" json:"waiting" doc:"How many readings that it made while it was cut off it still has to hand over. Known once it is connected again."`
+	WaitingFrom *Millis `db:"waiting_from" json:"waiting_from" doc:"When the first of those was made."`
+	HandedOver  int64   `db:"handed_over" json:"handed_over" doc:"How many it has handed over since it was cut off last."`
+	HandedAt    *Millis `db:"handed_at" json:"handed_at" doc:"When it handed over the last one."`
+}
+
+// GatewayRef is a gateway that a device is reached through.
+type GatewayRef struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Linked bool   `json:"linked"`
+	// LostAt says since when it is not.
+	LostAt *Millis `json:"lost_at"`
+}

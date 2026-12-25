@@ -448,10 +448,17 @@ func (s *Store) GetAccessPath(ctx context.Context, q querier, id int64) (*model.
 
 // fillAccessPaths adds the hops and the device counts.
 func fillAccessPaths(ctx context.Context, q querier, paths []model.AccessPath) error {
+	gateways, err := namesBy(ctx, q, "SELECT id, name FROM gateways")
+	if err != nil {
+		return err
+	}
 	pos := map[int64]int{}
 	for i := range paths {
 		pos[paths[i].ID] = i
 		paths[i].Hops = []model.Hop{}
+		if g := paths[i].GatewayID; g != nil {
+			paths[i].GatewayName = gateways[*g]
+		}
 	}
 	rows, err := q.QueryContext(ctx, `SELECT h.path_id, h.host, h.port, h.credential_id, c.name FROM access_path_hops h
 		JOIN credentials c ON c.id = h.credential_id ORDER BY h.path_id, h.seq`)
@@ -487,6 +494,19 @@ func fillAccessPaths(ctx context.Context, q querier, paths []model.AccessPath) e
 type accessPathRow struct {
 	Name        string `db:"name"`
 	Description string `db:"description"`
+	GatewayID   *int64 `db:"gateway_id"`
+}
+
+// pathRow is what of a path goes into its row. One that leads nowhere is refused: its devices would be read straight
+// from this server, which nobody asked for.
+func pathRow(ctx context.Context, tx *sql.Tx, in *model.AccessPathInput) (*accessPathRow, error) {
+	if in.GatewayID == nil && len(in.Hops) == 0 {
+		return nil, &FieldError{Code: "required", Field: "hops", Detail: "a path has a gateway, a host to go through, or both"}
+	}
+	if err := mustExist(ctx, tx, "gateways", in.GatewayID, "gateway_id"); err != nil {
+		return nil, err
+	}
+	return &accessPathRow{Name: in.Name, Description: in.Description, GatewayID: in.GatewayID}, nil
 }
 
 // writeHops replaces the hops of a path.
@@ -520,7 +540,11 @@ func writeHops(ctx context.Context, tx *sql.Tx, id int64, hops []model.Hop) erro
 
 // CreateAccessPath adds an access path with its hops.
 func (s *Store) CreateAccessPath(ctx context.Context, tx *sql.Tx, in *model.AccessPathInput) (int64, error) {
-	id, err := insertRow(ctx, tx, "access_paths", &accessPathRow{Name: in.Name, Description: in.Description})
+	row, err := pathRow(ctx, tx, in)
+	if err != nil {
+		return 0, err
+	}
+	id, err := insertRow(ctx, tx, "access_paths", row)
 	if err != nil {
 		return 0, err
 	}
@@ -529,9 +553,11 @@ func (s *Store) CreateAccessPath(ctx context.Context, tx *sql.Tx, in *model.Acce
 
 // UpdateAccessPath replaces an access path and its hops if it is still at version.
 func (s *Store) UpdateAccessPath(ctx context.Context, tx *sql.Tx, id, version int64, in *model.AccessPathInput) error {
-	err := updateRow(ctx, tx, "access_paths", id, version, &accessPathRow{Name: in.Name, Description: in.Description},
-		func() (any, error) { return s.GetAccessPath(ctx, seen{tx}, id) })
+	row, err := pathRow(ctx, tx, in)
 	if err != nil {
+		return err
+	}
+	if err := updateRow(ctx, tx, "access_paths", id, version, row, func() (any, error) { return s.GetAccessPath(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	return writeHops(ctx, tx, id, in.Hops)

@@ -28,6 +28,7 @@ var placed = map[string]string{
 	"events": "", "listPresence": "", "putPresence": "rooms", "deletePresence": "rooms",
 	// What is the same for every place.
 	"getSettings": "", "listFactCatalog": "", "listMetrics": "", "listRoles": "", "getRole": "", "listCustomFields": "",
+	"listGateways": "", "getGateway": "gateways",
 	"listDeviceModels": "", "getDeviceModel": "", "getModelDraw": "", "getModelFacts": "", "searchModelLibrary": "", "listModelMakers": "", "exportDeviceModels": "",
 
 	"getOverview": "", "getWall": "", "search": "", "getPlaceGraph": "", "getRackGraph": "", "listLimits": "", "setLimits": "",

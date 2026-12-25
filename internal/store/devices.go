@@ -424,6 +424,10 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	if err != nil {
 		return err
 	}
+	gateways, err := gatewaysOfPaths(ctx, q)
+	if err != nil {
+		return err
+	}
 	// Rack, room and the room's id in one pass over the racks these devices are in.
 	type place struct {
 		rack, room string
@@ -478,11 +482,18 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		if d.RoleID != nil {
 			d.RoleName = roles[*d.RoleID]
 		}
+		d.Gateways = []model.GatewayRef{}
 		if d.AccessPathID != nil {
 			d.AccessPathName = paths[*d.AccessPathID]
+			if g, ok := gateways[*d.AccessPathID]; ok {
+				d.Gateways = append(d.Gateways, g)
+			}
 		}
 		if d.BMCAccessPathID != nil {
 			d.BMCAccessPathName = paths[*d.BMCAccessPathID]
+			if g, ok := gateways[*d.BMCAccessPathID]; ok && (len(d.Gateways) == 0 || d.Gateways[0].ID != g.ID) {
+				d.Gateways = append(d.Gateways, g)
+			}
 		}
 		if d.TeamID != nil {
 			d.Team = teams[*d.TeamID]

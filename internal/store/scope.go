@@ -825,8 +825,15 @@ var tableRules = map[string]rule{
 	"raw_outputs":  nobody,
 
 	"access_paths": {needs: []string{"devices"}, sql: "SELECT {*} FROM @access_paths t WHERE id IN (SELECT access_path_id FROM devices) OR id IN (SELECT bmc_access_path_id FROM devices)",
-		told:  "id name version created_at updated_at",
+		told:  "id name gateway_id version created_at updated_at",
 		shows: "1 = 0", empty: map[string]string{"description": "''"}},
+	// Of a gateway that something of theirs is reached through they are told its name and whether it is connected. Where it
+	// stands and what else it reaches is for those who see everything.
+	"gateways": {needs: []string{"access_paths"}, sql: "SELECT {*} FROM @gateways t WHERE id IN (SELECT gateway_id FROM access_paths)",
+		told:  "id name linked_at seen_at lost_at version created_at updated_at",
+		shows: "1 = 0", empty: map[string]string{"description": "''", "keep_reading": "0", "token_prefix": "NULL", "token_hash": "''", "token_at": "NULL", "lost_why": "''", "address": "''", "host": "''", "program": "''",
+			"networks": "'[]'", "links": "0", "connections": "0", "reads_not": "''", "waiting": "0", "waiting_from": "NULL", "handed_over": "0", "handed_at": "NULL"}},
+	"gateway_taken": nobody,
 
 	"device_credentials": theirs, "auth_strikes": theirs, "runs": theirs, "power_actions": theirs, "power_steps": theirs, "fact_missing": theirs,
 	"observed_addresses": theirs, "observed_macs": theirs, "device_now": theirs, "samples": theirs, "sample_hours": theirs, "pdu_circuits": theirs,

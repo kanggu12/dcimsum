@@ -49,7 +49,7 @@ const (
 
 // watchedCodes are the kinds found here.
 var watchedCodes = []string{health.RackPowerOver, health.RackWeightOver, health.SpareLow, health.ClusterUnreachable, health.NetBoxFailed,
-	health.SecretStoreError, health.BackupFailed, health.SecretOld, health.ServerLost, health.DataDisk, health.AlertFailed, model.ReservationOver}
+	health.SecretStoreError, health.GatewayOffline, health.BackupFailed, health.SecretOld, health.ServerLost, health.DataDisk, health.AlertFailed, model.ReservationOver}
 
 // placedIssue is an issue and what it is of.
 type placedIssue struct {
@@ -280,6 +280,7 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 		// One that answers and has not what is asked for will not have it in a moment either; and one that has an issue
 		// keeps it until all is well.
 		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND (answered_at >= asked_at OR ifnull(answered_at, updated_at) < ? OR name IN (SELECT subject FROM issues WHERE code = 'secret_store.error' AND closed_at IS NULL))", []any{now - model.Millis(silentFor.Milliseconds())}},
+		{health.GatewayOffline, gatewaysOff, []any{now - model.Millis(gatewayGone.Milliseconds())}},
 		{health.AlertFailed, "SELECT c.name, " + lastSendError + " FROM alert_channels c WHERE " + channelFailing, []any{now - model.Millis(silentFor.Milliseconds())}},
 	} {
 		rows, err := q.QueryContext(ctx, c.query, c.args...)
@@ -288,6 +289,10 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 		}
 		for rows.Next() {
 			i := health.Issue{Code: c.code, Level: health.Warning}
+			if c.code == health.GatewayOffline {
+				// Nobody is told of anything behind it meanwhile.
+				i.Level = health.Critical
+			}
 			if err := rows.Scan(&i.Subject, &i.Detail); err != nil {
 				rows.Close()
 				return nil, err

@@ -316,7 +316,9 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	// Every kind that came with this release is left out, and none that there was: a phase that carries too much
 	// and smoke at a PDU's probe were told of as sensors before they had kinds of their own. What came later and
 	// says that the hardware is broken is not left out: who wants to hear of everything wants to hear of that.
-	broken := []string{"bmc.log", "kernel.hardware", "dimm", "gpu_fault", "bmc.other_machine", "filesystem.hung", "tool.stuck", "pci_link"}
+	broken := []string{"bmc.log", "kernel.hardware", "dimm", "gpu_fault", "bmc.other_machine", "filesystem.hung", "tool.stuck", "pci_link",
+		// It stands for all the devices behind a gateway, which were told of as ssh, bmc and snmp each.
+		"gateway.offline"}
 	fresh := []string{}
 	for _, code := range health.Kinds() {
 		if slices.Contains(broken, code) {

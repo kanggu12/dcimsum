@@ -438,9 +438,9 @@ type DeviceInput struct {
 	BMCAccessPathID *int64  `db:"bmc_access_path_id" json:"bmc_access_path_id" required:"false" minimum:"1"`
 	// BMCSSHPort is for a BMC whose command line was moved, or stands behind a forwarded port.
 	BMCSSHPort *int64 `db:"bmc_ssh_port" json:"bmc_ssh_port" required:"false" minimum:"1" maximum:"65535" doc:"The port the BMC has its command line at over SSH, for the BMC console and the serial port over SSH; null for the usual one: 22, and 2200 for the serial port of OpenBMC."`
-	// SNMP has no access path: it goes over UDP, which no SSH host passes on.
+	// SNMP goes over UDP, which a gateway passes on and no SSH host does.
 	SNMPEnabled bool    `db:"snmp_enabled" json:"snmp_enabled" required:"false" doc:"Read the device over SNMP, as switches and PDUs are. The SNMP credential it gets says which version."`
-	SNMPAddress *string `db:"snmp_address" json:"snmp_address" required:"false" maxLength:"255" doc:"Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip."`
+	SNMPAddress *string `db:"snmp_address" json:"snmp_address" required:"false" maxLength:"255" doc:"Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip. It is reached from the gateway of access_path_id when that path has one, and from this server otherwise."`
 
 	RecordedHostname     string `db:"recorded_hostname" json:"recorded_hostname,omitempty" maxLength:"255"`
 	RecordedManufacturer string `db:"recorded_manufacturer" json:"recorded_manufacturer,omitempty" maxLength:"255"`
@@ -494,8 +494,10 @@ type Device struct {
 	AccessPathName string `db:"-" json:"access_path_name"`
 	// BMCAccessPathName names bmc_access_path_id's path, empty when the BMC is reached straight.
 	BMCAccessPathName string `db:"-" json:"bmc_access_path_name"`
-	Observed          Glance `db:"-" json:"observed"`
-	DriftCount        int64  `db:"-" json:"drift_count"`
+	// Gateways are those that its paths begin at.
+	Gateways   []GatewayRef `db:"-" json:"gateways" nullable:"false" doc:"The gateways that it is reached through, the one to its own address first. While one is not connected, the device is not read through it, and nothing of that counts as a failure of the device."`
+	Observed   Glance       `db:"-" json:"observed"`
+	DriftCount int64        `db:"-" json:"drift_count"`
 	// Health is the worst of Issues nobody has said they know of: critical, warning, ok when
 	// there are none, or unknown when nothing was read of the device in the last day. One whose
 	// status is failed is critical whatever is read of it.
@@ -636,11 +638,12 @@ type PlaceLimits struct {
 }
 
 // AccessPathInput is a list of hosts to go through, in order, to reach devices that this server
-// cannot reach straight.
+// cannot reach straight. It may begin at a gateway, and then needs no host.
 type AccessPathInput struct {
 	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
-	Hops        []Hop  `db:"-" json:"hops" minItems:"1" maxItems:"8" nullable:"false"`
+	GatewayID   *int64 `db:"gateway_id" json:"gateway_id" required:"false" minimum:"1" doc:"The gateway the path begins at; null to begin at this server. With one and no hosts, the devices are reached from the gateway, over UDP as well."`
+	Hops        []Hop  `db:"-" json:"hops" maxItems:"8" nullable:"false" doc:"The SSH hosts to go through, in order. A path has a gateway, hosts, or both. SSH hosts pass on TCP alone, so that IPMI and SNMP do not go through them."`
 }
 
 // Hop is one host of an access path.
@@ -656,7 +659,8 @@ type Hop struct {
 type AccessPath struct {
 	Meta
 	AccessPathInput
-	Devices int64 `db:"-" json:"devices"`
+	GatewayName string `db:"-" json:"gateway_name"`
+	Devices     int64  `db:"-" json:"devices"`
 }
 
 // Kinds of credential.
@@ -896,6 +900,7 @@ type Run struct {
 	ErrorDetail string  `db:"error_detail" json:"error_detail"`
 	SudoUsed    bool    `db:"sudo_used" json:"sudo_used"`
 	DurationMS  *int64  `db:"duration_ms" json:"duration_ms"`
+	Late        bool    `db:"late" json:"late" doc:"A gateway made it while it was cut off, and handed it over later."`
 }
 
 // PowerAction is one order to a device's BMC, and how far it got.

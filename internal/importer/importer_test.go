@@ -105,7 +105,9 @@ func sample() *Document {
 			{Name: "bmc", Kind: "bmc", Username: "admin"},
 			{Name: "reader", Kind: "snmp_v3", Username: "reader", AuthProtocol: "sha256", PrivProtocol: "aes", Secret: "signs with", Passphrase: "encrypts with"},
 		},
-		AccessPaths:     []AccessPath{{Name: "via bastion", Hops: []Hop{{Host: "192.0.2.1", Credential: "ops"}}}},
+		Gateways: []Gateway{{Name: "Busan", Description: "by the sea", KeepReading: true}},
+		AccessPaths: []AccessPath{{Name: "via bastion", Hops: []Hop{{Host: "192.0.2.1", Credential: "ops"}}}, {Name: "to Busan", Gateway: ptr("Busan")},
+			{Name: "within Busan", Gateway: ptr("Busan"), Hops: []Hop{{Host: "10.1.0.1", Credential: "ops"}}}},
 		CredentialRules: []CredentialRule{{Credential: "ops", Purpose: "ssh", Match: "role", Value: "Compute", Priority: 5}, {Credential: "bmc", Purpose: "bmc", Match: "room", Value: "North/Hall A"}},
 		Devices: []Device{
 			{Name: "cn01", Role: "Compute", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(1)), HeightU: ptr(int64(2)), WeightKG: ptr(32.45),
@@ -160,6 +162,23 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if got, want := asJSON(t, export(t, b)), asJSON(t, first); got != want {
 		t.Fatalf("the second export differs:\n%s\nfirst:\n%s", got, want)
+	}
+
+	// A file from before there were gateways leaves a path where it begins, and one that names none there takes it away.
+	for _, p := range first.AccessPaths {
+		if gate := *p.Gateway; (gate == "Busan") != strings.Contains(p.Name, "Busan") {
+			t.Errorf("%s begins at %q", p.Name, gate)
+		}
+	}
+	old := &Document{Format: Format, Version: Version, AccessPaths: []AccessPath{{Name: "within Busan", Description: "said later", Hops: []Hop{{Host: "10.1.0.1", Credential: "ops"}}}}}
+	if res := run(t, b, old, Options{Mode: "update"}); !res.Applied || res.Counts["access_path"].Updated != 1 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	if p := export(t, b).AccessPaths; !slices.ContainsFunc(p, func(p AccessPath) bool { return p.Description == "said later" && *p.Gateway == "Busan" }) {
+		t.Errorf("%s", asJSON(t, p))
+	}
+	if res := run(t, b, &again, Options{Mode: "update"}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res))
 	}
 
 	// Imported again over itself, everything is skipped (create) or unchanged (update).

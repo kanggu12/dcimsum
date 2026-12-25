@@ -53,6 +53,11 @@ const (
 	// Certificate: what answers at a cluster's address shows a certificate that nothing here trusts,
 	// or one for another name.
 	Certificate = "certificate"
+	// GatewayOffline: the way to the device begins at a gateway that is not connected. Nothing is known of the device by
+	// it: a run that failed so is not held against it.
+	GatewayOffline = "gateway_offline"
+	// GatewayRefused: the gateway does not go to the address, as it is in none of the networks that it was started with.
+	GatewayRefused = "gateway_refused"
 	// SecretStore: the credential's secret is in a store that did not give it; nothing was sent to the
 	// device.
 	SecretStore = "secret_store"

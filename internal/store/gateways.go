@@ -1,0 +1,197 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// Gateways: programs in other networks that connect to dcimsum, and through which it reaches the devices there. What a
+// gateway is an admin writes; how it is writes the server that leads, which has the connection.
+
+var gatewayQuery = selectFrom[model.Gateway]("gateways")
+
+// ListGateways lists the gateways by name.
+func (s *Store) ListGateways(ctx context.Context, q querier) ([]model.Gateway, error) {
+	out, err := queryAll[model.Gateway](ctx, q, gatewayQuery+" ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	return out, fillGateways(ctx, q, out)
+}
+
+// GetGateway is one gateway.
+func (s *Store) GetGateway(ctx context.Context, q querier, id int64) (*model.Gateway, error) {
+	v, err := queryOne[model.Gateway](ctx, q, gatewayQuery+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Gateway{*v}
+	err = fillGateways(ctx, q, one)
+	return &one[0], err
+}
+
+// fillGateways adds what follows from the rows, and how much goes through each.
+func fillGateways(ctx context.Context, q querier, list []model.Gateway) error {
+	tokens, err := countBy(ctx, q, "SELECT id, length(token_hash) FROM gateways")
+	if err != nil {
+		return err
+	}
+	paths, err := countBy(ctx, q, "SELECT gateway_id, count(*) FROM access_paths WHERE gateway_id IS NOT NULL GROUP BY gateway_id")
+	if err != nil {
+		return err
+	}
+	// A device whose system and whose BMC are behind it is one device.
+	devices, err := countBy(ctx, q, `SELECT p.gateway_id, count(DISTINCT d.id) FROM access_paths p JOIN devices d ON d.access_path_id = p.id OR d.bmc_access_path_id = p.id
+		WHERE p.gateway_id IS NOT NULL GROUP BY p.gateway_id`)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		g := &list[i]
+		g.HasToken, g.Linked = tokens[g.ID] > 0, g.LinkedAt != nil
+		g.Paths, g.Devices = paths[g.ID], devices[g.ID]
+		if !g.Linked {
+			g.ReadsNot = model.GatewayNotLinked
+		}
+		g.ReadsThere = g.ReadsNot == ""
+		if g.Networks == nil {
+			g.Networks = model.Tags{}
+		}
+	}
+	return nil
+}
+
+// CreateGateway adds a gateway. Nothing connects as it before it has a token.
+func (s *Store) CreateGateway(ctx context.Context, tx *sql.Tx, in *model.GatewayInput) (int64, error) {
+	return insertRow(ctx, tx, "gateways", in)
+}
+
+// UpdateGateway replaces what an admin wrote of a gateway if it is still at version.
+func (s *Store) UpdateGateway(ctx context.Context, tx *sql.Tx, id, version int64, in *model.GatewayInput) error {
+	return updateRow(ctx, tx, "gateways", id, version, in, func() (any, error) { return s.GetGateway(ctx, seen{tx}, id) })
+}
+
+// DeleteGateway deletes a gateway that no access path begins at.
+func (s *Store) DeleteGateway(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	blockers, err := refs(ctx, tx, "access_path", "SELECT id, name FROM access_paths WHERE gateway_id = ? ORDER BY name", id)
+	if err != nil {
+		return err
+	}
+	if len(blockers) > 0 {
+		return &InUseError{Detail: "access paths still begin at this gateway", Blockers: blockers}
+	}
+	return deleteRow(ctx, tx, "gateways", id, version, func() (any, error) { return s.GetGateway(ctx, seen{tx}, id) })
+}
+
+// SetGatewayToken gives a gateway another token, by its prefix and the hash of the rest. The one before is good for
+// nothing from then on.
+func (s *Store) SetGatewayToken(ctx context.Context, tx *sql.Tx, id int64, prefix, hash string) error {
+	res, err := tx.ExecContext(ctx, "UPDATE gateways SET token_prefix = ?, token_hash = ?, token_at = ?, version = version + 1, updated_at = ? WHERE id = ?", prefix, hash, model.Now(), model.Now(), id)
+	if err != nil {
+		return mapError(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// GatewayByToken is the gateway that a token's prefix is of, with the hash that the rest of the token is held against.
+func (s *Store) GatewayByToken(ctx context.Context, q querier, prefix string) (id int64, hash string, err error) {
+	err = q.QueryRowContext(ctx, "SELECT id, token_hash FROM gateways WHERE token_prefix = ?", prefix).Scan(&id, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", ErrNotFound
+	}
+	return id, hash, err
+}
+
+// GatewayHashes are the hashes of the tokens of all gateways, by id: a connection made with another one is ended.
+func (s *Store) GatewayHashes(ctx context.Context, q querier) (map[int64]string, error) {
+	return namesBy(ctx, q, "SELECT id, token_hash FROM gateways")
+}
+
+// GatewayState is how a gateway is, as the server that has its connection writes it.
+type GatewayState struct {
+	LinkedAt    *model.Millis `db:"linked_at"`
+	SeenAt      *model.Millis `db:"seen_at"`
+	LostAt      *model.Millis `db:"lost_at"`
+	LostWhy     string        `db:"lost_why"`
+	Address     string        `db:"address"`
+	Host        string        `db:"host"`
+	Program     string        `db:"program"`
+	Networks    model.Tags    `db:"networks"`
+	Links       int64         `db:"links"`
+	Connections int64         `db:"connections"`
+	ReadsNot    string        `db:"reads_not"`
+	Waiting     int64         `db:"waiting"`
+	WaitingFrom *model.Millis `db:"waiting_from"`
+	HandedOver  int64         `db:"handed_over"`
+	HandedAt    *model.Millis `db:"handed_at"`
+}
+
+// GatewayStateOf reads it.
+func (s *Store) GatewayStateOf(ctx context.Context, q querier, id int64) (*GatewayState, error) {
+	return queryOne[GatewayState](ctx, q, selectFrom[GatewayState]("gateways")+" WHERE id = ?", id)
+}
+
+// NoteGateway stores how a gateway is. Its version stays: whoever has it open to change it is not held up.
+func (s *Store) NoteGateway(ctx context.Context, tx *sql.Tx, id int64, v *GatewayState) error {
+	cols, args := values(v)
+	set := ""
+	for i, c := range cols {
+		if i > 0 {
+			set += ", "
+		}
+		set += c.name + " = ?"
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE gateways SET "+set+" WHERE id = ?", append(args, id)...)
+	return err
+}
+
+// UnlinkGateways notes that none is connected, for a server that begins to lead: whoever had the connections is gone.
+// It gives those that were connected.
+func (s *Store) UnlinkGateways(ctx context.Context) ([]int64, error) {
+	var were []int64
+	err := s.Write(ctx, func(tx *sql.Tx) (err error) {
+		if were, err = ids(ctx, tx, "SELECT id FROM gateways WHERE linked_at IS NOT NULL ORDER BY id"); err != nil || len(were) == 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE gateways SET linked_at = NULL, lost_at = ?, lost_why = ?, links = 0, connections = 0 WHERE linked_at IS NOT NULL", model.Now(), model.GatewayServer)
+		return err
+	})
+	return were, err
+}
+
+// gatewayGone is how long a gateway may be away before it is said: one that is started again, or finds the next server
+// that leads, is back sooner.
+const gatewayGone = 2 * time.Minute
+
+// gatewaysOff finds the gateways that are not connected and that devices are reached through, for watch.
+const gatewaysOff = `SELECT g.name, CASE g.lost_why WHEN '' THEN 'never' ELSE g.lost_why END FROM gateways g WHERE g.linked_at IS NULL AND coalesce(g.lost_at, g.token_at, g.created_at) < ?
+	AND EXISTS (SELECT 1 FROM access_paths p JOIN devices d ON d.access_path_id = p.id OR d.bmc_access_path_id = p.id WHERE p.gateway_id = g.id AND d.collect_enabled = 1 AND d.status <> 'planned')`
+
+// gatewayOfPath is a gateway that an access path begins at.
+func gatewaysOfPaths(ctx context.Context, q querier) (map[int64]model.GatewayRef, error) {
+	rows, err := q.QueryContext(ctx, "SELECT p.id, g.id, g.name, g.linked_at IS NOT NULL, g.lost_at FROM access_paths p JOIN gateways g ON g.id = p.gateway_id")
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]model.GatewayRef{}
+	for rows.Next() {
+		var path int64
+		var g model.GatewayRef
+		if err := rows.Scan(&path, &g.ID, &g.Name, &g.Linked, &g.LostAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if g.Linked {
+			g.LostAt = nil
+		}
+		out[path] = g
+	}
+	return out, closeRows(rows)
+}

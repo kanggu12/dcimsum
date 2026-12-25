@@ -39,6 +39,7 @@ var faultNames = map[string]map[string]string{
 		"cluster.unreachable": "Cluster not readable",
 		"netbox.failed":       "NetBox sync failed",
 		"secret_store.error":  "Secret store not readable",
+		"gateway.offline":     "Gateway not connected",
 		"backup.failed":       "Automatic backup failed",
 		"server.disk":         "Data folder running out of space",
 		"server.lost":         "dcimsum server gone",
@@ -67,6 +68,7 @@ var faultNames = map[string]map[string]string{
 		"cluster.unreachable": "클러스터 연결 안 됨",
 		"netbox.failed":       "NetBox 연동 실패",
 		"secret_store.error":  "비밀 저장소 읽기 실패",
+		"gateway.offline":     "게이트웨이 연결 안 됨",
 		"backup.failed":       "자동 백업 실패",
 		"server.disk":         "데이터 폴더 공간 부족",
 		"server.lost":         "dcimsum 서버 사라짐",
@@ -137,6 +139,13 @@ var detailWords = map[string]map[string]string{
 		"secret_store.error.not_configured": "path or field missing",
 		"secret_store.error.permission":     "no permission to read a path",
 		"system.secret_store":               "secret store not readable",
+		// How the last connection of a gateway ended.
+		"gateway.offline.never":  "never connected",
+		"gateway.offline.closed": "program stopped",
+		"gateway.offline.silent": "no response",
+		"gateway.offline.broken": "connection lost",
+		"gateway.offline.server": "not back since the server restarted",
+		"gateway.offline.token":  "token replaced",
 	},
 	"ko": {
 		"drive.smart": "SMART 자체 검사 실패", "drive.pending": "읽을 수 없는 섹터 {n}개", "drive.wear": "수명 사용률 {value}",
@@ -181,6 +190,12 @@ var detailWords = map[string]map[string]string{
 		"secret_store.error.not_configured": "경로나 필드 없음",
 		"secret_store.error.permission":     "경로 읽기 권한 없음",
 		"system.secret_store":               "비밀 저장소 읽기 실패",
+		"gateway.offline.never":             "연결된 적 없음",
+		"gateway.offline.closed":            "프로그램 종료됨",
+		"gateway.offline.silent":            "응답 없음",
+		"gateway.offline.broken":            "연결 끊김",
+		"gateway.offline.server":            "서버 재시작 후 연결 안 됨",
+		"gateway.offline.token":             "토큰 교체됨",
 	},
 }
 
@@ -192,6 +207,7 @@ var collectWords = map[string]map[string]string{
 		"protocol": "Invalid response", "permission": "sudo refused", "not_configured": "Not configured",
 		"reach_unconfirmed": "Connection not confirmed", "unsupported": "Not supported", "internal": "Internal error",
 		"interrupted": "Cut off: server stopped", "udp_through_jump_host": "Not possible through a jump host",
+		"gateway_offline": "Gateway not connected", "gateway_refused": "Address not allowed by the gateway",
 	},
 	"ko": {
 		"unreachable": "연결 실패", "auth": "로그인 거부", "host_key_changed": "SSH 호스트 키 변경됨",
@@ -199,6 +215,7 @@ var collectWords = map[string]map[string]string{
 		"protocol": "올바르지 않은 응답", "permission": "sudo 권한 거부", "not_configured": "설정 누락",
 		"reach_unconfirmed": "연결 확인 대기", "unsupported": "지원 안 함", "internal": "dcimsum 내부 오류",
 		"interrupted": "서버 종료로 중단됨", "udp_through_jump_host": "경유 호스트 사용 불가",
+		"gateway_offline": "게이트웨이 연결 안 됨", "gateway_refused": "게이트웨이가 허용하지 않는 주소",
 	},
 }
 
@@ -280,7 +297,7 @@ func faultName(lang, code string) string {
 }
 
 // systemKinds are the kinds of fault of another system, whose detail is the class of what failed.
-var systemKinds = []string{health.ClusterUnreachable, health.NetBoxFailed, health.SecretStoreError, health.AlertFailed}
+var systemKinds = []string{health.ClusterUnreachable, health.NetBoxFailed, health.SecretStoreError, health.AlertFailed, health.GatewayOffline}
 
 // faultDetail is how bad a fault is, in words: the page's faultDetail.
 func faultDetail(lang string, i *model.Issue) string {

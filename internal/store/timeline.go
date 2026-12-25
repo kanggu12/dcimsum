@@ -77,7 +77,7 @@ type TimelineWay struct {
 const maxTimelineIssues = 500
 
 // notTried are the errors of runs that never reached the device: they say nothing of how it was.
-const notTried = "'secret_store', 'reach_unconfirmed', 'not_configured', 'internal'"
+const notTried = "'secret_store', 'gateway_offline', 'reach_unconfirmed', 'not_configured', 'internal'"
 
 // DeviceTimeline is how a device answered from one time to another. The reads that went well are known
 // by what they read, as the runs themselves are kept for a day; the failures are kept for months.

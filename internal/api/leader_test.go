@@ -26,7 +26,7 @@ var here = map[string]string{
 // on to it. One that is not would show what the server that was asked has of it, which is nothing.
 func TestLeaderOperations(t *testing.T) {
 	files, _ := filepath.Glob("*.go")
-	uses := regexp.MustCompile(`\bs\.(collect|scans|backups|consoles|screens|present|netboxes|clusters|alerts|jobs)\b`)
+	uses := regexp.MustCompile(`\bs\.(collect|scans|backups|consoles|screens|present|netboxes|clusters|alerts|jobs|gateways)\b`)
 	begins := regexp.MustCompile(`op\("([A-Za-z]+)"`)
 	there := map[string]bool{}
 	for _, f := range files {

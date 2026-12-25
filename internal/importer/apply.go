@@ -130,7 +130,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		a.f = newFollower(opts.Follow)
 	}
 	d.tidyNames()
-	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.teams, a.fields, a.racks, a.roomObjects, a.secretStores, a.credentials, a.accessPaths,
+	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.teams, a.fields, a.racks, a.roomObjects, a.secretStores, a.credentials, a.gateways, a.accessPaths,
 		a.credentialRules, a.models, a.devices, a.rackReservations, a.cables, a.prefixes, a.reservations, a.spares, a.powerSources, a.powerPanels, a.powerCircuits, a.objectDevices}
 	for _, step := range steps {
 		if err := step(d); err != nil {
@@ -1125,10 +1125,60 @@ func (a *applier) credentialID(entity, key, field, name string) int64 {
 	return id
 }
 
+func (a *applier) gateways(d *Document) error {
+	for _, g := range d.Gateways {
+		_, _, err := a.put("gateway", g.Name, source{},
+			func() (int64, error) { return a.st.GatewayIDByName(a.ctx, a.tx, g.Name) },
+			func() (int64, error) { return a.st.CreateGateway(a.ctx, a.tx, &g) },
+			func(id int64) (int64, any, error) {
+				v, err := a.st.GetGateway(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				return v.Version, v.GatewayInput, nil
+			},
+			func(id, version int64) error { return a.st.UpdateGateway(a.ctx, a.tx, id, version, &g) }, g)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// gatewayOf is the gateway that a file's path begins at, and whether it could be told.
+func (a *applier) gatewayOf(p *AccessPath) (*int64, bool, error) {
+	if p.Gateway == nil {
+		id, err := a.st.AccessPathIDByName(a.ctx, a.tx, p.Name)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, true, nil
+		} else if err != nil {
+			return nil, false, err
+		}
+		v, err := a.st.GetAccessPath(a.ctx, a.tx, id)
+		if err != nil {
+			return nil, false, err
+		}
+		return v.GatewayID, true, nil
+	}
+	if *p.Gateway == "" {
+		return nil, true, nil
+	}
+	id, err := a.st.GatewayIDByName(a.ctx, a.tx, *p.Gateway)
+	if err != nil {
+		a.unknown("access_path", p.Name, "gateway", "gateway", *p.Gateway, err)
+		return nil, false, nil
+	}
+	return &id, true, nil
+}
+
 func (a *applier) accessPaths(d *Document) error {
 	for _, p := range d.AccessPaths {
 		in := model.AccessPathInput{Name: p.Name, Description: p.Description, Hops: []model.Hop{}}
-		ok := true
+		var ok bool
+		var err error
+		if in.GatewayID, ok, err = a.gatewayOf(&p); err != nil {
+			return err
+		}
 		for i, h := range p.Hops {
 			id := a.credentialID("access_path", p.Name, fmt.Sprintf("hops[%d].credential", i), h.Credential)
 			ok = ok && id != 0
@@ -1137,7 +1187,7 @@ func (a *applier) accessPaths(d *Document) error {
 		if !ok {
 			continue
 		}
-		_, _, err := a.put("access_path", p.Name, source{},
+		_, _, err = a.put("access_path", p.Name, source{},
 			func() (int64, error) { return a.st.AccessPathIDByName(a.ctx, a.tx, p.Name) },
 			func() (int64, error) { return a.st.CreateAccessPath(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {

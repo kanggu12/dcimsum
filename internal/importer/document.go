@@ -36,6 +36,7 @@ type Document struct {
 	Racks           []Rack           `json:"racks,omitempty" nullable:"false"`
 	SecretStores    []SecretStore    `json:"secret_stores,omitempty" nullable:"false"`
 	Credentials     []Credential     `json:"credentials,omitempty" nullable:"false"`
+	Gateways        []Gateway        `json:"gateways,omitempty" nullable:"false"`
 	AccessPaths     []AccessPath     `json:"access_paths,omitempty" nullable:"false"`
 	CredentialRules []CredentialRule `json:"credential_rules,omitempty" nullable:"false"`
 	Devices         []Device         `json:"devices,omitempty" nullable:"false"`
@@ -170,11 +171,18 @@ type Credential struct {
 // written, and has to be given in the installation that the file is read into.
 type SecretStore = model.SecretStoreFields
 
-// AccessPath is a chain of hosts to go through.
+// Gateway is a gateway that access paths begin at. Its token is never written: in the installation that the file is read
+// into a new one is made, and the program is started with that.
+type Gateway = model.GatewayInput
+
+// AccessPath is a chain of hosts to go through, from a gateway or from the server.
 type AccessPath struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
-	Hops        []Hop  `json:"hops"`
+	// Gateway is a pointer so that a file which says nothing of it, as one from before there were gateways, leaves a path
+	// where it begins.
+	Gateway *string `json:"gateway,omitempty" doc:"The name of the gateway that the path begins at, empty for the server itself."`
+	Hops    []Hop   `json:"hops"`
 }
 
 // Hop is one host of an access path, and the credential to log in to it with.
@@ -380,8 +388,14 @@ func (d *Document) tidyNames() {
 	for i := range d.SecretStores {
 		trim(&d.SecretStores[i].Name)
 	}
+	for i := range d.Gateways {
+		trim(&d.Gateways[i].Name)
+	}
 	for i := range d.AccessPaths {
 		trim(&d.AccessPaths[i].Name)
+		if g := d.AccessPaths[i].Gateway; g != nil {
+			trim(g)
+		}
 		for k := range d.AccessPaths[i].Hops {
 			trim(&d.AccessPaths[i].Hops[k].Credential)
 		}

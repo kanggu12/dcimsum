@@ -318,28 +318,44 @@ func HashToken(s string) string {
 // and the dcs_ start lets secret scanners recognise a leaked one.
 const tokenStart = "dcs_"
 
+// gatewayStart is the start of the token of a gateway. It is let in as that gateway and as nobody else, and neither kind
+// is taken for the other.
+const gatewayStart = "dcg_"
+
 // prefixText writes a token's prefix: lowercase base32, which has no "_" to be taken for the
 // separator and no "-", so that every character of the encoding stays. 7 bytes make 12
 // characters, of which the prefix keeps 10 (50 random bits; the column is UNIQUE).
 var prefixText = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // NewToken makes a token: the text to give its owner once, the prefix and the hash to keep.
-func NewToken() (text, prefix, hash string) {
+func NewToken() (text, prefix, hash string) { return newToken(tokenStart) }
+
+// NewGatewayToken makes the token of a gateway.
+func NewGatewayToken() (text, prefix, hash string) { return newToken(gatewayStart) }
+
+func newToken(start string) (text, prefix, hash string) {
 	b := make([]byte, 7)
 	if _, err := rand.Read(b); err != nil {
 		panic("auth: no randomness: " + err.Error())
 	}
 	prefix = strings.ToLower(prefixText.EncodeToString(b))[:10]
 	secret := Random(32)
-	return tokenStart + prefix + "_" + secret, prefix, HashToken(secret)
+	return start + prefix + "_" + secret, prefix, HashToken(secret)
 }
 
 // ErrBadToken is for text that is not a token of this form.
 var ErrBadToken = errors.New("not a dcimsum token")
 
 // SplitToken reads a token's prefix and secret.
-func SplitToken(text string) (prefix, secret string, err error) {
-	rest, ok := strings.CutPrefix(text, tokenStart)
+func SplitToken(text string) (prefix, secret string, err error) { return splitToken(tokenStart, text) }
+
+// SplitGatewayToken is SplitToken for the token of a gateway.
+func SplitGatewayToken(text string) (prefix, secret string, err error) {
+	return splitToken(gatewayStart, text)
+}
+
+func splitToken(start, text string) (prefix, secret string, err error) {
+	rest, ok := strings.CutPrefix(text, start)
 	if !ok {
 		return "", "", ErrBadToken
 	}

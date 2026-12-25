@@ -202,10 +202,10 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		return err
 	}
 	// The last run by each way the device still has: the failure of a way that was taken away
-	// says nothing any more. One that could not read the secret from its store never reached the
-	// device, and says nothing of it either. The run before it tells whether a way is silent twice in a row.
+	// says nothing any more. One that could not read the secret from its store, or whose way begins at a
+	// gateway that is away, never reached the device, and says nothing of it either. The run before it tells whether a way is silent twice in a row.
 	last := func(way, code string) (*health.Run, error) {
-		rows, err := tx.QueryContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL AND error_class <> 'secret_store' ORDER BY id DESC LIMIT 2", deviceID)
+		rows, err := tx.QueryContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL AND error_class NOT IN ('secret_store', 'gateway_offline') ORDER BY id DESC LIMIT 2", deviceID)
 		if err != nil {
 			return nil, err
 		}

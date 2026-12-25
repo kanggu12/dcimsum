@@ -218,7 +218,7 @@ var entityTables = map[string]string{
 	"prefix": "prefixes", "reservation": "ip_reservations", "ip_reservation": "ip_reservations", "rack_reservation": "rack_reservations", "spare": "spares",
 	"power_source": "power_sources", "power_panel": "power_panels", "power_circuit": "power_circuits", "quiet_time": "quiet_times", "work_order": "work_orders",
 	"rack_check": "rack_checks", "issue": "issues", "job": "jobs", "alert_channel": "alert_channels", "credential_rule": "credential_rules", "credential": "credentials",
-	"access_path": "access_paths", "secret_store": "secret_stores", "team": "teams", "view": "saved_views", "token": "tokens",
+	"access_path": "access_paths", "gateway": "gateways", "secret_store": "secret_stores", "team": "teams", "view": "saved_views", "token": "tokens",
 }
 
 // unseen takes the names out of what is in somebody's way that is not there for them. That something is in the way they

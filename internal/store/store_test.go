@@ -121,6 +121,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"saml_used":           "a hash and a time only, written by UseAssertion",
 		"field_values":        "read by fieldValues, written by setFields, with a column for each kind of value",
 		"storage_days":        "written and read with the kinds of data as its rows",
+		"gateways":            "the hash of the token never goes into a type that the API could send",
+		"gateway_taken":       "numbers only, read and written by TakeKept",
 		"store_secrets":       "the secret never goes into a type that the API could send",
 		"cluster_secrets":     "the secret never goes into a type that the API could send",
 		"netbox_secrets":      "the secret never goes into a type that the API could send",

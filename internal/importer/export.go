@@ -163,6 +163,14 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			Store: c.StoreName, StorePath: c.Path, StoreField: c.Field, PassphraseField: c.PassphraseField})
 	}
 
+	gateways, err := st.ListGateways(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range gateways {
+		d.Gateways = append(d.Gateways, g.GatewayInput)
+	}
+
 	paths, err := st.ListAccessPaths(ctx, q)
 	if err != nil {
 		return nil, err
@@ -170,7 +178,10 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	pathName := map[int64]string{}
 	for _, p := range paths {
 		pathName[p.ID] = p.Name
-		ap := AccessPath{Name: p.Name, Description: p.Description}
+		ap := AccessPath{Name: p.Name, Description: p.Description, Hops: []Hop{}}
+		if len(gateways) > 0 {
+			ap.Gateway = &p.GatewayName
+		}
 		for _, h := range p.Hops {
 			ap.Hops = append(ap.Hops, Hop{Host: h.Host, Port: h.Port, Credential: credName[h.CredentialID]})
 		}
@@ -348,7 +359,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 // devices are reached (credentials and the paths to them), the networks, and the roles and teams none
 // of its devices and racks has. The file is for another installation, or for someone to look at.
 func (d *Document) roomAlone() {
-	d.SecretStores, d.Credentials, d.AccessPaths, d.CredentialRules, d.Prefixes, d.Reservations = nil, nil, nil, nil, nil, nil
+	d.SecretStores, d.Credentials, d.Gateways, d.AccessPaths, d.CredentialRules, d.Prefixes, d.Reservations = nil, nil, nil, nil, nil, nil, nil
 	used, teams := map[string]bool{}, map[string]bool{}
 	for _, k := range d.Racks {
 		teams[deref(k.Team)] = true

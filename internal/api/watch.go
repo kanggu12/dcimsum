@@ -23,6 +23,7 @@ var watchedTables = map[string]string{
 	"cable": "cables", "photo": "photos", "spare": "spares", "quiet_time": "quiet_times", "work_order": "work_orders", "rack_check": "rack_checks",
 	"rack_reservation": "rack_reservations", "reservation": "ip_reservations", "prefix": "prefixes", "power_source": "power_sources", "power_panel": "power_panels",
 	"power_circuit": "power_circuits", "team": "teams", "cluster": "clusters", "job": "jobs", "issue": "issues",
+	"gateway": "gateways",
 }
 
 // anywhere are the entities whose events say nothing of a place: what is the same for all, and lists that are asked for

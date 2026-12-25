@@ -39,6 +39,11 @@ func idBy(ctx context.Context, q querier, query string, args ...any) (int64, err
 	return 0, ErrAmbiguous
 }
 
+// GatewayIDByName finds a gateway.
+func (s *Store) GatewayIDByName(ctx context.Context, q querier, name string) (int64, error) {
+	return idBy(ctx, q, "SELECT id FROM gateways WHERE name = ?", name)
+}
+
 // SiteIDByName finds a site.
 func (s *Store) SiteIDByName(ctx context.Context, q querier, name string) (int64, error) {
 	return idBy(ctx, q, "SELECT id FROM sites WHERE name = ?", name)

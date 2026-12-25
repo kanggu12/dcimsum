@@ -24,7 +24,7 @@ type ExampleItem struct {
 // removal reads as never changed: a spare part someone took out would go with the example.
 var exampleTables = map[string]string{
 	"site": "sites", "room": "rooms", "room_object": "room_objects", "role": "device_roles", "team": "teams",
-	"rack": "racks", "credential": "credentials", "access_path": "access_paths",
+	"rack": "racks", "credential": "credentials", "access_path": "access_paths", "gateway": "gateways",
 	"credential_rule": "credential_rules", "device": "devices", "cable": "cables",
 	"prefix": "prefixes", "reservation": "ip_reservations", "cluster": "clusters", "alert_channel": "alert_channels", "work_order": "work_orders",
 	"power_source": "power_sources", "power_panel": "power_panels", "power_circuit": "power_circuits",

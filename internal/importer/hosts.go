@@ -71,9 +71,9 @@ func hosts(devs []model.Device) []host {
 }
 
 // jumps is the hosts of an access path as ssh's ProxyJump names them, or "" when one of them has
-// a name that has no place there.
+// a name that has no place there. Of one that begins at a gateway the hosts are reached from there alone.
 func jumps(p *model.AccessPath) string {
-	if p == nil {
+	if p == nil || p.GatewayID != nil {
 		return ""
 	}
 	var out []string
@@ -118,6 +118,9 @@ func WriteSSHConfig(w io.Writer, devs []model.Device, paths map[int64]*model.Acc
 		if p := through(h.Device, paths); p != nil {
 			if j := jumps(p); j != "" {
 				fmt.Fprintf(b, "  ProxyJump %s\n", j)
+			}
+			if p.GatewayID != nil {
+				b.WriteString("  # dcimsum reaches it through a gateway, which ssh does not go through.\n")
 			}
 		}
 	}
@@ -171,7 +174,12 @@ func WriteAnsible(w io.Writer, devs []model.Device, paths map[int64]*model.Acces
 		if j := jumps(through(h.Device, paths)); j != "" {
 			fmt.Fprintf(b, "      ansible_ssh_common_args: %s\n", yamlText("-o ProxyJump="+j))
 		}
-		for _, v := range [][2]string{{"dcimsum_name", h.Name}, {"dcimsum_room", h.RoomName}, {"dcimsum_rack", h.RackName}, {"dcimsum_serial", h.RecordedSerial}} {
+		// Of one behind a gateway Ansible knows no way by itself, and a playbook may leave it out by this.
+		gateway := ""
+		if p := through(h.Device, paths); p != nil {
+			gateway = p.GatewayName
+		}
+		for _, v := range [][2]string{{"dcimsum_name", h.Name}, {"dcimsum_gateway", gateway}, {"dcimsum_room", h.RoomName}, {"dcimsum_rack", h.RackName}, {"dcimsum_serial", h.RecordedSerial}} {
 			// The name only when the host goes by another.
 			if v[1] != "" && (v[0] != "dcimsum_name" || v[1] != h.alias) {
 				fmt.Fprintf(b, "      %s: %s\n", v[0], plainText(v[1]))

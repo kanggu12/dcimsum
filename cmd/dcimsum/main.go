@@ -321,6 +321,10 @@ Access and changes:
   dcimsum stores list | add | set | read | remove
                                         the HashiCorp Vaults and OpenBaos that credentials have their
                                         secrets in (dcimsum stores -h for the flags)
+  dcimsum gateways list | add | set | token | remove
+                                        the programs in other networks that devices there are
+                                        reached through, and the tokens they connect with
+                                        (dcimsum gateways -h for the flags)
   dcimsum providers list | show | metadata
                                         the identity providers people sign in with, when their SAML
                                         certificates end, and dcimsum's own SAML metadata
@@ -458,6 +462,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = providersCmd(args[1:], stdout, stderr)
 	case "stores":
 		err = storesCmd(args[1:], stdin, stdout, stderr)
+	case "gateways":
+		err = gatewaysCmd(args[1:], stdin, stdout, stderr)
 	case "rules":
 		err = rulesCmd(args[1:], stdout, stderr)
 	case "audit":

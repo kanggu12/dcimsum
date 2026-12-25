@@ -300,6 +300,16 @@ func newWorld(t *testing.T) *world {
 		t.Fatalf("no device %s", key)
 		return at{}
 	}
+	// A gateway that something of the hall is reached through, and one of the far room: of the name they are told who see
+	// that, and of the rest nobody of some places.
+	for _, key := range []string{"in the hall", "far pdu"} {
+		a := of(key)
+		a.shown = nil
+		id := w.keep("gateways", "gateway "+key, w.make("/gateways", map[string]any{"name": w.say("the gateway "+key, a, true), "description": w.word("of the gateway "+key, at{})}), a, true)
+		path := w.make("/access-paths", map[string]any{"name": w.say("the path "+key, a, true), "description": w.word("of the path "+key, at{}), "gateway_id": id, "hops": []any{}})
+		w.put("UPDATE gateways SET linked_at = ?, seen_at = ?, address = ?, host = ?, program = ?, networks = ? WHERE id = ?", now, now, w.word("where a gateway is", at{}), w.word("its machine", at{}), w.word("its version", at{}), `["`+w.word("where it goes", at{})+`"]`, id)
+		w.put("UPDATE devices SET access_path_id = ? WHERE id = ?", path, w.id[key])
+	}
 	// Cables from one place to another. Their label is on the cable itself, and seen at both ends.
 	cable := func(key, kind, from, fromPort, to, toPort string) {
 		id := w.make("/cables", map[string]any{"kind": kind, "a": map[string]any{"device_id": w.id[from], "port": w.word("the port of "+from, of(from))}, "b": map[string]any{"device_id": w.id[to], "port": w.word("the port of "+to, of(to))}})
@@ -370,7 +380,7 @@ func newWorld(t *testing.T) *world {
 	w.put("INSERT INTO alert_sends (channel_id, kind, key, title, content, state, created_at) VALUES (1, 'issues', 'k', ?, '', 'sent', 1)", w.word("a message", at{}))
 
 	// Connections and what is only for those who run dcimsum.
-	w.put("INSERT INTO access_paths (id, name, description, created_at, updated_at) VALUES (1, ?, ?, 1, 1)", w.word("a way through a jump host", at{}), w.word("of it", at{}))
+	w.put("INSERT INTO access_paths (name, description, created_at, updated_at) VALUES (?, ?, 1, 1)", w.word("a way through a jump host", at{}), w.word("of it", at{}))
 	w.put("INSERT INTO credentials (id, name, kind, username, secret, created_at, updated_at) VALUES (1, ?, 'ssh_password', ?, ?, 1, 1)", w.word("a credential", at{}), w.word("an account", at{}), []byte("x"))
 	w.put("INSERT INTO host_keys (address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at) VALUES ('10.70.10.7', 22, 'ssh-ed25519', ?, ?, 1, 1)", w.word("a host key", at{}), []byte("x"))
 	w.put("INSERT INTO clusters (id, name, kind, url, description, detail, created_at, updated_at) VALUES (1, ?, 'kubernetes', ?, ?, ?, 1, 1)", w.say("a cluster", at{room: "hall", shown: []string{"Blue", "Red"}}, true), "https://"+w.word("where it is asked", at{}), w.word("of it", at{}), w.word("an error", at{}))
@@ -453,7 +463,7 @@ func (p *person) may(s said) bool { return p.sees || p.whole(s.at) || s.name && 
 
 // idKeys are the fields of answers that hold the id of something, with its table.
 var idKeys = map[string]string{"device_id": "devices", "rack_id": "racks", "room_id": "rooms", "site_id": "sites", "team_id": "teams", "peer_id": "devices", "source_id": "power_sources", "panel_id": "power_panels",
-	"circuit_id": "power_circuits", "pdu_id": "devices", "cable_id": "cables"}
+	"circuit_id": "power_circuits", "pdu_id": "devices", "gateway_id": "gateways", "cable_id": "cables"}
 
 // look finds what a person must not have been told in an answer.
 func (w *world) look(p *person, request string, r reply) {

@@ -445,6 +445,16 @@ func TestTools(t *testing.T) {
 	do("api_describe", obj{"operation": "createDevice"}, `"position_u"`, `"role":"operator"`)
 	do("api_call", obj{"operation": "listSites"}, `"Example campus"`)
 
+	// A gateway, with a path that begins at it. Its token is not for a conversation.
+	l.fails(operator, "save_gateway", obj{"gateway": "Busan"}, "admin")
+	do("save_gateway", obj{"gateway": "Busan", "description": "by the sea", "access_path": "to Busan"}, `"added"`, `"access_path":{"id":`, "dcimsum gateways token Busan")
+	do("save_gateway", obj{"gateway": "busan", "keep_reading": true}, `"changed"`, `"by the sea"`, `"keep_reading":true`)
+	do("list_gateways", nil, `"total":1`, `"name":"Busan"`, `"linked":false`)
+	l.fails(admin, "api_call", obj{"operation": "createGatewayToken", "path": obj{"id": 1}}, "its answer is a token")
+	l.fails(admin, "delete_gateway", obj{"gateway": "Busan"}, "access paths still begin at this gateway")
+	do("save_gateway", obj{"gateway": "Alone"}, `"added"`)
+	do("delete_gateway", obj{"gateway": "Alone"}, `"deleted":"Alone"`)
+
 	// An openDCIM, stored with its key. Last: its racks have the names of the example's.
 	od := opendcimtest.Serve(t, opendcimtest.APIKeys)
 	do("list_opendcims", nil, `"total":0`)

@@ -104,6 +104,8 @@ type Deps struct {
 	Clusters ClusterReader
 	// Stores reads the secrets that credentials have elsewhere; nil for a server that reads none.
 	Stores SecretStores
+	// Gateways has the connections of the gateways; nil on a server that reaches no device.
+	Gateways Gateways
 	// NetBoxes runs the NetBoxes that are followed.
 	NetBoxes *netboxes.Engine
 	// Scans looks for machines on the network; nil when nothing may be sent to any.
@@ -126,6 +128,7 @@ type Server struct {
 	alerts   Alerter
 	clusters ClusterReader
 	stores   SecretStores
+	gateways Gateways
 	netboxes *netboxes.Engine
 	settings *settings.Cache
 	backups  *backup.Keeper
@@ -205,7 +208,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 		cfg.Limits = NewLimits()
 	}
 	s := &Server{
-		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, stores: d.Stores, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, stores: d.Stores, gateways: d.Gateways, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: cfg.Limits.signIns, refusals: newRefusals(d.Log), guesses: cfg.Limits.guesses, accounts: cfg.Limits.accounts, calendars: newCalendars(cfg.Limits.calendars), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{of: "event streams", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
@@ -258,6 +261,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerPatch(api)
 	s.registerAccess(api)
 	s.registerSecretStores(api)
+	s.registerGateways(api)
 	s.registerTransfer(api)
 	s.registerAdmin(api)
 	s.registerNetBox(api)
@@ -447,6 +451,8 @@ var publicOperations = map[string]bool{
 	"getSAMLMetadata": true, "startSAML": true, "finishSAML": true,
 	// Whoever posts here is known by what a provider signed.
 	"takeSAML": true,
+	// It has the token of a gateway, which is no user's.
+	"linkGateway": true,
 }
 
 // jsonBody refuses a request with a body that does not say it is JSON. The API reads a body
