@@ -28,8 +28,8 @@ func (s Side) Turn(over time.Duration) time.Duration {
 }
 
 const (
-	// spreadMost is the longest time over which the devices behind a gateway that is back have their turns: all of them
-	// are due then, and asked at once they would fill the line that has just come back.
+	// spreadMost is the longest time over which the devices behind a gateway that is back have their turns: all that it
+	// did not go on reading are due then, and asked at once they would fill the line that has just come back.
 	spreadMost = 10 * time.Minute
 	// awayLong is how long a gateway has to have been away for that. One that was started again has missed little.
 	awayLong = 2 * time.Minute
@@ -85,17 +85,24 @@ func (w *waysOut) open(d *model.Device, source string) bool {
 	return g == nil || g.linked && !w.m.gateways.Filling(id, Side{d.ID, source})
 }
 
-// turn is whether a device that is due has its turn: behind a gateway that is back each has one of its own.
-func (w *waysOut) turn(d *model.Device, k runKey, full bool, now time.Time) bool {
+// turn is whether a device that is due every so often has its turn: behind a gateway that is back each has one of its own.
+func (w *waysOut) turn(d *model.Device, k runKey, full bool, every time.Duration, now time.Time) bool {
 	_, g := w.of(d, k.source)
 	if g == nil || g.away < awayLong {
 		return true
 	}
-	over := spreadMost
 	if !full {
-		over = min(over, 5*time.Minute)
+		w.m.mu.Lock()
+		last := w.m.started[k]
+		w.m.mu.Unlock()
+		if last.After(g.back.Add(-g.away)) {
+			// The gateway went on reading it, and it is due when it would have been: a turn of its own left some
+			// minutes in the graph empty.
+			return true
+		}
 	}
-	return now.Sub(g.back) >= Side{k.device, k.source}.Turn(over)
+	// Over no longer than they come round in at any time, as that is no more for the line than it always has.
+	return now.Sub(g.back) >= Side{k.device, k.source}.Turn(min(spreadMost, every))
 }
 
 // watch notes how the gateway of a way is. What it gives says of a failure whether that is the gateway's, which was lost

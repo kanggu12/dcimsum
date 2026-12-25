@@ -539,3 +539,54 @@ func TestKnockWhileLost(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+// A device that the gateway went on reading has missed nothing: it is read at its own time again, and the graph has no gap
+// after the cut either.
+func TestNoGapAfterAway(t *testing.T) {
+	e, f, g, gateway, _, first, _ := farEnv(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	e.set[SettingSNMPStatusInterval] = 1
+	// One whose turn among those that were not read is a late one.
+	like, pdu := e.device2(first), first
+	c, _ := e.s.ResolveCredentials(e.ctx, e.s.Read(), first)
+	for i := 0; (Side{pdu, SourceSNMP}).Turn(5*time.Minute) < 4*time.Minute; i++ {
+		pdu = e.device("late-"+itoa(int64(i)), func(d *model.DeviceInput) {
+			d.Kind, d.SNMPEnabled, d.SNMPAddress, d.AccessPathID = "pdu", true, ptr("10.20.2.4"), like.AccessPathID
+		})
+		e.give(pdu, "snmp", c["snmp"].CredentialID)
+	}
+	side := Side{pdu, SourceSNMP}
+	g.set(func(g *gates) { g.back, g.away = now, 10*time.Minute })
+	if err := e.m.TakeKept(e.ctx, gateway, "0123456789abcdef", side, late(1, side, 10, func(int) float64 { return 1000 }), true); err != nil {
+		t.Fatal(err)
+	}
+	read := func() (n int) {
+		for _, c := range f.calls() {
+			if c.DeviceID == pdu && c.Scope == Status {
+				n++
+			}
+		}
+		return n
+	}
+	for range 3 {
+		n := read()
+		now = now.Add(time.Minute)
+		e.tick()
+		if read() != n+1 {
+			t.Errorf("not read in the minute that ends %s after the gateway is back", now.Sub(g.back))
+		}
+	}
+	// One that was not read meanwhile waits for its turn, and no longer than it would at any time.
+	e.sql("DELETE FROM runs")
+	e.m.mu.Lock()
+	delete(e.m.started, runKey{pdu, SourceSNMP})
+	e.m.mu.Unlock()
+	g.set(func(g *gates) { g.back = now })
+	n := read()
+	now = now.Add(time.Minute)
+	e.tick()
+	if read() != n+1 {
+		t.Error("one that is read every minute waits longer than that for its turn")
+	}
+}

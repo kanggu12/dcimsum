@@ -360,9 +360,9 @@ func (m *Manager) schedule(ctx context.Context) {
 			// for a quarter of an hour would have paused every device.
 			// Unless the password was changed since: then it is another one that is tried.
 			last, full := news.since(ctx, d, o.LastSSHError, o.LastSSHAt, "ssh"), news.since(ctx, d, o.LastSSHFullError, o.LastSSHFullAt, "ssh")
-			if ways.turn(d, k, true, now) && m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, m.interval(d, SettingSSHInterval, DefaultSSHInterval), now) {
+			if every := m.interval(d, SettingSSHInterval, DefaultSSHInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, every, now) {
 				m.launch(ctx, d.ID, SourceSSH, Full, now)
-			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && ways.turn(d, k, false, now) && !needsPerson(last) && last != AuthFailed &&
+			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !needsPerson(last) && last != AuthFailed &&
 				m.due(k, o.LastSSHAt, soon(d, o.LastSSH, every), now) {
 				m.launch(ctx, d.ID, SourceSSH, Status, now)
 			}
@@ -379,18 +379,18 @@ func (m *Manager) schedule(ctx context.Context) {
 			if at := turned[d.ID]; o.LastBMCFullAt != nil && at > *o.LastBMCFullAt {
 				every = min(every, healthSettles)
 			}
-			if ways.turn(d, k, true, now) && m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) {
+			if ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) {
 				m.launch(ctx, d.ID, SourceBMC, Full, now)
-			} else if ways.turn(d, k, false, now) && !needsPerson(o.LastBMCError) && m.due(k, o.LastBMCAt, m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval), now) {
+			} else if every := m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval); ways.turn(d, k, false, every, now) && !needsPerson(o.LastBMCError) && m.due(k, o.LastBMCAt, every, now) {
 				m.launch(ctx, d.ID, SourceBMC, Status, now)
 			}
 		}
 		if hasWay(d, SourceSNMP) && m.snmp != nil && ways.open(d, SourceSNMP) {
 			k := runKey{d.ID, SourceSNMP}
 			last, full := news.since(ctx, d, o.LastSNMPError, o.LastSNMPAt, "snmp"), news.since(ctx, d, o.LastSNMPFullError, o.LastSNMPFullAt, "snmp")
-			if ways.turn(d, k, true, now) && m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval), now) {
+			if every := m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval); ways.turn(d, k, true, every, now) && m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, every, now) {
 				m.launch(ctx, d.ID, SourceSNMP, Full, now)
-			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && ways.turn(d, k, false, now) && !needsPerson(last) && last != AuthFailed &&
+			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !needsPerson(last) && last != AuthFailed &&
 				m.due(k, o.LastSNMPAt, soon(d, o.LastSNMP, every), now) {
 				m.launch(ctx, d.ID, SourceSNMP, Status, now)
 			}
