@@ -84,7 +84,7 @@ func TestReadsThere(t *testing.T) {
 	// Its failures come through as they are.
 	wrong := target
 	wrong.Gateway, wrong.Address = g, "192.0.2.77"
-	if _, err := snmp.New().Read(t.Context(), wrong); collect.ClassOf(err) != collect.GatewayRefused || !strings.Contains(err.Error(), "private networks") {
+	if _, err := snmp.New().Read(t.Context(), wrong); collect.ClassOf(err) != collect.GatewayRefused || !strings.Contains(err.Error(), "the gateway Busan does not go to ") || !strings.Contains(err.Error(), "private networks") {
 		t.Errorf("an address the gateway does not go to: %v (%s)", err, collect.ClassOf(err))
 	}
 	wrong.Gateway = &way
