@@ -388,7 +388,7 @@ function LookUp({ provider, dirty }: { provider: S["IdentityProvider"]; dirty: b
   const r = look.data;
   const answer = useRef<HTMLDivElement>(null);
   // The field stands at the sheet's end: what comes under it is brought into view.
-  useEffect(() => answer.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), [look.data, look.error]);
+  useEffect(() => void answer.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), [look.data, look.error]);
   return (
     <FormSection title={t("idp.section.look")}>
       <Field label={t("login.username")} hint={dirty ? t("idp.hint.look") : undefined} className="col-span-2">

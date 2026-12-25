@@ -192,11 +192,11 @@ export function Sheet({
     const said = body.current?.querySelector<HTMLElement>(".error-text");
     const field = said?.parentElement;
     // Said at the top of the form instead (a refusal of no one field), that is where to look.
-    if (!field) return body.current?.scrollTo({ top: 0 });
+    if (!field) return void body.current?.scrollTo({ top: 0 });
     field.scrollIntoView({ block: "center" });
     field.querySelector<HTMLElement>("input, textarea, select, button")?.focus({ preventScroll: true });
   }, [problem]);
-  useEffect(() => body.current?.scrollTo({ top: 0 }), [step]);
+  useEffect(() => void body.current?.scrollTo({ top: 0 }), [step]);
   // The title names the sheet for a screen reader, as it does for the eye.
   const titleId = useId();
   return createPortal(

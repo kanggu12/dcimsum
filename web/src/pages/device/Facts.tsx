@@ -309,7 +309,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
   const marks = rowAt(hash, fact.key, fact.identity);
   const deep = !!marks && rows.findIndex(({ r }) => marks(r)) >= ROWS;
   const marked = useRef<HTMLTableRowElement>(null);
-  useEffect(() => marked.current?.scrollIntoView({ block: "center" }), [hash]);
+  useEffect(() => void marked.current?.scrollIntoView({ block: "center" }), [hash]);
   const visible = all || deep ? rows : rows.slice(0, ROWS);
   const firstMarked = marks ? visible.find(({ r }) => marks(r))?.i : undefined;
   // The first press orders numbers from the highest and words from A; the next turns it round,

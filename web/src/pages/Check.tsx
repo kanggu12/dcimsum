@@ -100,7 +100,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
   const viewing = useRef<string | undefined>(undefined);
   viewing.current = row?.key;
   // Each device from the top of the page: on a phone the list under it may be scrolled.
-  useEffect(() => window.scrollTo({ top: 0 }), [row?.key]);
+  useEffect(() => void window.scrollTo({ top: 0 }), [row?.key]);
 
   if (q.error && !c)
     return q.error instanceof ApiError && q.error.status === 404 ? (
