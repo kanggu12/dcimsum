@@ -307,9 +307,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // A page of the menu, as tall as a button; the current one in the page's own tone on its block
   // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
   // is opened. Below 1440 px its sides are 2 px narrower: the ten words in English took the room of
-  // the installation's name, which was cut.
+  // the installation's name, which was cut. A word turns as the block comes to it or leaves: more slowly, both were for a
+  // while of the colour of what they stood on.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap transition-[color,background-color,opacity] duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap ${isActive ? "text-[var(--on-primary)] [transition:background-color_200ms,color_80ms_50ms]" : "hover:bg-[var(--hover)] [transition:background-color_200ms,color_60ms]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>

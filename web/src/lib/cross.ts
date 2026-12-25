@@ -47,6 +47,8 @@ function listen() {
   if (listens) return;
   listens = true;
   for (const type of ["pointerdown", "mousedown", "click"] as const) window.addEventListener(type, pass, true);
+  // The click comes right after; one that comes later, as of a key, is another press.
+  window.addEventListener("pointerup", () => void window.setTimeout(() => (under = null)), true);
 }
 
 function pass(e: MouseEvent) {
@@ -57,7 +59,7 @@ function pass(e: MouseEvent) {
     if (!going) return;
     going.skipTransition();
     const at = document.elementFromPoint(e.clientX, e.clientY);
-    if (at && at !== e.target) under = at;
+    if (e.button === 0 && at && at !== e.target) under = at;
   }
   if (!under) return;
   const on = under;
