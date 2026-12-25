@@ -34,6 +34,7 @@ import {
 import { Fragment, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { ask } from "../../api/ask";
 import { ApiError, api, call, type S } from "../../api/client";
 import { ErrorNote, lost, useProblemText } from "../../components/Bits";
 import { can } from "../../components/Header";
@@ -104,7 +105,6 @@ import {
 import { bounds, byPad, clamp, fit, footprint, freeSpot, nextRack, overlaps, rowSpot, sticksOut, tileName, toFloor, turnGroup, wheelZoom, within, zoomAt, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { frameOf, type Quarter } from "../../lib/frame";
 import { useHeat } from "../../lib/heat";
-import { fetchAll } from "../../lib/pages";
 import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
 import { useGone, useSeen } from "../../lib/recent";
@@ -176,16 +176,12 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const nav = useNavigate();
   const here = useLocation();
 
-  const roomQ = useQuery({ queryKey: ["room", roomId], queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id: roomId } } })) });
-  const racksQ = useQuery({ queryKey: ["racks", { room: roomId }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: roomId } } })) });
-  const objsQ = useQuery({ queryKey: ["room-objects", roomId], queryFn: () => call(api.GET("/room-objects", { params: { query: { room_id: roomId } } })) });
-  // Every device in the room, for what the racks are painted by and the panel's elevation: all
-  // its pages, as a hall can hold more devices than one page.
-  const devsQ = useQuery({
-    queryKey: ["devices", { room: roomId, all: true }],
-    queryFn: () => fetchAll((offset, limit) => call(api.GET("/devices", { params: { query: { room: roomId, limit, offset } } })), 5000),
-  });
-  const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  const roomQ = useQuery(ask.room(roomId));
+  const racksQ = useQuery(ask.racksIn(roomId));
+  const objsQ = useQuery(ask.objectsIn(roomId));
+  // Every device in the room, for what the racks are painted by and the panel's elevation.
+  const devsQ = useQuery(ask.devicesIn(roomId));
+  const rolesQ = useQuery(ask.roles());
   // What the UPSes, cooling units and sensors of the room say, by the room objects that stand for them.
   const plantQ = usePlant(roomId);
   const units = useMemo(() => unitsByObject(plantQ.data?.items, objsQ.data?.items), [plantQ.data, objsQ.data]);

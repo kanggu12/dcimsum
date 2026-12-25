@@ -8,7 +8,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Cable, ChevronRight, Pencil, Plus, ZapOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask } from "../api/ask";
+import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { Combo, Toggle } from "../components/Fields";
@@ -54,7 +55,7 @@ export default function Chain({ me }: { me: S["Me"] }) {
   const mine = useChain(room, 0, room > 0);
   const q = room ? mine : whole;
   const data = q.data;
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const rooms = useQuery(ask.rooms());
   const [open, setOpen] = useState<Open | null>(null);
   // What the person opened and folded of a large tree, by the parts' keys. Another part pointed at, or
   // asked what its failure does, is brought into sight: what was folded over it by hand opens again.

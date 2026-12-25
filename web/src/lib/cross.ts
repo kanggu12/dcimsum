@@ -59,8 +59,10 @@ function pass(e: MouseEvent) {
     if (!now || !(on.contains(now) || now.contains(on))) return;
   }
   e.stopImmediatePropagation();
-  e.preventDefault();
   const copy = e instanceof PointerEvent ? new PointerEvent(e.type, e) : new MouseEvent(e.type, e);
+  const goes = on.dispatchEvent(copy);
+  // One that is held back here has no press of the mouse after it.
+  if (e.type !== "pointerdown" || !goes) e.preventDefault();
   // The browser gives the keyboard to what was pressed only by itself.
-  if (on.dispatchEvent(copy) && e.type === "mousedown") on.closest<HTMLElement>("a[href], button, input, textarea, [tabindex]")?.focus({ preventScroll: true });
+  if (goes && e.type === "mousedown") on.closest<HTMLElement>("a[href], button, input, textarea, [tabindex]")?.focus({ preventScroll: true });
 }

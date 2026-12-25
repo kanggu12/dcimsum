@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BellOff, Check, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
@@ -29,7 +30,7 @@ import { pastEnd } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
 import { mayNear } from "../lib/where";
 
-const PAGE = 50;
+const PAGE = sizes.issues;
 type State = "open" | "closed" | "all";
 type Level = "" | "critical" | "warning";
 
@@ -93,8 +94,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const from = range ? Math.round(ends(range, minute)[0]) : undefined;
   const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, group: (group || undefined) as S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never, told: told || undefined, id: ids.length ? ids : undefined, room: room || undefined, team: team || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
   const list = useQuery({
-    queryKey: ["issues", query],
-    queryFn: () => call(api.GET("/issues", { params: { query } })),
+    ...ask.issues(query),
     placeholderData: keepPreviousData,
   });
   const place = usePlaceFilter(room, team, update, false);

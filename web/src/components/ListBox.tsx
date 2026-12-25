@@ -2,6 +2,11 @@
 // stands above it. The room was a number of pixels in each page, and was wrong as soon as the
 // filters took two rows or a line of facts broke: the pages under the list were cut off.
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useNavigationType } from "react-router";
+
+// Where a list was, for each place in the history: going back to it goes there, as it does in a page that scrolls whole
+// (lib/softly.ts).
+const places = new Map<string, number>();
 
 export function ListBox({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -25,6 +30,16 @@ export function ListBox({ children }: { children: ReactNode }) {
     seen.observe(panel);
     return () => seen.disconnect();
   }, []);
+  const { key } = useLocation();
+  const back = useNavigationType() === "POP";
+  useLayoutEffect(() => {
+    const el = box.current!;
+    if (back && places.has(key)) el.scrollTop = places.get(key)!;
+    const keep = () => void places.set(key, el.scrollTop);
+    keep();
+    el.addEventListener("scroll", keep, { passive: true });
+    return () => el.removeEventListener("scroll", keep);
+  }, [key, back]);
   // In a window too low for a list, the page scrolls instead of the list going to nothing.
   return (
     <div ref={box} className="overflow-auto" style={{ maxHeight: `max(240px, calc(100dvh - ${taken}px))` }}>

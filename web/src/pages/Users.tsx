@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
+import { ask } from "../api/ask";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, Name, PageHead, ProblemLine } from "../components/Bits";
 import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -29,7 +30,7 @@ export default function Users({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState(false);
   const providers = useProviders();
   const from = (id: number | null) => providers.data?.items.find((p) => p.id === id)?.name;
-  const list = useQuery({ queryKey: ["users"], queryFn: () => call(api.GET("/users")) });
+  const list = useQuery(ask.users());
   const all = list.data?.items ?? [];
   const admins = all.filter((u) => u.role === "admin" && !u.disabled).length;
   const { params, q, text, setText, update, clear } = useListQuery();

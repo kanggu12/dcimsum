@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, call, type S } from "../../api/client";
+import { ask } from "../../api/ask";
+import type { S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
 import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
@@ -18,12 +19,12 @@ import { everywhere, mayAt, noneFor } from "../../lib/where";
 
 export function Rooms({ me }: { me: S["Me"] }) {
   const { t } = useT();
-  const sites = useQuery({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
-  const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
+  const sites = useQuery(ask.sites());
+  const rooms = useQuery(ask.rooms());
+  const racks = useQuery(ask.racks());
   // What else stands on the floors (walls, columns, cooling, UPS, doors), of all rooms at once:
   // asked for by each card, a site of fifty rooms asked fifty times.
-  const objects = useQuery({ queryKey: ["room-objects"], queryFn: () => call(api.GET("/room-objects")) });
+  const objects = useQuery(ask.objects());
   const [siteForm, setSiteForm] = useState<{ site?: S["Site"] } | null>(null);
   const [roomForm, setRoomForm] = useState<{ room?: S["Room"]; siteId?: number } | null>(null);
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.

@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
@@ -56,10 +57,7 @@ export function VerdictWord({ verdict }: { verdict?: string }) {
 
 // useRacksChecked is when each rack, or the one asked for, was last checked at the rack, keyed by rack.
 export function useRacksChecked(rack?: number) {
-  const q = useQuery({
-    queryKey: ["racks-checked", rack ?? 0],
-    queryFn: () => call(api.GET("/rack-checks/racks", { params: { query: rack ? { rack } : {} } })),
-  });
+  const q = useQuery(ask.racksChecked(rack));
   const by = new Map<number, S["RackChecked"]>((q.data?.items ?? []).map((r) => [r.rack_id, r]));
   return { ...q, by };
 }

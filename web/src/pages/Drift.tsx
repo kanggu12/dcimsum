@@ -7,6 +7,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Cable, Check, ChevronRight, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { ask, sizes } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
 import { LinksButton, PortCable } from "../components/CableLinks";
@@ -25,7 +26,7 @@ import { DriftTabs, Duplicates, Outliers } from "./drift/Fleet";
 
 type Kind = (typeof driftKinds)[number];
 // Devices a page shows; a device's differences are never split over two pages.
-const PAGE = 40;
+const PAGE = sizes.drift;
 
 // A line taken is named by its device and the field of the record it goes into.
 const keyOf = (deviceID: number, field: string) => `${deviceID}:${field}`;
@@ -68,20 +69,18 @@ function Records({ me }: { me: S["Me"] }) {
   // difference and a device list cut at 5000 to filter by room, which missed whole rooms.
   const query = { kind: kind || undefined, room: room || undefined, limit: PAGE, offset };
   const drift = useQuery({
-    queryKey: ["drift", query],
-    queryFn: () => call(api.GET("/drift", { params: { query } })),
+    ...ask.drift(query),
     placeholderData: keepPreviousData,
   });
   // The devices of the page, for their place and status.
   const ids = useMemo(() => [...new Set((drift.data?.items ?? []).map((x) => x.device_id))], [drift.data]);
   const devices = useQuery({
-    queryKey: ["devices", { id: ids }],
-    queryFn: () => call(api.GET("/devices", { params: { query: { id: ids, limit: PAGE } } })),
+    ...ask.drifted(ids),
     enabled: ids.length > 0,
     placeholderData: keepPreviousData,
   });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
-  const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")) });
+  const rooms = useQuery(ask.rooms());
+  const overview = useQuery(ask.overview());
 
   const byID = useMemo(() => new Map((devices.data?.items ?? []).map((d) => [d.id, d])), [devices.data]);
   // Grouped by device, in the order the server gives.

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { Fragment, useRef, type ReactNode } from "react";
-import { api, call } from "../api/client";
+import { ask } from "../api/ask";
 import { useT } from "../i18n";
 import { isLink, ofTarget, sayValue, shortLink, type CustomField, type Target, type Values } from "../lib/custom";
 import { DateField } from "./Calendar";
@@ -12,7 +12,7 @@ import { NumberIn } from "./NumberIn";
 
 // useCustomFields are the fields that devices, or racks, have, in their order. known is whether that was read yet.
 export function useCustomFields(target: Target): { fields: CustomField[]; known: boolean } {
-  const all = useQuery({ queryKey: ["fields"], queryFn: () => call(api.GET("/fields")) });
+  const all = useQuery(ask.fields());
   return { fields: ofTarget(all.data?.items, target), known: !!all.data };
 }
 
@@ -25,7 +25,7 @@ export function useFieldNames(): (name: string) => string | undefined {
 
 // useFieldOf is the same for the field itself.
 export function useFieldOf(): (name: string) => CustomField | undefined {
-  const all = useQuery({ queryKey: ["fields"], queryFn: () => call(api.GET("/fields")) }).data?.items;
+  const all = useQuery(ask.fields()).data?.items;
   return (name) => {
     const key = name.match(/^(?:record\.)?fields?\.(.+)$/)?.[1];
     return key ? all?.find((f) => f.key === key) : undefined;

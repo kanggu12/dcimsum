@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask, sizes } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, Pager } from "../../components/Bits";
 import { Segmented, Toggle, useDebounced } from "../../components/Fields";
@@ -18,7 +19,7 @@ import { pastEnd } from "../../lib/route";
 import { whenOf } from "../../lib/work";
 import { OrderForm } from "./OrderForm";
 
-const PAGE = 50;
+const PAGE = sizes.work;
 type Show = "open" | "done" | "all";
 
 // StateWord is a work order's state: a dot as the devices' lights have it, and the word.
@@ -89,7 +90,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
     offset,
   };
   const rackName = useQuery({ queryKey: ["rack", rack], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id: rack } } })), enabled: rack > 0 });
-  const list = useQuery({ queryKey: ["work-orders", query], queryFn: () => call(api.GET("/work-orders", { params: { query } })), placeholderData: keepPreviousData });
+  const list = useQuery({ ...ask.work(query), placeholderData: keepPreviousData });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const ticketed = items.some((w) => w.ticket || w.ticket_url);

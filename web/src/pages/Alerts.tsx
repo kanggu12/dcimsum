@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ask } from "../api/ask";
+import type { S } from "../api/client";
 import { PageHead } from "../components/Bits";
 import { can } from "../components/Header";
 import { SkButton } from "../components/Skeleton";
@@ -19,7 +20,7 @@ export default function Alerts({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const onLog = useLocation().pathname.startsWith("/alerts/log");
   const [adding, setAdding] = useState(false);
-  const list = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")) });
+  const list = useQuery(ask.channels());
   const items = list.data?.items ?? [];
   // A channel whose last message did not get through is what needs someone here.
   const failing = items.filter((c) => c.enabled && c.last_error).length;

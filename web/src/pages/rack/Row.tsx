@@ -6,6 +6,7 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { bayAt, Elevation, type Grip, type Moving, type Spot } from "../../components/Elevation";
 import { RackDot } from "../../components/Health";
@@ -18,7 +19,6 @@ import { ofRack, type Kept } from "../../lib/reserve";
 import { rowOf } from "../../lib/row";
 import { tooHeavy, weightText } from "../../lib/weight";
 import { useAllRacks } from "./Beside";
-import { rackDevices } from "./Place";
 import type { Drawn, Over, Stand } from "./move";
 
 type Device = S["Device"];
@@ -62,11 +62,11 @@ export function useRow(rack: S["Rack"] | undefined, on: boolean, all: boolean, o
   const [near, setNear] = useState<ReadonlySet<number>>(new Set());
   const see = useCallback((id: number) => setNear((s) => (s.has(id) ? s : new Set(s).add(id))), []);
   const lists = useQueries({
-    queries: row.map((r) => ({ ...rackDevices(r.id), enabled: on && (all || near.has(r.id) || r.id === rack?.id) })),
+    queries: row.map((r) => ({ ...ask.devicesOf(r.id), enabled: on && (all || near.has(r.id) || r.id === rack?.id) })),
     combine: useCallback((of: { data?: { items: Device[] }; error: unknown }[]) => of.map((q) => q.data?.items ?? (q.error ? null : undefined)), []),
   });
   const beside = useMemo<Beside[]>(() => row.map((r, i) => ({ rack: r, devices: lists[i] })), [row, lists]);
-  const again = useCallback((id: number) => void qc.refetchQueries({ queryKey: rackDevices(id).queryKey }), [qc]);
+  const again = useCallback((id: number) => void qc.refetchQueries({ queryKey: ask.devicesOf(id).queryKey }), [qc]);
   return { beside, known: !!racks, alone: !!mates && !!rack && rowOf(mates, rack.id).length < 2, see, again };
 }
 

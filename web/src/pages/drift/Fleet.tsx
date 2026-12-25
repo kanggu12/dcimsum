@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot } from "../../components/Bits";
 import { SkeletonRows, useArrive, type Col } from "../../components/Skeleton";
@@ -31,7 +32,7 @@ export function DriftTabs(props: { n?: number }) {
   const odd = useOutliers().data?.total;
   // What the checks at the racks found and is not settled yet, as the page of that part counts it: the
   // number was of the checks, beside the findings of the others and over "4 to settle".
-  const unsettled = useQuery({ queryKey: ["rack-checks", "unsettled"], queryFn: () => call(api.GET("/rack-checks", { params: { query: { state: "done", unsettled: true, limit: 1 } } })) }).data?.open;
+  const unsettled = useQuery(ask.unsettled()).data?.open;
   const count = (v?: number) => (v ? <span className="text-xs text-ink-3">{v}</span> : null);
   return (
     <Tabs

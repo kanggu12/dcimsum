@@ -22,6 +22,7 @@ import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
 import { everywhere } from "./lib/where";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
+import { first } from "./api/first";
 import { useInfo, useMe } from "./api/queries";
 import { Login, Setup, useSetup } from "./pages/Start";
 import { useRest } from "./pages/setup/rest";
@@ -29,6 +30,7 @@ import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
 import { signedOut, type S } from "./api/client";
 import { askLeave, LeaveBlocker } from "./components/Leave";
+import { ahead } from "./lib/ahead";
 import { base, inside } from "./lib/base";
 import { softly } from "./lib/softly";
 
@@ -113,10 +115,8 @@ export function loadPage(path: string): Promise<void> {
 // blocks where its parts will be. What takes longer is waited for on the new page.
 const STAYS = 120;
 
-// ready gets the page at an address together.
-async function ready(path: string) {
-  await Promise.race([loadPage(path), new Promise((go) => window.setTimeout(go, STAYS))]);
-}
+// ready gets the page at an address together: its code, and what it shows first.
+const ready = (path: string) => Promise.all([loadPage(path), first(path)]);
 
 export function App() {
   const info = useInfo();
@@ -188,7 +188,7 @@ function routerOnce() {
             const path = inside(new URL(request.url).pathname);
             // Before anything is drawn: drawn first, a page that only leads on was a blank one between the two.
             if (path === "/monitor") return redirect("/monitor/os");
-            await ready(path);
+            await Promise.race([ready(path), new Promise((go) => window.setTimeout(go, STAYS))]);
             return null;
           },
           shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname,
@@ -253,6 +253,8 @@ function Shell({ me }: { me: S["Me"] }) {
     const id = window.setTimeout(() => [...Object.values(pages), Racks, Space, Reserved, Find, Compare].forEach((p) => void p.load().catch(() => {})), 1500);
     return () => window.clearTimeout(id);
   }, []);
+
+  useEffect(() => ahead((path) => void ready(path === "/monitor" ? "/monitor/os" : path)), []);
 
   // "/" opens the search from anywhere but a field, Ctrl+K from a field too, as no field has a use
   // for it, and "?" the list of shortcuts. The plan

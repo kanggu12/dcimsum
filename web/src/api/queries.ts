@@ -1,6 +1,7 @@
 // Shared queries, keyed so that an event about a kind of thing refreshes every view of it.
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { ask } from "./ask";
 import { ApiError, api, call, ifMatch, setCsrf, type S } from "./client";
 import { keep } from "../lib/keep";
 import { roomNames, type RoomNames } from "../lib/rooms";
@@ -11,6 +12,8 @@ export const queryClient = new QueryClient({
       // Events say what changed, so data is fresh until one does; a focus refetch would only
       // repeat requests.
       staleTime: 30_000,
+      // A page that is opened again within half an hour has what it had, and asks for it anew behind that.
+      gcTime: 30 * 60_000,
       refetchOnWindowFocus: false,
       retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 2,
     },
@@ -30,13 +33,13 @@ queryClient.getQueryCache().subscribe((e) => {
 // useManyRooms is whether there is more than one server room: a rack is then named with its room,
 // as every room has its own A01.
 export function useManyRooms(): boolean {
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const rooms = useQuery(ask.rooms());
   return (rooms.data?.items.length ?? 0) > 1;
 }
 
 // useRoomNames is what a room is called where rooms of several sites are together.
 export function useRoomNames(): RoomNames {
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const rooms = useQuery(ask.rooms());
   return useMemo(() => roomNames(rooms.data?.items), [rooms.data]);
 }
 

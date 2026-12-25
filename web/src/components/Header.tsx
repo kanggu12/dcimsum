@@ -165,6 +165,8 @@ function MenuRow({ children, onClick, to, current }: { children: ReactNode; onCl
     <button
       className={`flex h-9 w-full flex-none items-center gap-2.5 rounded-[var(--r-md)] px-3 text-left text-[14px] transition-colors duration-150 pointer-coarse:h-12 pointer-coarse:text-[16px] ${current ? "bg-[var(--primary)] font-semibold text-[var(--on-primary)]" : "font-medium hover:bg-[var(--hover)]"}`}
       aria-current={current ? "page" : undefined}
+      // What opens it soon gets it together (lib/ahead.ts).
+      data-to={to}
       onClick={() => {
         onClick?.();
         if (to) nav(to);

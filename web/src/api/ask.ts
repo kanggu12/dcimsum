@@ -1,0 +1,115 @@
+// The questions that a page begins with, each in one place: the page asks them, and so does what gets a page together
+// before it is opened (first.ts), which are the same questions then and are asked once.
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { fetchAll, olderThan } from "../lib/pages";
+import { api, call } from "./client";
+import type { paths } from "./schema";
+
+// QueryOf is what a list takes in its address.
+type QueryOf<P extends keyof paths> = paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
+
+// How many a page of each list has.
+export const sizes = { devices: 50, issues: 50, cables: 50, work: 50, drift: 40, jobs: 100, audit: 100 } as const;
+
+// The periods of the audit log, in ms.
+export const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;
+export type Audited = { q: string; user: number; entity: string; action: string; period: keyof typeof periods | "" };
+
+export const ask = {
+  overview: () => queryOptions({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")) }),
+  sites: () => queryOptions({ queryKey: ["sites"], queryFn: () => call(api.GET("/sites")) }),
+  rooms: () => queryOptions({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }),
+  room: (id: number) => queryOptions({ queryKey: ["room", id], queryFn: () => call(api.GET("/rooms/{id}", { params: { path: { id } } })) }),
+  roles: () => queryOptions({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }),
+  settings: () => queryOptions({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) }),
+  teams: () => queryOptions({ queryKey: ["teams"], queryFn: () => call(api.GET("/teams")) }),
+  users: () => queryOptions({ queryKey: ["users"], queryFn: () => call(api.GET("/users")) }),
+  // The custom fields, and those with how many have a value of each.
+  fields: () => queryOptions({ queryKey: ["fields"], queryFn: () => call(api.GET("/fields")) }),
+  fieldsCounted: () => queryOptions({ queryKey: ["fields", "counted"], queryFn: () => call(api.GET("/fields", { params: { query: { counts: true } } })) }),
+
+  racks: () => queryOptions({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) }),
+  // Every rack with what its devices come to.
+  racksCounted: () => queryOptions({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) }),
+  racksIn: (room: number) => queryOptions({ queryKey: ["racks", { room }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: room } } })) }),
+  rack: (id: number) => queryOptions({ queryKey: ["rack", id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id } } })) }),
+  // When each rack, or the one asked for, was last checked at the rack.
+  racksChecked: (rack?: number) => queryOptions({ queryKey: ["racks-checked", rack ?? 0], queryFn: () => call(api.GET("/rack-checks/racks", { params: { query: rack ? { rack } : {} } })) }),
+  objects: () => queryOptions({ queryKey: ["room-objects"], queryFn: () => call(api.GET("/room-objects")) }),
+  objectsIn: (room: number) => queryOptions({ queryKey: ["room-objects", room], queryFn: () => call(api.GET("/room-objects", { params: { query: { room_id: room } } })) }),
+
+  devices: (query: QueryOf<"/devices">) => queryOptions({ queryKey: ["devices", query], queryFn: () => call(api.GET("/devices", { params: { query } })) }),
+  // Every device in a room, all its pages, as a hall can hold more devices than one page.
+  devicesIn: (room: number) =>
+    queryOptions({ queryKey: ["devices", { room, all: true }], queryFn: () => fetchAll((offset, limit) => call(api.GET("/devices", { params: { query: { room, limit, offset } } })), 5000) }),
+  // The devices of a rack, under the one key every page asks for them with.
+  devicesOf: (rack: number | null) => queryOptions({ queryKey: ["devices", { rack, limit: 5000 }], queryFn: () => call(api.GET("/devices", { params: { query: { rack: rack!, limit: 5000, sort: "name" } } })) }),
+  device: (id: number) => queryOptions({ queryKey: ["device", id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id } } })) }),
+  // The mounted devices of a room, or of all.
+  wall: (room?: number) => queryOptions({ queryKey: ["devices", "wall", room ?? 0], queryFn: () => call(api.GET("/wall", { params: { query: { room } } })) }),
+  warranties: () => queryOptions({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) }),
+  models: () => queryOptions({ queryKey: ["device-models", { seen: true }], queryFn: () => call(api.GET("/device-models", { params: { query: { seen: true } } })) }),
+  spares: (query: QueryOf<"/spares">) => queryOptions({ queryKey: ["spares", query], queryFn: () => call(api.GET("/spares", { params: { query } })) }),
+  clusters: () => queryOptions({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }),
+
+  chain: (room = 0, rack = 0) => queryOptions({ queryKey: ["power-chain", room, rack], queryFn: () => call(api.GET("/power", { params: { query: { room_id: room || undefined, rack_id: rack || undefined } } })) }),
+  systems: (query: QueryOf<"/monitoring/systems">) => queryOptions({ queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })) }),
+  bmcs: (query: QueryOf<"/monitoring/bmcs">) => queryOptions({ queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })) }),
+  issues: (query: QueryOf<"/issues">) => queryOptions({ queryKey: ["issues", query], queryFn: () => call(api.GET("/issues", { params: { query } })) }),
+  cables: (query: QueryOf<"/cables">) => queryOptions({ queryKey: ["cables", query], queryFn: () => call(api.GET("/cables", { params: { query } })) }),
+  drift: (query: QueryOf<"/drift">) => queryOptions({ queryKey: ["drift", query], queryFn: () => call(api.GET("/drift", { params: { query } })) }),
+  // The devices of a page of it, for their place and status.
+  drifted: (ids: number[]) => queryOptions({ queryKey: ["devices", { id: ids }], queryFn: () => call(api.GET("/devices", { params: { query: { id: ids, limit: sizes.drift } } })) }),
+  unsettled: () => queryOptions({ queryKey: ["rack-checks", "unsettled"], queryFn: () => call(api.GET("/rack-checks", { params: { query: { state: "done", unsettled: true, limit: 1 } } })) }),
+  networks: () => queryOptions({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) }),
+  // The addresses set aside in no network there is.
+  outside: () => queryOptions({ queryKey: ["reservations", "outside"], queryFn: () => call(api.GET("/reservations", { params: { query: { outside: true } } })) }),
+  work: (query: QueryOf<"/work-orders">) => queryOptions({ queryKey: ["work-orders", query], queryFn: () => call(api.GET("/work-orders", { params: { query } })) }),
+
+  credentials: () => queryOptions({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) }),
+  rules: () => queryOptions({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) }),
+  accessPaths: () => queryOptions({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) }),
+  gateways: () => queryOptions({ queryKey: ["gateways"], queryFn: () => call(api.GET("/gateways")) }),
+  hostKeys: () => queryOptions({ queryKey: ["host-keys"], queryFn: () => call(api.GET("/host-keys")) }),
+  stores: () => queryOptions({ queryKey: ["secret-stores"], queryFn: () => call(api.GET("/secret-stores")) }),
+  definitions: () => queryOptions({ queryKey: ["snmp-definitions"], queryFn: () => call(api.GET("/snmp/definitions")) }),
+  pins: () => queryOptions({ queryKey: ["tls-pins"], queryFn: () => call(api.GET("/tls-pins")) }),
+  channels: () => queryOptions({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")) }),
+  consoles: () => queryOptions({ queryKey: ["consoles"], queryFn: () => call(api.GET("/consoles")) }),
+  screens: () => queryOptions({ queryKey: ["screens"], queryFn: () => call(api.GET("/kvm")) }),
+
+  // The newest jobs, and older ones a page at a time by "older than the last shown", as the audit log pages.
+  jobs: () =>
+    infiniteQueryOptions({
+      queryKey: ["jobs", { limit: sizes.jobs }],
+      // One more than a page shows, to know whether there is an older page (lib/pages.ts).
+      queryFn: ({ pageParam }) => call(api.GET("/jobs", { params: { query: { limit: sizes.jobs + 1, before: pageParam || undefined } } })),
+      initialPageParam: 0,
+      getNextPageParam: (last) => olderThan(last.items, sizes.jobs),
+    }),
+  actors: () => queryOptions({ queryKey: ["audit", "actors"], queryFn: () => call(api.GET("/audit/actors")) }),
+  audit: ({ q, user, entity, action, period }: Audited) =>
+    infiniteQueryOptions({
+      queryKey: ["audit", { q, user, entity, action, period }],
+      queryFn: ({ pageParam }) =>
+        call(
+          api.GET("/audit", {
+            params: {
+              query: {
+                q: q || undefined,
+                user_id: user || undefined,
+                entity: entity || undefined,
+                action: action || undefined,
+                // The window is counted back from when the page asks, so a refresh moves it along.
+                since: period ? new Date(Date.now() - periods[period]).toISOString() : undefined,
+                before: pageParam || undefined,
+                // One more than a page shows, to know whether there is an older page.
+                limit: sizes.audit + 1,
+              },
+            },
+          }),
+        ),
+      initialPageParam: 0,
+      getNextPageParam: (last) => olderThan(last.items, sizes.audit),
+    }),
+};

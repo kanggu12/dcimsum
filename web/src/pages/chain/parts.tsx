@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
+import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote, ProblemLine } from "../../components/Bits";
 import { SkText } from "../../components/Skeleton";
@@ -14,11 +15,7 @@ import { keyOf, type Level, type Node } from "./tree";
 // useChain is the chain of one room, or of all when room is 0. Its key is the one the server's
 // events name, so a change of a part, a cable or a reading brings it again.
 export function useChain(room = 0, rack = 0, enabled = true) {
-  return useQuery({
-    queryKey: ["power-chain", room, rack],
-    enabled,
-    queryFn: () => call(api.GET("/power", { params: { query: { room_id: room || undefined, rack_id: rack || undefined } } })),
-  });
+  return useQuery({ ...ask.chain(room, rack), enabled });
 }
 
 // share is a load in percent of a rating, rounded, or null without a rating.

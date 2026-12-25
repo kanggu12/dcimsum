@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask, periods, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
@@ -16,9 +17,9 @@ import { ViewActions, ViewRow } from "../components/Views";
 import { formatTime, useT } from "../i18n";
 import { bookkeeping, partsOf, rowsOf, type Row } from "../lib/auditdiff";
 import { saidOf } from "../lib/auditsaid";
-import { olderThan, shownOf } from "../lib/pages";
+import { shownOf } from "../lib/pages";
 
-const LIMIT = 100;
+const LIMIT = sizes.audit;
 const entities = [
   "device",
   "rack",
@@ -103,7 +104,6 @@ const actions = [
   "unmark",
   "settle",
 ] as const;
-const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;
 type Period = keyof typeof periods | "";
 
 // word looks a key up and falls back to the raw value: a kind of change added later still shows.
@@ -145,29 +145,9 @@ export default function Audit({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
 
-  const actors = useQuery({ queryKey: ["audit", "actors"], queryFn: () => call(api.GET("/audit/actors")) });
+  const actors = useQuery(ask.actors());
   const log = useInfiniteQuery({
-    queryKey: ["audit", { q, user, entity, action, period }],
-    queryFn: ({ pageParam }) =>
-      call(
-        api.GET("/audit", {
-          params: {
-            query: {
-              q: q || undefined,
-              user_id: user || undefined,
-              entity: entity || undefined,
-              action: action || undefined,
-              // The window is counted back from when the page asks, so a refresh moves it along.
-              since: period ? new Date(Date.now() - periods[period]).toISOString() : undefined,
-              before: pageParam || undefined,
-              // One more than a page shows, to know whether there is an older page.
-              limit: LIMIT + 1,
-            },
-          },
-        }),
-      ),
-    initialPageParam: 0,
-    getNextPageParam: (last) => olderThan(last.items, LIMIT),
+    ...ask.audit({ q, user, entity, action, period }),
     placeholderData: keepPreviousData,
   });
   const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);

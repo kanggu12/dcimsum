@@ -51,9 +51,11 @@ cut leaves no gap in the graphs.
 - The list of users has a search and a filter by role, and says where somebody may do more than their role.
 - A form is saved only when something in it was changed.
 - A page comes in over the one before it, and the bar over them stands still. The one before it was gone at once, and the
-  next came out of a bare desk. The back button goes to where the page was scrolled to, and another page begins at its
-  top.
+  next came out of a bare desk. The back button goes to where the page and its list were scrolled to, and another
+  page begins at its top.
 - The blocks that stand for what a page waits for are seen only when that takes longer than a moment, and come softly.
+- What a page of the menu begins with is asked for while the pointer rests on its word, so that it is whole as it comes. A
+  page that is opened again within half an hour is there at once, and is read anew behind that; it was five minutes.
 - The menu of what is managed is in four parts, and a page under another begins with the way back to that one.
 - Each problem of an imported sheet names its row, `row` in the API.
 - Labels on A4 sheets say how many sheets they take.

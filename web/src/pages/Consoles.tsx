@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Eye, Monitor, Square } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { useConsoles } from "../components/console/Dock";
@@ -21,8 +22,8 @@ export default function Consoles({ me }: { me: S["Me"] }) {
   const { t } = ctx;
   const dock = useConsoles();
   const [ending, setEnding] = useState<Open | null>(null);
-  const texts = useQuery({ queryKey: ["consoles"], queryFn: () => call(api.GET("/consoles")) });
-  const screens = useQuery({ queryKey: ["screens"], queryFn: () => call(api.GET("/kvm")) });
+  const texts = useQuery(ask.consoles());
+  const screens = useQuery(ask.screens());
   const come = !!texts.data && !!screens.data;
   const error = (!texts.data && texts.error) || (!screens.data && screens.error);
   const items: Open[] = [

@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
+import { ask } from "../api/ask";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DevicePicker } from "../components/DevicePicker";
@@ -51,10 +52,10 @@ export default function Spares({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
   const query = { room: room || undefined, low: low || undefined, q: q || undefined, limit: 5000 };
-  const list = useQuery({ queryKey: ["spares", query], queryFn: () => call(api.GET("/spares", { params: { query } })), placeholderData: keepPreviousData });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const list = useQuery({ ...ask.spares(query), placeholderData: keepPreviousData });
+  const rooms = useQuery(ask.rooms());
   // How many are short is counted over every room, whatever the list shows.
-  const short = useQuery({ queryKey: ["spares", { low: true, limit: 5000 }], queryFn: () => call(api.GET("/spares", { params: { query: { low: true, limit: 5000 } } })) });
+  const short = useQuery(ask.spares({ low: true, limit: 5000 }));
   const items = list.data?.items ?? [];
   const arrive = useArrive(!!list.data);
   const [editing, setEditing] = useState<Spare | null>(null);

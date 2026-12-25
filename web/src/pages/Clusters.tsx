@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Pencil, Plus, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../components/Bits";
 import { Combo, useDebounced } from "../components/Fields";
@@ -30,7 +31,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<S["Cluster"] | null>(null);
   const [params, setParams] = useSearchParams();
-  const list = useQuery({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) });
+  const list = useQuery(ask.clusters());
   const items = list.data?.items ?? [];
   const arrive = useArrive(!!list.data);
   const total = items.reduce((a, c) => a + c.nodes.total, 0);
