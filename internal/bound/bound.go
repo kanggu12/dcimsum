@@ -55,6 +55,26 @@ func Items(data []byte, most int) int {
 	return n
 }
 
+// Values counts the values of a JSON text, those of objects among them, for one that is read without a form of its own:
+// there each member of an object is a value of its own in memory, whatever it is called. The count stops at most.
+func Values(data []byte, most int) int {
+	n := 1
+	for i := 0; i < len(data) && n < most; i++ {
+		switch data[i] {
+		case '{', '[', ',':
+			n++
+		case '"':
+			// To the end of the string, over what is escaped.
+			for i++; i < len(data) && data[i] != '"'; i++ {
+				if data[i] == '\\' {
+					i++
+				}
+			}
+		}
+	}
+	return n
+}
+
 // ErrTooMuch is the end of a connection whose other side sent more than it was given.
 var ErrTooMuch = errors.New("the other side sent more than it has to say")
 

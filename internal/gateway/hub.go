@@ -54,8 +54,9 @@ type Options struct {
 // Hub has the connections of the gateways, on the server that leads.
 type Hub struct {
 	o Options
-	// ping, silent, noted and plans are PingEvery, SilentAfter, noteEvery and planEvery; tests shorten them (Quicken).
-	ping, silent, noted, plans time.Duration
+	// ping, silent, noted and plans are PingEvery, SilentAfter, noteEvery and planEvery, and waits is takeWait; tests
+	// shorten them (Quicken, Patience).
+	ping, silent, noted, plans, waits time.Duration
 
 	mu    sync.Mutex
 	gates map[int64]*gate
@@ -88,6 +89,11 @@ type gate struct {
 	// not known (kept.go).
 	filling    map[collect.Side]bool
 	fillingAll bool
+	// fills is since when they are waited for, and taking the program that hands them over now.
+	fills  time.Time
+	taking *link
+	// large is held for the large answer that is in memory (reads.go).
+	large chan struct{}
 }
 
 // link is one program that is connected.
@@ -109,8 +115,7 @@ type link struct {
 	// asking is held by who asks whether it is there, and proven is when the last question that it answered was sent.
 	asking sync.Mutex
 	proven time.Time
-	// taking is set while what it kept is taken over, and planned is what it was given to go on with.
-	taking  atomic.Bool
+	// planned is what it was given to go on with.
 	planned atomic.Pointer[planned]
 	// rests is until when nothing is taken over, after it could not be stored; guarded by the mu of the hub.
 	rests time.Time
@@ -126,7 +131,7 @@ func NewHub(o Options) *Hub {
 	if o.Changed == nil {
 		o.Changed = func(int64) {}
 	}
-	return &Hub{o: o, ping: PingEvery, silent: SilentAfter, noted: noteEvery, plans: planEvery, gates: map[int64]*gate{}, came: make(chan struct{}, 1)}
+	return &Hub{o: o, ping: PingEvery, silent: SilentAfter, noted: noteEvery, plans: planEvery, waits: takeWait, gates: map[int64]*gate{}, came: make(chan struct{}, 1)}
 }
 
 // Quicken has the hub ask whether the gateways are there, wait for their answers and write down how they are at other
@@ -134,6 +139,9 @@ func NewHub(o Options) *Hub {
 func (h *Hub) Quicken(ping, silent, noted time.Duration) {
 	h.ping, h.silent, h.noted, h.plans = ping, silent, noted, noted
 }
+
+// Patience is how long the hub waits for the next of what a gateway hands over, for a test. Call it before Run.
+func (h *Hub) Patience(wait time.Duration) { h.waits = wait }
 
 // Run writes down how the gateways are until ctx ends, and then ends their connections.
 func (h *Hub) Run(ctx context.Context) {
@@ -313,7 +321,7 @@ func (h *Hub) greet(ctx context.Context, id int64, hash, from string, conn net.C
 		l.ahead, l.state = s.Now-l.since.UnixMilli(), s.State
 		h.mu.Lock()
 		if h.gates[id] == nil {
-			h.gates[id] = &gate{id: id}
+			h.gates[id] = &gate{id: id, large: make(chan struct{}, 1)}
 		}
 		l.g = h.gates[id]
 		h.mu.Unlock()
@@ -398,7 +406,7 @@ func (h *Hub) add(ctx context.Context, l *link) bool {
 	g.links = append(g.links, l)
 	if l.state.Waiting > 0 {
 		// Until it is known which they are, none of the devices is read: what comes then is of before.
-		g.fillingAll = true
+		g.fillingAll, g.fills = true, time.Now()
 	}
 	h.mu.Unlock()
 	for _, o := range before {

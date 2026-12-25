@@ -48,3 +48,24 @@ func TestConn(t *testing.T) {
 		t.Errorf("%d bytes, %v", len(got), err)
 	}
 }
+
+func TestValues(t *testing.T) {
+	for text, want := range map[string]int{
+		`null`:                         1,
+		`{"a":1,"b":"x,y{[","c":[]}`:   5,
+		`[{},{}]`:                      5,
+		`{"a\",":1,"b":{"c":1,"d":2}}`: 5,
+	} {
+		if got := Values([]byte(text), 1000); got != want {
+			t.Errorf("%s: %d, want %d", text, got, want)
+		}
+	}
+	// Members of one object, of which Items counts one.
+	many := []byte(`{` + strings.Repeat(`"a":1,`, 5000) + `"b":1}`)
+	if got := Values(many, 100); got != 100 {
+		t.Errorf("it counted on to %d", got)
+	}
+	if got := Items(many, 100); got != 1 {
+		t.Errorf("Items counts %d", got)
+	}
+}

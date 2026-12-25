@@ -77,6 +77,8 @@ type site struct {
 	// ping and silent are gateway.PingEvery and gateway.SilentAfter, first is retryFirst and within connectTime; tests
 	// shorten them.
 	ping, silent, first, within time.Duration
+	// wall is the clock of the machine; tests set it wrong.
+	wall func() time.Time
 }
 
 // errRefused is for a server that does not know the token.
@@ -146,7 +148,7 @@ func newSite(o Options) (*site, error) {
 		return nil, err
 	}
 	s := &site{o: o, policy: NewPolicy(o.Allow), instance: hex.EncodeToString(id), kept: kept, hostKey: signer, room: make(chan struct{}, openMost),
-		ping: gateway.PingEvery, silent: gateway.SilentAfter, first: retryFirst, within: connectTime,
+		ping: gateway.PingEvery, silent: gateway.SilentAfter, first: retryFirst, within: connectTime, wall: time.Now,
 		client: &http.Client{
 			// The token goes to the server that was named and to no other.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -240,7 +242,7 @@ func (s *site) link(ctx context.Context, server string) (bool, error) {
 	}
 	defer sc.Close()
 	host, _ := os.Hostname()
-	hello, _ := json.Marshal(gateway.Greeting{Instance: s.instance, Version: s.o.Version, Host: host, Networks: s.policy.Networks(), Now: time.Now().UnixMilli(), Stream: s.kept.stream, State: s.kept.state()})
+	hello, _ := json.Marshal(gateway.Greeting{Instance: s.instance, Version: s.o.Version, Host: host, Networks: s.policy.Networks(), Now: s.wall().UnixMilli(), Uptime: uptime(), Stream: s.kept.stream, State: s.kept.state()})
 	// The server asks and opens as soon as it has heard who this is.
 	go s.answer(reqs)
 	go s.serve(lctx, chans)

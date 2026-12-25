@@ -39,10 +39,12 @@ type keptLog struct {
 	dir  string
 	log  *slog.Logger
 	lock *os.File
-	// most, each and age are logMost, fileMost and store.KeptFor; tests make them smaller. now is the clock.
+	// most, each and age are logMost, fileMost and store.KeptFor; tests make them smaller. now and up are
+	// the clock of the machine and the time since it was started.
 	most, each int64
 	age        time.Duration
 	now        func() time.Time
+	up         func() gateway.Uptime
 
 	mu sync.Mutex
 	// stream names the log. A reading is known by it and its number, so that one that is handed over twice is stored
@@ -66,15 +68,21 @@ type logFile struct {
 	left int
 }
 
-// entry is a reading as it is known without being read.
+// entry is a reading as it is known without being read, and where it is: its mark and what it says, as they are handed
+// over.
 type entry struct {
-	N int64 `json:"n"`
-	collect.Side
-	// At is when it was made, in milliseconds.
-	At   int64 `json:"at"`
+	gateway.KeptMark
 	file *logFile
 	off  int64
 	size int
+}
+
+// age is how long ago it was made, also when the clock was put right since.
+func (e *entry) age(now time.Time, up gateway.Uptime) time.Duration {
+	if up.Boot != "" && e.Boot == up.Boot {
+		return time.Duration(up.Up-e.Up) * time.Millisecond
+	}
+	return time.Duration(now.UnixMilli()-e.At) * time.Millisecond
 }
 
 // logName is what a file of the log is called: by its stream and the number it begins with.
@@ -82,7 +90,7 @@ var logName = regexp.MustCompile(`^kept-([0-9a-f]{16})-([0-9]{12})\.log$`)
 
 // openLog opens the log in a folder, which is made when it is not there. Two gateways cannot have the same one.
 func openLog(dir string, log *slog.Logger) (*keptLog, error) {
-	l := &keptLog{dir: dir, log: log, most: logMost, each: fileMost, age: store.KeptFor, now: time.Now, next: 1, kept: map[int64]entry{}}
+	l := &keptLog{dir: dir, log: log, most: logMost, each: fileMost, age: store.KeptFor, now: time.Now, up: uptime, next: 1, kept: map[int64]entry{}}
 	if dir == "" {
 		l.stream = newStream()
 		return l, nil
@@ -149,15 +157,15 @@ func (l *keptLog) load(path string) error {
 			break
 		}
 		var e entry
-		if json.Unmarshal(head, &e) != nil {
+		if json.Unmarshal(head, &e.KeptMark) != nil {
 			break
 		}
 		body, err := gateway.ReadFrame(r)
 		if err != nil {
 			break
 		}
-		e.file, e.off, e.size = file, file.size+4+int64(len(head)), 4+len(body)
-		file.size = e.off + int64(e.size)
+		e.file, e.off, e.size = file, file.size, 4+len(head)+4+len(body)
+		file.size += int64(e.size)
 		file.left++
 		l.kept[e.N] = e
 		l.next = max(l.next, e.N+1)
@@ -196,8 +204,9 @@ func (l *keptLog) add(k collect.Kept) error {
 	if err := gateway.PackKept(&body, &k); err != nil {
 		return err
 	}
-	e := entry{N: k.N, Side: k.Side, At: k.From}
-	head, err := json.Marshal(e)
+	e := entry{KeptMark: gateway.KeptMark{N: k.N, Side: k.Side, At: k.From, Uptime: l.up()}}
+	e.Up -= l.now().UnixMilli() - k.From
+	head, err := json.Marshal(e.KeptMark)
 	if err != nil {
 		return err
 	}
@@ -219,7 +228,7 @@ func (l *keptLog) add(k collect.Kept) error {
 		file.mem = append(file.mem, b.Bytes()...)
 	}
 	l.next++
-	e.file, e.off, e.size = file, file.size+4+int64(len(head)), 4+body.Len()
+	e.file, e.off, e.size = file, file.size, b.Len()
 	file.size += int64(b.Len())
 	file.left++
 	l.kept[e.N] = e
@@ -246,9 +255,9 @@ func (l *keptLog) room(size int64) (*logFile, error) {
 
 // trim lets go of what is too old, and of the oldest where there is too much. Called with mu held.
 func (l *keptLog) trim() {
-	before := l.now().Add(-l.age).UnixMilli()
+	now, up := l.now(), l.up()
 	for n, e := range l.kept {
-		if e.At < before {
+		if e.age(now, up) > l.age {
 			l.drop(n)
 		}
 	}
@@ -325,9 +334,10 @@ func (l *keptLog) state() gateway.State {
 	defer l.mu.Unlock()
 	l.trim()
 	s := gateway.State{Waiting: int64(len(l.kept))}
+	now, up := l.now(), l.up()
 	for _, e := range l.kept {
-		if s.WaitingFrom == 0 || e.At < s.WaitingFrom {
-			s.WaitingFrom = e.At
+		if at := now.Add(-e.age(now, up)).UnixMilli(); s.WaitingFrom == 0 || at < s.WaitingFrom {
+			s.WaitingFrom = at
 		}
 	}
 	return s
@@ -353,7 +363,7 @@ func (l *keptLog) list() (list []entry, sides []gateway.KeptCount) {
 	return list, sides
 }
 
-// frame is a reading as it is handed over, with its length before it.
+// frame is a reading as it is handed over: the frames of its mark and of what it says.
 func (l *keptLog) frame(e entry) ([]byte, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

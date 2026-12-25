@@ -76,6 +76,8 @@ type Greeting struct {
 	Networks []string `json:"networks"`
 	// Now is the time by its clock, in milliseconds: what it read while it was cut off has the times of that.
 	Now int64 `json:"now"`
+	// Uptime is that moment by the clock that nobody puts right.
+	Uptime
 	// Stream names the log of what it kept, and with State says how much is in it.
 	Stream string `json:"stream"`
 	State
@@ -157,6 +159,10 @@ const (
 // maxQueued is how many packets wait to be read. More are dropped, as a socket does.
 const maxQueued = 1024
 
+// maxHeld is how many bytes they may have together: 700 full packets of a network, where the longest answer of a device
+// is some ten.
+const maxHeld = 1 << 20
+
 // Packets is a UDP socket at the other end of a channel, or that end of it: a Write is one packet and a Read is one.
 type Packets struct {
 	ch            io.ReadWriteCloser
@@ -170,6 +176,8 @@ type Packets struct {
 	refused bool
 	// ended is why there are no more.
 	ended error
+	// held is how many bytes are in the queue.
+	held int
 	// changed is closed and replaced when any of these, or the deadline, is another. The deadline is that of the reads: a
 	// packet is written at once or the line is gone.
 	changed  chan struct{}
@@ -213,8 +221,8 @@ func (p *Packets) receive() {
 			}
 		case head[0] == frameRefused:
 			p.refused = true
-		case head[0] == framePacket && len(p.queue) < maxQueued:
-			p.queue = append(p.queue, b)
+		case head[0] == framePacket && len(p.queue) < maxQueued && p.held+len(b) <= maxHeld:
+			p.queue, p.held = append(p.queue, b), p.held+len(b)
 		}
 		p.tell()
 		p.mu.Unlock()
@@ -234,7 +242,8 @@ func (p *Packets) Read(b []byte) (int, error) {
 		}
 		if len(p.queue) > 0 {
 			n := copy(b, p.queue[0])
-			p.queue = p.queue[1:]
+			p.held -= len(p.queue[0])
+			p.queue[0], p.queue = nil, p.queue[1:]
 			p.mu.Unlock()
 			return n, nil
 		}

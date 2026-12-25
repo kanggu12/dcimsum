@@ -1,16 +1,19 @@
 package gateway
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/collect"
 )
 
@@ -41,9 +44,57 @@ type ReadError struct {
 	Detail string `json:"detail"`
 }
 
-// maxAnswer is the most a reading may be once it is unpacked. The largest have the raw output of a switch with thousands
-// of ports in them.
-const maxAnswer = 64 << 20
+// What the answers of a gateway may take of the memory here, whoever holds its token. A chassis with 4,000 ports and
+// 50,000 addresses comes to 15 MB of JSON with 340,000 values in it, 10 MB of which are the raw output, and a switch of
+// 48 ports to 250 KB with 3,800; the readers give up at 8,192 ports and 100,000 addresses.
+const (
+	maxAnswer = 24 << 20
+	maxValues = 700_000
+	// smallAnswer and smallValues are up to where any number of answers are unpacked at once. Of larger ones a gateway has
+	// one in memory at a time, until it is stored.
+	smallAnswer = 512 << 10
+	smallValues = 10_000
+	// storedWithin is how long the next large one waits for that at the most.
+	storedWithin = time.Minute
+)
+
+// unpack reads a packed JSON text of at most so many bytes and values, and gives how many it has. held is what it takes
+// before it goes on with a large one, nil for whoever reads one at a time.
+func unpack(r io.Reader, most, values int, held func() error) ([]byte, int, error) {
+	z, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	var b bytes.Buffer
+	if _, err := io.Copy(&b, io.LimitReader(z, smallAnswer)); err != nil {
+		return nil, 0, err
+	}
+	large := b.Len() == smallAnswer
+	if large && held != nil {
+		if err := held(); err != nil {
+			return nil, 0, err
+		}
+	}
+	if _, err := io.Copy(&b, io.LimitReader(z, int64(most-b.Len()+1))); err != nil {
+		return nil, 0, err
+	}
+	n := 0
+	if b.Len() <= most {
+		n = bound.Values(b.Bytes(), values+1)
+	}
+	if b.Len() > most || n > values {
+		return nil, 0, errTooMuch
+	}
+	if !large && n > smallValues && held != nil {
+		if err := held(); err != nil {
+			return nil, 0, err
+		}
+	}
+	return b.Bytes(), n, nil
+}
+
+// errTooMuch is for more than any device says.
+var errTooMuch = errors.New("the gateway sent more than a reading has")
 
 // reader makes readings at a gateway (collect.GatewayReader).
 type reader struct {
@@ -78,13 +129,13 @@ func (h *Hub) read(ctx context.Context, to *collect.Gateway, q ReadRequest) (*co
 		if err != nil {
 			return nil, l.told(err, to.Name, "udp", "")
 		}
-		return exchange(ctx, ch, q)
+		return l.g.exchange(ctx, ch, q)
 	}
 }
 
 // exchange sends a request down a channel and reads what comes of it. Closing the channel is what ends a reading that
 // nobody waits for any more.
-func exchange(ctx context.Context, ch ssh.Channel, q ReadRequest) (*collect.Result, error) {
+func (g *gate) exchange(ctx context.Context, ch ssh.Channel, q ReadRequest) (*collect.Result, error) {
 	defer ch.Close()
 	defer context.AfterFunc(ctx, func() { ch.Close() })()
 	broke := func(err error) error {
@@ -99,23 +150,42 @@ func exchange(ctx context.Context, ch ssh.Channel, q ReadRequest) (*collect.Resu
 	if err := ch.CloseWrite(); err != nil {
 		return nil, broke(err)
 	}
-	z, err := gzip.NewReader(ch)
+	let := func() {}
+	kept := false
+	defer func() {
+		if !kept {
+			let()
+		}
+	}()
+	b, _, err := unpack(ch, maxAnswer, maxValues, func() error {
+		select {
+		case g.large <- struct{}{}:
+			let = sync.OnceFunc(func() { <-g.large })
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+	if errors.Is(err, errTooMuch) {
+		return nil, &collect.Error{Class: collect.Protocol, Err: err}
+	}
 	if err != nil {
 		return nil, broke(err)
-	}
-	b, err := io.ReadAll(io.LimitReader(z, maxAnswer+1))
-	if err != nil {
-		return nil, broke(err)
-	}
-	if len(b) > maxAnswer {
-		return nil, collect.Errorf(collect.Protocol, "the gateway sent more than a reading has")
 	}
 	var a ReadAnswer
 	if err := json.Unmarshal(b, &a); err != nil {
 		return nil, &collect.Error{Class: collect.Protocol, Detail: "the gateway sent something that is no reading", Err: err}
 	}
-	if a.Result != nil && a.Result.Facts == nil {
-		a.Result.Facts = map[string]any{}
+	if a.Result != nil {
+		source := collect.SourceSNMP
+		if q.IPMI != nil {
+			source = collect.SourceBMC
+		}
+		a.Result.From(source)
+		// Whoever stores it says so. Whoever only looks at it lets go of it before long.
+		a.Result.UntilStored(let)
+		time.AfterFunc(storedWithin, let)
+		kept = true
 	}
 	if a.Error != nil {
 		return a.Result, &collect.Error{Class: plain(a.Error.Class), Detail: plain(a.Error.Detail)}

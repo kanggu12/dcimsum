@@ -1143,6 +1143,7 @@ func (m *Manager) runSNMP(ctx context.Context, w *way, scope Scope, jobID *int64
 	t.Scope = scope
 	rctx, cancel := m.budget(ctx)
 	var res *Result
+	defer func() { res.Stored() }()
 	lost := w.watch()
 	cerr := m.guard(d.ID, func() (err error) {
 		res, err = m.snmp.Read(rctx, t)
@@ -1278,6 +1279,7 @@ func (m *Manager) runBMC(ctx context.Context, w *way, scope Scope, jobID *int64,
 	rctx, cancel := m.budget(ctx)
 	var got string
 	var res *Result
+	defer func() { res.Stored() }()
 	lost := w.watch()
 	err := m.guard(d.ID, func() (err error) {
 		got, res, err = m.bmc.Read(rctx, t.target, scope)

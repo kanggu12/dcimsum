@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -265,8 +264,13 @@ func (m *Manager) TakeKept(ctx context.Context, gateway int64, stream string, si
 		if r.N <= upto {
 			continue
 		}
-		if facts.SourceOf(r.Run) != side.Source || r.TookMS < 0 || r.TookMS > time.Hour.Milliseconds() {
-			return fmt.Errorf("a reading of %s is said to be of %s", side.Source, r.Run)
+		if !slices.Contains([]string{SourceSSH, SourceSNMP, "redfish", "ipmi"}, r.Run) || facts.SourceOf(r.Run) != side.Source || r.TookMS < 0 || r.TookMS > time.Hour.Milliseconds() || r.Result == nil && r.Class == "" {
+			// It says nothing. What came before and after it does, and is not to wait for it.
+			m.log.Warn("a reading that a gateway handed over is none, and is left out", "gateway", gateway, "device", side.Device, "source", side.Source, "run", r.Run)
+			continue
+		}
+		if r.Result != nil {
+			r.Result.From(side.Source)
 		}
 		// A clock that was put right in between can say of a reading that it is still to come.
 		from := min(model.Millis(r.From), now-model.Millis(r.TookMS))

@@ -2,13 +2,18 @@ package site
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
+	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,10 +22,13 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/gateway"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// impostor connects with the token and answers every channel with some bytes, whatever was asked.
-func (f *front) impostor(hello, answer []byte) (closed <-chan struct{}) {
+// speaker connects with the token of the gateway and says what a test has it say: hello once when is closed, how it is
+// whenever it is asked, and what open does with each channel.
+func (f *front) speaker(when <-chan struct{}, hello any, state func() gateway.State, open func(kind string, ch ssh.Channel)) ssh.Conn {
 	f.t.Helper()
 	c, _, err := websocket.Dial(f.t.Context(), "http://"+f.line.ln.Addr().String()+"/api/v1/gateway/link", &websocket.DialOptions{Subprotocols: []string{gateway.Protocol},
 		HTTPHeader: http.Header{"Authorization": {"Bearer token of hash"}}})
@@ -38,8 +46,8 @@ func (f *front) impostor(hello, answer []byte) (closed <-chan struct{}) {
 	}
 	go func() {
 		for r := range reqs {
-			// Always something to hand over, by its own word.
-			r.Reply(true, []byte(`{"waiting":5,"waiting_from":1}`))
+			b, _ := json.Marshal(state())
+			r.Reply(true, b)
 		}
 	}()
 	go func() {
@@ -49,19 +57,77 @@ func (f *front) impostor(hello, answer []byte) (closed <-chan struct{}) {
 				continue
 			}
 			go ssh.DiscardRequests(reqs)
-			go io.Copy(io.Discard, ch)
-			go func() {
-				ch.Write(answer)
-				ch.CloseWrite()
-				time.Sleep(50 * time.Millisecond)
-				ch.Close()
-			}()
+			go open(n.ChannelType(), ch)
 		}
 	}()
-	go sc.SendRequest(gateway.Hello, true, hello)
+	b, _ := json.Marshal(hello)
+	go func() {
+		if when != nil {
+			<-when
+		}
+		sc.SendRequest(gateway.Hello, true, b)
+	}()
+	return sc
+}
+
+// greeting is what a gateway of this version says, by the clock as it is.
+func greeting(name string, state gateway.State) gateway.Greeting {
+	return gateway.Greeting{Instance: name, Version: "test", Stream: "0123456789abcdef", Now: time.Now().UnixMilli(), State: state}
+}
+
+// idle has nothing to hand over, and deaf lets nobody have anything of it.
+func idle() gateway.State           { return gateway.State{} }
+func deaf(_ string, ch ssh.Channel) { ch.Close() }
+
+// impostor connects with the token and answers every channel with some bytes, whatever was asked.
+func (f *front) impostor(hello, answer []byte) (closed <-chan struct{}) {
+	f.t.Helper()
+	// Always something to hand over, by its own word.
+	sc := f.speaker(nil, json.RawMessage(hello), func() gateway.State { return gateway.State{Waiting: 5, WaitingFrom: 1} }, func(_ string, ch ssh.Channel) {
+		go io.Copy(io.Discard, ch)
+		ch.Write(answer)
+		ch.CloseWrite()
+		time.Sleep(50 * time.Millisecond)
+		ch.Close()
+	})
 	over := make(chan struct{})
 	go func() { sc.Wait(); close(over) }()
 	return over
+}
+
+// frames are what a gateway hands over: its head, and readings that are packed as they are kept.
+func frames(t *testing.T, sides []gateway.KeptCount, list ...collect.Kept) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	head, _ := json.Marshal(gateway.KeptHead{Format: gateway.KeptFormat, Sides: sides})
+	gateway.WriteFrame(&out, head)
+	for _, k := range list {
+		var body bytes.Buffer
+		if err := gateway.PackKept(&body, &k); err != nil {
+			t.Fatal(err)
+		}
+		out.Write(marked(k.N, k.Side, body.Bytes()))
+	}
+	return out.Bytes()
+}
+
+// marked is a reading with what comes before it.
+func marked(n int64, side collect.Side, body []byte) []byte {
+	var out bytes.Buffer
+	mark, _ := json.Marshal(gateway.KeptMark{N: n, Side: side, At: time.Now().UnixMilli()})
+	gateway.WriteFrame(&out, mark)
+	gateway.WriteFrame(&out, body)
+	return out.Bytes()
+}
+
+// handing hands some bytes over and nothing more, and has the channel stay open.
+func handing(b []byte) func(kind string, ch ssh.Channel) {
+	return func(kind string, ch ssh.Channel) {
+		go io.Copy(io.Discard, ch)
+		if kind == gateway.Kept {
+			ch.Write(b)
+		}
+	}
 }
 
 // Whoever has the token may send anything. The server has none of it in its way: what is asked for fails, and it goes on.
@@ -73,11 +139,7 @@ func TestAnythingFromAGateway(t *testing.T) {
 		return b.Bytes()
 	}
 	kept := func(k collect.Kept, count int) []byte {
-		var body, out bytes.Buffer
-		gateway.PackKept(&body, &k)
-		out.Write(frame(gateway.KeptHead{Format: gateway.KeptFormat, Sides: []gateway.KeptCount{{Side: k.Side, Count: count}}}))
-		gateway.WriteFrame(&out, body.Bytes())
-		return out.Bytes()
+		return frames(t, []gateway.KeptCount{{Side: k.Side, Count: count}}, k)
 	}
 	side := collect.Side{Device: 7, Source: collect.SourceSNMP}
 	hello, _ := json.Marshal(gateway.Greeting{Instance: "x", Version: "test", Networks: []string{"\x1b[31m10.0.0.0/8"}, Now: 1 << 62})
@@ -87,7 +149,8 @@ func TestAnythingFromAGateway(t *testing.T) {
 		"less than none":         frame(gateway.KeptHead{Format: gateway.KeptFormat, Sides: []gateway.KeptCount{{Side: side, Count: -1 << 40}}}),
 		"more than there are":    kept(collect.Kept{Side: side, Run: "snmp"}, 1<<40),
 		"an empty one":           kept(collect.Kept{Side: side}, 1),
-		"one of another device":  append(frame(gateway.KeptHead{Format: gateway.KeptFormat, Sides: []gateway.KeptCount{{Side: side, Count: 1}}}), kept(collect.Kept{Side: collect.Side{Device: 8, Source: "ssh"}}, 1)[4:]...),
+		"one of another device":  frames(t, []gateway.KeptCount{{Side: side, Count: 1}}, collect.Kept{Side: collect.Side{Device: 8, Source: "ssh"}}),
+		"a mark that is none":    append(frame(gateway.KeptHead{Format: gateway.KeptFormat, Sides: []gateway.KeptCount{{Side: side, Count: 1}}}), frame("x")...),
 		"one of another version": frame(gateway.KeptHead{Format: 99}),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -135,11 +198,292 @@ func TestAnythingFromAGateway(t *testing.T) {
 	// One that does not say who it is, or something that is none, is no gateway.
 	f := newFront(t, nil)
 	select {
-	case <-f.impostor([]byte("nonsense"), nil):
+	case <-f.impostor([]byte(`"nonsense"`), nil):
 	case <-time.After(5 * time.Second):
 		t.Error("a greeting that is none is taken")
 	}
 	if f.linked() {
 		t.Error("it is connected")
+	}
+}
+
+// A gateway that said at first that it has readings, and has none when it is asked for them, keeps nobody from reading the
+// devices behind it: they were too old by then, or had arrived over the connection before.
+func TestNothingToHandOverAfterAll(t *testing.T) {
+	n := &notes{got: map[collect.Side][]collect.Kept{}}
+	f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+	f.speaker(nil, greeting("x", gateway.State{Waiting: 1}), idle, deaf)
+	until(t, "it is connected", f.linked)
+	until(t, "the devices can be read", func() bool { return !f.hub.Filling(f.id, collect.Side{Device: 7, Source: collect.SourceSNMP}) })
+}
+
+// The alerts of a device are held for as long as a gateway hands over readings of it. That is so of the devices behind the
+// gateway alone, whatever it says, and has an end when nothing comes.
+func TestWhoseAlertsAreHeld(t *testing.T) {
+	n := &notes{got: map[collect.Side][]collect.Kept{}}
+	var behind int64
+	f := newFront(t, func(f *front) {
+		n.hub = f.hub
+		f.hub.SetKeeper(n)
+		behind, _ = f.behind()
+		f.hub.Patience(time.Second)
+	})
+	const others = 50_000
+	sides := []gateway.KeptCount{{Side: collect.Side{Device: behind, Source: collect.SourceSSH}, Count: 1}}
+	for i := range others {
+		sides = append(sides, gateway.KeptCount{Side: collect.Side{Device: behind + 100 + int64(i), Source: collect.SourceSSH}, Count: 1})
+	}
+	f.speaker(nil, greeting("x", gateway.State{Waiting: 1}), func() gateway.State { return gateway.State{Waiting: 1} }, handing(frames(t, sides)))
+	until(t, "it is connected", f.linked)
+	until(t, "the readings of the device behind it are waited for", func() bool { return len(f.hub.FillingDevices()) > 0 })
+	began := time.Now()
+	held := f.hub.FillingDevices()
+	if took := time.Since(began); len(held) != 1 || held[0] != behind || took > 100*time.Millisecond {
+		t.Errorf("%d devices are held, looked at in %s", len(held), took)
+	}
+	if f.hub.Filling(f.id, sides[5].Side) {
+		t.Error("a device that is not behind it is not read for its word")
+	}
+	until(t, "nothing is held for readings that do not come", func() bool { return len(f.hub.FillingDevices()) == 0 })
+}
+
+// behind makes a server and a PDU that are reached from the gateway.
+func (f *front) behind() (server, pdu int64) {
+	f.t.Helper()
+	ctx := store.AsSystem(context.Background(), "test")
+	host, at := "10.20.0.4", "10.20.0.5"
+	in := model.DeviceInput{Name: "far-1", Kind: "server", Status: "active", HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1, Tags: model.Tags{}, HostIP: &host, SSHPort: 22,
+		CollectEnabled: true, BMCProtocol: "none", BMCTLS: "pin"}
+	if err := f.st.Write(ctx, func(tx *sql.Tx) (err error) {
+		path, err := f.st.CreateAccessPath(ctx, tx, &model.AccessPathInput{Name: "by Busan", GatewayID: &f.id, Hops: []model.Hop{}})
+		if err != nil {
+			return err
+		}
+		in.AccessPathID = &path
+		if server, err = f.st.CreateDevice(ctx, tx, &in, false); err != nil {
+			return err
+		}
+		in.Name, in.Kind, in.HostIP, in.SNMPEnabled, in.SNMPAddress = "far-pdu", "pdu", nil, true, &at
+		pdu, err = f.st.CreateDevice(ctx, tx, &in, false)
+		return err
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	return server, pdu
+}
+
+// used is how much more memory is in use at the most while something is done.
+func used(do func()) uint64 {
+	var m runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&m)
+	was, top := m.HeapInuse, uint64(0)
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			top = max(top, m.HeapInuse)
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}()
+	do()
+	close(stop)
+	<-done
+	return top - min(top, was)
+}
+
+// packed is a JSON text of many small values, which is next to nothing once it is packed.
+func packed(before, value, after string, size int) []byte {
+	var z bytes.Buffer
+	w := gzip.NewWriter(&z)
+	io.WriteString(w, before)
+	part := bytes.Repeat([]byte(value), 1<<16)
+	for n := 0; n < size; n += len(part) {
+		w.Write(part)
+	}
+	io.WriteString(w, after)
+	w.Close()
+	return z.Bytes()
+}
+
+// What a gateway sends takes no more of the memory of the server than the largest device would, however small it is on the
+// line and however many of them come at once.
+func TestWhatAnAnswerMayTake(t *testing.T) {
+	const most = 400 << 20
+	for name, bomb := range map[string][]byte{
+		"lists":   packed(`{"result":{"Facts":{"net.interfaces":[{}`, ",{}", `]}}}`, 60<<20),
+		"members": packed(`{"result":{"Facts":{"net.interfaces":[{"a":1`, `,"a":1`, `}]}}}`, 20<<20),
+		"text":    packed(`{"result":{"Facts":{"os.name":"`, "xxxxxxxx", `"}}}`, 60<<20),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFront(t, nil)
+			f.speaker(nil, greeting("x", gateway.State{}), idle, func(kind string, ch ssh.Channel) {
+				go io.Copy(io.Discard, ch)
+				if kind == gateway.Read {
+					ch.Write(bomb)
+					ch.CloseWrite()
+				}
+			})
+			until(t, "it is connected", f.linked)
+			g := f.hub.Gateway(f.id, "Busan")
+			var all sync.WaitGroup
+			took := used(func() {
+				for i := range 32 {
+					all.Go(func() {
+						ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+						defer cancel()
+						res, err := g.Reader.ReadSNMP(ctx, collect.SNMPTarget{DeviceID: int64(i + 1), Address: "10.0.0.4"})
+						if name != "text" && collect.ClassOf(err) != collect.Protocol {
+							t.Errorf("%+v, %v (%s)", res, err, collect.ClassOf(err))
+						}
+						if res != nil {
+							res.Stored()
+						}
+					})
+				}
+				all.Wait()
+			})
+			if took > most {
+				t.Errorf("32 answers of %d bytes took %d MiB of memory", len(bomb), took>>20)
+			}
+		})
+	}
+	t.Run("kept", func(t *testing.T) {
+		// The first device there is, which is behind it.
+		side := collect.Side{Device: 1, Source: collect.SourceSSH}
+		out := bytes.NewBuffer(frames(t, []gateway.KeptCount{{Side: side, Count: 20}}))
+		for range 20 {
+			out.Write(marked(1, side, packed(`{"N":1,"Device":1,"Source":"ssh","Run":"ssh","Result":{"Facts":{"net.interfaces":[{}`, ",{}", `]}}}`, 30<<20)))
+		}
+		n := &notes{got: map[collect.Side][]collect.Kept{}}
+		f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+		if server, _ := f.behind(); server != 1 {
+			t.Fatal(server)
+		}
+		took := used(func() {
+			f.speaker(nil, greeting("x", gateway.State{Waiting: 20}), func() gateway.State { return gateway.State{Waiting: 20} }, handing(out.Bytes()))
+			until(t, "it is connected", f.linked)
+			time.Sleep(4 * time.Second)
+		})
+		if took > most {
+			t.Errorf("20 kept readings of %d bytes in all took %d MiB of memory", out.Len(), took>>20)
+		}
+	})
+	t.Run("packets", func(t *testing.T) {
+		f := newFront(t, nil)
+		f.speaker(nil, greeting("x", gateway.State{}), idle, func(kind string, ch ssh.Channel) {
+			go io.Copy(io.Discard, ch)
+			p := make([]byte, 3+65535)
+			binary.BigEndian.PutUint16(p[1:], 65535)
+			for {
+				if _, err := ch.Write(p); err != nil {
+					return
+				}
+			}
+		})
+		until(t, "it is connected", f.linked)
+		g := f.hub.Gateway(f.id, "Busan")
+		took := used(func() {
+			for range 32 {
+				c, err := g.Dial(t.Context(), "udp", "10.0.0.4:161")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+			}
+			time.Sleep(3 * time.Second)
+		})
+		if took > most {
+			t.Errorf("packets that nobody reads on 32 connections took %d MiB of memory", took>>20)
+		}
+	})
+}
+
+// One kept reading that cannot be read is left out, and those after it arrive.
+func TestOneBadReadingOfMany(t *testing.T) {
+	n := &notes{got: map[collect.Side][]collect.Kept{}}
+	f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+	server, far := f.behind()
+	_, target := pdu(t, far, nil)
+	s := f.site(nil)
+	// A reader that stumbles over what a device answers, for which one that is not there stands.
+	real := s.keep.ssh
+	s.keep.ssh = nil
+	bad, good := collect.Side{Device: server, Source: collect.SourceSSH}, collect.Side{Device: far, Source: collect.SourceSNMP}
+	s.keep.keep(t.Context(), &item{KeepItem: collect.KeepItem{Side: bad, SSH: &collect.SSHTarget{DeviceID: server}}})
+	s.keep.ssh = real
+	for range 3 {
+		s.keep.keep(t.Context(), &item{KeepItem: collect.KeepItem{Side: good, SNMP: &target}})
+	}
+	// And one that is not readable at all, as after a fault of the disk.
+	list, _ := s.kept.list()
+	e := list[2]
+	e.file.f, e.file.mem = nil, append(bytes.Clone(e.file.mem), 0)
+	for i := range 40 {
+		e.file.mem[e.off+int64(e.size)-1-int64(i)] ^= 0xff
+	}
+	f.run(s)
+	until(t, "all are gone from the gateway", func() bool { return s.kept.state().Waiting == 0 })
+	if got := n.of(good); len(got) != 2 {
+		t.Errorf("%d of the two good ones arrived", len(got))
+	}
+	if got := n.of(bad); len(got) != 1 || got[0].Run != collect.SourceSSH || got[0].Class != collect.Internal {
+		t.Errorf("the one that stumbled: %+v", got)
+	}
+}
+
+// One device whose readings cannot be stored, for whatever reason, holds up those of no other.
+func TestOneDeviceThatCannotBeStored(t *testing.T) {
+	n := &notes{got: map[collect.Side][]collect.Kept{}}
+	f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+	server, far := f.behind()
+	n.never = server
+	s := f.site(nil)
+	for _, side := range []collect.Side{{Device: server, Source: collect.SourceSSH}, {Device: far, Source: collect.SourceSNMP}} {
+		for range 30 {
+			if err := s.kept.add(collect.Kept{Side: side, Run: side.Source, From: time.Now().UnixMilli(), Class: collect.Timeout}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	f.run(s)
+	until(t, "those of the other are stored", func() bool { return len(n.of(collect.Side{Device: far, Source: collect.SourceSNMP})) == 30 })
+	if w := s.kept.state().Waiting; w != 30 {
+		t.Errorf("%d are waiting, of 30 that could not be stored", w)
+	}
+}
+
+// The time of a reading is that of the server, also when the clock of the gateway was put right in between.
+func TestClockPutRight(t *testing.T) {
+	for name, c := range map[string]struct{ then, now time.Duration }{
+		"right": {0, 0}, "ahead all along": {5 * time.Hour, 5 * time.Hour}, "ahead, and put right": {5 * time.Hour, 0}, "behind, and put right": {-5 * time.Hour, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := &notes{got: map[collect.Side][]collect.Kept{}}
+			f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+			s := f.site(nil)
+			clock := c.then
+			wall := func() time.Time { return time.Now().Add(clock).Round(0) }
+			s.wall, s.kept.now = wall, wall
+			_, far := f.behind()
+			side := collect.Side{Device: far, Source: collect.SourceSNMP}
+			made := time.Now()
+			if err := s.kept.add(collect.Kept{Side: side, Run: "snmp", From: wall().UnixMilli(), TookMS: 1, Result: &collect.Result{Facts: map[string]any{"pdu.power_watts": 5}}}); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(300 * time.Millisecond)
+			clock = c.now
+			f.run(s)
+			until(t, "it is handed over", func() bool { return len(n.of(side)) == 1 })
+			if off := time.UnixMilli(n.of(side)[0].From).Sub(made).Abs(); off > 200*time.Millisecond {
+				t.Errorf("stored as made %s from when it was", off)
+			}
+		})
 	}
 }

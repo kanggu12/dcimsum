@@ -205,8 +205,8 @@ func TestLogLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 		l.each, l.most = 2000, 10000
-		start := time.Now()
-		l.now = func() time.Time { return start }
+		start, up := time.Now(), uptime()
+		l.now, l.up = func() time.Time { return start }, func() gateway.Uptime { return up }
 		for range 100 {
 			put(t, l, 1, start)
 		}
@@ -225,7 +225,10 @@ func TestLogLimits(t *testing.T) {
 			t.Errorf("said %d times", n)
 		}
 		put(t, l, 1, start.Add(23*time.Hour))
-		l.now = func() time.Time { return start.Add(25 * time.Hour) }
+		// By the time that has passed, whatever the clock says by now.
+		later := up
+		later.Up += (25 * time.Hour).Milliseconds()
+		l.up = func() gateway.Uptime { return later }
 		if s := l.state(); s.Waiting != 1 {
 			t.Errorf("%d are left of a day before", s.Waiting)
 		}

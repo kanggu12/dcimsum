@@ -14,10 +14,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -150,6 +152,54 @@ type Result struct {
 	Hostname string
 	// BootID is the id a Linux gives each of its starts.
 	BootID string
+
+	// stored is called once it is stored (UntilStored).
+	stored func()
+}
+
+// UntilStored has f called once the result is stored, for one of those of which only so many are held at a time.
+func (r *Result) UntilStored(f func()) { r.stored = f }
+
+// Stored says that the result is stored, or is not going to be; also of one that there is not.
+func (r *Result) Stored() {
+	if r != nil && r.stored != nil {
+		r.stored()
+	}
+}
+
+// What of a kind one result may have that came from a gateway. The readers here have bounds of their own, and one there
+// may be anybody's.
+const (
+	mostMACs   = 100_000
+	mostSeen   = 10_000
+	mostEvents = 20_000
+	mostRaw    = 8 << 20
+)
+
+// From leaves of a result that a gateway sent what a device of a source has: facts that there are, and no more of
+// anything than the readers take.
+func (r *Result) From(source string) {
+	if r.Facts == nil {
+		r.Facts = map[string]any{}
+	}
+	other := func(key string) bool {
+		_, known := facts.Lookup(key)
+		return !known || !facts.OwnedBy(source, key)
+	}
+	maps.DeleteFunc(r.Facts, func(k string, _ any) bool { return other(k) })
+	maps.DeleteFunc(r.Missing, func(k, why string) bool { return other(k) || len(why) > 100 })
+	r.Addresses = r.Addresses[:min(len(r.Addresses), mostSeen)]
+	r.Neighbors = r.Neighbors[:min(len(r.Neighbors), mostSeen)]
+	r.IBNeighbors = r.IBNeighbors[:min(len(r.IBNeighbors), mostSeen)]
+	r.MACs = r.MACs[:min(len(r.MACs), mostMACs)]
+	r.Events = r.Events[:min(len(r.Events), mostEvents)]
+	r.BMCEvents = r.BMCEvents[:min(len(r.BMCEvents), mostEvents)]
+	if len(r.Raw) > mostRaw {
+		r.Raw = nil
+	}
+	if len(r.BootID) > 100 {
+		r.BootID = ""
+	}
 }
 
 // MarshalJSON leaves out what no JSON can hold, as the store does: one such number would cost all that was read.

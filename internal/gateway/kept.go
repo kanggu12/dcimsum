@@ -8,11 +8,14 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -44,16 +47,50 @@ type KeptCount struct {
 	Count int
 }
 
+// KeptMark comes before each reading that is handed over, in a frame of its own, and says which one it is and when it was
+// made: also of one that cannot be read any more.
+type KeptMark struct {
+	// N is its number in the log.
+	N int64 `json:"n"`
+	collect.Side
+	// At is when it was made in milliseconds, by the clock of the machine as it was then.
+	At int64 `json:"at"`
+	Uptime
+}
+
+// Uptime is the time since a machine was started, by a clock that nobody puts right: two of them of the same start are as
+// far apart as their moments were.
+type Uptime struct {
+	// Boot is the id of that start, empty where there is none, and Up how long it was ago in milliseconds.
+	Boot string `json:"boot,omitempty"`
+	Up   int64  `json:"up,omitempty"`
+}
+
 // Stored is the server's answer to some of them: those with these numbers are stored, or are not wanted.
 type Stored struct {
 	Numbers []int64 `json:"numbers"`
 }
 
 const (
-	// maxKept is the most one kept reading may be, packed and unpacked.
-	maxKept = 32 << 20
-	// takeAtOnce is how many readings are stored in one write: the others who write have their turns in between.
+	// maxKept is the most one kept reading may be unpacked, and maxKeptValues how many values it may have: a short reading
+	// of a switch with 8,192 ports comes to 3 MB and 210,000. maxFrame is the most one is packed, and maxSides of how many
+	// sides there may be readings: 20,000 devices with three each.
+	maxKept       = 8 << 20
+	maxKeptValues = 300_000
+	maxFrame      = 4 << 20
+	maxSides      = 60_000
+	// takeAtOnce is how many readings are stored in one write, of takeBytes and takeValues at the most: the others who write
+	// have their turns in between.
 	takeAtOnce = 20
+	takeBytes  = 2 << 20
+	takeValues = 50_000
+	// takeWait is how long the next of what is handed over may take to come, and fillMost how long the devices are held for
+	// it at the most. After that they are read from here, and what comes of them is for the graphs.
+	takeWait = time.Minute
+	fillMost = 10 * time.Minute
+	// takeFails is after how many devices in a row whose readings could not be stored the rest is left for later: it is the
+	// database that is away.
+	takeFails = 3
 	// takeRests is after how many questions whether a gateway is there it is tried again when some could not be stored: a
 	// minute.
 	takeRests = 12
@@ -87,77 +124,94 @@ func ReadFrame(r io.Reader) ([]byte, error) {
 		return nil, err
 	}
 	size := binary.BigEndian.Uint32(n[:])
-	if size > maxKept {
-		return nil, errors.New("more than a kept reading has")
+	if size > maxFrame {
+		// Past it: the next one is where this one ends.
+		if _, err := io.CopyN(io.Discard, r, int64(size)); err != nil {
+			return nil, err
+		}
+		return nil, ErrFrame
 	}
 	b := make([]byte, size)
 	_, err := io.ReadFull(r, b)
 	return b, err
 }
 
+// ErrFrame is for a frame that is larger than any is, after which the next one can be read.
+var ErrFrame = errors.New("more than a kept reading has")
+
 // Filling is whether a gateway still has readings of a side of a device to hand over.
 func (h *Hub) Filling(id int64, of collect.Side) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	g := h.gates[id]
-	return g != nil && (g.fillingAll || g.filling[of])
+	return g != nil && time.Since(g.fills) < fillMost && (g.fillingAll || g.filling[of])
 }
 
 // FillingDevices are the devices of which readings are being taken over, of all gateways.
 func (h *Hub) FillingDevices() []int64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var out []int64
+	seen := map[int64]bool{}
 	for _, g := range h.gates {
+		if time.Since(g.fills) >= fillMost {
+			continue
+		}
 		for s := range g.filling {
-			if !slices.Contains(out, s.Device) {
-				out = append(out, s.Device)
-			}
+			seen[s.Device] = true
 		}
 	}
-	return out
+	return slices.Collect(maps.Keys(seen))
 }
 
 // takeFrom takes over what a gateway kept, when it has something and nobody is at it.
 func (h *Hub) takeFrom(l *link) {
 	h.mu.Lock()
-	waits := l.state.Waiting > 0 && !time.Now().Before(l.rests)
-	h.mu.Unlock()
-	if !waits || h.keeper == nil {
-		return
+	g := l.g
+	if l.state.Waiting == 0 && g.taking == nil && !slices.ContainsFunc(g.links, func(o *link) bool { return o.state.Waiting > 0 }) {
+		// It said at first that it has some, and has none any more: they were too old, or had come over the connection
+		// before.
+		g.fillingAll = false
 	}
-	if !l.taking.CompareAndSwap(false, true) {
+	begin := h.keeper != nil && l.state.Waiting > 0 && !time.Now().Before(l.rests) && g.taking == nil
+	if begin {
+		// One program after the other, where several have some.
+		if g.taking = l; !g.fillingAll {
+			g.fills = time.Now()
+		}
+	}
+	h.mu.Unlock()
+	if !begin {
 		return
 	}
 	go func() {
-		defer l.taking.Store(false)
+		n, err := 0, errors.New("an internal fault")
 		defer func() {
 			// What a gateway sends may be anything, and is no reason for the server to end.
 			if p := recover(); p != nil {
-				h.o.Log.Error("taking over what a gateway read stopped on an internal fault", "gateway", l.g.id, "panic", p, "stack", string(debug.Stack()))
+				h.o.Log.Error("taking over what a gateway read stopped on an internal fault", "gateway", g.id, "panic", p, "stack", string(debug.Stack()))
 				l.end(model.GatewayBroken)
 			}
+			h.mu.Lock()
+			g.taking, g.filling, g.fillingAll = nil, nil, false
+			if err != nil {
+				// What could not be stored may not be the next time either, and that is no line in the log every few
+				// seconds of a day.
+				l.rests = time.Now().Add(takeRests * h.ping)
+			}
+			h.mu.Unlock()
 		}()
-		n, err := h.take(l)
-		h.mu.Lock()
-		l.g.filling, l.g.fillingAll = nil, false
-		if err != nil {
-			// What could not be stored may not be the next time either, and that is no line in the log every few
-			// seconds of a day.
-			l.rests = time.Now().Add(takeRests * h.ping)
-		}
-		h.mu.Unlock()
+		n, err = h.take(l)
 		switch {
 		case err != nil && l.over():
 			// The rest comes when it is back.
 		case err != nil:
-			h.o.Log.Warn("taking over what a gateway read while it was cut off", "gateway", l.g.id, "taken", n, "error", err)
+			h.o.Log.Warn("taking over what a gateway read while it was cut off", "gateway", g.id, "taken", n, "error", err)
 		case n > 0:
-			h.o.Log.Info("a gateway handed over what it read while it was cut off", "gateway", l.g.id, "readings", n)
+			h.o.Log.Info("a gateway handed over what it read while it was cut off", "gateway", g.id, "readings", n)
 		}
 		ctx, cancel := context.WithTimeout(l.ctx, 5*time.Second)
 		defer cancel()
-		h.note(ctx, l.g)
+		h.note(ctx, g)
 	}()
 }
 
@@ -170,6 +224,60 @@ func (l *link) over() bool {
 	}
 }
 
+// handOver is what a gateway hands over, a frame at a time.
+type handOver struct {
+	in *bufio.Reader
+	// late ends it when the next frame does not come.
+	late *time.Timer
+	wait time.Duration
+}
+
+func (o *handOver) frame() ([]byte, error) {
+	o.late.Reset(o.wait)
+	defer o.late.Stop()
+	return ReadFrame(o.in)
+}
+
+// next reads one reading. One that nobody can read, or that is of another side than was said, comes with its number and
+// without what it says; an error is of the line alone.
+func (o *handOver) next(l *link, of collect.Side) (n int64, k *collect.Kept, bytes, values int, err error) {
+	b, err := o.frame()
+	if err != nil {
+		return 0, nil, 0, 0, err
+	}
+	var m KeptMark
+	if err := json.Unmarshal(b, &m); err != nil {
+		return 0, nil, 0, 0, fmt.Errorf("what comes before a reading cannot be read: %w", err)
+	}
+	b, err = o.frame()
+	if errors.Is(err, ErrFrame) {
+		return m.N, nil, 0, 0, nil
+	}
+	if err != nil {
+		return 0, nil, 0, 0, err
+	}
+	text, values, err := unpackBytes(b)
+	if err != nil {
+		return m.N, nil, 0, 0, nil
+	}
+	k = &collect.Kept{}
+	if json.Unmarshal(text, k) != nil || m.Side != of || k.Side != of {
+		return m.N, nil, 0, 0, nil
+	}
+	k.N, k.From = m.N, int64(l.madeAt(m))
+	k.Class, k.Detail, k.Run = plain(k.Class), plain(k.Detail), plain(k.Run)
+	return m.N, k, len(text), values, nil
+}
+
+// madeAt is when a reading was made by the clock of this server. A clock that was put right at the gateway since then has
+// the time since it was started for its witness.
+func (l *link) madeAt(m KeptMark) model.Millis {
+	if m.Boot != "" && m.Boot == l.said.Boot && m.Up <= l.said.Up {
+		return model.Millis(l.since.UnixMilli() - (l.said.Up - m.Up))
+	}
+	return At(m.At, l.ahead)
+}
+
 // take takes over all that a gateway has kept so far, and says how many readings that were.
 func (h *Hub) take(l *link) (int, error) {
 	ctx, cancel := context.WithCancel(l.ctx)
@@ -180,58 +288,80 @@ func (h *Hub) take(l *link) (int, error) {
 	}
 	defer ch.Close()
 	defer context.AfterFunc(ctx, func() { ch.Close() })()
-	in := bufio.NewReader(ch)
-	b, err := ReadFrame(in)
+	in := &handOver{in: bufio.NewReader(ch), wait: h.waits, late: time.AfterFunc(h.waits, func() { ch.Close() })}
+	b, err := in.frame()
 	if err != nil {
 		return 0, err
 	}
 	var head KeptHead
+	if bound.Items(b, maxSides+2) > maxSides+1 {
+		return 0, errTooMuch
+	}
 	if err := json.Unmarshal(b, &head); err != nil {
 		return 0, err
 	}
 	if head.Format != KeptFormat {
 		return 0, errors.New("they are written in another form than this version reads; the gateway and the server are of versions too far apart")
 	}
-	h.mu.Lock()
+	// The devices behind it, and no others, whatever it says: until what it read of them is stored they are not read from
+	// here, and nobody is told of their faults.
 	g := l.g
+	ids, err := h.o.Store.DevicesBehind(ctx, h.o.Store.Read(), g.id)
+	if err != nil {
+		return 0, err
+	}
+	behind := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		behind[id] = true
+	}
+	of := func(s collect.Side) bool { return behind[s.Device] && slices.Contains(collect.Sources, s.Source) }
+	h.mu.Lock()
 	g.filling = map[collect.Side]bool{}
 	for _, s := range head.Sides {
-		g.filling[s.Side] = true
+		if s.Count > 0 && of(s.Side) {
+			g.filling[s.Side] = true
+		}
 	}
 	// The others can be read from now on.
 	g.fillingAll = false
 	h.mu.Unlock()
-	taken := 0
+	taken, left, fails := 0, 0, 0
+	var failed error
 	for _, s := range head.Sides {
 		var list []collect.Kept
+		var done Stored
+		size, values, broke := 0, 0, false
 		for i := range s.Count {
-			b, err := ReadFrame(in)
+			n, k, b, v, err := in.next(l, s.Side)
 			if err != nil {
 				return taken, err
 			}
-			k, err := unpackKept(b)
-			if err != nil {
-				return taken, err
-			}
-			if k.Side != s.Side {
-				return taken, errors.New("a reading of another device than was said")
-			}
-			// Its times are by the clock of the gateway.
-			k.From = int64(At(k.From, l.ahead))
-			list = append(list, *k)
-			last := i == s.Count-1
-			if len(list) < takeAtOnce && !last {
+			if broke {
+				// The one before could not be stored, and this one is not to be before it.
 				continue
 			}
-			if err := h.keeper.TakeKept(ctx, g.id, l.said.Stream, s.Side, list, last); err != nil {
-				return taken, err
+			done.Numbers = append(done.Numbers, n)
+			if k == nil || !of(s.Side) {
+				left++
+			} else {
+				list, size, values = append(list, *k), size+b, values+v
 			}
-			var done Stored
-			for _, k := range list {
-				done.Numbers = append(done.Numbers, k.N)
+			last := i == s.Count-1
+			if !last && len(done.Numbers) < takeAtOnce && size < takeBytes && values < takeValues {
+				continue
 			}
-			b, _ = json.Marshal(done)
-			if err := WriteFrame(ch, b); err != nil {
+			if len(list) > 0 || last && of(s.Side) {
+				if err := h.keeper.TakeKept(ctx, g.id, l.said.Stream, s.Side, list, last); err != nil {
+					if fails++; fails == takeFails || ctx.Err() != nil {
+						return taken, err
+					}
+					failed, broke = err, true
+					continue
+				}
+			}
+			fails = 0
+			b2, _ := json.Marshal(done)
+			if err := WriteFrame(ch, b2); err != nil {
 				return taken, err
 			}
 			taken += len(list)
@@ -240,13 +370,21 @@ func (h *Hub) take(l *link) (int, error) {
 			g.state.HandedOver += int64(len(list))
 			g.state.HandedAt = &now
 			h.mu.Unlock()
-			list = nil
+			list, done, size, values = nil, Stored{}, 0, 0
 		}
 		h.mu.Lock()
 		delete(g.filling, s.Side)
 		h.mu.Unlock()
 	}
-	return taken, nil
+	if left > 0 {
+		h.o.Log.Warn("some readings that a gateway handed over cannot be read, or are of devices that are not behind it, and are left out", "gateway", g.id, "readings", left)
+	}
+	return taken, failed
+}
+
+// unpackBytes unpacks a kept reading.
+func unpackBytes(b []byte) ([]byte, int, error) {
+	return unpack(bytes.NewReader(b), maxKept, maxKeptValues, nil)
 }
 
 // PackKept writes a reading as it is kept and handed over.
@@ -260,26 +398,6 @@ func PackKept(w io.Writer, k *collect.Kept) error {
 		return err
 	}
 	return z.Close()
-}
-
-func unpackKept(b []byte) (*collect.Kept, error) {
-	z, err := gzip.NewReader(bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	b, err = io.ReadAll(io.LimitReader(z, maxKept+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxKept {
-		return nil, errors.New("more than a kept reading has")
-	}
-	var k collect.Kept
-	if err := json.Unmarshal(b, &k); err != nil {
-		return nil, err
-	}
-	k.Class, k.Detail, k.Run = plain(k.Class), plain(k.Detail), plain(k.Run)
-	return &k, nil
 }
 
 // keepPlans gives the gateways what they go on with, as soon as one is connected and whenever that is another, until ctx

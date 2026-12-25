@@ -161,6 +161,8 @@ func errText(err error) string {
 type notes struct {
 	mu    sync.Mutex
 	items []collect.KeepItem
+	// never is a device whose readings cannot be stored.
+	never int64
 	// tried are when it was asked to store something.
 	tried []time.Time
 	got   map[collect.Side][]collect.Kept
@@ -193,6 +195,9 @@ func (n *notes) TakeKept(_ context.Context, id int64, stream string, side collec
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.tried = append(n.tried, time.Now())
+	if side.Device == n.never {
+		return errors.New("this device has a fault in the database")
+	}
 	if n.fails > 0 {
 		n.fails--
 		return errors.New("the database is away")
@@ -214,13 +219,20 @@ func (n *notes) of(side collect.Side) []collect.Kept {
 // While the line is cut the devices are read on at their interval, and all of it is handed over once, in its order, when
 // it is back; also when the server could not store it at the first try.
 func TestReadsOn(t *testing.T) {
-	a, target := pdu(t, 7, nil)
-	_, silent := pdu(t, 8, func(a *agent.Agent) { a.Community = "another" })
 	n := &notes{got: map[collect.Side][]collect.Kept{}, fails: 2}
-	for _, one := range []collect.SNMPTarget{target, silent} {
-		n.items = append(n.items, collect.KeepItem{Side: collect.Side{Device: one.DeviceID, Source: collect.SourceSNMP}, EverySec: 1, SNMP: &one})
-	}
-	f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+	var a *agent.Agent
+	var dev, dumb int64
+	f := newFront(t, func(f *front) {
+		n.hub = f.hub
+		f.hub.SetKeeper(n)
+		dumb, dev = f.behind()
+		var target, silent collect.SNMPTarget
+		a, target = pdu(t, dev, nil)
+		_, silent = pdu(t, dumb, func(a *agent.Agent) { a.Community = "another" })
+		for _, one := range []collect.SNMPTarget{target, silent} {
+			n.items = append(n.items, collect.KeepItem{Side: collect.Side{Device: one.DeviceID, Source: collect.SourceSNMP}, EverySec: 1, SNMP: &one})
+		}
+	})
 	dir := t.TempDir()
 	s := f.site(func(s *site) {
 		kept := logAt(t, dir)
@@ -233,7 +245,7 @@ func TestReadsOn(t *testing.T) {
 	if a.Asked() != 0 {
 		t.Errorf("it reads while the server does: %d questions", a.Asked())
 	}
-	side := collect.Side{Device: 7, Source: collect.SourceSNMP}
+	side := collect.Side{Device: dev, Source: collect.SourceSNMP}
 	f.hub.Did(f.id, side)
 	cut := time.Now()
 	f.line.close()
@@ -262,14 +274,21 @@ func TestReadsOn(t *testing.T) {
 			t.Errorf("reading %d (number %d) is of %s after the cut", i, k.N, time.UnixMilli(k.From).Sub(cut))
 		}
 	}
-	for _, k := range n.of(collect.Side{Device: 8, Source: collect.SourceSNMP}) {
+	for _, k := range n.of(collect.Side{Device: dumb, Source: collect.SourceSNMP}) {
 		if k.Result != nil || k.Class != collect.Unreachable {
 			t.Errorf("a device that does not answer: %+v", k)
 		}
 	}
 	n.mu.Lock()
-	if len(n.tried) < 4 || n.tried[1].Sub(n.tried[0]) < time.Second || n.tried[2].Sub(n.tried[1]) < time.Second {
-		t.Errorf("after one that could not be stored it is tried again at %v", n.tried)
+	early := 0
+	for _, at := range n.tried {
+		if at.Sub(n.tried[0]) < time.Second {
+			early++
+		}
+	}
+	// One that could not be stored does not hold up the other device, and is tried again after a rest.
+	if len(n.tried) < 4 || early > 2 {
+		t.Errorf("%d tries, %d of them within a second", len(n.tried), early)
 	}
 	n.mu.Unlock()
 	if n.unfilled > 0 || slices.Compact(n.streams)[0] != s.kept.stream {

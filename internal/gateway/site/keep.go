@@ -253,6 +253,13 @@ func (k *keeper) keep(ctx context.Context, it *item) {
 func (k *keeper) reading(ctx context.Context, it *item, plan *collect.KeepPlan, once bool) (run string, res *collect.Result, err error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cmp.Or(plan.TimeoutSec, collect.DefaultTimeout))*time.Second)
 	defer cancel()
+	// Before it is made, so that one that stumbles is known by it too.
+	run = it.Source
+	if it.BMC != nil {
+		if run = "redfish"; it.OverIPMI {
+			run = "ipmi"
+		}
+	}
 	defer func() {
 		if p := recover(); p != nil {
 			k.log.Error("a reading stopped on an internal fault", "device", it.Device, "panic", p, "stack", string(debug.Stack()))
@@ -265,12 +272,12 @@ func (k *keeper) reading(ctx context.Context, it *item, plan *collect.KeepPlan, 
 		t := *it.SNMP
 		t.Gateway, t.Scope = from, collect.Status
 		res, err = k.snmp.Read(ctx, t)
-		return collect.SourceSNMP, res, err
+		return run, res, err
 	case it.BMC != nil && it.OverIPMI:
 		t := *it.BMC
 		t.Gateway, t.Dial = from, from.Dial
 		res, err = k.bmcs.IPMI().Read(ctx, t, collect.Status)
-		return "ipmi", res, err
+		return run, res, err
 	case it.BMC != nil:
 		path := collect.Path{Gateway: from, Hops: it.Hops}
 		keys := trusted{plan: plan}
@@ -278,14 +285,14 @@ func (k *keeper) reading(ctx context.Context, it *item, plan *collect.KeepPlan, 
 		t.Dial = k.ssh.Dialer(path, keys)
 		t.Pins = pins{plan: plan, via: collect.Chain(path)}
 		res, err = k.bmcs.Redfish().Read(ctx, t, collect.Status)
-		return "redfish", res, err
+		return run, res, err
 	case it.SSH != nil:
 		t := *it.SSH
 		t.Gateway, t.Scope, t.Once = from, collect.Status, once
 		res, err = k.ssh.Collect(ctx, t, trusted{plan: plan})
-		return collect.SourceSSH, res, err
+		return run, res, err
 	}
-	return "", nil, collect.Errorf(collect.Unsupported, "this version of the gateway does not make such a reading")
+	return run, nil, collect.Errorf(collect.Unsupported, "this version of the gateway does not make such a reading")
 }
 
 // trusted checks host keys against those that the server trusts. There is nobody here to ask about another one.

@@ -456,8 +456,8 @@ func TestTakeKept(t *testing.T) {
 	// Nor of a way of reading that is another's.
 	odd := late(40, side, 1, func(int) float64 { return 1 })
 	odd[0].Run = "ssh"
-	if err := e.m.TakeKept(e.ctx, gateway, "0123456789abcdef", side, odd, true); err == nil {
-		t.Error("a reading over SSH is taken for one over SNMP")
+	if err := e.m.TakeKept(e.ctx, gateway, "0123456789abcdef", side, odd, true); err != nil || len(e.runs(pdu)) != 10 {
+		t.Errorf("a reading over SSH is taken for one over SNMP: %d runs, %v", len(e.runs(pdu)), err)
 	}
 	// The schedule goes on from the last of them.
 	now := time.Now()
@@ -638,5 +638,30 @@ func TestTakeKeptOfAnything(t *testing.T) {
 	}
 	if d := e.device2(server); d.Health == "critical" {
 		t.Errorf("%+v", d.Issues)
+	}
+}
+
+// Of what a gateway sends the facts that there are of such a device are stored, and no names of its own making, which
+// would fill the disk one after the other.
+func TestOnlyFactsThatThereAre(t *testing.T) {
+	e, _, _, gateway, _, pdu, _ := farEnv(t)
+	side := Side{pdu, SourceSNMP}
+	res := &Result{Facts: map[string]any{"pdu.power_watts": 5.0, "bmc.power_watts": 7.0}, Missing: map[string]string{"pdu.outlets": "unsupported", "no.such.fact": "error"}, Raw: make([]byte, 9<<20)}
+	for i := range 20_000 {
+		res.Facts["no.such.fact."+itoa(int64(i))] = i
+		res.Addresses = append(res.Addresses, model.ObservedAddress{Interface: "eth" + itoa(int64(i)), Address: "10.0.0.1/8"})
+	}
+	if err := e.m.TakeKept(e.ctx, gateway, "0123456789abcdef", side, []Kept{{N: 1, Side: side, Run: "snmp", From: time.Now().UnixMilli(), Result: res}}, true); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := e.s.ListFacts(e.ctx, e.s.Read(), pdu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(facts) != 1 || facts[0].Key != "pdu.power_watts" {
+		t.Errorf("%d facts", len(facts))
+	}
+	if len(res.Missing) != 1 || len(res.Addresses) > 10_000 || res.Raw != nil {
+		t.Errorf("%v missing, %d addresses, %d bytes of raw output", res.Missing, len(res.Addresses), len(res.Raw))
 	}
 }
