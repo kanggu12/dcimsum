@@ -222,9 +222,9 @@ func (s *Store) UnlinkGateways(ctx context.Context) ([]int64, error) {
 	return were, err
 }
 
-// gatewayGone is how long a gateway may be away before it is said: one that is started again, or finds the next server
-// that leads, is back sooner.
-const gatewayGone = 2 * time.Minute
+// GatewayGone is how long a gateway may be away before it is said: one that is started again, or finds the next server
+// that leads, is back sooner. It is counted from when a server began to lead too (Watched.GatewaysUnknown).
+const GatewayGone = 2 * time.Minute
 
 // gatewaysOff finds the gateways that are not connected and that devices are reached through, for watch.
 const gatewaysOff = `SELECT g.name, CASE g.lost_why WHEN '' THEN 'never' ELSE g.lost_why END FROM gateways g WHERE g.linked_at IS NULL AND coalesce(g.lost_at, g.token_at, g.created_at) < ?

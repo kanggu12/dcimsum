@@ -280,3 +280,56 @@ func TestGatewayFromElsewhere(t *testing.T) {
 	told(false)
 	from("198.51.100.9", false)
 }
+
+// A server that was stopped for longer than a gateway may be away, and one that begins to lead after nobody did, says
+// nothing of the gateways before they had the time to come back. What was open before stays open until then: it neither
+// ends nor begins anew.
+func TestGatewaysAfterARestart(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	g, _, _ := behind(t, s, "Busan")
+	other, _, _ := behind(t, s, "Seoul")
+	look := func(unknown bool, want ...string) {
+		t.Helper()
+		if _, err := s.Rewatch(ctx, Watched{GatewaysUnknown: unknown}); err != nil {
+			t.Fatal(err)
+		}
+		if got := openCodes(t, s); !slices.Equal(got, append([]string{}, want...)) {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	state := func(id int64, v *GatewayState) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error { return s.NoteGateway(ctx, tx, id, v) })
+	}
+	now := model.Now()
+	long := now - 10*60*1000
+	// One was away for a while, and the other one was there until the server was stopped as it should be.
+	state(other, &GatewayState{LostAt: &long, LostWhy: model.GatewaySilent})
+	state(g, &GatewayState{LinkedAt: &long, SeenAt: &long})
+	look(false, ": gateway.offline Seoul critical")
+	state(g, &GatewayState{SeenAt: &long, LostAt: &long, LostWhy: model.GatewayServer})
+	if were, err := s.UnlinkGateways(ctx); err != nil || len(were) != 0 {
+		t.Errorf("%v %v", were, err)
+	}
+	began := func() (at model.Millis) {
+		if err := s.Read().QueryRowContext(ctx, "SELECT opened_at FROM issues WHERE code = 'gateway.offline' AND subject = 'Seoul' AND closed_at IS NULL").Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	was := began()
+	look(true, ": gateway.offline Seoul critical")
+	// Since when it is away is as it was: what it read meanwhile is of that time.
+	if v, err := s.GetGateway(ctx, s.Read(), g); err != nil || v.LostAt == nil || *v.LostAt != long {
+		t.Errorf("%+v %v", v, err)
+	}
+	// It does not come back.
+	look(false, ": gateway.offline Busan critical", ": gateway.offline Seoul critical")
+	if at := began(); at != was {
+		t.Errorf("the issue of before began anew: %d and %d", was, at)
+	}
+	state(g, &GatewayState{LinkedAt: &now, SeenAt: &now})
+	state(other, &GatewayState{LinkedAt: &now, SeenAt: &now})
+	look(true)
+}

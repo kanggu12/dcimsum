@@ -25,6 +25,9 @@ type Watched struct {
 	// server has not looked yet: it was started a moment ago, or leads since then.
 	BackupError   string
 	BackupUnknown bool
+	// GatewaysUnknown is that this server leads for less than GatewayGone: who was connected to the one before, or to this
+	// one before it was stopped, has not had the time to come back.
+	GatewaysUnknown bool
 	DiskRoom
 }
 
@@ -280,7 +283,7 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 		// One that answers and has not what is asked for will not have it in a moment either; and one that has an issue
 		// keeps it until all is well.
 		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND (answered_at >= asked_at OR ifnull(answered_at, updated_at) < ? OR name IN (SELECT subject FROM issues WHERE code = 'secret_store.error' AND closed_at IS NULL))", []any{now - model.Millis(silentFor.Milliseconds())}},
-		{health.GatewayOffline, gatewaysOff, []any{now - model.Millis(gatewayGone.Milliseconds())}},
+		{health.GatewayOffline, gatewaysOff, []any{now - model.Millis(GatewayGone.Milliseconds())}},
 		{health.GatewayElsewhere, gatewaysElsewhere, []any{now - model.Millis(elsewhereFor.Milliseconds())}},
 		{health.AlertFailed, "SELECT c.name, " + lastSendError + " FROM alert_channels c WHERE " + channelFailing, []any{now - model.Millis(silentFor.Milliseconds())}},
 	} {
@@ -297,6 +300,10 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 			if err := rows.Scan(&i.Subject, &i.Detail); err != nil {
 				rows.Close()
 				return nil, err
+			}
+			if _, was := open[place{}][i.Key()]; c.code == health.GatewayOffline && w.GatewaysUnknown && !was {
+				// One that was away before stays an issue all the while.
+				continue
 			}
 			add(place{}, i)
 		}
