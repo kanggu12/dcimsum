@@ -54,18 +54,16 @@ type Options struct {
 // Hub has the connections of the gateways, on the server that leads.
 type Hub struct {
 	o Options
-	// ping, silent and noted are PingEvery, SilentAfter and noteEvery; tests shorten them (Quicken).
-	ping, silent, noted time.Duration
+	// ping, silent, noted and plans are PingEvery, SilentAfter, noteEvery and planEvery; tests shorten them (Quicken).
+	ping, silent, noted, plans time.Duration
 
 	mu    sync.Mutex
 	gates map[int64]*gate
 	// over is set when the hub is closed, and serving counts the connections.
 	over    bool
 	serving sync.WaitGroup
-	// keeper has what the gateways go on with while they are cut off, and planned is when that was looked at last
-	// (kept.go).
-	keeper  Keeper
-	planned time.Time
+	// keeper has what the gateways go on with while they are cut off (kept.go).
+	keeper Keeper
 	// came is told when a gateway is connected, which is to have its plan at once.
 	came chan struct{}
 
@@ -128,13 +126,13 @@ func NewHub(o Options) *Hub {
 	if o.Changed == nil {
 		o.Changed = func(int64) {}
 	}
-	return &Hub{o: o, ping: PingEvery, silent: SilentAfter, noted: noteEvery, gates: map[int64]*gate{}, came: make(chan struct{}, 1)}
+	return &Hub{o: o, ping: PingEvery, silent: SilentAfter, noted: noteEvery, plans: planEvery, gates: map[int64]*gate{}, came: make(chan struct{}, 1)}
 }
 
 // Quicken has the hub ask whether the gateways are there, wait for their answers and write down how they are at other
 // times than it does by itself, for a test. Call it before Run.
 func (h *Hub) Quicken(ping, silent, noted time.Duration) {
-	h.ping, h.silent, h.noted = ping, silent, noted
+	h.ping, h.silent, h.noted, h.plans = ping, silent, noted, noted
 }
 
 // Run writes down how the gateways are until ctx ends, and then ends their connections.
@@ -147,6 +145,10 @@ func (h *Hub) Run(ctx context.Context) {
 	for _, id := range were {
 		h.o.Changed(id)
 	}
+	// Apart, as it takes seconds with some thousand devices behind a gateway.
+	planning := make(chan struct{})
+	go func() { defer close(planning); h.keepPlans(ctx) }()
+	defer func() { <-planning }()
 	t := time.NewTicker(h.noted)
 	defer t.Stop()
 	for {
@@ -154,10 +156,6 @@ func (h *Hub) Run(ctx context.Context) {
 		case <-ctx.Done():
 			h.close()
 			return
-		case <-h.came:
-			h.planned = time.Time{}
-			h.plan(ctx)
-			continue
 		case <-t.C:
 		}
 		h.check(ctx)
@@ -172,7 +170,6 @@ func (h *Hub) Run(ctx context.Context) {
 		for _, g := range all {
 			h.note(ctx, g)
 		}
-		h.plan(ctx)
 	}
 }
 

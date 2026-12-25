@@ -166,3 +166,64 @@ func TestAGatewayAwayIsNoFaultOfTheDevice(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// What a gateway goes on with is worked out anew when something changed that it is made of, and not for a device that is
+// reached in another way.
+func TestPlanStamp(t *testing.T) {
+	s := open(t)
+	ctx := AsSystem(context.Background(), "test")
+	g, _, dev := behind(t, s, "Busan")
+	other, _, elsewhere := behind(t, s, "Seoul")
+	stamp := func(id int64) string {
+		t.Helper()
+		v, err := s.PlanStamp(ctx, s.Read(), id)
+		if err != nil || v == "" {
+			t.Fatalf("%q %v", v, err)
+		}
+		return v
+	}
+	edit := func(id int64) {
+		t.Helper()
+		d, err := s.GetDevice(ctx, s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := d.DeviceInput
+		in.Description += "x"
+		write(t, s, func(tx *sql.Tx) error { return s.UpdateDevice(ctx, tx, id, d.Version, &in, false) })
+	}
+	was, far := stamp(g), stamp(other)
+	if was != stamp(g) {
+		t.Error("another one though nothing changed")
+	}
+	edit(elsewhere)
+	if stamp(g) != was {
+		t.Error("a device behind another gateway is one of this one's")
+	}
+	if stamp(other) == far {
+		t.Error("its own gateway does not notice it")
+	}
+	edit(dev)
+	if stamp(g) == was {
+		t.Error("a device behind it was changed, and that is not noticed")
+	}
+	for name, change := range map[string]func(tx *sql.Tx) error{
+		"a credential": func(tx *sql.Tx) error {
+			_, err := s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "bmc", Kind: "bmc", Username: "admin", Sudo: "none"})
+			return err
+		},
+		"an interval": func(tx *sql.Tx) error {
+			_, err := tx.Exec("INSERT INTO settings (key, value, updated_at) VALUES ('collect.snmp_status_interval_min', '1', 1)")
+			return err
+		},
+		"a key": func(tx *sql.Tx) error {
+			return s.TrustHostKey(ctx, tx, "gateway:1", "10.1.0.7", 22, "ssh-ed25519", "SHA256:x", []byte("key"))
+		},
+	} {
+		was := stamp(g)
+		write(t, s, change)
+		if stamp(g) == was {
+			t.Errorf("%s was changed, and that is not noticed", name)
+		}
+	}
+}

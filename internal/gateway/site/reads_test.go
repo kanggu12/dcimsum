@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net"
@@ -165,12 +166,24 @@ type notes struct {
 	got   map[collect.Side][]collect.Kept
 	fails int
 	hub   *gateway.Hub
+	// planned counts the plans, each of which takes takes, or until hold is closed.
+	planned int
+	takes   time.Duration
+	hold    chan struct{}
 	// unfilled counts the readings that were taken while their device could be read from here.
 	unfilled int
 	streams  []string
 }
 
 func (n *notes) PlanFor(_ context.Context, id int64, ssh bool) (*collect.KeepPlan, error) {
+	n.mu.Lock()
+	n.planned++
+	takes, hold := n.takes, n.hold
+	n.mu.Unlock()
+	time.Sleep(takes)
+	if hold != nil {
+		<-hold
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return &collect.KeepPlan{Gateway: id, TimeoutSec: 20, Items: slices.Clone(n.items)}, nil
@@ -348,5 +361,39 @@ func TestKeepsTime(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("read %d times at once", n)
+	}
+}
+
+// Working out what a gateway goes on with takes seconds with some thousand devices behind it: the hub looks after its
+// connections meanwhile, and does not do it over and over while somebody changes the devices one after the other.
+func TestPlansAreNoBurden(t *testing.T) {
+	n := &notes{got: map[collect.Side][]collect.Kept{}, hold: make(chan struct{})}
+	f := newFront(t, func(f *front) { n.hub = f.hub; f.hub.SetKeeper(n) })
+	f.run(f.site(nil))
+	calls := func() int { n.mu.Lock(); defer n.mu.Unlock(); return n.planned }
+	until(t, "a plan is worked out", func() bool { return calls() == 1 })
+	other := f.hub.Gateway(f.id, "Busan")
+	c, err := other.Dial(t.Context(), "tcp", echo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, "that a connection is open is written down meanwhile", func() bool { return f.state().Connections == 1 })
+	c.Close()
+	n.mu.Lock()
+	n.takes = 200 * time.Millisecond
+	close(n.hold)
+	n.hold = nil
+	n.mu.Unlock()
+	was := calls()
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if err := f.st.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE gateways SET version = version + 1")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := calls() - was; got < 1 || got > 3 {
+		t.Errorf("worked out %d times in two seconds, at 0.2 seconds each", got)
 	}
 }

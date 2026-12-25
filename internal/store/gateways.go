@@ -189,16 +189,17 @@ func (s *Store) LastRunSource(ctx context.Context, q querier, device int64) (str
 	return source, err
 }
 
-// PlanStamp changes when anything on record does that what the gateways go on with is made of: the devices, how they are
-// reached and with what, how often, and what is trusted there.
-func (s *Store) PlanStamp(ctx context.Context, q querier) (string, error) {
+// PlanStamp changes when anything on record does that what a gateway goes on with is made of: the devices behind it, how
+// they are reached and with what, how often, and what is trusted there.
+func (s *Store) PlanStamp(ctx context.Context, q querier, gateway int64) (string, error) {
 	var out string
-	err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) || '.' || coalesce(sum(version), 0) FROM devices) || ' ' ||
+	err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) || '.' || coalesce(sum(version), 0) FROM devices WHERE access_path_id IN (SELECT id FROM access_paths WHERE gateway_id = ?)) || ' ' ||
+		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM devices WHERE bmc_access_path_id IN (SELECT id FROM access_paths WHERE gateway_id = ?)) || ' ' ||
 		(SELECT count(*) || '.' || coalesce(sum(version), 0) || '.' || coalesce(max(secret_at), 0) FROM credentials) || ' ' ||
 		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM credential_rules) || ' ' || (SELECT count(*) || '.' || coalesce(sum(credential_id), 0) FROM device_credentials) || ' ' ||
 		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM access_paths) || ' ' || (SELECT count(*) || '.' || coalesce(sum(version), 0) FROM gateways) || ' ' ||
 		(SELECT count(*) || '.' || coalesce(max(first_seen_at), 0) FROM host_keys) || ' ' || (SELECT count(*) || '.' || coalesce(max(first_seen_at), 0) FROM tls_pins) || ' ' ||
-		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM snmp_definitions) || ' ' || coalesce((SELECT group_concat(key || value, ',' ORDER BY key) FROM settings WHERE key LIKE 'collect.%'), '')`).Scan(&out)
+		(SELECT count(*) || '.' || coalesce(sum(version), 0) FROM snmp_definitions) || ' ' || coalesce((SELECT group_concat(key || value, ',' ORDER BY key) FROM settings WHERE key LIKE 'collect.%'), '')`, gateway, gateway).Scan(&out)
 	return out, err
 }
 
