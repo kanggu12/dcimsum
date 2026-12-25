@@ -34,13 +34,13 @@ const num = (v: unknown) => (typeof v === "number" ? v : null);
 
 // Share is part of a whole as a bar with its number. The bar is in the measure's own colour, and
 // in a warning's only where the reading has opened a fault: a GPU at 95 % is doing its work.
-function Share({ pct, code, subject, hue = "var(--data)" }: { pct: number; code?: string; subject?: string; hue?: string }) {
+function Share({ pct, code, subject, hue = "var(--data)", short }: { pct: number; code?: string; subject?: string; hue?: string; short?: boolean }) {
   const { device: d } = useDevice();
   const fault = code && d.issues.find((i) => i.code === code && i.subject === subject);
   const paint = fault ? (fault.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)") : hue;
   return (
     <span className="inline-flex items-center gap-2">
-      <span data-drawing className="track block h-1.5 w-20">
+      <span data-drawing className={`track block h-1.5 ${short ? "w-12" : "w-20"}`}>
         <span className="block h-full" style={{ width: `${Math.min(100, pct)}%`, background: paint }} />
       </span>
       <span className="w-9 text-right tabular-nums">{Math.round(pct)}%</span>
@@ -56,7 +56,7 @@ function Clock({ row: r }: { row: Row }) {
   const most = num(r.clock_max_mhz);
   return (
     <span className="inline-flex items-center gap-2">
-      {most ? <Share pct={(100 * num(r.clock_mhz)!) / most} /> : null}
+      {most ? <Share short pct={(100 * num(r.clock_mhz)!) / most} /> : null}
       <span className="text-ink-3">{[withUnit(locale, num(r.clock_mhz)!, "mhz"), ...by].join(", ")}</span>
     </span>
   );

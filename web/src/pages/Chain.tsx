@@ -412,7 +412,7 @@ function Line({
   // Past the sign for folding (24 px), the dot's slot (16 px) and the level's word (64 px): where the
   // name is. On a phone the word is narrower, and in a tree that folds the three stand closer, or its
   // last button went past the side.
-  const toName = indent(folds ? 104 : 80, folds ? 80 : 68);
+  const toName = indent(folds ? 104 : 80, folds ? 76 : 64);
   // The row folds as its sign does, but for the links and buttons in it.
   const press = foldable ? (e: MouseEvent) => !(e.target as Element).closest("a, button") && onFold() : undefined;
   const where = n.level === "panel" ? roomName(n.room_id) : n.level === "pdu" && n.rack_id ? <Link to={`/racks/${n.rack_id}`} className="mono hover:underline">{n.rack_name}</Link> : null;
@@ -434,7 +434,7 @@ function Line({
           {/* The slot of the dot of a part a failure takes with it is kept on every row, empty on the
               others: added on only those, it pushed their words out of line with the rest. */}
           {gone ? <span className="dot dot-bad flex-none self-center" title={t("chain.fail.legend.dark")} /> : <span className="w-2 flex-none" aria-hidden="true" />}
-          <span className="w-14 flex-none text-xs text-ink-3 max-sm:w-11">{t(`chain.level.${n.level}`)}</span>
+          <span className="w-14 flex-none text-xs text-ink-3 max-sm:w-10">{t(`chain.level.${n.level}`)}</span>
           <span className={`min-w-0 [overflow-wrap:anywhere] ${n.level === "source" ? "font-semibold" : "font-medium"}`}>{name}</span>
           {n.level === "source" && n.side && <span className="tag md:hidden">{n.side}</span>}
         </span>
