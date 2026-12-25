@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"reflect"
@@ -18,6 +19,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/gateway"
 	"github.com/kanggu12/dcimsum/internal/hw"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/snmp"
 	"github.com/kanggu12/dcimsum/internal/snmp/agent"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
@@ -160,6 +162,7 @@ func errText(err error) string {
 // notes is a server that says what the gateways go on with, and takes note of what they read.
 type notes struct {
 	mu    sync.Mutex
+	defs  []model.SNMPDefinition
 	items []collect.KeepItem
 	// never is a device whose readings cannot be stored.
 	never int64
@@ -188,7 +191,7 @@ func (n *notes) PlanFor(_ context.Context, id int64, ssh bool) (*collect.KeepPla
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return &collect.KeepPlan{Gateway: id, TimeoutSec: 20, Items: slices.Clone(n.items)}, nil
+	return &collect.KeepPlan{Gateway: id, TimeoutSec: 20, Items: slices.Clone(n.items), Definitions: n.defs}, nil
 }
 
 func (n *notes) TakeKept(_ context.Context, id int64, stream string, side collect.Side, list []collect.Kept, last bool) error {
@@ -229,8 +232,11 @@ func TestReadsOn(t *testing.T) {
 		var target, silent collect.SNMPTarget
 		a, target = pdu(t, dev, nil)
 		_, silent = pdu(t, dumb, func(a *agent.Agent) { a.Community = "another" })
+		// It is read by what somebody wrote for it, whose watts are twice those that the maker's list has.
+		target.Picked = 5
+		n.defs = []model.SNMPDefinition{{Meta: model.Meta{ID: 5}, SNMPDefinitionInput: model.SNMPDefinitionInput{Entries: []model.SNMPEntry{{Fact: "pdu.power_watts", OID: "1.3.6.1.4.1.318.1.1.26.4.3.1.5.1", Scale: 20}}}}}
 		for _, one := range []collect.SNMPTarget{target, silent} {
-			n.items = append(n.items, collect.KeepItem{Side: collect.Side{Device: one.DeviceID, Source: collect.SourceSNMP}, EverySec: 1, SNMP: &one})
+			n.items = append(n.items, collect.KeepItem{Side: collect.Side{Device: one.DeviceID, Source: collect.SourceSNMP}, EverySec: 1, SNMP: &one, Definitions: []int64{5}})
 		}
 	})
 	dir := t.TempDir()
@@ -267,7 +273,7 @@ func TestReadsOn(t *testing.T) {
 		t.Fatalf("%d readings", len(got))
 	}
 	for i, k := range got {
-		if k.Run != "snmp" || k.Result == nil || k.Result.Facts["pdu.power_watts"] == nil || k.Class != "" {
+		if k.Run != "snmp" || k.Result == nil || fmt.Sprint(k.Result.Facts["pdu.power_watts"]) != "2400" || k.Class != "" {
 			t.Errorf("reading %d: %+v", i, k)
 		}
 		if k.From < cut.UnixMilli() || i > 0 && (k.N <= got[i-1].N || k.From-got[i-1].From < 900 || k.From-got[i-1].From > 2500) {

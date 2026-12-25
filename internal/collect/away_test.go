@@ -364,6 +364,41 @@ func TestPlanFor(t *testing.T) {
 	if it := plan.Items[i]; it.SSH.Auth.Password != "ssh-secret" || len(it.SSH.Hops) != 1 || it.SSH.Hops[0].Auth.Password != "jump-secret" || it.SSH.Scope != Status {
 		t.Errorf("%+v", it.SSH)
 	}
+	// What people wrote for devices that no maker's list fits is in it once, and each device knows which it is read by.
+	second := e.device("pdu-2", func(d *model.DeviceInput) {
+		onSNMP(d)
+		d.Kind, d.HostIP, d.AccessPathID = "pdu", ptr("10.20.2.5"), &path
+	})
+	first, err := e.s.GetDevice(e.ctx, e.s.Read(), pdu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE devices SET access_path_id = ? WHERE id = ?", first.AccessPathID, second)
+		return err
+	})
+	e.give(second, "snmp", e.cred("more pdus", "snmp_v2c", "", "none", vault.Secret{Secret: "the-community"}))
+	entries := []model.SNMPEntry{{Fact: "pdu.power_watts", OID: "1.3.6.1.4.1.32473.1.0"}}
+	e.write(func(tx *sql.Tx) error {
+		_, err := e.s.CreateSNMPDefinition(e.ctx, tx, &model.SNMPDefinitionInput{Name: "Example PDU", ObjectID: "1.3.6.1.4.1.32473", Entries: entries})
+		return err
+	})
+	if plan, err = e.m.PlanFor(e.ctx, gateway, false); err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, it := range plan.Items {
+		if it.SNMP == nil {
+			continue
+		}
+		read++
+		if d := plan.DefinitionsOf(&it); it.SNMP.Definitions != nil || len(d) != 1 || !slices.EqualFunc(d[0].Entries, entries, func(a, b model.SNMPEntry) bool { return a.Fact == b.Fact && a.OID == b.OID }) {
+			t.Errorf("%+v %+v", it, d)
+		}
+	}
+	if read != 2 || len(plan.Definitions) != 1 {
+		t.Errorf("%d devices, %d definitions", read, len(plan.Definitions))
+	}
 	// Another gateway goes on with none of them, and one with the schedule off with nothing.
 	if plan, err = e.m.PlanFor(e.ctx, other, true); err != nil || len(plan.Items) != 0 {
 		t.Errorf("%v %v", sides(plan), err)
