@@ -37,6 +37,8 @@ cut leaves no gap in the graphs.
 - An access path can begin at a gateway, and has no jump hosts then or those that are reached from there.
 - `dcimsum service install` says so when the newer dcimsum is the one in your `~/.local/bin`, where the install script puts
   it when it is not run with `sudo sh`. It installed the old one once more and said that all was well.
+- The install script says how to bring a gateway up to date, and offers no server on a machine that is there for its
+  gateway.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
 

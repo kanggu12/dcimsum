@@ -181,7 +181,18 @@ if [ -d /run/systemd/system ]; then
     : >/etc/systemd/system/dcimsum.service
     got=$(last_line "")
     [ "$got" = "bring the service up to date with: $for_service" ] || fail "with a service the last line is: $got"
+    # A gateway beside it goes on with the old binary too, and has a command of its own.
+    for_gateway="'$work/my bin/dcimsum' gateway install"
+    : >/etc/systemd/system/dcimsum-gateway.service
+    got=$(last_line "")
+    [ "$got" = "bring the gateway up to date with: $for_gateway" ] || fail "with a gateway the last line is: $got"
+    grep -qF "bring the service up to date with: $for_service" "$work/out" || fail "with both only one is named: $(cat "$work/out")"
+    # On a machine that is there for its gateway nobody is told to start a server.
     rm /etc/systemd/system/dcimsum.service
+    got=$(last_line "")
+    [ "$got" = "bring the gateway up to date with: $for_gateway" ] || fail "with a gateway alone the last line is: $got"
+    if grep -qE "serve|service install" "$work/out"; then fail "with a gateway alone a server is offered: $(cat "$work/out")"; fi
+    rm /etc/systemd/system/dcimsum-gateway.service
     rmdir /run/systemd/system
   fi
   echo "ok   names the command that makes it a service"
