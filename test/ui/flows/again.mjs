@@ -105,6 +105,9 @@ export default async function (t) {
     await page.keyboard.press("Tab");
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await t.check("port: changed, the step goes to the other port", await waitFor(async () => (await step(w, 1)).cable.b.port === "eth2"));
+    // The page hears of it a moment after the server has it.
+    await sheet(page).waitFor({ state: "detached" });
+    await page.getByText("eth2").first().waitFor();
     await page.locator('button[data-mark="1"]').click();
     await t.check("port: and is done", await waitFor(async () => !!(await step(w, 1)).done_at));
   });

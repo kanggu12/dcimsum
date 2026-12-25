@@ -10,6 +10,13 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
+// atTheEnd is whether what happened just now is in the last part of a graph, or in the one before it where a new one has
+// begun in the meantime.
+func atTheEnd(parts []any, want float64) bool {
+	n := len(parts)
+	return n > 1 && (parts[n-1] == want || parts[n-2] == want)
+}
+
 // A device's faults and readings over the API: what is wrong, saying that it is known, and the
 // graphs of the device and of everything.
 func TestHealthOverTheAPI(t *testing.T) {
@@ -68,7 +75,7 @@ func TestHealthOverTheAPI(t *testing.T) {
 	a.do("GET", dev+"/graph?from=2000&to=1000", nil).want(t, 422)
 	p := a.do("GET", "/graph?hours=24", nil).want(t, 200).body
 	w := p["watts"].([]any)
-	if w[len(w)-1] != 412.0 {
+	if !atTheEnd(w, 412.0) {
 		t.Fatalf("power of everything: %v", w)
 	}
 	// The racks over time and the wall: only what is mounted.
@@ -84,7 +91,7 @@ func TestHealthOverTheAPI(t *testing.T) {
 	if l := a.do("GET", dev+"/forecast", nil).want(t, 200).body; len(l["items"].([]any)) != 0 {
 		t.Fatalf("the forecast of no disks: %v", l)
 	}
-	if l := a.do("GET", "/issues/graph?hours=6", nil).want(t, 200).body; l["warning"].([]any)[int(l["count"].(float64))-1] != 1.0 {
+	if l := a.do("GET", "/issues/graph?hours=6", nil).want(t, 200).body; !atTheEnd(l["warning"].([]any), 1.0) {
 		t.Fatalf("issues over time: %v", l)
 	}
 	if l := a.do("GET", fmt.Sprintf("/issues?state=all&to=%d", time.Now().Add(-time.Hour).UnixMilli()), nil).want(t, 200).body; l["total"] != 0.0 {
