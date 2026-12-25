@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run the Helm chart on a cluster the way docs/kubernetes.md says to, with the image given: install it,
-# set dcimsum up with the link in the log, replace its pod, upgrade it, put a backup back, and remove
+# set dcimsum up with the link in the log, replace its pod, start a gateway beside it, upgrade it, put a backup back, and remove
 # it, and look each time that the data is there. Then its data goes into a database with two servers,
 # of which the one that leads is ended. It makes, changes and deletes things, so it takes only a cluster made by
 # kind, which CI makes for it with the image already loaded.
@@ -117,6 +117,35 @@ up
 [ "$(name)" = Kind ] || fail "the installation lost its name"
 [ "$(sites)" = Before ] || fail "the sites are $(sites)"
 if k logs dcimsum-0 | grep -q '/setup?code='; then fail "an installation that is set up prints a setup link"; fi
+
+step "a gateway in the cluster, as docs/kubernetes.md has it"
+gateway=$(send -d '{"name":"Plant 2"}' "$url/api/v1/gateways" | jq -r .id) || fail "adding a gateway"
+send -d '{}' "$url/api/v1/gateways/$gateway/token" | jq -r .token >"$work/gateway.token" || fail "the token of the gateway"
+k create secret generic dcimsum-gateway --from-file=token="$work/gateway.token"
+# Its manifest as it is there, but for the image and the server, which is this one and without TLS here.
+awk '/^```yaml/ { b = ""; on = 1; next } /^```/ { if (on && b ~ /name: dcimsum-gateway/) printf "%s", b; on = 0 } on { b = b $0 "\n" }' docs/kubernetes.md |
+  sed -e "s|ghcr\.io/kanggu12/dcimsum:X\.Y\.Z|$image|" -e 's|^\( *\)- --server=https://dcim\.example\.com$|\1- --server=http://dcimsum:8740\n\1- --insecure|' >"$work/gateway.yaml"
+grep -q -- --insecure "$work/gateway.yaml" || fail "docs/kubernetes.md has no gateway"
+k apply -f "$work/gateway.yaml"
+# programs are the names of those that are connected as the gateway.
+programs() { get "/gateways" | jq -r --argjson id "$gateway" '[.items[] | select(.id == $id and .linked) | .programs[].host] | join(",")'; }
+connected() {
+  n=0
+  until [ "$(programs)" = dcimsum-gateway-0 ]; do
+    n=$((n + 1))
+    [ "$n" -lt 60 ] || { k describe pod dcimsum-gateway-0 >&2; k logs dcimsum-gateway-0 >&2; fail "connected as the gateway: $(programs)"; }
+    sleep 2
+  done
+}
+connected
+# Another pod in its place is the same one for the page: a name that changes would be another program each time.
+k delete pod dcimsum-gateway-0
+k wait --for=condition=Ready pod/dcimsum-gateway-0 --timeout=2m || fail "the gateway does not come back"
+connected
+k delete -f "$work/gateway.yaml"
+k delete secret dcimsum-gateway
+version=$(get /gateways | jq --argjson id "$gateway" '.items[] | select(.id == $id) | .version')
+send -X DELETE -H "If-Match: \"$version\"" "$url/api/v1/gateways/$gateway" >/dev/null || fail "deleting the gateway"
 
 step "an upgrade with a mistyped setting, and the one that corrects it"
 h upgrade dcimsum "$chart" --values "$work/values.yaml" --set 'extraEnv[0].name=DCIMSUM_NO_SUCH_SETTING' --set-string 'extraEnv[0].value=1'

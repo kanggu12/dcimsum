@@ -52,6 +52,8 @@ a user of its own, `dcimsum-gateway`, and keeps the token in a file that only th
 `sudo /usr/local/bin/dcimsum gateway remove` takes the service off again. By hand it is `dcimsum gateway` with the same
 options.
 
+In a cluster it is a StatefulSet, which [dcimsum on Kubernetes](kubernetes.md#a-gateway-in-a-cluster) has.
+
 From a terminal that is [signed in](guide.md), `dcimsum gateways add "Plant 2"` adds one and prints its token with these
 commands, and `dcimsum gateways` lists them. An [agent](mcp.md) has `list_gateways`, `save_gateway` and
 `delete_gateway`.
@@ -198,6 +200,8 @@ docker rm -f dcimsum-gateway
 docker run -d --name dcimsum-gateway --restart unless-stopped --hostname "$(hostname)" -v dcimsum-gateway:/data \
   ghcr.io/kanggu12/dcimsum:0.10.0 gateway --server https://dcimsum.example.com
 ```
+
+One [in a cluster](kubernetes.md#a-gateway-in-a-cluster) is given the new image.
 
 ## Options
 

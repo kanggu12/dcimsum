@@ -26,6 +26,7 @@ cut leaves no gap in the graphs.
   are not read.
 - `dcimsum gateways` adds, lists, changes and deletes them; the MCP tools are `list_gateways`, `save_gateway` and
   `delete_gateway`.
+- A gateway runs in a Kubernetes cluster as well: [the manifest](docs/kubernetes.md#a-gateway-in-a-cluster).
 - An access path and a BMC access path are given to several devices at once, under **Change** in the list of devices.
 - `dcimsum licenses` prints dcimsum's license and those of what it is built from, which the container image has in
   `/usr/share/doc/dcimsum` too. Only the archives had them.
@@ -37,7 +38,7 @@ cut leaves no gap in the graphs.
 - An access path can begin at a gateway, and has no jump hosts then or those that are reached from there.
 - `dcimsum service install` says so when the newer dcimsum is the one in your `~/.local/bin`, where the install script puts
   it when it is not run with `sudo sh`. It installed the old one once more and said that all was well.
-- The install script says how to bring a gateway up to date, and offers no server on a machine that is there for its
+- The install script says how to bring a gateway up to date too, and offers no server on a machine that is there for its
   gateway.
 - The install script tries a download again when a server is busy, gives up after a minute when none answers, and says
   how a proxy gets past `sudo`.
