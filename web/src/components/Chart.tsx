@@ -63,7 +63,10 @@ export function bandsOf(v: Values, is: (v: number) => boolean): Band[] {
   return out;
 }
 
-// useWidth is the width of an element as it is laid out.
+// How far out of sight something still counts as in it: a turn of the wheel.
+const REACH = 160;
+// useWidth is the width of an element as it is laid out. While a window is dragged what is in sight follows it at every
+// frame; what is far out of sight is drawn anew once, when the window has come to rest.
 export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null);
   const [w, setW] = useState(0);
@@ -74,9 +77,15 @@ export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, n
     // anew for it came in once more.
     const read = () => setW((w) => Math.round(el.clientWidth) || w);
     read();
-    const ro = new ResizeObserver(read);
+    let rest = 0;
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(rest);
+      const { top, bottom } = el.getBoundingClientRect();
+      if (bottom > -REACH && top < window.innerHeight + REACH) read();
+      else rest = window.setTimeout(read, 120);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => (window.clearTimeout(rest), ro.disconnect());
   }, []);
   return [ref, w];
 }

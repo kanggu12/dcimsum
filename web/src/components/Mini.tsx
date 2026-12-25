@@ -70,16 +70,21 @@ export function Blocks({ share, limit, hue = "room", rows = 4 }: { share: number
   const w = cols ? (width + 2) / cols : S;
   const all = cols * rows;
   const lit = Math.round((Math.max(0, Math.min(100, share)) / 100) * all);
+  const drawn = new Map<string, string>();
+  for (let i = 0; width > 0 && i < all; i++) {
+    const past = limit !== undefined && (100 * (i + 0.5)) / all >= limit;
+    const fill = i < lit ? (past ? "var(--warn-dot)" : `var(--${hue})`) : past ? "color-mix(in oklab, var(--warn-dot) 30%, var(--track))" : "var(--track)";
+    drawn.set(fill, `${drawn.get(fill) ?? ""}M${Math.floor(i / rows) * w} ${(rows - 1 - (i % rows)) * S}h${w - 2}v${S - 2}h${2 - w}z`);
+  }
   return (
     <div ref={box} style={{ height: rows * S - 2 }}>
       {width > 0 && (
         <svg data-drawing aria-hidden="true" width={width} height={rows * S - 2} className="wipe block">
-          {Array.from({ length: all }, (_, i) => {
-            const past = limit !== undefined && (100 * (i + 0.5)) / all >= limit;
-            return (
-              <rect key={i} x={Math.floor(i / rows) * w} y={(rows - 1 - (i % rows)) * S} width={w - 2} height={S - 2} style={{ fill: i < lit ? (past ? "var(--warn-dot)" : `var(--${hue})`) : past ? "color-mix(in oklab, var(--warn-dot) 30%, var(--track))" : "var(--track)" }} />
-            );
-          })}
+          {/* One shape for all blocks of a colour: some hundred of them are drawn anew for every pixel a window is made
+              wider by. */}
+          {[...drawn].map(([fill, d]) => (
+            <path key={fill} d={d} style={{ fill }} />
+          ))}
         </svg>
       )}
     </div>
@@ -303,6 +308,10 @@ export function Few({ rows, height = 96 }: { rows: { key: string; values: Values
   );
 }
 
+// slatsAt is so many upright slats in one shape, each a step further, the first in the place from; inset is how far a line
+// is drawn from their edge, for an outline.
+const slatsAt = (from: number, n: number, step: number, wide: number, inset: number, high: number) => Array.from({ length: n }, (_, k) => `M${+((from + k) * step + inset).toFixed(2)} ${inset}h${+wide.toFixed(2)}v${high}h${-wide.toFixed(2)}z`).join("");
+
 // Parts is one whole split into its parts, a slat for each thing that is counted, as long as there
 // is room for one each: how many there are is seen as well as how they are split. A part that is
 // not there yet (planned) is an outline. fill takes the whole width however few they are, beside
@@ -330,12 +339,11 @@ export function Parts({ parts, height = 22, fill = false }: { parts: { key: stri
                 <title>{`${p.label}: ${p.value}`}</title>
                 {/* Under the slats, so that the gaps between them answer to the pointer as well. */}
                 <rect x={from * w} width={each[i]! * w} height={height} fill="transparent" />
-                {Array.from({ length: each[i]! }, (_, k) =>
-                  p.hollow ? (
-                    <rect key={k} x={(from + k) * w + 0.5} y={0.5} width={Math.max(1, w - 3)} height={height - 1} fill="none" style={{ stroke: p.colour }} />
-                  ) : (
-                    <rect key={k} x={(from + k) * w} width={w - 2} height={height} style={{ fill: p.colour }} />
-                  ),
+                {/* One shape for all slats of a part, for what the blocks have one. */}
+                {p.hollow ? (
+                  <path d={slatsAt(from, each[i]!, w, Math.max(1, w - 3), 0.5, height - 1)} fill="none" style={{ stroke: p.colour }} />
+                ) : (
+                  <path d={slatsAt(from, each[i]!, w, w - 2, 0, height)} style={{ fill: p.colour }} />
                 )}
               </g>
             );
