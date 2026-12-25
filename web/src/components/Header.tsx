@@ -13,6 +13,7 @@ import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { inside } from "../lib/base";
 import { fitting } from "../lib/menu";
+import { more as fades } from "../lib/more";
 import { forgetSeen } from "../lib/recent";
 import { everywhere } from "../lib/where";
 import { useComing } from "./DemoWait";
@@ -106,6 +107,19 @@ function MenuSheet({
   // Going to another page closes it: the person went where they chose.
   const { pathname } = useLocation();
   useEffect(() => setOpen(false), [pathname]);
+  // So does a window of another width, at once: the button it hangs from is elsewhere then or gone into the list, and
+  // the menu hung beside the window over a page out of focus. The keys of a phone change the height alone.
+  useEffect(() => {
+    if (!open) return;
+    const wide = window.innerWidth;
+    const see = () => {
+      if (window.innerWidth === wide) return;
+      flushSync(() => (setOpen(false), setLeaving(false)));
+      requestAnimationFrame(() => document.activeElement === document.body && toBar());
+    };
+    window.addEventListener("resize", see);
+    return () => window.removeEventListener("resize", see);
+  }, [open]);
   const toggle = (e?: { currentTarget: EventTarget }) => {
     if (open) return close();
     // Under the button, from its left edge; from its right where it would run out of the window.
@@ -130,7 +144,7 @@ function MenuSheet({
             <MenuCard
               label={label}
               leaving={leaving}
-              className="drop-card fixed z-50 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-y-auto rounded-b-[var(--r-xl)] border-t-0 p-2.5"
+              className="drop-card fixed z-50 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-hidden rounded-b-[var(--r-xl)] border-t-0"
               style={{
                 ...(at ? { left: at.left, top: at.top, width } : { left: 0, right: 0, top: 48 }),
                 animation: leaving ? "menu-out 140ms ease-in forwards" : "drop-in 240ms var(--glide)",
@@ -145,16 +159,33 @@ function MenuSheet({
   );
 }
 
-// MenuCard is the open menu's card. The keyboard starts on its first row, goes round inside it
-// with Tab, and goes back to the button after. It is modal: the plan's keys (Delete, the arrows)
-// wait while a menu is open over it, as they do for any sheet.
+// toBar gives the keyboard to what the bar has of its menu: the page that is open, or the one button of a phone.
+function toBar() {
+  const seen = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+  [...document.querySelectorAll<HTMLElement>("header [data-menu], header nav [data-current], header nav [data-word]")].find(seen)?.focus({ preventScroll: true });
+}
+
+// MenuCard is the open menu's card. The keyboard starts on the row of the page that is open, or else on its first, goes
+// round inside it with Tab, and goes back to the button after. It is modal: the plan's keys (Delete, the arrows)
+// wait while a menu is open over it, as they do for any sheet. Longer than the window it scrolls, with that row in sight,
+// and fades out at its foot where it goes on.
 function MenuCard({ label, leaving, className, style, children }: { label: string; leaving: boolean; className: string; style: CSSProperties; children: ReactNode }) {
   const card = useRef<HTMLDivElement>(null);
   const onKeyDown = useFocusLayer(card, leaving);
-  useEffect(() => card.current?.querySelector<HTMLElement>("button, a")?.focus({ preventScroll: true }), []);
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    const row = box.querySelector<HTMLElement>('[aria-current="page"]');
+    if (row) box.scrollTop = row.offsetTop - (box.clientHeight - row.offsetHeight) / 2;
+    return fades(box);
+  }, []);
+  useEffect(() => (card.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? card.current?.querySelector<HTMLElement>("button, a"))?.focus({ preventScroll: true }), []);
   return (
     <div ref={card} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} onKeyDown={onKeyDown} className={`${className} outline-none`} style={style}>
-      {children}
+      <div ref={list} className="more relative min-h-0 overflow-y-auto p-2.5">
+        {children}
+      </div>
     </div>
   );
 }
@@ -234,19 +265,23 @@ function NavBlock({ pathname, at }: { pathname: string; at: string }) {
   );
 }
 
-// useRoom is which words of the menu the bar has room for and whether the account's name stands beside them. As the
-// window gets narrower the search gives its room first, then the name goes for its sign, and then the words go into
-// the list one at a time, the last first; the page that is open stays. All of them are in the bar at any time, those
-// that do not fit out of sight, so that each is as wide as it is when it is asked.
+// useRoom is which words of the menu the bar has room for, whether the account's name stands beside them, and whether the
+// search is a field or its sign alone. As the window gets narrower the search gives its room first, and goes for its sign
+// where its word does not fit; then the name goes for its sign, and then the words go into the list one at a time, the
+// last first; the page that is open stays. All of them are in the bar at any time, those that do not fit out of sight,
+// so that each is as wide as it is when it is asked.
+type Fits = { shown: number[]; named: boolean; field: boolean };
+// The least a search has its word in, in the longer of the languages.
+const WORD = 112;
 function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLElement | null>, who: RefObject<HTMLElement | null>, count: number, here: number) {
-  const [fits, setFits] = useState<{ shown: number[]; named: boolean }>(() => ({ shown: Array.from({ length: count }, (_, i) => i), named: true }));
+  const [fits, setFits] = useState<Fits>(() => ({ shown: Array.from({ length: count }, (_, i) => i), named: true, field: true }));
   const now = useRef(fits);
   useLayoutEffect(() => {
     const [box, find, name] = [mid.current, search.current, who.current];
     const nav = box?.querySelector("nav");
     if (!box || !nav || !find || !name) return;
     const wide = (el: Element | null | undefined) => el?.getBoundingClientRect().width ?? 0;
-    const read = () => {
+    const read = (): Fits | null => {
       // A phone has one button for all of it.
       if (!nav.getClientRects().length) {
         box.style.flexBasis = "";
@@ -258,21 +293,30 @@ function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLEleme
       const tail = last ? wide(last) + gap : 0;
       const whole = Math.ceil(widths.reduce((a, w) => a + w + gap, 0) - gap + tail);
       box.style.flexBasis = `${whole}px`;
-      // What there is for the words with the search as small as it gets and the name away.
-      const room = wide(box) + Math.max(0, wide(find) - (parseFloat(getComputedStyle(find).minWidth) || 0)) + (now.current.named ? wide(name) : 0);
+      // What there is for the words, the search and the name together, however they share it now.
+      const all = wide(box) + wide(find) + (now.current.named ? wide(name) : 0);
+      const room = all - (parseFloat(getComputedStyle(find).minWidth) || 0);
       const named = room - wide(name) >= whole;
-      return { named, shown: fitting(widths, room - (named ? wide(name) : 0), { gap, tail, list: wide(nav.querySelector("[data-list]")), here }) };
+      const beside = named ? wide(name) : 0;
+      return { named, field: all - beside - whole >= WORD, shown: fitting(widths, room - beside, { gap, tail, list: wide(nav.querySelector("[data-list]")), here }) };
     };
+    const same = (a: Fits, b: Fits) => a.named === b.named && a.field === b.field && a.shown.join() === b.shown.join();
     // moved are the words after the last one of the menu, which stand further left or right when it goes or comes.
     const moved = () => [...nav.querySelectorAll<HTMLElement>("[data-list], [data-manage]")].map((el) => ({ el, left: el.offsetLeft, out: !!el.dataset.out }));
     const fit = (first?: boolean) => {
       const next = read();
-      if (!next || (next.named === now.current.named && next.shown.join() === now.current.shown.join())) return;
+      const on = document.activeElement;
+      // A window as narrow as a phone's has none of the words, and the keyboard goes on in the button that has them all.
+      if (!next) return void (nav.contains(on) && toBar());
+      if (same(next, now.current)) return;
       const [had, was] = [new Set(now.current.shown), moved()];
       now.current = next;
       if (first) return setFits(next);
       // Before the frame is drawn, or it had words lying over the search for that frame.
       flushSync(() => setFits(next));
+      // A word that has the keyboard and goes into the list leaves it to the list's button, and that one to the word that
+      // came out of it last.
+      if (on instanceof HTMLElement && nav.contains(on) && getComputedStyle(on).visibility === "hidden") nav.querySelector<HTMLElement>(on.matches("[data-list]") ? `[data-word]:nth-child(${2 + (next.shown.at(-1) ?? 0)})` : "[data-list]")?.focus({ preventScroll: true });
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const how = { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
       nav.querySelectorAll("[data-word]").forEach((el, i) => next.shown.includes(i) && !had.has(i) && el.animate({ opacity: [0, 1] }, how));
@@ -369,7 +413,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
 
   // One page alone beside the menu, as a viewer has it, needs no list to be found in: it is a word of the menu.
   const words = items.length === 1 ? [...main, items[0]!] : main;
-  const { shown, named } = useRoom(mid, find, who, words.length, words.findIndex(isCurrent));
+  const { shown, named, field } = useRoom(mid, find, who, words.length, words.findIndex(isCurrent));
   const folded = words.filter((_, i) => !shown.includes(i));
   // Out of the bar, and as wide as it is in it.
   const out = "invisible !absolute left-0";
@@ -478,7 +522,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           <MenuSheet
             label={t("nav.menu")}
             button={(open, toggle) => (
-              <button className={`${barButton(open)} w-10 justify-center`} onClick={toggle} aria-expanded={open} aria-label={t("nav.menu")}>
+              <button data-menu className={`${barButton(open)} w-10 justify-center`} onClick={toggle} aria-expanded={open} aria-label={t("nav.menu")}>
                 <Menu size={16} />
               </button>
             )}
@@ -500,20 +544,24 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         )}
 
         {/* Search looks as the field it opens: cut into the glass. It gives its room up before any word of the menu
-            does, down to its glass. */}
+            does; where its own word does not fit it is a button with its sign, and no field with nothing in it. */}
         <button
           ref={find}
-          className="field @container/search !hidden !h-7 !w-auto min-w-9 flex-[0_99999_200px] items-center gap-2 !px-2.5 text-left text-ink-3 sm:!flex pointer-coarse:!h-10 pointer-coarse:min-w-10 pointer-coarse:!px-[11px]"
+          className={`field @container/search !hidden !h-7 min-w-9 items-center text-left text-ink-3 sm:!flex pointer-coarse:!h-10 pointer-coarse:min-w-10 ${field ? "!w-auto flex-[0_99999_200px] gap-2 !px-2.5" : "!w-9 flex-none justify-center !px-0 pointer-coarse:!w-10"}`}
           onClick={onSearch}
           aria-label={t("nav.search")}
         >
           <Search size={14} className="flex-none" />
-          <span className="flex-1 truncate pt-px @max-[164px]/search:!hidden">{t("nav.search")}</span>
-          <span className="hidden flex-1 truncate pt-px @min-[88px]/search:@max-[164px]/search:!inline">{t("nav.search.short")}</span>
-          {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
-          <span className="mono ml-auto pt-px @max-[34px]/search:!hidden pointer-coarse:hidden" aria-hidden="true">
-            /
-          </span>
+          {field && (
+            <>
+              <span className="flex-1 truncate pt-px @max-[164px]/search:hidden">{t("nav.search")}</span>
+              <span className="hidden flex-1 truncate pt-px @max-[164px]/search:inline">{t("nav.search.short")}</span>
+              {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
+              <span className="mono ml-auto pt-px pointer-coarse:hidden" aria-hidden="true">
+                /
+              </span>
+            </>
+          )}
         </button>
         <button className={`${barButton(false)} w-10 justify-center sm:hidden`} onClick={onSearch} aria-label={t("nav.search")}>
           <Search size={16} />
