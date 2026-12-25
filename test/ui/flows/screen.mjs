@@ -2,7 +2,7 @@
 // ended. The machines of the example show a text console's screen, black with grey bars, from the
 // server's memory. With LAB set and the flows on the lab's network (scripts/lab.sh), the lab's VNC
 // server kvm1 behind the jump host is opened as well, which shows one blue.
-import { Api, login, password, waitFor } from "./lib.mjs";
+import { Api, login, password, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
@@ -91,8 +91,15 @@ export default async function (t) {
     await page.waitForURL(/\/screen\//, { timeout: 15000 });
     await drawn();
     // The server ends a graphical console with its page; the page read again goes on with another.
+    // The answer to the page is a slow one, as over a long line: Firefox ends the connections of a page that is left as
+    // it asks for the next one, and the page that is still there took it for the end of the console.
     const before = page.url();
+    await page.route("**/screen/*", async (r) => {
+      if (r.request().isNavigationRequest()) await sleep(1500);
+      await r.continue();
+    });
     await page.reload();
+    await page.unroute("**/screen/*");
     await t.check("again: a page that is read again goes on", (await drawn()) && page.url() !== before && (await waitFor(async () => (await api.get("/kvm")).items.length === 1)), page.url());
     // Every key pressed is one the server passes on: the message begins with 4, and 1 for down.
     const sent = [];

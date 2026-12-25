@@ -167,9 +167,14 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
     let gone = false;
     let viewer: RFB | null = null;
     showHere({ id: screen.id, device: screen.device_id });
+    // Firefox ends the connections of a page as it is left, while it stands there until the next one is answered: that
+    // is no end of the console, and what the page has to know when it is read again stays.
+    let leaving = false;
+    const leave = () => void (leaving = true);
+    window.addEventListener("beforeunload", leave);
     const end = (reason: string) => {
       if (gone) return;
-      showHere(null);
+      if (!leaving) showHere(null);
       setWhy(whys.has(reason) ? reason : "lost");
       setState("ended");
     };
@@ -196,6 +201,7 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
     );
     return () => {
       gone = true;
+      window.removeEventListener("beforeunload", leave);
       viewer?.disconnect();
       rfb.current = null;
     };
