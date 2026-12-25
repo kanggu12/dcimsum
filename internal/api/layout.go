@@ -131,6 +131,26 @@ type layoutWrite struct {
 	room           int64
 	before, after  []any
 	racks, objects []int64
+	// stood are the racks of the room as load read them, by their ids.
+	stood map[int64]*model.Rack
+}
+
+// load reads the racks of the room at once when more of them are asked for next than are read one by one: 200 racks that
+// were moved took 2.2 s, most of it for reading each of them three times, and everybody else who saved something waited.
+func (w *layoutWrite) load(ctx context.Context, tx *sql.Tx, asked int) error {
+	w.stood = nil
+	if asked <= store.FewRacks {
+		return nil
+	}
+	list, err := w.s.store.ListRacks(ctx, store.Seen(tx), store.RackFilter{RoomID: w.room})
+	if err != nil {
+		return err
+	}
+	w.stood = make(map[int64]*model.Rack, len(list))
+	for i := range list {
+		w.stood[list[i].ID] = &list[i]
+	}
+	return nil
 }
 
 // run saves the plan in one write. What goes is deleted first, so that a new rack can take its
@@ -138,6 +158,20 @@ type layoutWrite struct {
 func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit, error) {
 	room, err := w.s.store.GetRoom(ctx, store.Seen(tx), w.room)
 	if err != nil {
+		return nil, err
+	}
+	racks := 0
+	for _, m := range b.Moves {
+		if m.Entity == "rack" {
+			racks++
+		}
+	}
+	for _, r := range b.Remove {
+		if r.Entity == "rack" {
+			racks++
+		}
+	}
+	if err := w.load(ctx, tx, racks); err != nil {
 		return nil, err
 	}
 	// What someone else changed in the meantime is told first, all of it at once. It was looked for
@@ -171,6 +205,17 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 			return nil, err
 		}
 	}
+	if err := w.load(ctx, tx, racks); err != nil {
+		return nil, err
+	}
+	for i, m := range b.Moves {
+		now, err := w.read(ctx, tx, m.Entity, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		cb, ca := changedFields(was[i], now)
+		w.before, w.after = append(w.before, cb), append(w.after, ca)
+	}
 	for i := range b.AddRacks {
 		b.AddRacks[i].RoomID = w.room
 		var id int64
@@ -181,6 +226,11 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 			return nil, w.taken(ctx, tx, err, b.AddRacks[i].Name)
 		}
 		w.racks = append(w.racks, id)
+	}
+	if err := w.load(ctx, tx, len(w.racks)); err != nil {
+		return nil, err
+	}
+	for _, id := range w.racks {
 		if err := w.added(ctx, tx, "rack", id); err != nil {
 			return nil, err
 		}
@@ -269,6 +319,9 @@ func (w *layoutWrite) taken(ctx context.Context, tx *sql.Tx, err error, name str
 func (w *layoutWrite) read(ctx context.Context, tx *sql.Tx, entity string, id int64) (any, error) {
 	outside := &store.FieldError{Code: "invalid", Field: "moves", Detail: entity + " " + itoa(int(id)) + " is not in this room."}
 	if entity == "rack" {
+		if r := w.stood[id]; r != nil {
+			return r, nil
+		}
 		r, err := w.s.store.GetRack(ctx, store.Seen(tx), id)
 		if err != nil {
 			return nil, err
@@ -363,12 +416,6 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 			return err
 		}
 	}
-	now, err := w.read(ctx, tx, m.Entity, m.ID)
-	if err != nil {
-		return err
-	}
-	cb, ca := changedFields(was, now)
-	w.before, w.after = append(w.before, cb), append(w.after, ca)
 	return nil
 }
 

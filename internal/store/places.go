@@ -300,7 +300,7 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if len(racks) == 1 {
 		one = racks[0].ID
 		only, args = " AND rack_id = ?", []any{one}
-	} else if len(racks) <= fewRacks {
+	} else if len(racks) <= FewRacks {
 		// The search asks for the first few with each letter typed: 165 ms of each, with 20,000 devices.
 		for i := range racks {
 			if err := fillRacks(ctx, q, racks[i:i+1]); err != nil {
@@ -360,8 +360,8 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	return fillRackOwners(ctx, q, racks)
 }
 
-// fewRacks is up to how many racks are read one by one, each its own devices, and not all devices for all.
-const fewRacks = 12
+// FewRacks is up to how many racks are read one by one, each its own devices, and not all devices for all.
+const FewRacks = 12
 
 // rackWeight is what the devices of a rack weigh together, nil when no weight is recorded, and how
 // many of them have none.

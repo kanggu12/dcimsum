@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // planOf makes a site with one room and two racks in it, A01 and A02, and a column.
@@ -216,4 +218,67 @@ func TestLayoutOfAHall(t *testing.T) {
 	began := time.Now()
 	a.do("POST", "/rooms/1/layout", hall(5000)).want(t, 200)
 	t.Logf("5000 racks saved in %v", time.Since(began))
+}
+
+// Many racks in one save are read at once, and few one by one: the record says the same of each either way, in the order
+// that they were sent in, and what somebody else changed is told all the same.
+func TestLayoutOfManyRacks(t *testing.T) {
+	a := newEnv(t).setup()
+	planOf(a)
+	n := store.FewRacks + 3
+	add := []map[string]any{}
+	for i := 2; i < n; i++ {
+		add = append(add, map[string]any{"room_id": 1, "name": fmt.Sprintf("A%02d", i+1), "x_mm": i * 600, "y_mm": 0, "width_mm": 600, "depth_mm": 1200, "height_u": 42})
+	}
+	if r := a.do("POST", "/rooms/1/layout", map[string]any{"add_racks": add}).want(t, 200); len(r.body["added_racks"].([]any)) != n-2 {
+		t.Fatalf("added: %v", r.body["added_racks"])
+	}
+	last := func() (before, after []any) {
+		id := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"]
+		rec := a.do("GET", fmt.Sprintf("/audit/%v", id), nil).want(t, 200).body
+		return rec["before"].([]any), rec["after"].([]any)
+	}
+	if before, after := last(); len(after) != n-2 || before[0] != nil || after[0].(map[string]any)["name"] != "A03" {
+		t.Fatalf("the record of what was added: %v %v", before, after)
+	}
+	a.do("POST", "/devices", map[string]any{"name": "node", "kind": "server", "rack_id": 2, "position_u": 3, "height_u": 2, "weight_kg": 20}).want(t, 201)
+	move := func(id, version int, name string) map[string]any {
+		return map[string]any{"entity": "rack", "id": id, "version": version, "x_mm": id * 700, "y_mm": 100, "rotation": 0, "name": name}
+	}
+	// The first two pass their names around.
+	name := func(id int) string {
+		return fmt.Sprintf("A%02d", map[int]int{1: 2, 2: 1}[id]+map[bool]int{true: id}[id > 2])
+	}
+	moves := []map[string]any{}
+	for id := n; id > 0; id-- {
+		moves = append(moves, move(id, 1, name(id)))
+	}
+	stale := append([]map[string]any{move(5, 7, "A05")}, moves[:n-5]...)
+	stale = append(stale, moves[n-4:]...)
+	r := a.do("POST", "/rooms/1/layout", map[string]any{"moves": stale}).want(t, 409, "version_conflict")
+	if got := r.body["current"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != float64(5) {
+		t.Fatalf("what somebody else changed: %v", got)
+	}
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": moves}).want(t, 200)
+	before, after := last()
+	if len(before) != n || len(after) != n {
+		t.Fatalf("the record is of %d and %d racks", len(before), len(after))
+	}
+	for i, m := range moves {
+		b, c := before[i].(map[string]any), after[i].(map[string]any)
+		if c["name"] != m["name"] || c["x_mm"] != float64(m["x_mm"].(int)) || b["x_mm"] == c["x_mm"] || b["version"] != 1.0 || c["version"] != 2.0 {
+			t.Fatalf("the record of rack %v: %v, %v", m["id"], b, c)
+		}
+	}
+	// By itself, the one with a device has the same words in its record.
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []any{move(2, 2, "A02x")}}).want(t, 200)
+	_, one := last()
+	for k := range one[0].(map[string]any) {
+		if _, ok := after[n-2].(map[string]any)[k]; !ok && k != "x_mm" && k != "y_mm" {
+			t.Errorf("%s of a rack is in the record of one and not of many", k)
+		}
+	}
+	if len(one) != 1 {
+		t.Fatalf("one: %v", one)
+	}
 }
