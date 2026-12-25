@@ -116,9 +116,6 @@ func TestGatewayInstall(t *testing.T) {
 	if st, err := os.Stat(m.Path(kept)); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("%v %v", st, err)
 	}
-	if !strings.Contains(strings.Join(m.Ran, "\n"), "chown dcimsum-gateway:dcimsum-gateway -- "+kept) {
-		t.Errorf("%q", m.Ran)
-	}
 	for _, text := range []string{out, m.Read(unit), m.Read(settings), strings.Join(m.Ran, "\n")} {
 		if strings.Contains(text, token[4:12]) {
 			t.Errorf("the token is in %s", text)
@@ -228,4 +225,29 @@ func TestGatewayInstallRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("dcimsum gateway", "install")
+}
+
+// Going back to https takes away the word that it need not be, which would otherwise let the address be changed to one that
+// is not encrypted without anybody saying so again; and a list of networks with none in it is not all of them.
+func TestGatewayGoesBackToTLS(t *testing.T) {
+	m := onMachine(t)
+	_, file := tokenFile(t)
+	m.Journal = "connected to https://dcim.example.com as Busan"
+	const settings = "/etc/systemd/system/dcimsum-gateway.service.d/settings.conf"
+	if out, errs, code := cli(t, "", "gateway", "install", "--server", "http://dcim.example.com", "--insecure", "--token-file", file, "--allow", "10.20.0.0/16"); code != 0 {
+		t.Fatal(out, errs)
+	}
+	if out, errs, code := cli(t, "", "gateway", "install", "--server", "https://dcim.example.com"); code != 0 || strings.Contains(m.Read(settings), "INSECURE") || !strings.Contains(m.Read(settings), "10.20.0.0/16") {
+		t.Errorf("%d %s %s\n%s", code, out, errs, m.Read(settings))
+	}
+	before := m.Read(settings)
+	for _, none := range []string{"", " ", ","} {
+		if out, errs, code := cli(t, "", "gateway", "install", "--allow", none); code != 1 || !strings.Contains(errs, "-allow") || m.Read(settings) != before {
+			t.Errorf("--allow %q: %d %s %s\n%s", none, code, out, errs, m.Read(settings))
+		}
+	}
+	fs, g := gatewaySet()
+	if err := g.env(fs, []string{"DCIMSUM_GATEWAY_ALLOW="}); err == nil || !strings.Contains(err.Error(), "DCIMSUM_GATEWAY_ALLOW") {
+		t.Errorf("an empty variable goes to every private network: %v", err)
+	}
 }

@@ -137,7 +137,10 @@ func (m *Machine) run(name string, args ...string) (string, error) {
 	last := args[len(args)-1]
 	switch name {
 	case "getent":
-		if args[0] == "passwd" && m.Users[last] || args[0] == "group" && m.Groups[last] {
+		if args[0] == "passwd" && m.Users[last] {
+			return last + ":x:998:998::/nonexistent:/usr/sbin/nologin\n", nil
+		}
+		if args[0] == "group" && m.Groups[last] {
 			return last + ":x:998:\n", nil
 		}
 		return "", fmt.Errorf("%s: exit status 2", line)

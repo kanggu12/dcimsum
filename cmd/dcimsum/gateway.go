@@ -48,10 +48,15 @@ type several []string
 
 func (w *several) String() string { return strings.Join(*w, ",") }
 func (w *several) Set(s string) error {
+	had := len(*w)
 	for _, one := range strings.Split(s, ",") {
 		if one = strings.TrimSpace(one); one != "" {
 			*w = append(*w, one)
 		}
+	}
+	if len(*w) == had {
+		// None would be taken for the default, and that is wider than whoever left it empty may think.
+		return errors.New("there is nothing in it")
 	}
 	return nil
 }
@@ -239,6 +244,10 @@ func gatewayInstall(args []string, stdout, stderr io.Writer) error {
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	if err := g.env(fs, kept); err != nil {
 		return fmt.Errorf("the settings of the earlier install: %w", err)
+	}
+	if !slices.ContainsFunc(g.servers, func(s string) bool { return !strings.HasPrefix(strings.ToLower(s), "https://") }) {
+		// It was for a server that is not named any more, and would let the next one be at http:// without a word.
+		g.insecure = false
 	}
 	root := func(p string) string { return filepath.Join(s.Root, p) }
 	if given["token-file"] {

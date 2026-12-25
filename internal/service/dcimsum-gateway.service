@@ -26,6 +26,8 @@ Restart=on-failure
 RestartSec=5
 # A connection to each device that is open, and a kept one to each server that is read.
 LimitNOFILE=65536
+# The secrets of the devices are in its memory, which is not written to a disk when it fails.
+LimitCORE=0
 
 # It only needs its data folder, the network and the files every program reads.
 NoNewPrivileges=yes

@@ -120,16 +120,36 @@ func (s *System) putGatewaySettings(in *Gateway) error {
 	return s.put(gatewaySettings, signedBy(byGateway, gatewayNote+"\n[Service]\n"+b.String()), untouched)
 }
 
+// idsOf are the numbers of a user and of their group.
+func (s *System) idsOf(user string) (uid, gid int, err error) {
+	line, err := s.Run("getent", "passwd", user)
+	if err != nil {
+		return 0, 0, err
+	}
+	f := strings.Split(strings.TrimSpace(line), ":")
+	if len(f) > 3 {
+		uid, err = strconv.Atoi(f[2])
+		if err == nil {
+			gid, err = strconv.Atoi(f[3])
+		}
+	}
+	if len(f) <= 3 || err != nil || uid <= 0 {
+		return 0, 0, fmt.Errorf("the user %s is not one that a file can be given to: %q", user, line)
+	}
+	return uid, gid, nil
+}
+
 // putSecret writes a file that the user of the gateway alone can read. Its text is in no line of what this prints.
 func (s *System) putSecret(path, text, what string) error {
 	if text == "" {
 		return nil
 	}
-	if err := replace(s.path(path), 0o600, strings.NewReader(strings.TrimSpace(text)+"\n")); err != nil {
-		return fmt.Errorf("writing %s: %w", path, err)
-	}
-	if _, err := s.Run("chown", GatewayUser+":"+GatewayUser, "--", path); err != nil {
+	uid, gid, err := s.idsOf(GatewayUser)
+	if err != nil {
 		return err
+	}
+	if err := replaceFor(s.path(path), 0o600, uid, gid, strings.NewReader(strings.TrimSpace(text)+"\n")); err != nil {
+		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	s.say("Put %s into %s, which only %s can read.", what, path, GatewayUser)
 	return nil

@@ -740,6 +740,12 @@ func read(path string) (string, error) {
 // that a full disk or a crash leaves the old one. A server that runs the old program goes on with
 // it.
 func replace(path string, mode fs.FileMode, from io.Reader) error {
+	return replaceFor(path, mode, -1, -1, from)
+}
+
+// replaceFor is replace of a file that is of a user and a group, -1 for whoever this runs as. It is given to them while
+// it is open and not by its name, which in a folder of theirs may be that of a link by then.
+func replaceFor(path string, mode fs.FileMode, uid, gid int, from io.Reader) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".dcimsum-*")
 	if err != nil {
 		return err
@@ -748,7 +754,7 @@ func replace(path string, mode fs.FileMode, from io.Reader) error {
 	defer os.Remove(f.Name())
 	_, werr := io.Copy(f, from)
 	// CreateTemp makes the file for its user only.
-	if err := errors.Join(werr, f.Chmod(mode), f.Sync(), f.Close()); err != nil {
+	if err := errors.Join(werr, f.Chmod(mode), f.Chown(uid, gid), f.Sync(), f.Close()); err != nil {
 		return err
 	}
 	return os.Rename(f.Name(), path)
