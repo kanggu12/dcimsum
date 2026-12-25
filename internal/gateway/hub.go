@@ -114,6 +114,8 @@ type link struct {
 	// taking is set while what it kept is taken over, and planned is what it was given to go on with.
 	taking  atomic.Bool
 	planned atomic.Pointer[planned]
+	// rests is until when nothing is taken over, after it could not be stored; guarded by the mu of the hub.
+	rests time.Time
 	// ctx is that of the connection, which what is stored of it is stored with.
 	ctx context.Context
 }

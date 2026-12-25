@@ -160,6 +160,8 @@ func errText(err error) string {
 type notes struct {
 	mu    sync.Mutex
 	items []collect.KeepItem
+	// tried are when it was asked to store something.
+	tried []time.Time
 	got   map[collect.Side][]collect.Kept
 	fails int
 	hub   *gateway.Hub
@@ -177,6 +179,7 @@ func (n *notes) PlanFor(_ context.Context, id int64, ssh bool) (*collect.KeepPla
 func (n *notes) TakeKept(_ context.Context, id int64, stream string, side collect.Side, list []collect.Kept, last bool) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	n.tried = append(n.tried, time.Now())
 	if n.fails > 0 {
 		n.fails--
 		return errors.New("the database is away")
@@ -200,7 +203,7 @@ func (n *notes) of(side collect.Side) []collect.Kept {
 func TestReadsOn(t *testing.T) {
 	a, target := pdu(t, 7, nil)
 	_, silent := pdu(t, 8, func(a *agent.Agent) { a.Community = "another" })
-	n := &notes{got: map[collect.Side][]collect.Kept{}, fails: 1}
+	n := &notes{got: map[collect.Side][]collect.Kept{}, fails: 2}
 	for _, one := range []collect.SNMPTarget{target, silent} {
 		n.items = append(n.items, collect.KeepItem{Side: collect.Side{Device: one.DeviceID, Source: collect.SourceSNMP}, EverySec: 1, SNMP: &one})
 	}
@@ -228,9 +231,11 @@ func TestReadsOn(t *testing.T) {
 	}
 	f.line.open()
 	until(t, "the gateway is back", f.linked)
-	if !f.hub.Filling(f.id, side) && len(n.of(side)) == 0 {
+	// Before the first try to store it, that is: when that cannot be done, the devices are read meanwhile.
+	if n.mu.Lock(); !f.hub.Filling(f.id, side) && len(n.tried) == 0 {
 		t.Error("the device can be read before what came earlier is stored")
 	}
+	n.mu.Unlock()
 	until(t, "all are handed over", func() bool { return s.kept.state().Waiting == 0 && f.state().Waiting == 0 })
 	got := n.of(side)
 	if len(got) < 3 {
@@ -249,6 +254,11 @@ func TestReadsOn(t *testing.T) {
 			t.Errorf("a device that does not answer: %+v", k)
 		}
 	}
+	n.mu.Lock()
+	if len(n.tried) < 4 || n.tried[1].Sub(n.tried[0]) < time.Second || n.tried[2].Sub(n.tried[1]) < time.Second {
+		t.Errorf("after one that could not be stored it is tried again at %v", n.tried)
+	}
+	n.mu.Unlock()
 	if n.unfilled > 0 || slices.Compact(n.streams)[0] != s.kept.stream {
 		t.Errorf("%d were taken while the device could be read; %v", n.unfilled, n.streams)
 	}

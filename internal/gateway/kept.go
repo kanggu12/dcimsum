@@ -52,6 +52,9 @@ const (
 	maxKept = 32 << 20
 	// takeAtOnce is how many readings are stored in one write: the others who write have their turns in between.
 	takeAtOnce = 20
+	// takeRests is after how many questions whether a gateway is there it is tried again when some could not be stored: a
+	// minute.
+	takeRests = 12
 	// planEvery is how often it is looked whether a gateway is to go on with something else, and planLast after how
 	// long it is told anew though nothing on record says so: whether a sign-in was refused, or what answers over IPMI, is
 	// not on record.
@@ -113,7 +116,7 @@ func (h *Hub) FillingDevices() []int64 {
 // takeFrom takes over what a gateway kept, when it has something and nobody is at it.
 func (h *Hub) takeFrom(l *link) {
 	h.mu.Lock()
-	waits := l.state.Waiting > 0
+	waits := l.state.Waiting > 0 && !time.Now().Before(l.rests)
 	h.mu.Unlock()
 	if !waits || h.keeper == nil {
 		return
@@ -126,6 +129,11 @@ func (h *Hub) takeFrom(l *link) {
 		n, err := h.take(l)
 		h.mu.Lock()
 		l.g.filling, l.g.fillingAll = nil, false
+		if err != nil {
+			// What could not be stored may not be the next time either, and that is no line in the log every few
+			// seconds of a day.
+			l.rests = time.Now().Add(takeRests * h.ping)
+		}
 		h.mu.Unlock()
 		switch {
 		case err != nil && l.over():
