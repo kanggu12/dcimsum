@@ -333,3 +333,31 @@ func TestGatewaysAfterARestart(t *testing.T) {
 	state(other, &GatewayState{LinkedAt: &now, SeenAt: &now})
 	look(true)
 }
+
+// A server whose BMC is reached on the same path as its system is one device on that path, as on the list that its
+// number leads to.
+func TestDevicesOnAPath(t *testing.T) {
+	s := open(t)
+	ctx := AsSystem(context.Background(), "test")
+	g, path, _ := behind(t, s, "Busan")
+	var bmcOnly int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if bmcOnly, err = s.CreateAccessPath(ctx, tx, &model.AccessPathInput{Name: "for BMCs", GatewayID: &g}); err != nil {
+			return err
+		}
+		in := device("two ways")
+		in.HostIP, in.AccessPathID, in.BMCAddress, in.BMCAccessPathID = ptr("10.1.0.17"), &path, ptr("10.1.0.18"), &bmcOnly
+		_, err = s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	for id, want := range map[int64]int64{path: 2, bmcOnly: 1} {
+		p, err := s.GetAccessPath(ctx, s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, total, err := s.ListDevices(ctx, s.Read(), DeviceFilter{AccessPathID: id})
+		if err != nil || p.Devices != want || total != want {
+			t.Errorf("%s: %d devices and %d on the list, not %d (%v)", p.Name, p.Devices, total, want, err)
+		}
+	}
+}
