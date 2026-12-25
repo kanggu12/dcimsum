@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -503,5 +504,31 @@ func TestSerialWayBehindAGateway(t *testing.T) {
 	})
 	if d := e.device2(inner); !d.BMCBehindHosts || SerialWay(d, "") != SerialSSH {
 		t.Errorf("behind a jump host it is %s", SerialWay(d, ""))
+	}
+}
+
+// Whoever tries the connection while the gateway goes away hears of the gateway, and not that the device does not answer;
+// and how long it took is told.
+func TestKnockWhileLost(t *testing.T) {
+	e, f, g, _, _, pdu, _ := farEnv(t)
+	f.knock = &Error{Class: Timeout, Detail: "no answer"}
+	state := func() ConnCheck {
+		t.Helper()
+		c, err := e.m.Knock(e.ctx, pdu)
+		if err != nil || len(c) != 1 {
+			t.Fatal(c, err)
+		}
+		return c[0]
+	}
+	if c := state(); c.State != KnockNoAnswer || c.Gateway != "Busan" {
+		t.Errorf("%+v", c)
+	}
+	g.set(func(g *gates) { g.lost = true })
+	if c := state(); c.State != KnockGatewayOffline || !strings.Contains(c.Detail, "Busan") {
+		t.Errorf("%+v", c)
+	}
+	f.knock, f.takes = nil, 30*time.Millisecond
+	if c := state(); c.State != KnockOpen || c.TookMS < 30 {
+		t.Errorf("%+v", c)
 	}
 }

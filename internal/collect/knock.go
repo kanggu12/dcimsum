@@ -155,12 +155,24 @@ func (m *Manager) Knock(ctx context.Context, id int64) ([]ConnCheck, error) {
 			if w.path != nil {
 				r = paths[*w.path]
 			}
+			var g *Gateway
+			if r != nil {
+				g = r.Gateway
+			}
+			lost := g.Noted()
 			// SNMP goes from where the way begins, unless the hosts after that are in between.
 			if w.Source == SourceSNMP && (r == nil || w.own || r.err == nil && len(r.Hops) == 0) {
 				out[i] = m.knockSNMP(ctx, &snmp, w.Way, r)
-				return
+			} else {
+				out[i] = m.knock(ctx, d.ID, w.Way, r)
 			}
-			out[i] = m.knock(ctx, d.ID, w.Way, r)
+			switch out[i].State {
+			case KnockNoAnswer, KnockNoRoute, KnockJumpHost:
+				// Until a gateway is known to be gone, what is behind it does not answer.
+				if lost() {
+					out[i].State, out[i].Detail = KnockGatewayOffline, "the connection to the gateway "+g.Name+" was lost"
+				}
+			}
 		}()
 	}
 	wg.Wait()
@@ -175,8 +187,8 @@ type route struct {
 }
 
 // knock tries one way, through the access path's hosts when there is one.
-func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) ConnCheck {
-	c := ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}}
+func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) (c ConnCheck) {
+	c = ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}}
 	start := time.Now()
 	defer func() { c.TookMS = time.Since(start).Milliseconds() }()
 	limit := knockTime
@@ -248,9 +260,9 @@ func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) C
 // knockSNMP asks a device one thing over SNMP. An agent does not answer a community it does not
 // know, so the question is asked with the device's own credential; without one it is what version 3
 // tells anybody.
-func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way, path *route) ConnCheck {
+func (m *Manager) knockSNMP(ctx context.Context, snmp *way, w Way, path *route) (c ConnCheck) {
 	d, t, cred, err := snmp.d, snmp.snmp, snmp.snmpCredential, snmp.err
-	c := ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}, State: KnockOpen}
+	c = ConnCheck{Source: w.Source, Address: net.JoinHostPort(w.Host, strconv.Itoa(w.Port)), Via: []string{}, State: KnockOpen}
 	start := time.Now()
 	defer func() { c.TookMS = time.Since(start).Milliseconds() }()
 	var from *Gateway
