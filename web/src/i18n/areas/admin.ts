@@ -274,7 +274,7 @@ export default {
     "stores.saved": "Secret store saved.",
     "stores.field.store": "Secret store",
     "stores.field.field": "Field",
-    "stores.field.place": "It is in a secret store",
+    "stores.field.place": "Read from a secret store",
     "stores.field.type": "Type it here",
     "stores.created": "{name} added.",
     "stores.test.ok": "Signed in.",

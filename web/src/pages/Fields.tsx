@@ -248,7 +248,6 @@ function FieldSheet({ field, onClose }: { field?: CustomField; onClose: () => vo
       // Not before it is known what a save would take away.
       canSave={whole && (!field || !!now || asked.isError)}
       creating={!field}
-      saveLabel={field ? undefined : t("fields.add")}
       footerStart={
         field && (
           <button type="button" className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>

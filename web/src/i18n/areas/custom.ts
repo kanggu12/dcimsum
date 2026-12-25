@@ -130,7 +130,7 @@ export default {
     "custom.kind.text": "텍스트",
     "custom.kind.number": "숫자",
     "custom.kind.date": "날짜",
-    "custom.kind.choice": "선택",
+    "custom.kind.choice": "목록에서 선택",
     "custom.kind.boolean": "예/아니요",
     "custom.kind.link": "링크",
     "custom.of.device": "장비",

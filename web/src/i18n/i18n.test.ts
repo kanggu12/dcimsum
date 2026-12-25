@@ -111,7 +111,7 @@ describe("two buttons of one page", () => {
   // the device's page: in Korean the two had one name.
   it("do not share a name", () => {
     const words = (l: "en" | "ko", key: string) => areas.map((x) => (x[l] as Record<string, string>)[key]).find(Boolean);
-    for (const l of ["en", "ko"] as const) expect(words(l, "knock.try")).not.toBe(words(l, "reach.confirm"));
+    for (const l of ["en", "ko"] as const) for (const k of ["knock.try", "opendcim.try", "idp.test", "clusters.test"]) expect(words(l, k), k).not.toBe(words(l, "reach.confirm"));
   });
 });
 
