@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -17,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -38,6 +41,8 @@ type front struct {
 	hub  *gateway.Hub
 	id   int64
 	line *line
+	// pages are what the server answers with.
+	pages http.Handler
 	// hash is that of the token there is, which the API would look at.
 	mu   sync.Mutex
 	hash string
@@ -157,7 +162,7 @@ func newFront(t *testing.T, before func(f *front)) *front {
 	}
 	ran := make(chan struct{})
 	go func() { defer close(ran); f.hub.Run(ctx) }()
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.pages = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		hash := f.hash
 		f.mu.Unlock()
@@ -171,7 +176,8 @@ func newFront(t *testing.T, before func(f *front)) *front {
 		}
 		defer c.CloseNow()
 		f.hub.Serve(r.Context(), f.id, hash, "203.0.113.9", websocket.NetConn(r.Context(), c, websocket.MessageBinary))
-	}))
+	})
+	ts := httptest.NewServer(f.pages)
 	f.line = newLine(t, ts.Listener.Addr().String())
 	f.stop = sync.OnceFunc(func() { cancel(); <-ran })
 	t.Cleanup(ts.Close)
@@ -461,7 +467,7 @@ func TestUDP(t *testing.T) {
 func TestCut(t *testing.T) {
 	f := newFront(t, nil)
 	f.run(f.site(nil))
-	until(t, "the gateway is connected", f.linked)
+	until(t, "the gateway is connected and that is written down", func() bool { return f.state().Linked })
 	first := f.state()
 	if !first.Linked || first.Address != "203.0.113.9" || first.Program != "test" || first.Links != 1 || first.LostAt != nil || !first.ReadsThere || len(first.Networks) != 4 {
 		t.Errorf("%+v", first)
@@ -611,5 +617,58 @@ func TestCheckServer(t *testing.T) {
 	}
 	if _, err := newSite(Options{Servers: []string{"http://x"}, Log: slog.New(slog.DiscardHandler)}); err == nil {
 		t.Error("it starts with a server that is not encrypted")
+	}
+}
+
+// Over TLS the certificate of the server is checked: one that nobody vouches for is refused before the token is sent, and
+// one of an authority that was named is taken. A server that sends on elsewhere is not followed there with the token.
+func TestCertificate(t *testing.T) {
+	f := newFront(t, nil)
+	var seen atomic.Int32
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen.Add(1)
+		f.pages.ServeHTTP(w, r)
+	}))
+	ts.Config.ErrorLog = log.New(io.Discard, "", 0)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	with := func(server, ca string) error {
+		s, err := newSite(Options{Servers: []string{server}, CA: ca, Insecure: true, Token: func() (string, error) { return "token of hash", nil }, Log: storetest.Log(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.within = 2 * time.Second
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		linked, err := s.link(ctx, server)
+		if linked {
+			return nil
+		}
+		return err
+	}
+	if err := with(ts.URL, ""); err == nil || !strings.Contains(err.Error(), "certificate") || seen.Load() != 0 {
+		t.Errorf("a certificate that nobody vouches for: %v, asked %d times", err, seen.Load())
+	}
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ts.Certificate().Raw})
+	if err := with(ts.URL, string(ca)); err != nil {
+		t.Errorf("one that was named: %v", err)
+	}
+	asked := seen.Load()
+	on := httptest.NewServer(http.RedirectHandler(ts.URL+"/api/v1/gateway/link", http.StatusTemporaryRedirect))
+	t.Cleanup(on.Close)
+	if err := with(on.URL, string(ca)); err == nil || !strings.Contains(err.Error(), "sends on to") || seen.Load() != asked {
+		t.Errorf("a server that sends on: %v", err)
+	}
+	// What is no dcimsum says so.
+	other := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(other.Close)
+	if err := with(other.URL, ""); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("another program: %v", err)
+	}
+	f.mu.Lock()
+	f.hash = "another"
+	f.mu.Unlock()
+	if err := with(ts.URL, string(ca)); !errors.Is(err, errRefused) {
+		t.Errorf("a token that is not taken: %v", err)
 	}
 }
