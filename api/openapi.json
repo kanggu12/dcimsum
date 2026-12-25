@@ -8150,6 +8150,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "gateway": {
+            "description": "The name of the gateway that via begins at, empty for none.",
+            "type": "string"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -8183,13 +8187,14 @@
             "type": "string"
           },
           "via": {
-            "description": "The jump hosts the address is reached through, as host:port\u003ehost:port; empty when it is reached straight.",
+            "description": "The way the address is reached on, empty when that is straight: gateway#3 for the gateway with the id 3, and jump hosts as host:port, one after the other with \u003e between them.",
             "type": "string"
           }
         },
         "required": [
           "id",
           "via",
+          "gateway",
           "address",
           "port",
           "key_type",
@@ -24670,6 +24675,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "gateway": {
+            "description": "The name of the gateway that via begins at, empty for none.",
+            "type": "string"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -24709,13 +24718,14 @@
             "type": "string"
           },
           "via": {
-            "description": "The jump hosts the address is reached through, as host:port\u003ehost:port; empty when it is reached straight.",
+            "description": "The way the address is reached on, empty when that is straight: gateway#3 for the gateway with the id 3, and jump hosts as host:port, one after the other with \u003e between them.",
             "type": "string"
           }
         },
         "required": [
           "id",
           "via",
+          "gateway",
           "address",
           "port",
           "fingerprint",

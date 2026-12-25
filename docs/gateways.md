@@ -103,8 +103,14 @@ none of their own for that, and their pages say why they are not read.
 
 ## Secrets
 
-The secrets for SSH and Redfish stay with the server: what goes through the gateway is encrypted between the server and
-the device. Those for SNMP and IPMI go to the gateway with each reading, over the encrypted line, and are held for that
+What goes through the gateway over SSH and Redfish is encrypted between the server and the device, passwords among it, and
+a password is sent only to a machine that shows the host key or certificate that dcimsum trusts. A device that was read
+before is held against the one that it had then, also when it moves behind a gateway: another one is shown under
+**Access**, **Keys**, and nothing is sent until an admin has looked. A device that was never read is trusted at first
+sight. Whoever holds the gateway at that moment can answer in its place and is given its password, so compare the
+fingerprints of new devices on that page with those of the machines.
+
+Those for SNMP and IPMI go to the gateway with each reading, over the encrypted line, and are held for that
 reading, and for going on while the line is cut, in its memory. With the setting above, those for SSH and Redfish are
 too. None is written to a disk there.
 

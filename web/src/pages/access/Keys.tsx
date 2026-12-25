@@ -11,6 +11,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "./Credentials";
+import { wayOf } from "../../lib/gateway";
 import { inOrder } from "../../lib/text";
 
 type Key = S["HostKey"] | S["TLSPin"];
@@ -36,7 +37,7 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
   const admin = can(me, "admin");
   const path = (k: Kind) => (k === "host_key" ? "/host-keys" : "/tls-pins");
   // The same address behind two jump hosts is two machines, so the jump hosts are part of where.
-  const where = (k: Key) => (k.via ? t("access.keys.where_via", { where: `${k.address}:${k.port}`, via: k.via }) : `${k.address}:${k.port}`);
+  const where = (k: Key) => (k.via ? t("access.keys.where_via", { where: `${k.address}:${k.port}`, via: wayOf(k) }) : `${k.address}:${k.port}`);
 
   return (
     <div className="flex flex-col gap-6">
@@ -151,7 +152,7 @@ function KeyTable({
                       <td className={`mono max-lg:py-2 ${k.via ? "py-1.5" : ""} ${changed ? "text-bad" : ""}`}>
                         {k.address}
                         <span className="text-ink-3">:{k.port}</span>
-                        {k.via && <div className="text-xs text-ink-3">{t("access.keys.via", { via: k.via })}</div>}
+                        {k.via && <div className="text-xs text-ink-3">{t("access.keys.via", { via: wayOf(k) })}</div>}
                         {/* A phone or a tablet has no room for a column of it, and trusting a new key shows
                             both whole before it asks. */}
                         {!changed && (

@@ -1,5 +1,10 @@
 package model
 
+import (
+	"strconv"
+	"strings"
+)
+
 // GatewayInput is a gateway as an admin enters it: a program that runs in another network and connects outwards to
 // dcimsum, which then reaches the devices there from where it stands.
 type GatewayInput struct {
@@ -69,4 +74,25 @@ type GatewayRef struct {
 	Linked bool   `json:"linked"`
 	// LostAt says since when it is not.
 	LostAt *Millis `json:"lost_at"`
+}
+
+// ChainGateway is the id of the gateway that a chain begins at, 0 for none.
+func ChainGateway(chain string) int64 {
+	first, _, _ := strings.Cut(chain, ">")
+	id, ok := strings.CutPrefix(first, "gateway#")
+	if !ok {
+		return 0
+	}
+	n, _ := strconv.ParseInt(id, 10, 64)
+	return n
+}
+
+// Chain names what is on a way as gateway#3>host:port>host:port, empty for nothing: what is trusted there is kept under it.
+// The gateway, 0 for none, is there by its id, as it may be called something else tomorrow and be the same, and in a form
+// that no host has.
+func Chain(gateway int64, hosts []string) string {
+	if gateway != 0 {
+		hosts = append([]string{"gateway#" + strconv.FormatInt(gateway, 10)}, hosts...)
+	}
+	return strings.Join(hosts, ">")
 }

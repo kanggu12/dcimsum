@@ -217,7 +217,7 @@ func TestPlanStamp(t *testing.T) {
 			return err
 		},
 		"a key": func(tx *sql.Tx) error {
-			return s.TrustHostKey(ctx, tx, "gateway:1", "10.1.0.7", 22, "ssh-ed25519", "SHA256:x", []byte("key"))
+			return s.TrustHostKey(ctx, tx, "gateway#1", "10.1.0.7", 22, "ssh-ed25519", "SHA256:x", []byte("key"))
 		},
 	} {
 		was := stamp(g)

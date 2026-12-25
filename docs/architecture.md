@@ -330,7 +330,8 @@ and what stands in the way is named only to those who see it.
   is the key of a calendar address.
 - **Sign-ins with SAML** are taken from what the provider signed and from nothing else, once for each assertion over all
   servers of an installation, and in the browser that asked for them. [What is checked](sign-in.md#what-is-checked).
-- **Host keys and BMC certificates** are pinned the first time they are seen.
+- **Host keys and BMC certificates** are pinned the first time they are seen. A device that is given another way, through
+  a jump host or a gateway, is held against those that it had.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.
 - **Somebody who sees some places** is held to them [in the store](#who-sees-what). Of what they do not see they are

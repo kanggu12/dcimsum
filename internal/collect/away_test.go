@@ -303,7 +303,7 @@ func TestPlanFor(t *testing.T) {
 	e.give(inner, "ssh", ops)
 	e.give(inner, "bmc", admin)
 	key := []byte("the key of a host")
-	far := "gateway:" + itoa(gateway)
+	far := model.Chain(gateway, nil)
 	e.write(func(tx *sql.Tx) error {
 		return errors.Join(
 			e.s.TrustHostKey(e.ctx, tx, far, "10.20.0.4", 22, "ssh-ed25519", "SHA256:one", key),
@@ -311,7 +311,7 @@ func TestPlanFor(t *testing.T) {
 			e.s.TrustHostKey(e.ctx, tx, far, "10.20.0.1", 22, "ssh-ed25519", "SHA256:three", key),
 			// The same addresses on other ways.
 			e.s.TrustHostKey(e.ctx, tx, "", "10.20.0.4", 22, "ssh-ed25519", "SHA256:four", key),
-			e.s.TrustHostKey(e.ctx, tx, "gateway:"+itoa(other), "10.20.0.4", 22, "ssh-ed25519", "SHA256:five", key),
+			e.s.TrustHostKey(e.ctx, tx, model.Chain(other, nil), "10.20.0.4", 22, "ssh-ed25519", "SHA256:five", key),
 			e.s.TrustTLSPin(e.ctx, tx, far, "10.20.1.4", 443, "aa", "bmc"),
 			e.s.TrustTLSPin(e.ctx, tx, "", "10.20.1.4", 443, "bb", "bmc"))
 	})
@@ -729,5 +729,16 @@ func TestRefusedForAMoment(t *testing.T) {
 	g.set(func(g *gates) { g.since = now.Add(time.Second) })
 	if n := minutes(10); n > 6 {
 		t.Errorf("asked again after %d minutes", n)
+	}
+}
+
+// No host can have the name that a gateway has in a chain: what is behind both would share its keys.
+func TestChainOfAGatewayIsNoHosts(t *testing.T) {
+	host, gate := Chain(Path{Hops: []Hop{{Address: "gateway", Port: 3}}}), Chain(Path{Gateway: &Gateway{ID: 3}})
+	if host == gate {
+		t.Errorf("both are %q", host)
+	}
+	if got := Chain(Path{Gateway: &Gateway{ID: 3}, Hops: []Hop{{Address: "10.0.0.1"}, {Address: "fd00::1", Port: 2222}}}); got != gate+">10.0.0.1:22>[fd00::1]:2222" {
+		t.Error(got)
 	}
 }

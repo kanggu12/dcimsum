@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -403,7 +402,7 @@ func TestFromAGateway(t *testing.T) {
 	in := model.ScanInput{Targets: "cn01 127.0.1.2-9", AccessPathID: &path, BMC: true, SSH: true,
 		SSHCredentialID: l.cred("os", "ssh_password", "root", "right"), BMCCredentialID: l.cred("board", "bmc", "admin", "right")}
 	r := l.scan(in)
-	if r.Scan.State != "done" || r.Scan.Via != "gateway:"+strconv.FormatInt(id, 10) || len(r.Scan.Unresolved) != 0 {
+	if r.Scan.State != "done" || r.Scan.Via != model.Chain(id, nil) || len(r.Scan.Unresolved) != 0 {
 		t.Fatalf("%+v", r.Scan)
 	}
 	if one := at(t, r, "127.0.1.1"); one.SignIn != model.SignInOK || one.Hostname != "cn01" {

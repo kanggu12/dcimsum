@@ -986,6 +986,9 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		if err := noteReach(ctx, tx, id, before, reachOf(in)); err != nil {
 			return err
 		}
+		if err := s.carryDevice(ctx, tx, *before, reachOf(in)); err != nil {
+			return err
+		}
 	}
 	if creds != nil {
 		if _, err := s.noteCredentials(ctx, tx, id, creds); err != nil {

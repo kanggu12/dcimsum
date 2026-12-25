@@ -7,7 +7,8 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
-	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // HopError is a failure on the way to a device: at one of the hosts of its access path, not at
@@ -108,21 +109,21 @@ func KeysVia(keys HostKeys, p Path) HostKeys {
 	return keys
 }
 
-// Chain names what is on a path as gateway:3>host:port>host:port, empty for nothing. The gateway is there by its id: it
-// may be called something else tomorrow, and be the same.
+// Chain names what is on a path (model.Chain).
 func Chain(p Path) string {
-	var parts []string
+	var gateway int64
 	if p.Gateway != nil {
-		parts = append(parts, "gateway:"+strconv.FormatInt(p.Gateway.ID, 10))
+		gateway = p.Gateway.ID
 	}
+	var hosts []string
 	for _, h := range p.Hops {
 		port := h.Port
 		if port == 0 {
 			port = 22
 		}
-		parts = append(parts, net.JoinHostPort(h.Address, strconv.Itoa(port)))
+		hosts = append(hosts, net.JoinHostPort(h.Address, strconv.Itoa(port)))
 	}
-	return strings.Join(parts, ">")
+	return model.Chain(gateway, hosts)
 }
 
 // Tunneler is what an SSHCollector may also do: open TCP connections through hosts, for the BMC

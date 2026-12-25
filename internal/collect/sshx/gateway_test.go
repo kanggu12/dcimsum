@@ -109,7 +109,7 @@ func TestFromGateways(t *testing.T) {
 		}
 	}
 	slices.Sort(ways)
-	if !slices.Equal(ways, []string{"gateway:1", "gateway:1>10.0.0.1:22", "gateway:2", "gateway:2>10.0.0.1:22"}) {
+	if !slices.Equal(ways, []string{"gateway#1", "gateway#1>10.0.0.1:22", "gateway#2", "gateway#2>10.0.0.1:22"}) {
 		t.Errorf("keys are kept as seen on %q", ways)
 	}
 

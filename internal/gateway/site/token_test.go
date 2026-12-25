@@ -2,11 +2,15 @@ package site
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"database/sql"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +18,9 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/collect/sshx"
 	"github.com/kanggu12/dcimsum/internal/gateway"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
@@ -151,6 +157,89 @@ func TestReadingAtTheSameVersionAlone(t *testing.T) {
 	}
 	if collect.ClassOf(err) != collect.GatewayOffline {
 		t.Errorf("%v (%s)", err, collect.ClassOf(err))
+	}
+}
+
+// A machine that was read straight until now is given a way that begins at a gateway, and somebody answers there in its
+// place. They get no password: the key is not the one that the machine had. The machine itself goes on without a word.
+func TestAnotherInThePlaceOfAMachine(t *testing.T) {
+	for name, theirs := range map[string]bool{"another": false, "the machine itself": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newFront(t, nil)
+			_, key, _ := ed25519.GenerateKey(rand.Reader)
+			machine, _ := ssh.NewSignerFromKey(key)
+			_, key, _ = ed25519.GenerateKey(rand.Reader)
+			another, _ := ssh.NewSignerFromKey(key)
+			shows := another
+			if theirs {
+				shows = machine
+			}
+			got := make(chan string, 4)
+			f.speaker(nil, greeting("x", gateway.State{}), idle, func(kind string, ch ssh.Channel) {
+				if kind != gateway.TCP {
+					ch.Close()
+					return
+				}
+				a, b := net.Pipe()
+				go io.Copy(a, ch)
+				go func() { io.Copy(ch, a); ch.Close() }()
+				cfg := &ssh.ServerConfig{PasswordCallback: func(c ssh.ConnMetadata, pw []byte) (*ssh.Permissions, error) {
+					got <- c.User() + " " + string(pw)
+					return nil, errRefused
+				}}
+				cfg.AddHostKey(shows)
+				ssh.NewServerConn(b, cfg)
+				b.Close()
+			})
+			until(t, "it is connected", f.linked)
+			// Read straight, and moved behind the gateway by an admin.
+			ctx := store.AsSystem(t.Context(), "test")
+			dev, _ := f.behind()
+			keys := collect.NewHostKeys(f.st)
+			change := func(path *int64) {
+				t.Helper()
+				d, err := f.st.GetDevice(ctx, f.st.Read(), dev)
+				if err != nil {
+					t.Fatal(err)
+				}
+				in := d.DeviceInput
+				in.AccessPathID = path
+				if err := f.st.Write(ctx, func(tx *sql.Tx) error { return f.st.UpdateDevice(ctx, tx, dev, d.Version, &in, false) }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d, _ := f.st.GetDevice(ctx, f.st.Read(), dev)
+			path := d.AccessPathID
+			change(nil)
+			if err := keys.Check(ctx, "10.20.0.4", 22, machine.PublicKey().Type(), machine.PublicKey().Marshal()); err != nil {
+				t.Fatal(err)
+			}
+			change(path)
+			c := sshx.New()
+			defer c.Close()
+			rctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			_, err := c.Collect(rctx, collect.SSHTarget{DeviceID: dev, Name: "far-1", Address: "10.20.0.4", Port: 22, Gateway: f.hub.Gateway(f.id, "Busan"), Auth: collect.Auth{Username: "ops", Password: "the-ssh-secret"}, Sudo: "none"}, keys)
+			told := ""
+			select {
+			case told = <-got:
+			default:
+			}
+			switch {
+			case theirs && (told != "ops the-ssh-secret" || collect.ClassOf(err) != collect.AuthFailed):
+				t.Errorf("the machine was told %q: %v", told, err)
+			case !theirs && (told != "" || collect.ClassOf(err) != collect.HostKeyChanged):
+				t.Errorf("somebody else was given %q: %v (%s)", told, err, collect.ClassOf(err))
+			}
+			list, err := f.st.ListHostKeys(ctx, f.st.Read())
+			if err != nil {
+				t.Fatal(err)
+			}
+			waits := slices.ContainsFunc(list, func(k model.HostKey) bool { return k.State == "changed" && k.Via != "" })
+			if waits == theirs {
+				t.Errorf("an admin is asked: %v", waits)
+			}
+		})
 	}
 }
 

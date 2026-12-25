@@ -557,10 +557,17 @@ func (s *Store) UpdateAccessPath(ctx context.Context, tx *sql.Tx, id, version in
 	if err != nil {
 		return err
 	}
+	was, err := viaOf(ctx, tx, id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	if err := updateRow(ctx, tx, "access_paths", id, version, row, func() (any, error) { return s.GetAccessPath(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
-	return writeHops(ctx, tx, id, in.Hops)
+	if err := writeHops(ctx, tx, id, in.Hops); err != nil {
+		return err
+	}
+	return s.carryPath(ctx, tx, id, was)
 }
 
 // DeleteAccessPath deletes an access path no device goes through.
@@ -577,14 +584,33 @@ func (s *Store) DeleteAccessPath(ctx context.Context, tx *sql.Tx, id, version in
 
 // Host keys and TLS pins
 
+// gatewayNames are the names of the gateways, for the ways that keys are kept under.
+func gatewayNames(ctx context.Context, q querier) (map[int64]string, error) {
+	return namesBy(ctx, q, "SELECT id, name FROM gateways")
+}
+
 // ListHostKeys lists the SSH host keys, the changed ones first.
 func (s *Store) ListHostKeys(ctx context.Context, q querier) ([]model.HostKey, error) {
-	return queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" ORDER BY state = 'changed' DESC, address, port, via")
+	out, err := queryAll[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" ORDER BY state = 'changed' DESC, address, port, via")
+	if err != nil {
+		return nil, err
+	}
+	names, err := gatewayNames(ctx, q)
+	for i := range out {
+		out[i].Gateway = names[model.ChainGateway(out[i].Via)]
+	}
+	return out, err
 }
 
 // GetHostKey is one host key.
 func (s *Store) GetHostKey(ctx context.Context, q querier, id int64) (*model.HostKey, error) {
-	return queryOne[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" WHERE id = ?", id)
+	v, err := queryOne[model.HostKey](ctx, q, selectFrom[model.HostKey]("host_keys")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	names, err := gatewayNames(ctx, q)
+	v.Gateway = names[model.ChainGateway(v.Via)]
+	return v, err
 }
 
 // HostKeysFor are the keys kept for an address and port reached through via (the jump hosts in
@@ -659,7 +685,15 @@ func (s *Store) DeleteHostKey(ctx context.Context, tx *sql.Tx, id int64) error {
 
 // ListTLSPins lists the BMC certificate pins, the changed ones first.
 func (s *Store) ListTLSPins(ctx context.Context, q querier) ([]model.TLSPin, error) {
-	return queryAll[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" ORDER BY state = 'changed' DESC, address, port, via")
+	out, err := queryAll[model.TLSPin](ctx, q, selectFrom[model.TLSPin]("tls_pins")+" ORDER BY state = 'changed' DESC, address, port, via")
+	if err != nil {
+		return nil, err
+	}
+	names, err := gatewayNames(ctx, q)
+	for i := range out {
+		out[i].Gateway = names[model.ChainGateway(out[i].Via)]
+	}
+	return out, err
 }
 
 // TLSPinFor is the pin for an address and port reached through via, or nil.

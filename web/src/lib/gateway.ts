@@ -27,3 +27,6 @@ export function startGateway(how: How, { server, token, version }: { server: str
       return [file, `dcimsum gateway ${to} --token-file gateway.token`].join("\n");
   }
 }
+
+// The way that a key or certificate was seen on, with the gateway by its name: the server keeps it by its id.
+export const wayOf = (k: { via: string; gateway: string }) => (k.gateway ? k.via.replace(/^gateway#\d+/, () => k.gateway) : k.via);
