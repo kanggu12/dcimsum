@@ -308,9 +308,9 @@ const partsOf = (s: string): [day: string, clock: string] => {
 };
 
 // MomentField is a day with its time, "2026-12-24 18:00". A day that is picked keeps the time, and a time the day: where
-// there is none yet, a day comes with the next half hour, and a time is of today. after is the moment that this one comes
-// after, the end of something after its start: a time alone is then the first one after it, and a day the start's own has the
-// half hour after it.
+// there is none yet, a day comes with the next half hour, and a time is of the first day that still has it. All that is
+// asked for this way is to come. after is the moment that this one comes after, the end of something after its start: a time
+// alone is then the first one after it, and a day the start's own has the half hour after it.
 export function MomentField({ id, value, onChange, onLeave, invalid, placeholder, autoFocus, after = "" }: { id?: string; value: string; onChange: (v: string) => void; onLeave?: () => void; invalid?: boolean; placeholder: string; autoFocus?: boolean; after?: string }) {
   const { t, tz } = useT();
   const today = useThisDay();
@@ -323,7 +323,8 @@ export function MomentField({ id, value, onChange, onLeave, invalid, placeholder
   };
   const dayFor = (c: string) => {
     const from = firstDay || today;
-    return firstClock && c <= firstClock ? daysOn(from, 1) : from;
+    // With nothing to come after, it comes after now.
+    return c <= (firstClock || (firstDay ? "" : wallOf(new Date(), tz).slice(11, 16))) ? daysOn(from, 1) : from;
   };
   return (
     <Typed id={id} value={value} onChange={onChange} onLeave={onLeave} invalid={invalid} placeholder={placeholder} autoFocus={autoFocus} say={t("field.pick_moment")} sign={<CalendarDays size={16} />}>
