@@ -590,3 +590,53 @@ func TestNoGapAfterAway(t *testing.T) {
 		t.Error("one that is read every minute waits longer than that for its turn")
 	}
 }
+
+// Whoever has the token of a gateway may send anything: what is no reading is refused or stored as far as it goes, and
+// the server goes on.
+func TestTakeKeptOfAnything(t *testing.T) {
+	e, _, _, gateway, server, pdu, _ := farEnv(t)
+	now := time.Now().UnixMilli()
+	side := Side{pdu, SourceSNMP}
+	stored := 0
+	for i, k := range []Kept{
+		{Run: "snmp"},
+		{Run: "snmp", Result: &Result{}},
+		{Run: "", Result: &Result{}},
+		{Run: "nonsense", Class: "nonsense"},
+		{Run: "snmp", Class: "nonsense", Detail: strings.Repeat("x", 1<<20)},
+		{Run: "snmp", TookMS: -5, Class: Timeout},
+		{Run: "snmp", TookMS: 1 << 62, Class: Timeout},
+		{Run: "snmp", From: -1 << 62, Class: Timeout},
+		{Run: "snmp", From: 1 << 62, Class: Timeout},
+		{Run: "snmp", Hop: 1 << 30, Class: AuthFailed},
+		{Run: "snmp", Result: &Result{Facts: map[string]any{"pdu.power_watts": "a lot", "env.sensors": 7, "pdu.loads": []any{nil, 1, "x", map[string]any{"name": 3}}, "net.interfaces": map[string]any{"a": nil}, "no.such.fact": []any{}}}},
+	} {
+		k.N, k.Side = int64(i+1), side
+		if k.From == 0 {
+			k.From = now
+		}
+		if err := e.m.TakeKept(e.ctx, gateway, "0123456789abcdef", side, []Kept{k}, true); err == nil {
+			stored++
+		}
+	}
+	if stored < 4 {
+		t.Errorf("%d of them are stored", stored)
+	}
+	// One of long ago would have every hour since added up again.
+	old := Kept{N: 100, Side: side, Run: "snmp", From: time.Now().Add(-90 * 24 * time.Hour).UnixMilli(), Result: &Result{Facts: map[string]any{"pdu.power_watts": 5.0}}}
+	if err := e.m.TakeKept(e.ctx, gateway, "0123456789abcdef", side, []Kept{old}, true); err != nil {
+		t.Error(err)
+	}
+	if g, err := e.s.DeviceGraph(e.ctx, e.s.Read(), pdu, model.Millis(old.From)-1000, model.Millis(old.From)+3600_000, 60_000, nil); err != nil || len(g.Lines) != 0 {
+		t.Errorf("%+v %v", g.Lines, err)
+	}
+	// None is of a time to come.
+	for _, r := range e.runs(pdu) {
+		if r.FinishedAt == nil || r.FinishedAt.Time().After(time.Now().Add(time.Second)) || r.FinishedAt.Time().Before(time.Now().Add(-48*time.Hour)) {
+			t.Errorf("a run that ended at %v", r.FinishedAt)
+		}
+	}
+	if d := e.device2(server); d.Health == "critical" {
+		t.Errorf("%+v", d.Issues)
+	}
+}

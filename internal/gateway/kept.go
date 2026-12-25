@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"runtime/debug"
 	"slices"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // What a gateway goes on with while it is cut off, and what it read then. The server that leads gives it the first while
@@ -126,6 +128,13 @@ func (h *Hub) takeFrom(l *link) {
 	}
 	go func() {
 		defer l.taking.Store(false)
+		defer func() {
+			// What a gateway sends may be anything, and is no reason for the server to end.
+			if p := recover(); p != nil {
+				h.o.Log.Error("taking over what a gateway read stopped on an internal fault", "gateway", l.g.id, "panic", p, "stack", string(debug.Stack()))
+				l.end(model.GatewayBroken)
+			}
+		}()
 		n, err := h.take(l)
 		h.mu.Lock()
 		l.g.filling, l.g.fillingAll = nil, false

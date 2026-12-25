@@ -265,6 +265,10 @@ func (m *Manager) TakeKept(ctx context.Context, gateway int64, stream string, si
 		}
 		// A clock that was put right in between can say of a reading that it is still to come.
 		from := min(model.Millis(r.From), now-model.Millis(r.TookMS))
+		if from < now-model.Millis((2*store.KeptFor).Milliseconds()) {
+			// No gateway keeps one that long, unless its clock was wrong: every hour since would be added up again for it.
+			continue
+		}
 		var err error
 		if r.Class != "" {
 			var e error = &Error{Class: r.Class, Detail: r.Detail}
