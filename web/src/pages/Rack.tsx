@@ -557,7 +557,7 @@ function RackView({ me }: { me: S["Me"] }) {
       ) : (
         // In a wide window what else there is of the rack stands beside its drawings: across all of it they were slabs.
         <div className="3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+          <div data-flow className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
             {(["front", "rear"] as const).map((face) => (
               <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
                 <div className="mb-2 flex items-baseline gap-3 pl-7">
