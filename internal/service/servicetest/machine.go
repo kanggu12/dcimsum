@@ -121,6 +121,15 @@ func (m *Machine) Fresh() {
 	m.Ran = nil
 }
 
+// ids are the user and the group of the services. A file is really given to them, which only root may do: to anyone else
+// they are who runs the tests.
+func ids() (uid, gid int) {
+	if os.Geteuid() != 0 {
+		return os.Geteuid(), os.Getegid()
+	}
+	return 998, 998
+}
+
 // run is every command of the machine.
 func (m *Machine) run(name string, args ...string) (string, error) {
 	line := strings.Join(append([]string{name}, args...), " ")
@@ -135,13 +144,14 @@ func (m *Machine) run(name string, args ...string) (string, error) {
 		}
 	}
 	last := args[len(args)-1]
+	uid, gid := ids()
 	switch name {
 	case "getent":
 		if args[0] == "passwd" && m.Users[last] {
-			return last + ":x:998:998::/nonexistent:/usr/sbin/nologin\n", nil
+			return fmt.Sprintf("%s:x:%d:%d::/nonexistent:/usr/sbin/nologin\n", last, uid, gid), nil
 		}
 		if args[0] == "group" && m.Groups[last] {
-			return last + ":x:998:\n", nil
+			return fmt.Sprintf("%s:x:%d:\n", last, gid), nil
 		}
 		return "", fmt.Errorf("%s: exit status 2", line)
 	case "groupadd":
