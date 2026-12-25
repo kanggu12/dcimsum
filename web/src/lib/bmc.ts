@@ -32,8 +32,8 @@ export const ofBMC = (fact: (key: string) => unknown) => [fact("bmc.model"), fac
 // machine did, and what is on record.
 export const deviceMaker = (d: Known, said: unknown[] = []) => makerOf(...said, d.observed.manufacturer, d.recorded_manufacturer);
 
-// behindHosts tells whether a device's BMC is reached through jump hosts. A browser goes through none,
-// and IPMI, which is UDP, does not either.
+// behindHosts tells whether a device's BMC is reached by an access path, through jump hosts or a gateway. A browser goes
+// through neither. IPMI, which is UDP, goes through a gateway and not through a host: bmc_behind_hosts of the device.
 export const behindHosts = (d: Pick<S["Device"], "bmc_access_path_id">) => d.bmc_access_path_id != null;
 
 // webPage is the address of the BMC's own page: on the port Redfish was given, if it was given one,

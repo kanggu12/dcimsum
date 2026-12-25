@@ -969,6 +969,10 @@
                         "text": "Spare part low",
                         "index": 51
                       },
+                      "gateway.offline": {
+                        "text": "Gateway not connected",
+                        "index": 60
+                      },
                       "cluster.unreachable": {
                         "text": "Cluster not readable",
                         "index": 52

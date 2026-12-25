@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { api, call, collectsNothing, type S } from "../../api/client";
 import { useT } from "../../i18n";
 import { useProblemText } from "../../components/Bits";
+import { withCode } from "../../components/Code";
 import { sourceNames } from "../../lib/ways";
 
 // portOf is the port of an address that may be IPv6 in brackets.
@@ -62,7 +63,7 @@ function Line({ c }: { c: S["ConnCheck"] }) {
         {c.says && <span className="block break-words text-ink-3">{c.says.replace(/^SSH-[\d.]+-/, "")}</span>}
         {!open && (
           <span className="block text-ink-2">
-            {t(`knock.why.${c.state as Exclude<S["ConnCheck"]["state"], "open">}${c.source === "snmp" && snmpOwn.has(c.state) ? ".snmp" : ""}`, { hosts: c.via.join(", ") })}
+            {withCode(t(`knock.why.${c.state as Exclude<S["ConnCheck"]["state"], "open">}${c.source === "snmp" && snmpOwn.has(c.state) ? ".snmp" : ""}`, { hosts: c.via.join(", "), gateway: c.gateway }))}
           </span>
         )}
         {c.detail && c.state === "jump_host" && <span className="block break-words text-ink-3">{c.detail}</span>}

@@ -5,7 +5,7 @@ import { ChevronDown, Eye, KeyRound, Monitor, MonitorCog } from "lucide-react";
 import { useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { behindHosts, deviceMaker, ofBMC } from "../../lib/bmc";
+import { deviceMaker, ofBMC } from "../../lib/bmc";
 import type { Kind } from "../../lib/console";
 import { keep, recall } from "../../lib/keep";
 import { hasWay } from "../../lib/ways";
@@ -44,7 +44,7 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
     ofBMC((key) => facts.data?.facts.find((f) => f.key === key)?.value),
   );
   const kinds = kindsOf(d);
-  const behind = behindHosts(d);
+  const behind = d.bmc_behind_hosts;
   // Behind a jump host, of a maker whose way is not known. Not said before anything is known of the maker.
   const shut = behind && !maker && !!(facts.data || d.observed.manufacturer || d.recorded_manufacturer);
   const can: Go[] = [...kinds.filter((k) => k !== "serial" || !shut), ...(hasWay(d, "bmc") ? (["screen"] as const) : [])];
