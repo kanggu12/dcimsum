@@ -61,10 +61,11 @@ themselves for any width of a window.
 - The menu of what is managed is in four parts, and a page under another begins with the way back to that one.
 - A window is used at any width. The menu gives up its words one at a time, into a list beside **Manage**, and the page
   that is open stays in it; one button for all of it is there only on a phone. Figures, panes and filters stand in as
-  many columns as leave none alone in the last line, and a pane that goes to another place glides there.
+  many columns as leave none alone in the last line, and a pane that is pushed down or up glides there.
 - A window wider than 1680 pixels is filled, up to 3200: the four panes of the overview stand in one row, monitoring has
   its log and a rack its power and its links beside the drawings, and the list of devices has the BMC address, the
   serial number and the operating system.
+- A plan on a phone that lies on its side has the height of the window, beside its tools.
 - Each problem of an imported sheet names its row, `row` in the API.
 - Labels on A4 sheets say how many sheets they take.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
@@ -107,6 +108,11 @@ themselves for any width of a window.
 - Two presses on a word of the menu were two pages to go back through.
 - In a window made narrower than 1024 pixels the overview stayed as wide as it had been and ran out of it, and the cells
   of a device were cut on a phone that was turned.
+- A menu that was open while the window got narrower, or a phone was turned, hung beside the window over a page out of
+  focus.
+- On a tablet the buttons of a device stood between its name and its place in English, a long name was cut after eight
+  letters, and the last button of the power chain was outside its table.
+- The tile of the example data came to the import after the others, and moved them.
 - On a phone the button that saves a sheet was under the keys of the screen, and bars at the foot under its own line.
 - A graphical console whose page was read again in Firefox over a slow line said that it had ended.
 - The racks of the first room could not be told from its floor in the dark theme.
