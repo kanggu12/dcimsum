@@ -33,6 +33,7 @@ cut leaves no gap in the graphs.
 ### Changed
 
 - An access path can begin at a gateway, and has no jump hosts then or those that are reached from there.
+- What the network scan signed in with is given to a device that is added, also where a rule has another one.
 - The sources of power are listed in a seventh of the time for people who see some rooms alone, in a large installation:
   50 ms and not 350 with 20,000 devices in SQLite, 0.2 seconds and not 0.5 in MySQL.
 

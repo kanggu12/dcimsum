@@ -203,7 +203,8 @@ found by its MAC address, in the tables of the switches. A switch that nothing i
 Give a network and dcimsum lists the SSH servers and BMCs that answer there, also behind jump hosts and gateways. With a
 credential picked for it, it signs in once to each and knows the model and the serial, puts a server and its BMC
 together, and says which are recorded already and which moved to another address. The rest are named, given a role and
-added at once, with the height and the weight of their [model](#models).
+added at once, with the height and the weight of their [model](#models) and the credential that signed in. While the
+scan is still to sign in to a machine it cannot be added, as nobody knows yet which BMC is its own.
 
 ## Collection
 

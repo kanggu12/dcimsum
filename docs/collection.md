@@ -241,7 +241,8 @@ The setup asks for one account for all servers and one for all BMCs. More are un
 1. **Credentials** holds the account: a password, a key, a community. It is stored encrypted and never shown again.
 2. **Rules** says which devices it is for: all of them, or those of a role, a tag, a room, a name such as `gpu*`, or a
    network. The rule with the highest priority wins, and its form lists the devices it fits before it is saved.
-3. A device can also have a credential of its own, on its form, over every rule.
+3. A device can also have a credential of its own, over every rule: the one that the [network
+   scan](features.md#network-scan) signed in to it with, unless a rule gives it the same.
 
 Try it on one device before the schedule gets to all of them. On its page, **Test connection** knocks at every port
 without signing in, and **Collect now** reads it. In a terminal:

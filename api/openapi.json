@@ -183,7 +183,7 @@
         "additionalProperties": false,
         "properties": {
           "from": {
-            "description": "rule: a credential rule matches the device. scan: no rule does, and it keeps the one the scan signed in with.",
+            "description": "rule: a credential rule matches the device. scan: it keeps the one that the scan signed in to it with, which no rule gives it.",
             "enum": [
               "rule",
               "scan"
@@ -421,7 +421,7 @@
             ]
           },
           "rules_only": {
-            "description": "Give no device a credential of its own. Without it, one that no rule gives a credential keeps the one the scan signed in to it with, when an admin asks.",
+            "description": "Give no device a credential of its own. Without it, and when an admin asks, each keeps the one that the scan signed in to it with, unless a rule gives it the same.",
             "type": "boolean"
           },
           "status": {

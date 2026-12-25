@@ -38,7 +38,7 @@ type AddRequest struct {
 	Status string     `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
 	Tags   model.Tags `json:"tags,omitempty" nullable:"false" maxItems:"50"`
 	// RulesOnly leaves the credentials to the rules.
-	RulesOnly bool `json:"rules_only" required:"false" doc:"Give no device a credential of its own. Without it, one that no rule gives a credential keeps the one the scan signed in to it with, when an admin asks."`
+	RulesOnly bool `json:"rules_only" required:"false" doc:"Give no device a credential of its own. Without it, and when an admin asks, each keeps the one that the scan signed in to it with, unless a rule gives it the same."`
 	Collect   bool `json:"collect" required:"false" doc:"Collect from the new devices at once. Those whose address an admin has yet to confirm are left out."`
 	DryRun    bool `json:"dry_run" required:"false" doc:"Change nothing, and say what would become of each."`
 }
@@ -66,7 +66,7 @@ type AddProblem struct {
 type AddCredential struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
-	From string `json:"from" enum:"rule,scan" doc:"rule: a credential rule matches the device. scan: no rule does, and it keeps the one the scan signed in with."`
+	From string `json:"from" enum:"rule,scan" doc:"rule: a credential rule matches the device. scan: it keeps the one that the scan signed in to it with, which no rule gives it."`
 }
 
 // AddRow is an item with what becomes of it.
@@ -309,8 +309,9 @@ func (r *AddRow) addresses(known []store.Known) {
 	}
 }
 
-// credentials works out what the device would be signed in to with: what a rule gives it, else
-// the credential the scan got in with, when the device may have one of its own.
+// credentials works out what the device would be signed in to with: the credential the scan got in with, when the device
+// may have one of its own, else what a rule gives it. A rule for every device gave the machines of another site the
+// password of this one, which they had never taken.
 func (r *AddRow) credentials(rules []model.CredentialRule, scan *model.Scan, own bool) {
 	d := &model.Device{DeviceInput: r.in}
 	give := func(purpose string, f *model.ScanFind, used *int64, name string) *AddCredential {
@@ -318,15 +319,17 @@ func (r *AddRow) credentials(rules []model.CredentialRule, scan *model.Scan, own
 			return nil
 		}
 		// In the order of their priority.
+		var given *AddCredential
 		for _, rule := range rules {
 			if rule.Purpose == purpose && store.RuleMatches(rule.CredentialRuleInput, d) {
-				return &AddCredential{ID: rule.CredentialID, Name: rule.CredentialName, From: "rule"}
+				given = &AddCredential{ID: rule.CredentialID, Name: rule.CredentialName, From: "rule"}
+				break
 			}
 		}
-		if own && f.SignIn == model.SignInOK && used != nil {
+		if own && f.SignIn == model.SignInOK && used != nil && (given == nil || given.ID != *used) {
 			return &AddCredential{ID: *used, Name: name, From: "scan"}
 		}
-		return nil
+		return given
 	}
 	r.SSHCredential = give("ssh", r.ssh, scan.SSHCredentialID, scan.SSHCredentialName)
 	r.BMCCredential = give("bmc", r.bmc, scan.BMCCredentialID, scan.BMCCredentialName)
