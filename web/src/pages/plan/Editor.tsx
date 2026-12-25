@@ -614,6 +614,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   useLeaveGuard(
     () => dirty,
     (go, stay) => setHeld({ go, stay }),
+    // A copy of the drawing is kept in this browser, and offered after a new sign-in.
+    { kept: true },
   );
   useEffect(() => {
     if (!dirty) return;
@@ -1561,7 +1563,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     } catch (e) {
       const p = e instanceof ApiError ? e.problem : null;
       if (e instanceof ApiError && e.status === 401) {
-        toast(t("plan.signed_out"), "bad", { action: { label: t("login.submit"), run: () => void askLeave().then((go) => go && qc.setQueryData(["me"], null)) } });
+        toast(t("plan.signed_out"), "bad", { action: { label: t("login.submit"), run: () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null)) } });
         return false;
       }
       // No answer, or one from something in between: whether it was saved is on the plan.

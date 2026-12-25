@@ -213,7 +213,7 @@ function Shell({ me }: { me: S["Me"] }) {
   useLive(qc, true, onConnection);
   // A session that has ended: whatever the page was doing is refused from now on.
   useEffect(() => {
-    const told = () => toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave().then((go) => go && qc.setQueryData(["me"], null)) } });
+    const told = () => toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null)) } });
     window.addEventListener(signedOut, told);
     return () => window.removeEventListener(signedOut, told);
   }, [qc, toast, t]);

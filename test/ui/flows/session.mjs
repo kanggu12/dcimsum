@@ -101,6 +101,41 @@ export default async function (t) {
     await t.check("the password shows with the eye, is covered when sent, and signs in", covered === "password" && shown === "text" && after === "password" && signedIn, `${covered} ${shown} ${after} ${signedIn}`);
   });
 
+  // While a form is on its way to the server the page is not read again without a word: the browser drops both.
+  await t.step("read again while it is saved", async () => {
+    const { page } = await t.open("admin", `/devices/${d.id}`);
+    await page.route("**/api/v1/devices/*?force=false", async (route) => (await sleep(2500), route.continue().catch(() => {})));
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.getByLabel("Asset tag").fill("A-100");
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    let asked = "";
+    page.once("dialog", (x) => ((asked = x.type()), void x.dismiss()));
+    await page.evaluate(() => void setTimeout(() => location.reload(), 0));
+    await t.check("a page read again while its form is saved asks first", await waitFor(() => asked === "beforeunload", 2000), asked);
+    await sheet.waitFor({ state: "detached" });
+    await t.check("and what was typed is saved", (await api.get(`/devices/${d.id}`)).asset_tag === "A-100");
+    // Saved, there is nothing left to ask about.
+    asked = "";
+    await page.reload();
+    await t.check("saved, nothing is asked", asked === "");
+  });
+
+  // A session that ends under a form: the sign-in that takes its place asks for what was typed.
+  await t.step("signed out under a form", async () => {
+    const { page, ctx } = await t.open("admin", `/devices/${d.id}`);
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.getByLabel("Asset tag").fill("A-200");
+    await ctx.clearCookies();
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const box = page.getByRole("alertdialog");
+    await t.check("to sign in again asks before the form goes", await waitFor(() => box.getByRole("button", { name: /Leave/ }).isVisible(), 4000));
+    await box.getByRole("button", { name: /Keep|Stay/ }).click();
+    await t.check("and it stays when that is wanted", (await sheet.getByLabel("Asset tag").inputValue()) === "A-200");
+  });
+
   // The tokens' page leads to what the API can do, and the command it shows works as it stands.
   await t.step("the API reference", async () => {
     const { text } = await api.post("/tokens", { name: "docs", scope: "viewer", expires_days: 30 });
