@@ -39,9 +39,13 @@ export function Knock({ id }: { id: number }) {
   );
 }
 
-// SNMP answers only whom it knows: no answer is what a wrong community gets too, and there is no
-// other way around a jump host. These have words of their own for it.
-const snmpOwn = new Set<string>(["no_answer", "udp_through_jump_host"]);
+// whyOf is why a way did not open. SNMP answers only whom it knows: no answer is what a wrong community gets too, and
+// there is no other protocol to take behind a jump host, so it has words of its own for these. A name is looked up where the gateway runs, which may not know what the server does.
+const whyOf = (c: S["ConnCheck"]) => {
+  const state = c.state as Exclude<S["ConnCheck"]["state"], "open">;
+  if (state === "no_name" && c.gateway) return "knock.why.no_name.gateway";
+  return c.source === "snmp" && (state === "no_answer" || state === "udp_through_jump_host") ? (`knock.why.${state}.snmp` as const) : (`knock.why.${state}` as const);
+};
 
 // Line is one way in: where, whether it opened, and what to make of it when it did not.
 function Line({ c }: { c: S["ConnCheck"] }) {
@@ -63,7 +67,7 @@ function Line({ c }: { c: S["ConnCheck"] }) {
         {c.says && <span className="block break-words text-ink-3">{c.says.replace(/^SSH-[\d.]+-/, "")}</span>}
         {!open && (
           <span className="block text-ink-2">
-            {withCode(t(`knock.why.${c.state as Exclude<S["ConnCheck"]["state"], "open">}${c.source === "snmp" && snmpOwn.has(c.state) ? ".snmp" : ""}`, { hosts: c.via.join(", "), gateway: c.gateway }))}
+            {withCode(t(whyOf(c), { hosts: c.via.join(", "), gateway: c.gateway }))}
           </span>
         )}
         {c.detail && c.state === "jump_host" && <span className="block break-words text-ink-3">{c.detail}</span>}

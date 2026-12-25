@@ -23,7 +23,7 @@ import { KindIcon } from "../components/KindIcon";
 import { Sheet, useToast } from "../components/Layer";
 import { DeviceNodes, NodeWord } from "../components/NodeState";
 import { PowerMenu } from "../components/Power";
-import { ConfirmReach, ReachMark } from "../components/Reach";
+import { ConfirmReach, GatewayMark, ReachMark } from "../components/Reach";
 import { TeamMark, teamQuery, usePlaceFilter, useTeams } from "../components/Teams";
 import { pressed, ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
@@ -82,6 +82,9 @@ export function Devices({ me }: { me: S["Me"] }) {
   const room = Number(get("room")) || 0;
   const team = Number(get("team")) || 0;
   const power = one("power", ["on", "off", "unknown"]);
+  // The way they are reached, by a link from the list of access paths or of gateways.
+  const path = Number(get("access_path")) || 0;
+  const gateway = Number(get("gateway")) || 0;
   const health = one("health", healths);
   const issue = one("issue", codes);
   // What the clusters say: a state, a cluster, or a state in a cluster.
@@ -139,6 +142,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     room: room || undefined,
     ...teamQuery(team),
     power: power || undefined,
+    access_path: path || undefined,
+    gateway: gateway || undefined,
     health: health || undefined,
     issue: issue || undefined,
     cluster: Number(get("cluster")) || undefined,
@@ -203,7 +208,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     const shown = new Set(list.data.items.map((d) => d.id));
     setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
   }, [list.data, list.isPlaceholderData]);
-  const filtered = !!(q || status || kind || room || team || power || health || issue || show || cluster || custom.filters.length);
+  const filtered = !!(q || status || kind || room || team || power || health || issue || show || cluster || path || gateway || custom.filters.length);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
@@ -394,7 +399,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     },
   ];
   // How many of them are set, on the phone's button.
-  const chosen = [status, kind, room || team, power, health || issue, cluster, show].filter(Boolean).length;
+  const chosen = [status, kind, room || team, power, health || issue, cluster, path || gateway, show].filter(Boolean).length;
   const clearFilters = () => {
     setText("");
     // The order and the columns are no filters.
@@ -484,6 +489,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           ))}
         </div>
       </div>
+      {(path > 0 || gateway > 0) && <WayChip path={path} gateway={gateway} onDrop={() => update({ access_path: null, gateway: null })} />}
       <CustomChips list={custom} />
       {filtering && (
         <Sheet
@@ -636,6 +642,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                           {d.drift_count > 0 && <span className="tag tag-warn">{t("devices.drift_tag", { n: d.drift_count })}</span>}
                           {/* On a phone the column that says it in words is not shown. */}
                           {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
+                          <GatewayMark device={d} />
                         </span>
                         {/* On a phone the picked fields stand under the name, one after the other. */}
                         {custom.columns.length > 0 && (
@@ -925,4 +932,25 @@ function Read({ v, unit, at, className }: { v: number | null | undefined; unit: 
 function TimeAgo({ iso }: { iso: string }) {
   const ctx = useT();
   return <>{ago(ctx, iso)}</>;
+}
+
+// WayChip says which access path or gateway the devices of the list go by. There is no filter for it in the row: it
+// comes with a link from where these are.
+function WayChip({ path, gateway, onDrop }: { path: number; gateway: number; onDrop: () => void }) {
+  const { t } = useT();
+  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")), enabled: path > 0 }).data?.items;
+  const gateways = useQuery({ queryKey: ["gateways"], queryFn: () => call(api.GET("/gateways")), enabled: gateway > 0 }).data?.items;
+  const said = path > 0 ? t("devices.by_path", { name: paths?.find((p) => p.id === path)?.name ?? "" }) : t("devices.by_gateway", { name: gateways?.find((g) => g.id === gateway)?.name ?? "" });
+  return (
+    <div className="mb-3 flex">
+      <span className="tag max-w-full gap-1">
+        <span className="truncate" title={said}>
+          {said}
+        </span>
+        <button type="button" className="text-ink-3 hover:text-ink" onClick={onDrop} aria-label={t("devices.by_path.drop")}>
+          <X size={12} />
+        </button>
+      </span>
+    </div>
+  );
 }

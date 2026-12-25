@@ -90,6 +90,7 @@ const actions = [
   "login",
   "logout",
   "password",
+  "token",
   "prefs",
   "revoke",
   "download",

@@ -252,7 +252,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             </ul>
           )}
         </section>
-        <OpenIssues wide={small} failed={d.by_status.failed ?? 0} room={attention.length * 37 + (kindsOfFault.length ? Math.ceil(kindsOfFault.length / 2) * 28 + 17 : 0)} />
+        <OpenIssues me={me} wide={small} failed={d.by_status.failed ?? 0} room={attention.length * 37 + (kindsOfFault.length ? Math.ceil(kindsOfFault.length / 2) * 28 + 17 : 0)} />
 
         <DayOfPower rooms={roomList} racks={rackList} />
 
@@ -483,7 +483,7 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
 // OpenIssues is the faults nobody has said they know of, the worst first: what to do next, without
 // going through the list of devices to it. Beside the other pane it has as many lines as that one
 // leaves room for, in pixels: with fewer its foot was empty while its head said that there are more.
-function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; room: number }) {
+function OpenIssues({ me, wide, failed, room }: { me: S["Me"]; wide: boolean; failed: number; room: number }) {
   const ctx = useT();
   const { t } = ctx;
   const beside = useMatch("(min-width: 1024px)") && !wide;
@@ -534,7 +534,7 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
               {/* The whole row leads to the issue, by a link that lies over it: its ticket, which leads
                   elsewhere, lies over that one and not in it. */}
               <div className={`relative col-span-full -mx-4 grid grid-cols-subgrid items-center px-4 sm:-mx-5 sm:px-5 hover:bg-[var(--hover)] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}>
-                <Link to={issueLink(i)} aria-label={`${ofIssue(i)}, ${faultLine(t, ctx.locale, i)}`} className="absolute inset-0 focus-visible:outline-offset-[-3px]" />
+                <Link to={issueLink(i, me)} aria-label={`${ofIssue(i)}, ${faultLine(t, ctx.locale, i)}`} className="absolute inset-0 focus-visible:outline-offset-[-3px]" />
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
                   {/* A fault of a rack names the rack alone; a device's has its rack beside it. */}

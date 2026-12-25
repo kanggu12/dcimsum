@@ -2,31 +2,64 @@
 export type How = "docker" | "service" | "hand";
 export const hows: How[] = ["docker", "service", "hand"];
 
-export function startGateway(how: How, { server, token, version }: { server: string; token: string; version: string }): string {
+// networksOf reads what was typed as the networks a gateway may go to; null where one of them is none. "private" is a
+// word of the program for the private ones, to have others beside them.
+export function networksOf(typed: string): string[] | null {
+  const all = typed.split(/[\s,]+/).filter(Boolean);
+  return all.every((n) => /^(private|\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-f:]*:[0-9a-f:]*(\/\d{1,3})?)$/i.test(n)) ? all : null;
+}
+
+// serverOf is an address of dcimsum as the program takes it, or null: it goes into a line of a shell as it is.
+export function serverOf(typed: string): string | null {
+  const s = typed.trim().replace(/\/+$/, "");
+  return /^https?:\/\/[\w.:[\]~%/-]+$/i.test(s) && URL.canParse(s) ? s : null;
+}
+
+// onlyHere is whether an address leads another machine to itself and not to this server.
+export const onlyHere = (server: string) => URL.canParse(server) && /^(localhost|.*\.localhost|127\.[\d.]+|\[::1\])$/i.test(new URL(server).hostname);
+
+type Start = { server: string; token: string; version: string; networks?: string[]; again?: boolean };
+
+// startGateway is that command. With again there is one already, whose container has the name.
+export function startGateway(how: How, { server, token, version, networks = [], again }: Start): string {
   // A build of somebody's own has no release: the newest one is as near as it gets.
   const released = /^v?(\d+\.\d+\.\d+)$/.exec(version)?.[1];
   // Without TLS the gateway refuses to begin, unless it is told that this is meant.
-  const to = `--server ${server}${server.startsWith("https://") ? "" : " --insecure"}`;
+  const to = [`--server ${/[[~]/.test(server) ? `'${server}'` : server}`, !/^https:/i.test(server) && "--insecure", ...networks.map((n) => `--allow ${n}`)].filter(Boolean).join(" ");
   const file = `(umask 077; echo ${token} > gateway.token)`;
+  const install = released && `curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v${released}/dcimsum-${released}-linux-installer.sh | sudo sh`;
+  // One command of them all: while sudo asks for a password, a terminal takes the lines after it for the password.
+  const one = (...lines: string[]) => [install ? [] : ["# dcimsum: https://github.com/kanggu12/dcimsum/releases/latest"], [...(install ? [install] : []), ...lines].join(" && \\\n  ")].flat().join("\n");
   switch (how) {
     case "docker":
       return [
-        "docker run -d --name dcimsum-gateway --restart unless-stopped",
-        `-e DCIMSUM_GATEWAY_TOKEN=${token}`,
-        "-v dcimsum-gateway:/data",
-        `ghcr.io/kanggu12/dcimsum:${released ?? "latest"}`,
-        `gateway ${to}`,
-      ].join(" \\\n  ");
+        ...(again ? ["docker rm -f dcimsum-gateway\n"] : []),
+        [
+          "docker run -d --name dcimsum-gateway --restart unless-stopped",
+          // The name of the machine and not a number of the container, which would be another one each time.
+          '--hostname "$(hostname)"',
+          `-e DCIMSUM_GATEWAY_TOKEN=${token}`,
+          "-v dcimsum-gateway:/data",
+          `ghcr.io/kanggu12/dcimsum:${released ?? "latest"}`,
+          `gateway ${to}`,
+        ].join(" \\\n  "),
+      ].join("");
     case "service":
-      return [
-        released ? `curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v${released}/dcimsum-${released}-linux-installer.sh | sudo sh` : "# dcimsum: https://github.com/kanggu12/dcimsum/releases/latest",
-        file,
-        `sudo dcimsum gateway install ${to} --token-file gateway.token`,
-      ].join("\n");
+      // By its whole path: the sudo of Red Hat does not look in /usr/local/bin.
+      return one(file, `sudo /usr/local/bin/dcimsum gateway install ${to} --token-file gateway.token`, "rm gateway.token");
     case "hand":
-      return [file, `dcimsum gateway ${to} --token-file gateway.token`].join("\n");
+      return one(file, `/usr/local/bin/dcimsum gateway ${to} --token-file gateway.token`);
   }
 }
+
+// Where the program says why it does not connect. By hand it says so in the terminal it was started in.
+export const gatewayLog: Record<How, string> = { docker: "docker logs dcimsum-gateway", service: "sudo journalctl -u dcimsum-gateway", hand: "" };
+
+// privateNetworks are those that a gateway goes to when none is named.
+const privateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
+
+// namedOf is what was named with --allow of a gateway that goes to these: nothing for the private ones alone.
+export const namedOf = (networks: string[]) => (networks.length === privateNetworks.length && privateNetworks.every((n) => networks.includes(n)) ? "" : networks.join(", "));
 
 // The way that a key or certificate was seen on, with the gateway by its name: the server keeps it by its id.
 export const wayOf = (k: { via: string; gateway: string }) => (k.gateway ? k.via.replace(/^gateway#\d+/, () => k.gateway) : k.via);

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { ago, useT } from "../i18n";
+import { everywhere } from "../lib/where";
 import { ProblemLine } from "./Bits";
 import { Dialog, useToast } from "./Layer";
 
@@ -32,12 +33,29 @@ export function ReachMark({ iconOnly = false, className = "" }: { iconOnly?: boo
   );
 }
 
-// GatewayNote says that nothing is read of a device because the gateway on the way to it is not connected, in place of
-// readings that only get older. Not where people had its collection turned off anyway.
-export function GatewayNote({ device: d }: { device: S["Device"] }) {
+// awayOf are the gateways on the way to a device that are not connected. None where people had its collection turned off:
+// nothing would come in anyway.
+const awayOf = (d: S["Device"]) => (d.collect_enabled ? d.gateways.filter((g) => !g.linked) : []);
+
+// GatewayMark is the sign of one in a list, where the device looks as it did when it was last read.
+export function GatewayMark({ device: d, className = "" }: { device: S["Device"]; className?: string }) {
+  const { t } = useT();
+  const away = awayOf(d);
+  if (!away.length) return null;
+  const said = away.map((g) => t("gateway.mark", { name: g.name })).join(", ");
+  return (
+    <span className={`inline-flex flex-none text-bad ${className}`} role="img" aria-label={said} title={said}>
+      <Router size={14} aria-hidden />
+    </span>
+  );
+}
+
+// GatewayNote says that nothing comes in of a device because the gateway on the way to it is not connected, in place of
+// readings that only get older. What the gateway itself reads meanwhile comes once it is back.
+export function GatewayNote({ device: d, me }: { device: S["Device"]; me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
-  const away = d.collect_enabled ? d.gateways.filter((g) => !g.linked) : [];
+  const away = awayOf(d);
   if (!away.length) return null;
   return (
     <div className="panel mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:px-5 sm:py-[18px]" role="status">
@@ -49,9 +67,11 @@ export function GatewayNote({ device: d }: { device: S["Device"] }) {
           </p>
         ))}
       </div>
-      <Link className="btn" to="/access/gateways">
-        {t("gateway.note.open")}
-      </Link>
+      {everywhere(me, "operator") && (
+        <Link className="btn" to="/access/gateways">
+          {t("gateway.note.open")}
+        </Link>
+      )}
     </div>
   );
 }
@@ -206,7 +226,8 @@ export function ConfirmReach({ devices, onClose, onDone }: { devices: S["Device"
 }
 
 // Addresses are where collection would go: the host address and port, the BMC address and where
-// SNMP is asked, each with the jump hosts in front of it. SNMP goes through none.
+// SNMP is asked, each with the way to it. SNMP goes the way of the host address: the same private address is another
+// machine behind another gateway, and the community goes there.
 function Addresses({ device: d }: { device: S["Device"] }) {
   const { t } = useT();
   const bmc = d.bmc_protocol !== "none" && d.bmc_address;
@@ -240,6 +261,7 @@ function Addresses({ device: d }: { device: S["Device"] }) {
           <dt className="text-ink-3">SNMP</dt>
           <dd className="[overflow-wrap:anywhere]">
             <span className="mono">{snmp}</span>
+            {via(d.access_path_name)}
           </dd>
         </>
       )}

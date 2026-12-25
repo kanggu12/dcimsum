@@ -1,4 +1,4 @@
-// What several devices are given at once: a role, a team, tags, a warranty, fields of one's own. What is left alone here
+// What several devices are given at once: a role, a team, the way they are reached, tags, a warranty, fields of one's own. What is left alone here
 // stays as it is on each of them, and all of it is saved with one press, on all of them or none.
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -25,17 +25,24 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }).data?.items ?? [];
   const [role, setRole] = useState(AS_IS);
   const [team, setTeam] = useState(AS_IS);
+  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) }).data?.items ?? [];
+  const [path, setPath] = useState(AS_IS);
+  const [bmcPath, setBmcPath] = useState(AS_IS);
   const [warranty, setWarranty] = useState("");
   const [add, setAdd] = useState<string[]>([]);
   const [remove, setRemove] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [values, setValues] = useState<Values>({});
+  // A path of 0 is none: they are reached straight.
+  const pathOptions = [{ value: AS_IS, label: t("devices.change.as_is") }, { value: 0, label: t("device.direct"), rule: true }, ...paths.map((p) => ({ value: p.id, label: p.name, text: p.name, hint: p.gateway_name && p.gateway_name !== p.name ? p.gateway_name : undefined }))];
   const has = [...new Set(devices.flatMap((d) => d.tags ?? []))].sort();
   const mine = picked.map((k) => fields.find((f) => f.key === k)).filter((f): f is CustomField => !!f);
   const given = valuesOf(mine, values);
   const set: S["BulkSet"] = {
     ...(role !== AS_IS ? { role_id: role } : {}),
     ...(team !== AS_IS ? { team_id: team } : {}),
+    ...(path !== AS_IS ? { access_path_id: path } : {}),
+    ...(bmcPath !== AS_IS ? { bmc_access_path_id: bmcPath } : {}),
     ...(warranty ? { warranty_ends: warranty } : {}),
     ...(add.length ? { tags_add: add } : {}),
     ...(remove.length ? { tags_remove: remove } : {}),
@@ -78,6 +85,13 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
             {(id) => <DateField id={id} value={warranty} onChange={setWarranty} invalid={!!fe("warranty_ends")} />}
           </Field>
         </div>
+        {/* A gateway or a jump host that is new is that of many devices. */}
+        {paths.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label={t("device.access_path")}>{(id) => <Combo<number> id={id} value={path} onChange={setPath} options={pathOptions} />}</Field>
+            {devices.some((d) => d.bmc_address) && <Field label={t("device.bmc_access_path")}>{(id) => <Combo<number> id={id} value={bmcPath} onChange={setBmcPath} options={pathOptions} />}</Field>}
+          </div>
+        )}
         <div className={`grid grid-cols-1 gap-4 ${has.length ? "sm:grid-cols-2" : ""}`}>
           <Field label={t("rack.tags.add")}>{(id) => <TagInput id={id} value={add} onChange={setAdd} />}</Field>
           {has.length > 0 && (

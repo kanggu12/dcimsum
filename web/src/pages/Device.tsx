@@ -337,7 +337,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
         {/* A device whose connection waits for an admin says so over the tabs, so that each tab
             has it: collection sends it nothing until then. */}
         <ReachNote device={d} admin={can(me, "admin")} />
-        <GatewayNote device={d} />
+        <GatewayNote device={d} me={me} />
       </div>
 
       {/* On a phone the tabs are two rows of four, each row on its own line: in one row they do

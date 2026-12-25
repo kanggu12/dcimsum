@@ -16,20 +16,23 @@ import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ago, formatTime, useT } from "../../i18n";
 import { base } from "../../lib/base";
-import { hows, startGateway, type How } from "../../lib/gateway";
+import { gatewayLog, hows, namedOf, networksOf, onlyHere, serverOf, startGateway, type How } from "../../lib/gateway";
 import type { ListQ } from "./Credentials";
 
 type Gateway = S["Gateway"];
 
 // Whether one is there: that one is away matters where devices are reached through it.
 export const gatewayState = (g: Pick<Gateway, "linked" | "lost_at">) => (g.linked ? "linked" : g.lost_at ? "lost" : "never");
+// Those that are away come first, as they are what one looks for among many; then by name, as the server has them.
+const rank = (g: Gateway) => (g.linked ? 2 : g.devices > 0 ? 0 : 1);
 const dotOf = (g: Gateway) => (g.linked ? "dot-ok" : g.devices > 0 ? "dot-bad" : "");
 
 function State({ g }: { g: Gateway }) {
   const ctx = useT();
   const { t } = ctx;
   const at = g.linked ? g.linked_at : g.lost_at;
-  const why = !g.linked && g.lost_why ? t(`issue.gateway.offline.${g.lost_why}`) : "";
+  // That the connection was lost is what the state says already.
+  const why = !g.linked && g.lost_why && g.lost_why !== "broken" ? t(`issue.gateway.offline.${g.lost_why}`) : "";
   return (
     <span className="flex items-baseline gap-2">
       <span className={`dot ${dotOf(g)} relative -top-px`} />
@@ -46,9 +49,12 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
   const { t } = useT();
   const [open, setOpen] = useState<number | null>(null);
   const admin = can(me, "admin");
-  const items = list.data?.items ?? [];
+  const items = useMemo(() => [...(list.data?.items ?? [])].sort((a, b) => rank(a) - rank(b)), [list.data]);
+  const release = useInfo().data?.version;
   const arrive = useArrive(!!list.data);
   const editing = items.find((g) => g.id === open);
+  // An operator reads what an admin changes: which release one runs, and where it goes.
+  const opens = (g: Gateway) => ({ onClick: () => setOpen(g.id), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && e.target === e.currentTarget && setOpen(g.id) });
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
@@ -68,22 +74,40 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
             <tbody className={arrive}>
               {!list.data && <SkeletonRows rows={2} cols={["", "", "hidden md:table-cell", "hidden lg:table-cell", "num", "num hidden sm:table-cell"]} />}
               {items.map((g) => (
-                <tr key={g.id} onClick={admin ? () => setOpen(g.id) : undefined} tabIndex={admin ? 0 : undefined} onKeyDown={admin ? (e) => e.key === "Enter" && e.target === e.currentTarget && setOpen(g.id) : undefined}>
-                  <td className="font-medium" title={g.description || undefined}>
-                    {g.name}
+                <tr key={g.id} {...opens(g)}>
+                  {/* A long name goes on under itself: the state beside it is what the list is for. */}
+                  <td className="!whitespace-normal font-medium max-sm:py-2.5" title={g.description || undefined}>
+                    <span className="block min-w-[72px] max-w-[320px] [overflow-wrap:anywhere]">{g.name}</span>
                   </td>
                   <td className="max-sm:py-2.5">
-                    <State g={g} />
+                    <span className="flex items-baseline gap-2.5">
+                      <State g={g} />
+                      {/* Every one of another release is to be updated, and here is where they all are. */}
+                      {g.linked && g.reads_not === "other_version" && (
+                        <span className="tag tag-warn mono max-sm:hidden" title={t("gateways.reads.other", { gateway: g.program, server: release ?? "" })}>
+                          {g.program}
+                        </span>
+                      )}
+                    </span>
                   </td>
                   <td className="hidden md:table-cell">
-                    {g.host && <span className="mr-2">{g.host}</span>}
-                    <span className="mono text-ink-3">{g.address}</span>
+                    <span className="flex max-w-[300px] items-baseline gap-2">
+                      {g.host && (
+                        <span className="min-w-0 truncate" title={g.host.length > 20 ? g.host : undefined}>
+                          {g.host}
+                        </span>
+                      )}
+                      <span className="mono text-ink-3">{g.address}</span>
+                      {g.programs.length > 1 && <span className="text-ink-3">+{g.programs.length - 1}</span>}
+                    </span>
                   </td>
                   <td className="mono hidden lg:table-cell" title={g.networks.length > 2 ? g.networks.join("\n") : undefined}>
                     {g.networks.slice(0, 2).join(", ")}
                     {g.networks.length > 2 && <span className="text-ink-3"> +{g.networks.length - 2}</span>}
                   </td>
-                  <td className="num mono">{g.devices || <span className="text-ink-3">0</span>}</td>
+                  <td className="num mono">
+                    <Devices n={g.devices} by={`gateway=${g.id}`} />
+                  </td>
                   <td className="num mono hidden sm:table-cell">{g.connections || <span className="text-ink-3">0</span>}</td>
                 </tr>
               ))}
@@ -109,8 +133,18 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
         </div>
       </div>
       {adding && <AddGateway names={items.map((g) => g.name)} onClose={onAdded} />}
-      {editing && !adding && <GatewayForm key={editing.id} gateway={editing} onClose={() => setOpen(null)} />}
+      {editing && !adding && (admin ? <GatewayForm key={editing.id} gateway={editing} onClose={() => setOpen(null)} /> : <GatewaySheet key={editing.id} gateway={editing} onClose={() => setOpen(null)} />)}
     </>
+  );
+}
+
+// Devices is how many go by a gateway or a path, which leads to them.
+export function Devices({ n, by }: { n: number; by: string }) {
+  if (!n) return <span className="text-ink-3">0</span>;
+  return (
+    <Link to={`/devices?${by}`} className="hover:underline" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      {n}
+    </Link>
   );
 }
 
@@ -135,7 +169,8 @@ function GatewayFields({ f, set, fe, fresh }: { f: Form; set: (v: Partial<Form>)
   );
 }
 
-type Made = { gateway: Gateway; token: string; path?: S["AccessPath"] };
+// again is of a token made anew, for a gateway that is there already.
+type Made = { gateway: Gateway; token: string; path?: S["AccessPath"]; again?: boolean };
 
 // AddGateway makes the gateway, its token and the path that begins at it, and goes on with how it is started.
 function AddGateway({ names, onClose }: { names: string[]; onClose: () => void }) {
@@ -195,17 +230,31 @@ async function pathThrough(g: Gateway): Promise<S["AccessPath"]> {
 }
 
 // StartSheet has the command that starts a gateway, with its token, and waits for it with whoever runs that.
-function StartSheet({ made: { gateway, token, path }, onClose }: { made: Made; onClose: () => void }) {
+function StartSheet({ made: { gateway, token, path, again }, onClose }: { made: Made; onClose: () => void }) {
   const { t } = useT();
   const info = useInfo().data;
   const [how, setHow] = useState<How>("docker");
+  // What people open is not always what another network reaches: somebody at the server itself has localhost here.
+  const [typed, setTyped] = useState<string | null>(null);
+  const address = typed ?? (info?.public_url || window.location.origin + base);
+  const server = serverOf(address);
+  // One that was held to some networks is not let into all of them by a new token.
+  const [to, setTo] = useState(() => (again ? namedOf(gateway.networks) : ""));
+  const networks = networksOf(to);
+  const [leaving, setLeaving] = useState(false);
   const now = useQuery({ queryKey: ["gateways"], queryFn: () => call(api.GET("/gateways")), refetchInterval: 5000 }).data?.items.find((g) => g.id === gateway.id);
-  const text = startGateway(how, { server: window.location.origin + base, token, version: info?.version ?? "" });
+  const text = startGateway(how, { server: server ?? "https://dcimsum.example.com", token, version: info?.version ?? "", networks: networks ?? [], again });
+  const log = gatewayLog[how];
   return (
     <Sheet
       still
       title={t("gateways.start", { name: gateway.name })}
       onClose={onClose}
+      // The token is seen this once, so Escape does not take it away; the button under it does, which says that one is done.
+      hold={() => {
+        if (!now?.linked) setLeaving(true);
+        return !now?.linked;
+      }}
       width={680}
       footer={
         <>
@@ -217,11 +266,16 @@ function StartSheet({ made: { gateway, token, path }, onClose }: { made: Made; o
       }
     >
       <FormSection>
+        <p className="col-span-2 text-ink-2">{t("gateways.start.body")}</p>
+        <Field label={t("gateways.start.server")} error={server === null ? t("gateways.start.server.bad") : onlyHere(server) ? t("gateways.start.server.here") : undefined} className="col-span-2 sm:col-span-1">
+          {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={address} onChange={(e) => setTyped(e.target.value)} aria-invalid={server === null || onlyHere(server)} />}
+        </Field>
+        <Field label={t("gateways.start.networks")} optional hint={t("gateways.start.networks.hint")} error={networks === null ? t("gateways.start.networks.bad") : undefined} className="col-span-2 sm:col-span-1">
+          {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" placeholder="10.40.0.0/16" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={networks === null} />}
+        </Field>
         <div className="col-span-2 flex flex-col gap-3">
-          <p className="text-ink-2">{t("gateways.start.body")}</p>
           <Segmented label={t("gateways.start.how")} value={how} onChange={setHow} options={hows.map((v) => ({ value: v, label: t(`gateways.start.${v}`) }))} />
           <CodeBlock key={how} lines text={text} />
-          <p className="hint">{withCode(t("gateways.start.allow"))}</p>
         </div>
       </FormSection>
       <FormSection>
@@ -231,7 +285,7 @@ function StartSheet({ made: { gateway, token, path }, onClose }: { made: Made; o
             <span className="font-medium">{t(now?.linked ? "gateways.state.linked" : "gateways.start.waiting")}</span>
             {now?.linked && <span className="min-w-0 truncate text-ink-3">{[now.host, now.address].filter(Boolean).join(", ")}</span>}
           </span>
-          {now?.linked && path && <span className="text-ink-2">{t("gateways.start.path", { path: path.name })}</span>}
+          {now?.linked ? path && <span className="text-ink-2">{t("gateways.start.path", { path: path.name })}</span> : <span className="text-ink-2">{withCode(log ? t("gateways.start.log", { log }) : t("gateways.start.log.hand"))}</span>}
         </div>
         {now?.linked && path && (
           <Link className="btn col-span-2 justify-self-start" to={`/devices/find?path=${path.id}`} onClick={onClose}>
@@ -239,6 +293,7 @@ function StartSheet({ made: { gateway, token, path }, onClose }: { made: Made; o
           </Link>
         )}
       </FormSection>
+      {leaving && <Confirm title={t("gateways.start.leave")} body={t("gateways.start.leave.body")} action={t("action.close")} danger={false} onClose={() => setLeaving(false)} onConfirm={async () => onClose()} />}
     </Sheet>
   );
 }
@@ -257,31 +312,11 @@ function Programs({ g }: { g: Gateway }) {
   );
 }
 
-function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () => void }) {
+// Facts are what is known of a gateway: whether it is there, from where, and what goes through it.
+function Facts({ g }: { g: Gateway }) {
   const ctx = useT();
   const { t } = ctx;
-  const qc = useQueryClient();
-  const toast = useToast();
   const info = useInfo().data;
-  // What it began with: the list is read again while the sheet is open, as its state goes on.
-  const [first] = useState(g);
-  const start = useMemo(() => shape(first), [first]);
-  const [f, setF] = useState(start);
-  const [asking, setAsking] = useState<"delete" | "token" | null>(null);
-  const [made, setMade] = useState<Made | null>(null);
-  const again = () => void qc.invalidateQueries({ queryKey: ["gateways"] });
-  const state = useSave({
-    version: first.version,
-    form: { start, value: f, set: setF, from: (v: Gateway) => shape(v) },
-    run: (version, f) => call(api.PUT("/gateways/{id}", { params: { path: { id: g.id } }, body: { ...f, name: f.name.trim(), description: f.description.trim() }, headers: ifMatch(version) })),
-    done: () => {
-      toast(t("gateways.saved"));
-      for (const k of ["gateways", "access-paths"]) void qc.invalidateQueries({ queryKey: [k] });
-      onClose();
-    },
-    words: (field, code) => (field === "name" && code === "taken" ? t("access.error.name_taken") : undefined),
-  });
-  if (made) return <StartSheet made={made} onClose={onClose} />;
   const facts: [string, React.ReactNode][] = [
     [t("access.col.state"), <State key="s" g={g} />],
     // With more than one: where each is, and where it goes when that is another place than the first one does.
@@ -303,6 +338,54 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
     [t("gateways.late"), g.waiting > 0 ? t("gateways.late.waiting", { n: g.waiting, at: formatTime(ctx, g.waiting_from) }) : g.handed_over > 0 && t("gateways.late.done", { n: g.handed_over, at: ago(ctx, g.handed_at) })],
   ];
   return (
+    <dl className="col-span-2 grid grid-cols-[132px_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+      {facts
+        .filter(([, v]) => v)
+        .map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-ink-3">{k}</dt>
+            <dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+// GatewaySheet is a gateway for whoever may not change it.
+function GatewaySheet({ gateway: g, onClose }: { gateway: Gateway; onClose: () => void }) {
+  return (
+    <Sheet title={g.name} subtitle={g.description || undefined} onClose={onClose} width={560}>
+      <FormSection>
+        <Facts g={g} />
+      </FormSection>
+    </Sheet>
+  );
+}
+
+function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () => void }) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  // What it began with: the list is read again while the sheet is open, as its state goes on.
+  const [first] = useState(g);
+  const start = useMemo(() => shape(first), [first]);
+  const [f, setF] = useState(start);
+  const [asking, setAsking] = useState<"delete" | "token" | null>(null);
+  const [made, setMade] = useState<Made | null>(null);
+  const again = () => void qc.invalidateQueries({ queryKey: ["gateways"] });
+  const state = useSave({
+    version: first.version,
+    form: { start, value: f, set: setF, from: (v: Gateway) => shape(v) },
+    run: (version, f) => call(api.PUT("/gateways/{id}", { params: { path: { id: g.id } }, body: { ...f, name: f.name.trim(), description: f.description.trim() }, headers: ifMatch(version) })),
+    done: () => {
+      toast(t("gateways.saved"));
+      for (const k of ["gateways", "access-paths"]) void qc.invalidateQueries({ queryKey: [k] });
+      onClose();
+    },
+    words: (field, code) => (field === "name" && code === "taken" ? t("access.error.name_taken") : undefined),
+  });
+  if (made) return <StartSheet made={made} onClose={onClose} />;
+  return (
     <EditSheet
       title={first.name}
       onClose={onClose}
@@ -317,16 +400,7 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
       }
     >
       <FormSection>
-        <dl className="col-span-2 grid grid-cols-[132px_minmax(0,1fr)] gap-x-4 gap-y-2.5">
-          {facts
-            .filter(([, v]) => v)
-            .map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-ink-3">{k}</dt>
-                <dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd>
-              </div>
-            ))}
-        </dl>
+        <Facts g={g} />
         <button type="button" className="btn col-span-2 justify-self-start" onClick={() => (g.has_token ? setAsking("token") : void renew())}>
           <KeyRound size={14} /> {t(g.has_token ? "gateways.token.again" : "gateways.token.make")}
         </button>
@@ -358,6 +432,6 @@ function GatewayForm({ gateway: g, onClose }: { gateway: Gateway; onClose: () =>
     const { token } = await call(api.POST("/gateways/{id}/token", { params: { path: { id: g.id } } }));
     again();
     setAsking(null);
-    setMade({ gateway: g, token });
+    setMade({ gateway: g, token, again: g.has_token });
   }
 }

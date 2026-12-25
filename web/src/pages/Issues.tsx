@@ -256,12 +256,12 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden sm:table-cell">
                         {/* A fault of a rack, such as a check due, has the rack where a device stands, and one of the
                             installation dcimsum. */}
-                        <Link to={placePath(i)} className={`font-medium hover:underline ${!i.device_id && i.rack_id ? "mono" : ""}`}>
+                        <Led to={placePath(i, me)} className={`font-medium ${!i.device_id && i.rack_id ? "mono" : ""}`}>
                           {ofIssue(i)}
-                        </Link>
+                        </Led>
                       </td>
                       <td className="!whitespace-normal">
-                        <Link to={issueLink(i)} className={`flex min-w-[150px] items-center gap-2.5 py-[7px] hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
+                        <Led to={issueLink(i, me)} className={`flex min-w-[150px] items-center gap-2.5 py-[7px] ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
                           <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             {/* On a phone the device heads its fault: as a column of its own, it
@@ -276,7 +276,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                               <span>{ago(ctx, i.opened_at)}</span>
                             </span>
                           </span>
-                        </Link>
+                        </Led>
                         {/* Beside the link and not in it: it leads elsewhere. */}
                         <Tickets list={i.tickets} className="ml-[18px] pb-2 text-xs lg:!hidden" />
                       </td>
@@ -422,5 +422,15 @@ function SpanBar({ issue: i, now, axis }: { issue: S["Issue"]; now: number; axis
       <span className="absolute top-[7px] h-1 min-w-[3px]" style={{ left: `${whole.left * 100}%`, width: `${whole.width * 100}%`, background: colour, opacity: 0.55 }} />
       <span className="absolute top-[4px] h-2.5 min-w-[3px]" style={{ left: `min(${loud.left * 100}%, calc(100% - 3px))`, width: `${loud.width * 100}%`, background: colour, ...(loud.cut ? { maskImage: "linear-gradient(to right, transparent, black 18px)" } : {}) }} />
     </span>
+  );
+}
+
+// Led is a link, or words alone where an issue leads no further than this page.
+function Led({ to, className, children }: { to: string; className: string; children: React.ReactNode }) {
+  if (to === "/issues") return <span className={className}>{children}</span>;
+  return (
+    <Link to={to} className={`hover:underline ${className}`}>
+      {children}
+    </Link>
   );
 }

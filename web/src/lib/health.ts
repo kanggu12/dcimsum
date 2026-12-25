@@ -5,6 +5,7 @@ import type { S } from "../api/client";
 import type { Locale } from "../i18n";
 import { withUnit, type Translate } from "./facts";
 import { aroundIssue } from "./range";
+import { everywhere } from "./where";
 
 export type Health = S["Device"]["health"];
 // An issue as a device carries it, or as the list of all of them does.
@@ -51,9 +52,19 @@ type Placed = Pick<S["Issue"], "device_id" | "device_name" | "rack_id" | "rack_n
 // ofIssue is the name of what an issue is of: a device, a rack, a room, or dcimsum itself.
 export const ofIssue = (i: Pick<Placed, "device_name" | "rack_name" | "room_name">): string => i.device_name || i.rack_name || i.room_name || "dcimsum";
 
+// The pages of these that not everybody has, and who does: for the others an issue leads no further than the list of them.
+const sitePages: [string, (me: S["Me"]) => boolean][] = [
+  ["/access", (me) => everywhere(me, "operator")], ["/import", (me) => everywhere(me, "operator")], ["/alerts", (me) => everywhere(me, "operator")], ["/settings", (me) => me.role === "admin"],
+];
+const sitePath = (code: string, me: S["Me"]): string => {
+  const path = sitePaths[code] ?? "/issues";
+  const page = sitePages.find(([p]) => path === p || path.startsWith(`${p}/`));
+  return page && !page[1](me) ? "/issues" : path;
+};
+
 // placePath leads to that, and issueLink to where the issue itself is seen.
-export const placePath = (i: Placed): string => (i.device_id ? `/devices/${i.device_id}` : i.rack_id ? `/racks/${i.rack_id}` : (sitePaths[i.code] ?? "/issues"));
-export const issueLink = (i: Placed): string => (i.device_id ? issuePath(i.device_id, i) : placePath(i));
+export const placePath = (i: Placed, me: S["Me"]): string => (i.device_id ? `/devices/${i.device_id}` : i.rack_id ? `/racks/${i.rack_id}` : sitePath(i.code, me));
+export const issueLink = (i: Placed, me: S["Me"]): string => (i.device_id ? issuePath(i.device_id, i) : placePath(i, me));
 
 // The tab of a device that shows what a fault is about. What a cluster says of it stands on the first,
 // and so do the days of its warranty and of its model.

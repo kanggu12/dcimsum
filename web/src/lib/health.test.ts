@@ -79,13 +79,17 @@ describe("faults in words", () => {
 
 // An issue of no device leads to where something is done about it, and says what it is of.
 describe("issues of racks, rooms and dcimsum itself", () => {
+  const who = (role: string) => ({ role, where: { everywhere: role, rooms: [], teams: [] } }) as unknown as Parameters<typeof issueLink>[1];
+  const [admin, viewer] = [who("admin"), who("viewer")];
   const of = (i: object) => ({ device_id: 0, device_name: "", rack_id: null, rack_name: "", room_name: "", subject: "", detail: "", ...i }) as Parameters<typeof issueLink>[0];
   it("lead to their page", () => {
-    expect(issueLink(of({ code: "backup.failed" }))).toBe("/settings");
-    expect(issueLink(of({ code: "power.over", room_name: "Hall A" }))).toBe("/power");
-    expect(issueLink(of({ code: "rack.power_over", rack_id: 3, rack_name: "A01" }))).toBe("/racks/3");
-    expect(issueLink(of({ code: "power.over", device_id: 5, device_name: "pdu-a", subject: "pdu-a" }))).toBe("/devices/5/hardware#feeds");
-    for (const c of siteCodes) expect(issueLink(of({ code: c })), c).not.toBe("/issues");
+    expect(issueLink(of({ code: "backup.failed" }), admin)).toBe("/settings");
+    expect(issueLink(of({ code: "power.over", room_name: "Hall A" }), viewer)).toBe("/power");
+    expect(issueLink(of({ code: "rack.power_over", rack_id: 3, rack_name: "A01" }), viewer)).toBe("/racks/3");
+    expect(issueLink(of({ code: "power.over", device_id: 5, device_name: "pdu-a", subject: "pdu-a" }), viewer)).toBe("/devices/5/hardware#feeds");
+    for (const c of siteCodes) expect(issueLink(of({ code: c }), admin), c).not.toBe("/issues");
+    // A page that somebody does not have sent them to the front page without a word.
+    for (const c of ["gateway.offline", "secret.old", "netbox.failed", "alert.failed", "backup.failed"]) expect(issueLink(of({ code: c }), viewer), c).toBe("/issues");
   });
   it("are of something", () => {
     expect([of({}), of({ room_name: "Hall A" }), of({ room_name: "Hall A", rack_name: "A01" }), of({ device_name: "cn1", rack_name: "A01" })].map(ofIssue)).toEqual(["dcimsum", "Hall A", "A01", "cn1"]);

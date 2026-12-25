@@ -13,6 +13,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { kindsFor, type ListQ } from "./Credentials";
+import { Devices } from "./Gateways";
 
 type Path = S["AccessPath"];
 const MAX_HOPS = 8;
@@ -61,13 +62,15 @@ export function Paths({
                   className={admin ? "cursor-default" : ""}
                   onClick={admin ? () => setEditing(p) : undefined}
                   tabIndex={admin ? 0 : undefined}
-                  onKeyDown={admin ? (e) => e.key === "Enter" && setEditing(p) : undefined}
+                  onKeyDown={admin ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(p) : undefined}
                 >
                   <td className="font-medium">{p.name}</td>
                   <td>
                     <Chain gateway={p.gateway_name} hops={p.hops} />
                   </td>
-                  <td className="num mono">{p.devices || <span className="text-ink-3">0</span>}</td>
+                  <td className="num mono">
+                    <Devices n={p.devices} by={`access_path=${p.id}`} />
+                  </td>
                 </tr>
               ))}
             </tbody>
