@@ -339,12 +339,13 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "name_twice: two of the items would have the name. recorded: a device is this machine already. gone: the last scan did not find it. failed: the detail says why.",
+            "description": "name_twice: two of the items would have the name. recorded: a device is this machine already. pending: the scan is still to sign in to it, or to what may be its other side. gone: the last scan did not find it. failed: the detail says why.",
             "enum": [
               "name_taken",
               "name_twice",
               "address_taken",
               "recorded",
+              "pending",
               "gone",
               "failed"
             ],
@@ -11488,6 +11489,10 @@
             "description": "What it would be called by its own hostname, its name in DNS or, with neither, its address.",
             "type": "string"
           },
+          "pending": {
+            "description": "The scan is still to sign in to it, or to what may be the other side of it. A new machine is recorded once that is over, or the scan was stopped.",
+            "type": "boolean"
+          },
           "serial": {
             "type": "string"
           },
@@ -11526,6 +11531,7 @@
           "state",
           "by",
           "changes",
+          "pending",
           "twins"
         ],
         "type": "object"

@@ -38,6 +38,8 @@ cut leaves no gap in the graphs.
 
 ### Fixed
 
+- Two servers that were added while the network scan was still to sign in to them became four devices, each named by an
+  address.
 - A connection test gives how long each answer took, which was always 0 ms.
 - A device is read as soon as an admin has confirmed how it is reached. It waited for the next full reading, hours
   later.

@@ -99,6 +99,10 @@ async function flow(t, api, server) {
     await page.getByLabel("BMCs").click();
     await page.getByRole("option", { name: "Sign in with bmc password" }).click();
     await page.getByRole("button", { name: "Scan", exact: true }).click();
+    // The two sides of a machine are two machines until both are signed in to: added now they would stay so.
+    await waitFor(async () => (await rows(page)) >= 2, 15_000);
+    const early = await page.locator("table tbody").innerText();
+    await t.check("while it works what was found waits for the sign-in and is not to be added", /Waiting/.test(early) && (await page.locator("tbody input[type=checkbox]").count()) === 0 && (await page.getByRole("progressbar").isVisible()), early.replace(/\s+/g, " "));
     // Left while it works, and come back to.
     await page.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog", { name: "Manage" }).getByRole("button", { name: "Job history", exact: true }).click();

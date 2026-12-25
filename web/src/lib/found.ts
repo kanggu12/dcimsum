@@ -18,8 +18,9 @@ export const counts = (list: Machine[]) => {
 };
 
 // canPick is whether something can be done with a machine from here: a new one is recorded, a moved
-// one gets its address put right. One recorded as it was found needs nothing.
-export const canPick = (m: Machine) => m.state !== "recorded";
+// one gets its address put right. One recorded as it was found needs nothing, and a new one that the scan is still to
+// sign in to may be the BMC of another: two servers that were added too soon were four devices.
+export const canPick = (m: Machine) => m.state === "moved" || (m.state === "new" && !m.pending);
 
 // itemOf is a machine as the server takes one to record.
 export const itemOf = (m: Machine): S["AddItem"] => ({ ssh: m.ssh?.id ?? 0, bmc: m.bmc?.id ?? 0 });

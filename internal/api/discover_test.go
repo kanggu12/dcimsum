@@ -185,6 +185,36 @@ func (e *env) runsOK(id int64) bool {
 	return n > 0
 }
 
+// While the scan is still to sign in, a machine is not recorded: its BMC would be another device.
+func TestAddFoundTooSoon(t *testing.T) {
+	e := newCollectEnv(t)
+	a := e.setup()
+	a.do("POST", "/credentials", map[string]any{"name": "scan", "kind": "ssh_password", "username": "root", "secret": sshSecret}).want(t, 201)
+	cred := int64(1)
+	f := e.plant(model.ScanInput{SSHCredentialID: &cred}, model.ScanFind{Side: "ssh", Address: "192.0.2.1"})
+	state := func(is string) {
+		if err := e.st.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE jobs SET state = ?, done = 8 WHERE kind = 'scan'", is)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := map[string]any{"items": []any{map[string]any{"ssh": f[0].ID}}}
+	state("running")
+	if m := a.machines()["192.0.2.1"]; m["pending"] != true {
+		t.Errorf("the machine: %v", m)
+	}
+	if r := a.do("POST", "/scan/add", body).want(t, 200); problems(r, 0) != "pending" || r.body["added"] != 0.0 {
+		t.Errorf("while it looks: %s", r.raw)
+	}
+	// Stopped, it is as much as there is to know.
+	state("canceled")
+	if r := a.do("POST", "/scan/add", body).want(t, 200); problems(r, 0) != "" || r.body["added"] != 1.0 {
+		t.Errorf("stopped: %s", r.raw)
+	}
+}
+
 func TestAddFoundRows(t *testing.T) {
 	e := newCollectEnv(t)
 	a := e.setup()

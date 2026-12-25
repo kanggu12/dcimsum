@@ -62,6 +62,9 @@ type Machine struct {
 	// Trusted is set when the machine says it is the device and shows another key: who it is was
 	// then told by words anyone can say.
 	Trusted string `json:"trusted,omitempty" doc:"The fingerprint of the host key or certificate that is trusted at the device's recorded address, when this machine showed another one: a new installation, or another machine that says it is this one. POST /scan/addresses then needs other_keys."`
+	// Pending is set while the scan may still say who it is: one that is taken for a machine of its own now can turn out
+	// to be the BMC of another.
+	Pending bool `json:"pending" doc:"The scan is still to sign in to it, or to what may be the other side of it. A new machine is recorded once that is over, or the scan was stopped."`
 	// Twins are devices with its serial number that are found elsewhere, so it is none of them.
 	Twins []store.Ref `json:"twins" nullable:"false" doc:"Recorded devices with the same serial number, which were found at their own addresses."`
 }
@@ -103,7 +106,35 @@ func Read(ctx context.Context, s *store.Store, q store.Querier) (*Report, error)
 		}
 	}
 	out.Machines = sortOut(out.Scan, finds, known, keys, certs)
+	pend(out.Scan, finds, out.Machines)
 	return out, nil
+}
+
+// pend marks the machines that a scan with a credential is not done with. It signs in once it looked everywhere, and
+// before that no operating system is known to be that of a BMC: the two are told by their serial number.
+func pend(scan *model.Scan, finds []model.ScanFind, machines []Machine) {
+	if scan.State != "running" && scan.State != "queued" {
+		return
+	}
+	signs := map[string]bool{model.SideSSH: scan.SSH && scan.SSHCredentialID != nil, model.SideBMC: scan.BMC && scan.BMCCredentialID != nil}
+	if !signs[model.SideSSH] && !signs[model.SideBMC] {
+		return
+	}
+	looking := scan.Done < scan.Addresses
+	// left is whether anything of a side is still to be signed in to.
+	left := map[string]bool{}
+	untold := func(f *model.ScanFind) bool {
+		return f != nil && signs[f.Side] && (f.SignIn == model.SignInNone || f.SignIn == model.SignInWaiting)
+	}
+	for i := range finds {
+		if f := &finds[i]; untold(f) {
+			left[f.Side] = true
+		}
+	}
+	for i := range machines {
+		m := &machines[i]
+		m.Pending = looking || untold(m.SSH) || untold(m.BMC) || m.SSH == nil && left[model.SideSSH] || m.BMC == nil && left[model.SideBMC]
+	}
 }
 
 // side is one side of a machine: the finds of its operating system, or the one of its BMC.

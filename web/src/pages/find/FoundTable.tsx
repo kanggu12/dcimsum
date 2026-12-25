@@ -67,7 +67,8 @@ export function FoundTable({
           return (
             <tr key={id} aria-selected={picked.has(id)} className="cursor-default" onClick={() => onOpen(m)}>
               <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
-                {/* One that is recorded as it was found has nothing to be done with it here. */}
+                {/* One that is recorded as it was found has nothing to be done with it here, and one that is still to be
+                    signed in to not yet. */}
                 {canPick(m) && <input type="checkbox" className="check" checked={picked.has(id)} onChange={() => onToggle(id)} aria-label={t("find.select", { name: m.name })} />}
               </td>
               <td className="max-sm:py-2">
@@ -143,7 +144,8 @@ export function SignWord({ m }: { m: Machine }) {
     { name: "SSH", state: m.ssh?.sign_in },
     { name: "BMC", state: m.bmc?.sign_in },
   ].filter((s): s is { name: string; state: NonNullable<typeof s.state> } => !!s.state);
-  if (sides.length === 0) return <Dash />;
+  // Before the scan signs in nothing is said of either side.
+  if (sides.length === 0) return m.pending ? <span className="text-ink-3">{t("find.sign.waiting")}</span> : <Dash />;
   const same = sides.every((s) => s.state === sides[0]!.state);
   return (
     <span className="inline-flex flex-wrap gap-x-3">

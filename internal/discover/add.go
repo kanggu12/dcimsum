@@ -49,13 +49,14 @@ const (
 	ProblemNameTwice    = "name_twice"
 	ProblemAddressTaken = "address_taken"
 	ProblemRecorded     = "recorded"
+	ProblemPending      = "pending"
 	ProblemGone         = "gone"
 	ProblemFailed       = "failed"
 )
 
 // AddProblem is one thing that keeps a machine from being recorded.
 type AddProblem struct {
-	Code    string     `json:"code" enum:"name_taken,name_twice,address_taken,recorded,gone,failed" doc:"name_twice: two of the items would have the name. recorded: a device is this machine already. gone: the last scan did not find it. failed: the detail says why."`
+	Code    string     `json:"code" enum:"name_taken,name_twice,address_taken,recorded,pending,gone,failed" doc:"name_twice: two of the items would have the name. recorded: a device is this machine already. pending: the scan is still to sign in to it, or to what may be its other side. gone: the last scan did not find it. failed: the detail says why."`
 	Field   string     `json:"field" enum:",name,host_ip,bmc_address"`
 	Message string     `json:"message"`
 	Device  *store.Ref `json:"device,omitempty" doc:"The device in the way."`
@@ -168,8 +169,12 @@ func Prepare(ctx context.Context, s *store.Store, q store.Querier, req *AddReque
 			continue
 		}
 		for _, id := range []int64{it.SSH, it.BMC} {
-			if m := machines[id]; m != nil && m.Device != nil && len(r.Problems) == 0 {
+			switch m := machines[id]; {
+			case m == nil || len(r.Problems) > 0:
+			case m.Device != nil:
 				r.bad(ProblemRecorded, "", "this machine is "+m.Device.Name+" already", m.Device)
+			case m.Pending:
+				r.bad(ProblemPending, "", "the scan is not done with this machine; add it when it is over, or stop it", nil)
 			}
 		}
 		r.fill(req, machines, next, book)

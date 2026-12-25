@@ -172,3 +172,43 @@ func TestMachineNames(t *testing.T) {
 		}
 	}
 }
+
+// A scan that signs in tells what is one machine only once it did: before that the operating system and the BMC of one
+// server are two that nobody has on record, and added then they stayed two devices without a name.
+func TestPending(t *testing.T) {
+	as := func(f model.ScanFind, how string) model.ScanFind { f.SignIn = how; return f }
+	os, board := osAt("192.0.2.1", "", ""), boardAt("192.0.2.101", "")
+	both := model.Scan{ScanInput: model.ScanInput{SSH: true, BMC: true, SSHCredentialID: number(1), BMCCredentialID: number(2)}, State: "running", Addresses: 254, Done: 254}
+	with := func(set func(*model.Scan)) model.Scan { s := both; set(&s); return s }
+	for _, c := range []struct {
+		name  string
+		scan  model.Scan
+		finds []model.ScanFind
+		want  string
+	}{
+		{"while it looks", with(func(s *model.Scan) { s.Done = 8 }), []model.ScanFind{os, board}, "192.0.2.1 192.0.2.101"},
+		{"while it looks, with one of the two signed in to", with(func(s *model.Scan) { s.Done, s.BMCCredentialID = 8, nil }), []model.ScanFind{os, board}, "192.0.2.1 192.0.2.101"},
+		{"before the first sign-in", both, []model.ScanFind{os, board}, "192.0.2.1 192.0.2.101"},
+		// The BMC said who it is, and which of the operating systems is its own is not known yet.
+		{"with the other side to go", both, []model.ScanFind{as(os, model.SignInWaiting), as(board, model.SignInOK)}, "192.0.2.1 192.0.2.101"},
+		{"with one to go", both, []model.ScanFind{as(osAt("192.0.2.1", "cn01", "S1"), model.SignInOK), as(boardAt("192.0.2.101", "S1"), model.SignInOK), as(osAt("192.0.2.2", "", ""), model.SignInWaiting)}, "192.0.2.2"},
+		{"with all told", both, []model.ScanFind{as(os, model.SignInRefused), as(board, model.SignInHeld)}, ""},
+		{"with a side that is not signed in to", with(func(s *model.Scan) { s.BMCCredentialID = nil }), []model.ScanFind{as(os, model.SignInOK), board}, ""},
+		{"without a credential", with(func(s *model.Scan) { s.Done, s.SSHCredentialID, s.BMCCredentialID = 8, nil, nil }), []model.ScanFind{os, board}, ""},
+		{"stopped", with(func(s *model.Scan) { s.Done, s.State = 8, "canceled" }), []model.ScanFind{os, as(board, model.SignInWaiting)}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			machines := sortOut(&c.scan, c.finds, nil, nil, nil)
+			pend(&c.scan, c.finds, machines)
+			var got []string
+			for _, m := range machines {
+				if m.Pending {
+					got = append(got, m.address())
+				}
+			}
+			if strings.Join(got, " ") != c.want {
+				t.Errorf("pending: %q, want %q", strings.Join(got, " "), c.want)
+			}
+		})
+	}
+}
