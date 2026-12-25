@@ -5,7 +5,7 @@
 // not said, as it is how things are; that they do not is.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { ChevronDown, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -34,24 +34,35 @@ export const main: Item[] = [
   { to: "/drift", key: "nav.drift" },
   { to: "/work", key: "nav.work" },
 ];
-export const more: Item[] = [
-  { to: "/models", key: "nav.models" },
-  { to: "/spares", key: "nav.spares" },
-  { to: "/labels", key: "nav.labels" },
-  { to: "/clusters", key: "nav.clusters" },
-  { to: "/teams", key: "nav.teams" },
-  { to: "/access", key: "nav.access", role: "operator", all: true },
-  // What the server did (collections, power orders, scans), beside what people changed. In the bar as
-  // "Jobs" it was where whoever came to plan work at a rack went, and the work orders were in here.
-  { to: "/jobs", key: "nav.jobs" },
-  { to: "/consoles", key: "nav.consoles", needs: "can_console" },
-  { to: "/audit", key: "nav.audit", role: "operator" },
-  { to: "/import", key: "nav.transfer", role: "operator", all: true },
-  { to: "/alerts", key: "nav.alerts", role: "operator", all: true },
-  { to: "/fields", key: "nav.fields", role: "admin" },
-  { to: "/users", key: "nav.users", role: "admin" },
-  { to: "/settings", key: "nav.settings", role: "admin" },
+// The rest, in parts with a line between them: what the devices are made of, how the server reaches what is outside it,
+// what was done, and who works here and how it is set up. Fourteen in one row were read from the first to the last.
+const parts: Item[][] = [
+  [
+    { to: "/models", key: "nav.models" },
+    { to: "/spares", key: "nav.spares" },
+    { to: "/labels", key: "nav.labels" },
+    { to: "/clusters", key: "nav.clusters" },
+  ],
+  [
+    { to: "/access", key: "nav.access", role: "operator", all: true },
+    { to: "/alerts", key: "nav.alerts", role: "operator", all: true },
+    { to: "/import", key: "nav.transfer", role: "operator", all: true },
+  ],
+  [
+    // What the server did (collections, power orders, scans), beside what people changed. In the bar as
+    // "Jobs" it was where whoever came to plan work at a rack went, and the work orders were in here.
+    { to: "/jobs", key: "nav.jobs" },
+    { to: "/consoles", key: "nav.consoles", needs: "can_console" },
+    { to: "/audit", key: "nav.audit", role: "operator" },
+  ],
+  [
+    { to: "/teams", key: "nav.teams" },
+    { to: "/users", key: "nav.users", role: "admin" },
+    { to: "/fields", key: "nav.fields", role: "admin" },
+    { to: "/settings", key: "nav.settings", role: "admin" },
+  ],
 ];
+export const more: Item[] = parts.flat();
 
 const rank = { viewer: 0, operator: 1, admin: 2 };
 // can is by the highest role of a person, wherever they have it: whether a page of the kind has buttons at all. What may be
@@ -301,6 +312,17 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         {t(i.key)}
       </MenuRow>
     ));
+  // The parts that have a page for this person, a line before each but the first.
+  const rest = (close: () => void) =>
+    parts
+      .map((part) => part.filter((i) => mayGo(me, i)))
+      .filter((part) => part.length > 0)
+      .map((part, n) => (
+        <Fragment key={part[0]!.to}>
+          {n > 0 && <MenuLine />}
+          {pages(part, close)}
+        </Fragment>
+      ));
 
   return (
     <header ref={bar} className="bar sticky top-0 z-30 h-12">
@@ -350,7 +372,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 </button>
               )}
             >
-              {(close) => <div className="flex flex-col">{pages(items, close)}</div>}
+              {(close) => <div className="flex flex-col">{rest(close)}</div>}
             </MenuSheet>
           )}
         </nav>
@@ -374,7 +396,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
               <div className="flex flex-col">
                 {pages(main, close)}
                 {items.length > 0 && <MenuLine />}
-                {pages(items, close)}
+                {rest(close)}
               </div>
             )}
           </MenuSheet>
