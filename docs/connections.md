@@ -143,7 +143,7 @@ answered to that.
 
 | Group | Kinds |
 |:--|:--|
-| access | `ssh`, `bmc`, `snmp` (a device does not answer or refuses), `bmc.other_machine`, `power_off`, `link`, `ib_port` |
+| access | `ssh`, `bmc`, `snmp` (a device does not answer or refuses), `gateway.offline`, `bmc.other_machine`, `power_off`, `link`, `ib_port` |
 | hardware | `drive`, `array`, `raid_controller`, `psu`, `gpu_lost`, `gpu_fault`, `gpu_ecc`, `gpu_link`, `pci_link`, `dimm`, `bmc.log`, `kernel.hardware`, `sensor`, `bmc_health` |
 | power | `power.over` (a PDU, a UPS, a circuit, a panel or a source carries more than its rating), `power.failover_over`, `power.single_source`, `power.on_battery`, `power.battery_low`, `power.ups_load`, `snmp.bank_over` (a phase or a breaker of a PDU carries more than 80% of its rating, the setting `health.bank_warning_percent`, or more than the limit set on the PDU), `snmp.battery_replace` (a UPS says that its battery is to be replaced), `snmp.self_test` (the last self-test of a UPS failed), `rack.power_over` (a rack draws more than its budget), `cooling.alarm`, `leak.detected`, `snmp.smoke`, `inlet`, `gpu_temp` |
 | capacity | `filesystem.hung` (its server does not answer), `filesystem`, `filesystem.filling` (full within the days of the setting `health.disk_full_days`, going on as over the last week), `memory`, `rack.weight_over`, `spare.low`, `space.reservation_over` (units of a rack are still reserved after the day they were reserved for) |
