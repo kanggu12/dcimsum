@@ -328,7 +328,7 @@ export function Parts({ parts, height = 22, fill = false, grow = false }: { part
   const w = n ? Math.min(fill ? Infinity : 14, (width + 2) / n) : 0;
   let at = 0;
   return (
-    <div ref={box} className={grow ? "relative max-h-16 flex-auto" : ""} style={grow ? { minHeight: height } : { height }} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
+    <div ref={box} className={grow ? "relative max-h-24 flex-auto" : ""} style={grow ? { minHeight: height } : { height }} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
       {width > 0 && (
         <svg data-drawing {...(grow ? { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" } : { width, height })} className={`wipe block ${grow ? "absolute inset-0 size-full" : ""}`}>
           {shown.map((p, i) => {

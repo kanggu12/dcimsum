@@ -697,10 +697,11 @@ export function ranked(w: number, room: number, deep: number): [number, number, 
   let [a, b, c] = [Math.round((22 + 12 + 26 * lines[1]!) / 26), 3, 3];
   const part = (n: number) => 55 + 26 * n - 6;
   const high = () => 16 + first + part(a) + part(b) + (deep > 1 ? part(c) : 0);
-  // One row more in turn, the shortest list first, while there is room for it.
+  // One row more in turn, while there is room for it: beside each, one strip of the devices gets as much higher.
   for (let turn = 0; high() + 26 <= room && turn < 40; turn++) {
-    if (deep > 1) [b, c, a] = turn % 3 === 0 ? [b + 1, c, a] : turn % 3 === 1 ? [b, c + 1, a] : [b, c, a + 1];
-    else if (turn % 2) a++;
+    const at = turn % (deep > 1 ? 3 : 2);
+    if (at === 0) a++;
+    else if (deep > 1) [b, c] = at === 1 ? [b + 1, c] : [b, c + 1];
     else [b, c] = [b + 1, c + 1];
   }
   return [a, b, c];
