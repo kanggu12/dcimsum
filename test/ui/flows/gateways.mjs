@@ -67,6 +67,7 @@ export default async function (t) {
     const gateway = (await api.get("/gateways")).items[0];
     const path = (await api.get("/access-paths")).items.find((p) => p.gateway_id === gateway.id);
     const far = await api.post("/devices", device("pdu-far", { kind: "pdu", host_ip: "203.0.113.9", access_path_id: path.id }));
+    await api.post("/devices", device("pdu-near", { kind: "pdu", host_ip: "203.0.113.10" }));
 
     await t.step("on the list and in the path", async () => {
       await page.goto(`${t.base}/access/gateways`);
@@ -165,7 +166,7 @@ export default async function (t) {
       await page.getByRole("checkbox", { name: "Select annex-1" }).check();
       await page.getByRole("checkbox", { name: "Select annex-2" }).check();
       await page.getByRole("button", { name: "Change", exact: true }).click();
-      const d = page.getByRole("dialog").last();
+      const d = box(page);
       for (const label of ["Access path", "BMC access path"]) {
         await d.getByLabel(label, { exact: true }).click();
         await page.getByRole("option", { name: /Into the annex/ }).click();
