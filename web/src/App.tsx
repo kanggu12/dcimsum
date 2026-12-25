@@ -1,7 +1,7 @@
 // The app: who is signed in decides what is shown. Before setup is done, the first-run
 // wizard; with nobody signed in, the sign-in card; otherwise the header and the pages.
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
 import { Logo } from "./components/Logo";
 import { later, type LaterPage } from "./components/Later";
@@ -17,6 +17,7 @@ import { Shortcuts } from "./components/Shortcuts";
 import { DemoWait } from "./components/DemoWait";
 import { Tips } from "./components/Tips";
 import { I18nProvider, browserLocale, useT, useWords, type Locale } from "./i18n";
+import { useFlow } from "./lib/flow";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
 import { everywhere } from "./lib/where";
@@ -197,6 +198,8 @@ function Shell({ me }: { me: S["Me"] }) {
   const [search, setSearch] = useState(false);
   const [keys, setKeys] = useState(false);
   const nav = useNavigate();
+  const page = useRef<HTMLElement>(null);
+  useFlow(page);
   // A page comes in softly when the menu takes you to another one (not when its own tabs or
   // rows change the address).
   const { pathname } = useLocation();
@@ -270,7 +273,7 @@ function Shell({ me }: { me: S["Me"] }) {
         {t("nav.skip")}
       </a>
       <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
-      <main id="main" tabIndex={-1} className="frame overflow-x-clip pb-[calc(64px+var(--dock))] outline-none">
+      <main ref={page} id="main" tabIndex={-1} className="frame overflow-x-clip pb-[calc(64px+var(--dock))] outline-none">
         <div key={section} className="page-in">
           <Broken at={pathname}>
             <Routes>
