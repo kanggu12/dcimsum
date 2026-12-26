@@ -23,6 +23,7 @@ import { nameOf } from "../lib/models";
 import { kgText } from "../lib/weight";
 import { NetBoxes } from "./transfer/NetBoxes";
 import { OpenDCIMImport } from "./transfer/OpenDCIM";
+import { changesOf, comesTo } from "./transfer/outcome";
 import { Notes, Problems, useNetBoxHas, useNetboxKey } from "./transfer/Problems";
 import { Steps } from "./transfer/Steps";
 
@@ -445,7 +446,8 @@ function SheetImport({ onClose }: { onClose: () => void }) {
             {t("transfer.check_again")}
           </button>
         )}
-        <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
+        {/* Nor with nothing that would come in, which the review says. */}
+        <button className="btn btn-primary" disabled={busy || !checked || !result || changesOf(result) === 0} onClick={() => run(false)}>
           {t("transfer.import")}
         </button>
       </>
@@ -562,15 +564,15 @@ function SheetImport({ onClose }: { onClose: () => void }) {
               {error}
             </div>
           )}
-          <Checking busy={busy && !storing}>{result && <Outcome result={result} canMake={!missing} />}</Checking>
-          <LeftOut problems={leftOut} />
+          <Checking busy={busy && !storing}>{result && <Outcome result={result} canMake={!missing} left={leftOut.length} />}</Checking>
+          <LeftOut problems={leftOut} result={result} />
           {unused && <p className="break-words text-ink-2">{unused}</p>}
         </div>
       )}
       {step === 3 && result && (
         <div className="flex flex-col gap-4">
-          <Outcome result={result} />
-          <LeftOut problems={leftOut} />
+          <Outcome result={result} left={leftOut.length} />
+          <LeftOut problems={leftOut} result={result} />
         </div>
       )}
     </Sheet>
@@ -602,13 +604,15 @@ export function After({ result, onClose }: { result?: Result | null; onClose: ()
   );
 }
 
-// LeftOut lists what an import goes on without, folded: it is known, and the counts come first.
-function LeftOut({ problems }: { problems: S["ImportProblem"][] }) {
+// LeftOut lists what an import goes on without, folded: it is known, and the counts come first. With nothing that
+// comes in it is open, as why is all there is to say.
+export function LeftOut({ problems, result }: { problems: S["ImportProblem"][]; result?: Result | null }) {
   const { t } = useT();
   if (problems.length === 0) return null;
+  const none = !!result && result.problems.length === 0 && changesOf(result) === 0;
   return (
-    <details>
-      <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.left_out", { n: problems.length })}</summary>
+    <details key={String(none)} open={none}>
+      <summary className="cursor-pointer text-ink-2">{t(result?.applied ? "transfer.left_out.done" : "transfer.netbox.left_out", { n: problems.length })}</summary>
       <div className="mt-2">
         <Problems problems={problems} />
       </div>
@@ -642,21 +646,18 @@ export function Options({ mode, setMode, missing, setMissing, update }: { mode: 
 const metres = (w: number, d: number) => ({ w: w / 1000, d: d / 1000 });
 
 // Outcome is what an import did or would do: a line of counts, then every problem.
-// canMake: the import may be told to make what is missing, and was not.
-export function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
+// canMake: the import may be told to make what is missing, and was not. left is how many things it goes on without.
+export function Outcome({ result, canMake, left = 0 }: { result: Result; canMake?: boolean; left?: number }) {
   const { t, locale } = useT();
   const rows = entities.filter((e) => result.counts[e]).map((e) => [e, result.counts[e]!] as const);
   const problems = result.problems ?? [];
+  const come = comesTo(result, left);
   return (
     <div className="flex flex-col gap-4">
       {/* Done is said by the dot: green words on a glass sheet fall under 4.5:1 on a light page. */}
       <div className={`flex items-center gap-2 ${problems.length ? "text-bad" : ""}`}>
-        <span className={`dot ${problems.length ? "dot-bad" : "dot-ok"}`} />
-        {problems.length
-          ? t("transfer.outcome.problems", { n: problems.length })
-          : result.applied
-            ? t("transfer.outcome.done")
-            : t("transfer.outcome.ready")}
+        <span className={`dot dot-${come.tone}`} />
+        {t(come.key, { n: come.n, left })}
       </div>
       {rows.length > 0 && (
         // On a phone a heading or a name of more words takes a second line: in one line each, the last
@@ -810,7 +811,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
             {t("transfer.check_again")}
           </button>
         )}
-        <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
+        <button className="btn btn-primary" disabled={busy || !checked || !result || changesOf(result) === 0} onClick={() => run(false)}>
           {t("transfer.import")}
         </button>
       </>
@@ -927,7 +928,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
         <button className="btn" disabled={busy} onClick={() => run(true)}>
           {t(out ? "transfer.check_again" : "transfer.check")}
         </button>
-        <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
+        <button className="btn btn-primary" disabled={busy || !checked || !out?.result || changesOf(out.result) === 0} onClick={() => run(false)}>
           {t("transfer.import")}
         </button>
       </>
@@ -972,8 +973,8 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
               <Toggle checked={skip} onChange={(v) => (setSkip(v), again())} label={t("transfer.netbox.skip")} />
             </>
           )}
-          {out.result && <Outcome result={out.result} />}
-          <LeftOut problems={out.left_out} />
+          {out.result && <Outcome result={out.result} left={out.left_out.length} />}
+          <LeftOut problems={out.left_out} result={out.result} />
           {out.notes.length > 0 && (
             <details>
               <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.notes", { n: out.notes.length })}</summary>

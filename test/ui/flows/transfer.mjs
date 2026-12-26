@@ -209,7 +209,8 @@ export default async function (t) {
     await t.check("spreadsheet: what is wrong with a unit is said as that", wrong.includes("This is not a unit number.") && !wrong.includes("out of range"), wrong.slice(-400).replace(/\n+/g, " | "));
     await sheet.getByRole("switch", { name: /Skip what cannot be imported/ }).click();
     await sheet.getByText("2 items skipped").waitFor();
-    await sheet.getByText("No errors. Choose Import to save.").waitFor();
+    // One device, and the rack that it needs.
+    await sheet.getByText("things go in, 2 are skipped. Choose Import to save.").waitFor();
     const grown = await sheet.getByText(/^Room enlarged for the new racks:/).innerText().catch(() => "");
     await t.check("spreadsheet: a room made larger says from what to what", new RegExp(`${room.name} \\(.+ → .+\\)$`).test(grown), grown);
     await sheet.getByRole("button", { name: "Import", exact: true }).click();
@@ -221,6 +222,21 @@ export default async function (t) {
       JSON.stringify(d.map((x) => [x.name, x.host_ip, x.bmc_address, x.position_u, x.height_u])),
     );
     await sheet.getByRole("button", { name: "Done" }).click();
+    await sheet.waitFor({ state: "hidden" });
+  });
+
+  // With nothing left to bring in the review says so and why, and there is nothing to press: it said that there were no
+  // errors, and then that the import was complete.
+  await t.step("spreadsheet: every row left out", async () => {
+    await page.getByRole("button", { name: "Import a spreadsheet" }).click();
+    await sheet.locator("input[type=file]").setInputFiles(csv("none.csv", "name,rack\nnone-1,NOWHERE-1\nnone-2,NOWHERE-2\n"));
+    await sheet.getByRole("button", { name: "Next" }).click();
+    await sheet.getByText("2 things to put right.").waitFor();
+    await sheet.getByRole("switch", { name: /Skip what cannot be imported/ }).click();
+    await sheet.getByText("Nothing to add or change.").waitFor();
+    const text = (await sheet.innerText()).replace(/\n+/g, " | ");
+    await t.check("spreadsheet: with every row left out nothing is promised, and why is open", !text.includes("No errors") && text.includes("NOWHERE-1") && (await sheet.getByRole("button", { name: "Import", exact: true }).isDisabled()), text.slice(-300));
+    await sheet.getByRole("button", { name: "Close" }).click();
     await sheet.waitFor({ state: "hidden" });
   });
 

@@ -13,8 +13,8 @@ import { SkField, SkText } from "../../components/Skeleton";
 import { useUnsaved } from "../../components/Unsaved";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
-import { After, Options, Outcome } from "../Transfer";
-import { Notes, Problems, useOpenDCIMKey } from "./Problems";
+import { After, LeftOut, Options, Outcome } from "../Transfer";
+import { Notes, useOpenDCIMKey } from "./Problems";
 import { Steps } from "./Steps";
 
 type Auth = "basic" | "key";
@@ -355,15 +355,8 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
               <Toggle checked={skip} onChange={(v) => (setSkip(v), again())} label={t("transfer.netbox.skip")} />
             </>
           )}
-          {out.result && <Outcome result={out.result} />}
-          {out.left_out.length > 0 && (
-            <details>
-              <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.left_out", { n: out.left_out.length })}</summary>
-              <div className="mt-2">
-                <Problems problems={out.left_out} />
-              </div>
-            </details>
-          )}
+          {out.result && <Outcome result={out.result} left={out.left_out.length} />}
+          <LeftOut problems={out.left_out} result={out.result} />
           {out.notes.length > 0 && (
             <details>
               <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.notes", { n: out.notes.length })}</summary>
