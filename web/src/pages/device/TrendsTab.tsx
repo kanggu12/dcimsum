@@ -9,6 +9,7 @@ import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { bandsOf, beforeAt, Chart, Held, Legend, LimitNames, MarkNames, plotScale, usePointer, type Band, type Before, type Form, type Frame, type Limit, type Line, type Mark } from "../../components/Chart";
 import { Counts, type Part } from "../../components/Counts";
+import { useFew } from "../../components/Few";
 import { Combo } from "../../components/Fields";
 import { HealthDot } from "../../components/Health";
 import { useLimit } from "../../components/Limits";
@@ -628,8 +629,9 @@ function Sum({ raw, name, picked, ...p }: Common & { raw: Raw[]; name: (r: Raw) 
 // anything.
 function Stats({ lines, format, bare }: { lines: Line[]; format: (v: number) => string; bare?: boolean }) {
   const { t } = useT();
+  const { shown, more } = useFew(lines, 8);
   return (
-    <div className="-mx-2.5 max-h-[320px] overflow-auto">
+    <div className="-mx-2.5 overflow-x-auto">
       <table className="table">
         <thead>
           <tr>
@@ -642,7 +644,7 @@ function Stats({ lines, format, bare }: { lines: Line[]; format: (v: number) => 
           </tr>
         </thead>
         <tbody>
-          {lines.map((l) => {
+          {shown.map((l) => {
             const s = summary(l.avg, l.min ?? l.avg, l.max ?? l.avg);
             const last = l.last ?? lastOf(l.avg);
             return (
@@ -659,6 +661,7 @@ function Stats({ lines, format, bare }: { lines: Line[]; format: (v: number) => 
           })}
         </tbody>
       </table>
+      {more}
     </div>
   );
 }

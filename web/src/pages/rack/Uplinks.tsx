@@ -4,10 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { useFew } from "../../components/Few";
 import { KindIcon } from "../../components/KindIcon";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { withUnit } from "../../lib/facts";
+
+// How many are shown at first.
+const FEW = 8;
 
 export function Uplinks({ rack }: { rack: number }) {
   const { t, locale } = useT();
@@ -19,6 +23,7 @@ export function Uplinks({ rack }: { rack: number }) {
     if (l.seen_peer) return <span className="text-warn">{t("rack.links.other", { name: l.seen_peer })}</span>;
     return <span className="text-ink-2">{l.seen ? t("rack.links.both") : t("rack.links.cable")}</span>;
   };
+  const { shown, more } = useFew(items, FEW);
   return (
     <section className="panel mt-4 overflow-hidden" aria-label={t("rack.links")}>
       <div className="pane-head">
@@ -35,7 +40,7 @@ export function Uplinks({ rack }: { rack: number }) {
       ) : items.length === 0 ? (
         <p className="px-4 pb-4 text-ink-3 sm:px-5">{t("rack.links.none")}</p>
       ) : (
-        <div className="max-h-[360px] overflow-auto border-t border-line">
+        <div className="overflow-x-auto border-t border-line">
           <table className="table table-in">
             <thead>
               <tr>
@@ -49,7 +54,7 @@ export function Uplinks({ rack }: { rack: number }) {
               </tr>
             </thead>
             <tbody>
-              {items.map((l) => (
+              {shown.map((l) => (
                 <tr key={`${l.device_id}/${l.port}/${l.cable_id ?? ""}`}>
                   <td>
                     <span className="flex items-center gap-2">
@@ -80,6 +85,7 @@ export function Uplinks({ rack }: { rack: number }) {
           </table>
         </div>
       )}
+      {more}
     </section>
   );
 }

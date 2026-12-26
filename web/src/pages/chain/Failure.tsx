@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { useFew } from "../../components/Few";
 import { Segmented } from "../../components/Fields";
 import { SkText, Sk } from "../../components/Skeleton";
 import { useT } from "../../i18n";
@@ -80,11 +81,11 @@ export function Failure({ level, id, name, onClose }: { level: Level; id: number
   );
 }
 
-// Devices is a list of the devices a failure reaches, with their racks; a long one scrolls in its
-// own box, as the loads under it are what is read next.
+// Devices is a list of the devices a failure reaches, with their racks: the first of a long one, as the loads under it are
+// what is read next.
 function Devices({ title, devices, dark }: { title: string; devices: S["PowerDevice"][]; dark?: boolean }) {
   const { t, locale } = useT();
-  const [most, setMost] = useState(STEP);
+  const { shown, more } = useFew(devices, FEW);
   return (
     <div className="border-b border-line last:border-b-0">
       <h3 className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
@@ -92,7 +93,7 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
         {title}
         <span className="font-normal text-ink-3">{devices.length}</span>
       </h3>
-      <div className="max-h-[264px] overflow-y-auto">
+      <div>
         {/* One width for each column in both lists, which stand over each other; and a device that has more
             to say of itself has its name on the first line of it. */}
         <table className="table table-in table-fixed">
@@ -102,7 +103,7 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
             <col />
           </colgroup>
           <tbody>
-            {devices.slice(0, most).map((d) => (
+            {shown.map((d) => (
               <tr key={d.id}>
                 <td className="truncate pt-2 pb-[7px] align-top">
                   <Link to={`/devices/${d.id}/hardware#feeds`} className="hover:underline">
@@ -119,32 +120,20 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
             ))}
           </tbody>
         </table>
-        {devices.length > most && <Rest n={devices.length - most} onMore={() => setMost(most + STEP)} />}
+        {more}
       </div>
     </div>
   );
 }
 
-// STEP is how many rows of a list are drawn at first and more each time: a source of a large
-// installation feeds thousands of devices.
-const STEP = 200;
-
-// Rest is the way to the rows that are not drawn yet.
-function Rest({ n, onMore }: { n: number; onMore: () => void }) {
-  const { t } = useT();
-  return (
-    <div className="flex justify-center border-t border-line py-3">
-      <button className="btn btn-sm" onClick={onMore}>
-        {t("chain.more_rows", { n })}
-      </button>
-    </div>
-  );
-}
+// How many devices of a list, and of the loads, are shown at first.
+const FEW = 6;
+const LOADS = 20;
 
 // Loads is the parts whose load changes: what they carry now and after, against their rating.
 function Loads({ loads }: { loads: S["PowerShift"][] }) {
   const { t, locale } = useT();
-  const [most, setMost] = useState(STEP);
+  const { shown, more } = useFew(loads, LOADS);
   return (
     <div className="min-w-0 border-t border-line lg:col-span-2">
       <h3 className="px-4 pt-3 pb-2 sm:px-5">{t("chain.fail.loads")}</h3>
@@ -162,7 +151,7 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
               </tr>
             </thead>
             <tbody>
-              {loads.slice(0, most).map((l) => {
+              {shown.map((l) => {
                 const pct = share(l.after_w, l.rated_w);
                 const over = pct != null && pct > 100;
                 return (
@@ -184,7 +173,7 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
           </table>
         </Reach>
       </div>
-      {loads.length > most && <Rest n={loads.length - most} onMore={() => setMost(most + STEP)} />}
+      {more}
     </div>
   );
 }
