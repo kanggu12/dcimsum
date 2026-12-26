@@ -230,7 +230,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                           {/* What one drew of what one may: with one of them alone there is no share to draw. */}
                           {seen != null && most != null && (
                             <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left 2xl:block" aria-hidden="true">
-                              <span className="block h-full" style={{ width: `${Math.min(100, (100 * seen) / most)}%`, background: seen > most ? "var(--bad-dot)" : "var(--watt)" }} />
+                              <span className="in-grow block h-full" style={{ width: `${Math.min(100, (100 * seen) / most)}%`, background: seen > most ? "var(--bad-dot)" : "var(--watt)" }} />
                             </span>
                           )}
                           <span className="2xl:min-w-[60px]">{wattText(locale, seen) || dash}</span>

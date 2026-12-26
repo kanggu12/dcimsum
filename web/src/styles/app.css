@@ -64,6 +64,12 @@
   --sill: env(safe-area-inset-bottom, 0px);
   /* How far the keys on the screen of a phone lie over the window's foot (lib/screenkeys.ts tells it). */
   --keys: 0px;
+  /* The light over a device that is read. */
+  --ray: rgb(255 255 255 / 0.85);
+  --ray-tail: rgb(255 255 255 / 0.3);
+  /* The edge of a pane near the pointer, and that of what breathes. */
+  --near: rgb(0 0 0 / 0.5);
+  --breath: color-mix(in oklab, var(--bad-dot), black 28%);
   /* How wide a page gets at the most: all of a window of 3200 px, past which a row is a long way for the eye. */
   --page: 3200px;
   /* A row of what drops down. */
@@ -278,6 +284,8 @@
   --edge-lit: rgb(255 255 255 / 0.42);
   --panel-edge: rgb(255 255 255 / 0.1);
   --glass-line: rgb(255 255 255 / 0.13);
+  --near: rgb(255 255 255 / 0.85);
+  --breath: color-mix(in oklab, var(--bad-dot), white 45%);
   --rim: rgb(255 255 255 / 0.2);
   --panel-2: rgb(255 255 255 / 0.045);
   --code: rgb(255 255 255 / 0.08);
@@ -1817,28 +1825,149 @@
     -webkit-mask: repeating-linear-gradient(to right, #000 0 3px, transparent 3px var(--slat));
     mask: repeating-linear-gradient(to right, #000 0 3px, transparent 3px var(--slat));
   }
-  .wipe,
-  .reveal {
-    animation: wipe 800ms var(--glide) backwards;
+  /* The digits of a figure (components/Turning.tsx). They are written here, and stand still as they are; one that turns
+     shows the wheel in its place, which fades at the top and at the foot of a line half as high again. */
+  .figure {
+    display: inline-block;
+    padding-block: 0.25em;
+    line-height: 1;
   }
-  /* The racks of the wall rise one after the other, once; and take a new measure in a wave. */
-  .wall-rack {
-    animation: stand 620ms var(--glide) backwards;
+  .digit {
+    position: relative;
+    display: inline-block;
+    margin-block: -0.25em;
+    padding-block: 0.25em;
   }
-  /* Without motion they stand there at once: shortened to a millisecond as the rest is, one was
-     caught by a busy machine in the middle of it, with most of its cells not drawn. */
-  @media (prefers-reduced-motion: reduce) {
-    .wipe,
-    .reveal,
-    .wall-rack {
-      animation: none;
+  .digit::before,
+  .figure > .sign::before {
+    content: attr(data-sign);
+  }
+  .digit > span {
+    position: absolute;
+    inset: 0.25em 0 auto;
+    display: none;
+    text-align: center;
+    white-space: pre;
+  }
+  .digit > span::before {
+    content: attr(data-wheel);
+  }
+  .digit[data-turns] {
+    -webkit-mask: linear-gradient(transparent, #000 0.25em, #000 calc(100% - 0.25em), transparent);
+    mask: linear-gradient(transparent, #000 0.25em, #000 calc(100% - 0.25em), transparent);
+  }
+  .digit[data-turns]::before {
+    visibility: hidden;
+  }
+  .digit[data-turns] > span {
+    display: block;
+  }
+  /* The layer over a drawing in which a device is lit as it is read (lib/lights.ts): a white light with its tail behind
+     it, from the left to the right. */
+  .sky {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .sky > div {
+    position: absolute;
+    overflow: hidden;
+  }
+  .sky > div > i {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--ray-tail) 45%, var(--ray) 85%, transparent);
+  }
+  /* The edge of what is critical and nobody has said they know of (lib/breath.ts): brighter and dim again. In steps, a
+     frame each: drawn with every frame of the screen it took the graphics process half of a core, all day long. */
+  .breath {
+    position: absolute;
+    outline: 1.5px solid var(--breath);
+    /* Inside: at the edge of a drawing it was cut. */
+    outline-offset: -1.5px;
+    opacity: 0;
+    animation: breathe 2.8s steps(12) infinite;
+  }
+  .dot.breathes {
+    position: relative;
+  }
+  .dot.breathes::after {
+    content: "";
+    position: absolute;
+    inset: -3.5px;
+    border: 1.5px solid var(--breath);
+    border-radius: 1px;
+    opacity: 0;
+    animation: breathe 2.8s steps(12) infinite;
+  }
+  /* The light that follows the hand (lib/hand.ts): on the edge of the pane under it and nowhere else, and the line at the
+     row under it. Over what lies on the page, and under what floats over that. */
+  .hand-rim,
+  .hand-line {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 5;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 240ms;
+  }
+  .hand-rim[data-on],
+  .hand-line[data-on] {
+    opacity: 1;
+  }
+  .hand-rim {
+    padding: 1px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .hand-rim > i {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 480px;
+    height: 480px;
+    background: radial-gradient(closest-side, var(--near), transparent);
+  }
+  .hand-line {
+    background: var(--accent);
+  }
+  .hand-line[data-glides] {
+    transition:
+      transform 180ms var(--glide),
+      height 180ms var(--glide),
+      opacity 240ms;
+  }
+  @media print {
+    .hand-rim,
+    .hand-line {
+      display: none;
+    }
+  }
+  /* What comes in when it is first seen (lib/enter.ts), and how it stands until its turn. */
+  .in-grow {
+    transform-origin: 0 50%;
+  }
+  @media not print {
+    .in-wipe[data-held] {
+      clip-path: inset(-20px 100% -20px 0);
+    }
+    .in-stand[data-held] {
+      clip-path: inset(100% -10px 0 -10px);
+    }
+    .in-grow[data-held] {
+      transform: scaleX(0);
+    }
+    .figure[data-held] {
+      opacity: 0;
     }
   }
   .wall-slat {
     transition: fill 420ms ease;
-  }
-  .beat {
-    animation: beat 2.8s ease-out infinite;
   }
   /* A device's front plate in a rack (Elevation draws its ears). */
   .face {
@@ -2501,6 +2630,15 @@
     background: var(--accent-soft);
   }
 }
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
 @keyframes flash {
   from {
     background: var(--accent-soft);
@@ -2630,51 +2768,6 @@
   }
   to {
     clip-path: inset(0 0 0 0);
-  }
-}
-/* A graph is drawn from its first reading to its last, once, when it first stands on the page. */
-@keyframes wipe {
-  from {
-    clip-path: inset(-20px 100% -20px 0);
-  }
-  to {
-    clip-path: inset(-20px -20px -20px 0);
-  }
-}
-@keyframes stand {
-  from {
-    clip-path: inset(100% -10px 0 -10px);
-  }
-  to {
-    clip-path: inset(0 -10px 0 -10px);
-  }
-}
-/* The ring round the newest reading of a graph that goes on by itself. */
-@keyframes beat {
-  0% {
-    transform: scale(0.8);
-    opacity: 0.5;
-  }
-  55%,
-  100% {
-    transform: scale(2.6);
-    opacity: 0;
-  }
-}
-@keyframes rise {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-@keyframes grow {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
   }
 }
 

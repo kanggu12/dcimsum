@@ -388,7 +388,7 @@ export function Bar({ parts, total }: { parts: { value: number; className: strin
           <div
             key={p.label}
             title={`${p.label}: ${p.value}`}
-            className={`${p.className} h-full origin-left [animation:grow_500ms_ease-out]`}
+            className={`${p.className} in-grow h-full`}
             style={{ width: `${(100 * p.value) / Math.max(1, total)}%` }}
           />
         ) : null,
@@ -400,10 +400,10 @@ export function Bar({ parts, total }: { parts: { value: number; className: strin
 // Level is the part of a capacity taken, inside a track: ice blue, as every measure, and golden
 // yellow only for the part past 90 %, so that a nearly full rack reads as nearly full and not as
 // an alarm (the whole bar in yellow made the warning colour outweigh the brand on the overview).
-export function Level({ pct, grow = true }: { pct: number; grow?: boolean }) {
+export function Level({ pct }: { pct: number }) {
   const ok = Math.min(pct, 90);
   return (
-    <span className={`flex h-full w-full ${grow ? "origin-left [animation:grow_500ms_ease-out]" : ""}`}>
+    <span className="in-grow flex h-full w-full">
       <span className="block h-full flex-none bg-[var(--room)]" style={{ width: `${ok}%` }} />
       {pct > 90 && <span className="block h-full flex-none bg-[var(--warn-dot)]" style={{ width: `${pct - 90}%` }} />}
     </span>

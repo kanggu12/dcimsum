@@ -72,7 +72,7 @@ export function Counts({ title, frame, parts, height = 176, at, onAt, onSpan, on
               </g>
             ))}
             <TimeAxis frame={frame} width={plotW} y={height - FOOT} at={shown} sweep={sweep} />
-            <g className="reveal">
+            <g className="in-wipe">
               {sums.map((n, i) => {
                 if (!n) return null;
                 let under = 0;

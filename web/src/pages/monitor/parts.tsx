@@ -19,7 +19,7 @@ export function Columns({ spread: s, shade, limits = [], text, height = 64, labe
   const x = (v: number) => ((v - s.from) / (s.to - s.from)) * width;
   return (
     <div ref={box} role="img" aria-label={t("monitor.spread", { what: label, n: s.n })}>
-      <svg data-drawing width={width || "100%"} height={height} className="wipe block overflow-visible">
+      <svg data-drawing width={width || "100%"} height={height} className="in-wipe block overflow-visible">
         {width > 0 && (
           <>
             {s.counts.map((n, i) => {

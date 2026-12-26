@@ -465,7 +465,7 @@ export function Chart({
             <TimeAxis frame={frame} width={plotW} y={height - FOOT} at={shown} sweep={sweep} />
             {bands?.map((b) => <rect key={b.from} x={b.from * slot} y={HEAD - 6} width={(b.to - b.from) * slot} height={plotH + 6} style={{ fill: "var(--warn-dot)" }} opacity={0.2} />)}
             <g mask={`url(#${id}-m)`}>
-              <g className="reveal">
+              <g className="in-wipe">
                 {"bars" in drawn &&
                   drawn.bars!.map(
                     (b) =>

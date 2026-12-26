@@ -498,7 +498,7 @@ function Lasts({ minutes: m }: { minutes: number }) {
 function Level({ share, hue = "load" }: { share: number; hue?: "load" | "air" }) {
   return (
     <span data-drawing aria-hidden="true" className="track block h-3">
-      <span className="block h-full" style={{ width: `${Math.min(100, share)}%`, background: share >= 100 ? "var(--bad-dot)" : `var(--${hue})` }} />
+      <span className="in-grow block h-full" style={{ width: `${Math.min(100, share)}%`, background: share >= 100 ? "var(--bad-dot)" : `var(--${hue})` }} />
     </span>
   );
 }

@@ -139,7 +139,7 @@ function Column({ rack, devices, size, nth, paint, over }: { rack: S["Rack"]; de
   const id = `wall-${rack.id}`;
   return (
     <div className="flex flex-col gap-1.5" style={{ width: w }}>
-      <svg data-drawing role="img" aria-label={`${rack.name}: ${t("rack.units", { used: rack.used_u, total: rack.height_u })}`} width={w} height={h} className="wall-rack block overflow-visible" style={{ animationDelay: `${Math.min(nth, 40) * 22}ms` }}>
+      <svg data-drawing role="img" aria-label={`${rack.name}: ${t("rack.units", { used: rack.used_u, total: rack.height_u })}`} width={w} height={h} data-late={Math.min(nth, 40) * 22} className="in-stand block overflow-visible">
         <defs>
           <pattern id={`${id}-u`} width={w} height={u} patternUnits="userSpaceOnUse">
             <rect width={w} height={slat} style={{ fill: "var(--unlit)" }} />

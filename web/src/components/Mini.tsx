@@ -2,7 +2,6 @@
 // dial, what fills up is blocks or bars with the limit marked, the GPUs of a machine a column for
 // each card, a temperature a scale with the limits on it, and the day behind each number is drawn
 // small in the form it has at full size. None has numbers of its own: they stand beside it.
-import NumberFlow from "@number-flow/react";
 import { useId, useMemo, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { between, cells, extent, smooth, type Values } from "../lib/chart";
@@ -10,17 +9,17 @@ import { heatOf, heatStops, shadeOf, type Hue, type Warmth } from "../lib/hues";
 import { slats } from "../lib/wall";
 import { useWidth } from "./Chart";
 import { numberWriter } from "../lib/writers";
+import { Turning } from "./Turning";
 
-// Figure is a number that turns over to the next one when it changes, with its unit small. The
-// turning digits are a drawing to a screen reader, and to a search in the page: the number is
-// written out beside them.
+// Figure is a number that turns over to the next one when it changes, with its unit small. The turning digits are a
+// drawing to a screen reader, and to a search in the page: the number is written out beside them.
 export function Figure({ value, unit, digits = 0, className = "text-[26px]" }: { value: number; unit?: string; digits?: number; className?: string }) {
   const { locale } = useT();
-  const tag = locale === "ko" ? "ko-KR" : "en-US";
+  const text = numberWriter(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(value);
   return (
     <span className={`readout relative inline-flex items-baseline leading-8 whitespace-nowrap ${className}`}>
-      <span className="sr-only">{numberWriter(tag, { maximumFractionDigits: digits }).format(value)}</span>
-      <NumberFlow aria-hidden="true" value={value} locales={tag} format={{ maximumFractionDigits: digits }} />
+      <span className="sr-only">{text}</span>
+      <Turning text={text} value={value} />
       {unit && <span className="ml-1 font-sans text-[13px] font-medium tracking-normal text-ink-2">{unit}</span>}
     </span>
   );
@@ -79,7 +78,7 @@ export function Blocks({ share, limit, hue = "room", rows = 4 }: { share: number
   return (
     <div ref={box} style={{ height: rows * S - 2 }}>
       {width > 0 && (
-        <svg data-drawing aria-hidden="true" width={width} height={rows * S - 2} className="wipe block">
+        <svg data-drawing aria-hidden="true" width={width} height={rows * S - 2} className="in-wipe block">
           {/* One shape for all blocks of a colour: some hundred of them are drawn anew for every pixel a window is made
               wider by. */}
           {[...drawn].map(([fill, d]) => (
@@ -104,7 +103,7 @@ export function Fills({ rows, limit, hue = "room", plain }: { rows: { key: strin
           <span className="tabular-nums">{Math.round(r.share)}%</span>
           <span data-drawing aria-hidden="true" className="relative col-span-2 mt-0.5 block h-2.5">
             <span className="track block h-full">
-              <span className="block h-full" style={{ width: `${Math.min(100, r.share)}%`, background: limit !== undefined && r.share >= limit ? "var(--warn-dot)" : `var(--${hue})` }} />
+              <span className="in-grow block h-full" style={{ width: `${Math.min(100, r.share)}%`, background: limit !== undefined && r.share >= limit ? "var(--warn-dot)" : `var(--${hue})` }} />
             </span>
             {limit !== undefined && limit < 100 && <span className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[var(--warn-dot)]" style={{ left: `${limit}%` }} />}
           </span>
@@ -207,7 +206,7 @@ export function Day({ values, other, form, hue = "load", warmth, min, max, heigh
   return (
     <div ref={box} aria-hidden="true" style={{ height }}>
       {d && (
-        <svg data-drawing width={width} height={height} className="wipe block overflow-visible">
+        <svg data-drawing width={width} height={height} className="in-wipe block overflow-visible">
           <defs>
             <Rules id={`${id}-a`} colour={form === "mirror" ? "var(--into)" : hue === "heat" ? "var(--ink-3)" : `var(--${hue})`} />
             <Rules id={`${id}-b`} colour="var(--outof)" />
@@ -253,7 +252,7 @@ export function Two({ a, b, height = 48 }: { a: Values; b: Values; height?: numb
   return (
     <div ref={box} aria-hidden="true" style={{ height }}>
       {width > 0 && range && n > 1 && (
-        <svg data-drawing width={width} height={height} className="wipe block overflow-visible">
+        <svg data-drawing width={width} height={height} className="in-wipe block overflow-visible">
           <defs>
             <Rules id={`${id}-c`} colour="var(--ink-3)" />
           </defs>
@@ -298,7 +297,7 @@ export function Few({ rows, height = 96 }: { rows: { key: string; values: Values
   return (
     <div ref={box} aria-hidden="true" className="min-w-0" style={{ height }}>
       {shapes.length > 0 && (
-        <svg data-drawing width={width} height={height} className="wipe block" shapeRendering="crispEdges">
+        <svg data-drawing width={width} height={height} className="in-wipe block" shapeRendering="crispEdges">
           {shapes.map((s) => (
             <path key={s.key} d={s.d} style={{ fill: s.css }} />
           ))}
@@ -330,7 +329,7 @@ export function Parts({ parts, height = 22, fill = false, grow = false }: { part
   return (
     <div ref={box} className={grow ? "relative max-h-24 flex-auto" : ""} style={grow ? { minHeight: height } : { height }} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
       {width > 0 && (
-        <svg data-drawing {...(grow ? { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" } : { width, height })} className={`wipe block ${grow ? "absolute inset-0 size-full" : ""}`}>
+        <svg data-drawing {...(grow ? { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" } : { width, height })} className={`in-wipe block ${grow ? "absolute inset-0 size-full" : ""}`}>
           {shown.map((p, i) => {
             const from = at;
             at += each[i]!;

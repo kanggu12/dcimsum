@@ -21,7 +21,7 @@ export const Front = memo(function Front({ kind, u, w, h, gpu, outlets, bays, be
 export function Meter({ share, colour, coming = 0, ink }: { share: number; colour: string; coming?: number; ink?: string }) {
   return (
     <span className="track flex h-2.5" aria-hidden="true">
-      <span className="block h-full transition-[width] duration-300" style={{ width: `${share * 100}%`, background: colour }} />
+      <span className="in-grow block h-full transition-[width] duration-300" style={{ width: `${share * 100}%`, background: colour }} />
       {coming > 0 && <span data-coming="" className="block h-full" style={{ width: `${Math.min(coming, 1 - share) * 100}%`, background: ink }} />}
     </span>
   );

@@ -32,7 +32,7 @@ function Scale({ rows, most, colour, digits }: { rows: Row[]; most: number; colo
           <span className="truncate text-ink-2" title={String(r.name)}>{String(r.probe || r.name)}</span>
           <span className="tabular-nums">{r.unit === "celsius" ? `${numberText(locale, num(r.value)!, digits)} °C` : withUnit(locale, num(r.value)!, String(r.unit))}</span>
           <span data-drawing aria-hidden="true" className="track col-span-2 mt-0.5 block h-2">
-            <span className="block h-full" style={{ width: `${Math.max(1, Math.min(100, (100 * num(r.value)!) / most))}%`, background: colour(r) }} />
+            <span className="in-grow block h-full" style={{ width: `${Math.max(1, Math.min(100, (100 * num(r.value)!) / most))}%`, background: colour(r) }} />
           </span>
         </li>
       ))}

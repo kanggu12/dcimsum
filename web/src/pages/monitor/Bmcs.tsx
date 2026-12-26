@@ -166,7 +166,7 @@ function Gauge({ row: r, degrees }: { row: Row; degrees: (v: number) => string }
         {degrees(r.sensor_c!)} <span className="text-ink-3">{t("monitor.bmc.limit", { v: degrees(limit) })}</span>
       </span>
       <span data-drawing aria-hidden="true" className="track col-span-2 mt-1 block h-1.5">
-        <span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, (100 * r.sensor_c!) / limit))}%`, background: marginShade(r.margin_c!).css }} />
+        <span className="in-grow block h-full" style={{ width: `${Math.max(0, Math.min(100, (100 * r.sensor_c!) / limit))}%`, background: marginShade(r.margin_c!).css }} />
       </span>
     </li>
   );

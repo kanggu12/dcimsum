@@ -160,7 +160,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
                   </Link>
                   <span className="tabular-nums">{pct(v)}</span>
                   <span data-drawing aria-hidden="true" className="track col-span-2 mt-1 block h-1.5">
-                    <span className="block h-full" style={{ width: `${v}%`, background: shade(Math.max(45, v)).css }} />
+                    <span className="in-grow block h-full" style={{ width: `${v}%`, background: shade(Math.max(45, v)).css }} />
                   </span>
                 </li>
               );

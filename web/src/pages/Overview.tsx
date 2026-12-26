@@ -889,8 +889,10 @@ function Bar({ share, hue, limit, over }: { share: number; hue: "room" | "watt" 
   const calm = limit === undefined ? full : Math.min(full, limit);
   return (
     <span data-drawing className="track flex h-2.5 w-full" aria-hidden="true">
-      <span className="block h-full" style={{ width: `${calm}%`, background: over ? "var(--bad-dot)" : `var(--${hue})` }} />
-      {full > calm && <span className="block h-full bg-[var(--warn-dot)]" style={{ width: `${full - calm}%` }} />}
+      <span className="in-grow flex h-full w-full">
+        <span className="block h-full" style={{ width: `${calm}%`, background: over ? "var(--bad-dot)" : `var(--${hue})` }} />
+        {full > calm && <span className="block h-full bg-[var(--warn-dot)]" style={{ width: `${full - calm}%` }} />}
+      </span>
     </span>
   );
 }
