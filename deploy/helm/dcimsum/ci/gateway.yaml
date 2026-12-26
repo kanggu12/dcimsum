@@ -1,0 +1,28 @@
+# A gateway in place of the server, two of them, with all that a gateway takes.
+replicas: 2
+gateway:
+  enabled: true
+  server: https://dcim.example.com
+  allow: [10.40.0.0/16, "2001:db8::/32", private]
+  token:
+    # A token of the checks, which no server has made.
+    value: dcg_0000000000_0000000000000000000000000000000000000000000
+  ca:
+    existingConfigMap: company-ca
+  persistence:
+    enabled: true
+    storageClass: fast
+extraEnv:
+  - name: DCIMSUM_LOG_FORMAT
+    value: json
+  - name: HTTPS_PROXY
+    value: http://proxy.example.com:3128
+extraArgs: [--log-level=debug]
+podLabels:
+  example.com/team: infrastructure
+nodeSelector:
+  example.com/management-network: "true"
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule

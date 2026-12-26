@@ -88,13 +88,89 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if .Values.database.cloudnativepg.enabled }}uri{{ else }}{{ .Values.database.key }}{{ end -}}
 {{- end -}}
 
-{{/* Whether there are several servers. */}}
+{{/* The Secret with the token of the gateway. */}}
+{{- define "dcimsum.tokenName" -}}
+{{- .Values.gateway.token.existingSecret | default (include "dcimsum.fullname" .) -}}
+{{- end -}}
+
+{{/* Whether there are several servers, or several programs of one gateway. */}}
 {{- define "dcimsum.several" -}}
 {{- if gt (int .Values.replicas) 1 }}true{{ end -}}
 {{- end -}}
 
+{{/* What a gateway is started with. */}}
+{{- define "dcimsum.gatewayArgs" -}}
+- gateway
+- {{ printf "--server=%s" .Values.gateway.server | quote }}
+{{- if .Values.gateway.insecure }}
+- --insecure
+{{- end }}
+{{- range .Values.gateway.allow }}
+- {{ printf "--allow=%s" . | quote }}
+{{- end }}
+{{- if .Values.gateway.ca.existingConfigMap }}
+- {{ printf "--ca-file=/server-ca/%s" .Values.gateway.ca.key | quote }}
+{{- end }}
+{{- end -}}
+
+{{/* A gateway is started without the server and all that belongs to it. A value that is for those would do
+     nothing, and is refused as one that is not known. */}}
+{{- define "dcimsum.checkGateway" -}}
+{{- $v := .Values -}}
+{{- $server := dict
+  "publicUrl" $v.publicUrl
+  "trustedProxies" $v.trustedProxies
+  "secretKey.existingSecret" $v.secretKey.existingSecret
+  "secretKey.value" $v.secretKey.value
+  "database.existingSecret" $v.database.existingSecret
+  "database.value" $v.database.value
+  "database.cloudnativepg.enabled" $v.database.cloudnativepg.enabled
+  "service.type" (ne $v.service.type "ClusterIP")
+  "service.nodePort" $v.service.nodePort
+  "service.annotations" $v.service.annotations
+  "ingress.enabled" $v.ingress.enabled
+  "httpRoute.enabled" $v.httpRoute.enabled
+  "serviceMonitor.enabled" $v.serviceMonitor.enabled
+  "prometheusRule.enabled" $v.prometheusRule.enabled
+  "grafanaDashboard.enabled" $v.grafanaDashboard.enabled
+-}}
+{{- range $name, $set := $server -}}
+{{- if $set -}}
+{{- fail (printf "gateway.enabled makes this release a gateway and no server, and %s is for the server: leave it out, and give the server a release of its own" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- /* 10Gi is what the size is when nobody sets it. */ -}}
+{{- range $name, $set := dict "existingClaim" $v.persistence.existingClaim "storageClass" $v.persistence.storageClass "annotations" $v.persistence.annotations "size" (ne (toString $v.persistence.size) "10Gi") -}}
+{{- if $set -}}
+{{- fail (printf "persistence.%s is for the volume of the server: that of a gateway is in gateway.persistence" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- if not $v.gateway.server -}}
+{{- fail "gateway.enabled needs the address that people open dcimsum at in gateway.server, such as https://dcim.example.com" -}}
+{{- end -}}
+{{- if and (contains "http://" $v.gateway.server) (not $v.gateway.insecure) -}}
+{{- fail "gateway.server is at http://, where whoever is on the way reads the token: give the https:// address, or gateway.insecure for a network where nobody else is" -}}
+{{- end -}}
+{{- if not (or $v.gateway.token.existingSecret $v.gateway.token.value) -}}
+{{- fail "gateway.enabled needs the token that dcimsum made for the gateway: name its Secret in gateway.token.existingSecret, or give it in gateway.token.value" -}}
+{{- end -}}
+{{- /* The gateway would refuse it at its start. Without the text, which may be the token with a letter missing. */ -}}
+{{- if and $v.gateway.token.value (not $v.gateway.token.existingSecret) (not (regexMatch "^dcg_[^_]{10}_.{43}$" $v.gateway.token.value)) -}}
+{{- fail "gateway.token.value is not the whole token of a gateway, which begins with dcg_" -}}
+{{- end -}}
+{{- if gt (int $v.replicas) 8 -}}
+{{- fail "replicas is more than 8, and the server has no more than 8 connected as one gateway" -}}
+{{- end -}}
+{{- end -}}
+
 {{/* What cannot work together is said before anything is changed. */}}
 {{- define "dcimsum.check" -}}
+{{- if .Values.gateway.enabled -}}
+{{- include "dcimsum.checkGateway" . -}}
+{{- else -}}
+{{- if or .Values.gateway.server .Values.gateway.allow .Values.gateway.token.existingSecret .Values.gateway.token.value -}}
+{{- fail "there are values of a gateway, and gateway.enabled is false: with it this release is that gateway, and without it another server" -}}
+{{- end -}}
 {{- $database := include "dcimsum.databaseName" . -}}
 {{- $key := include "dcimsum.secretKeyName" . -}}
 {{- if and .Values.database.cloudnativepg.enabled (or .Values.database.existingSecret .Values.database.value) -}}
@@ -113,8 +189,9 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- fail "persistence.enabled is false, so the key for the passwords in the database would go with the pod: give one in secretKey.existingSecret or secretKey.value" -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
 
-{{/* What the values say to the server. */}}
+{{/* What the values say to the server, or to the gateway, for which those of the server are empty. */}}
 {{- define "dcimsum.env" -}}
 {{- with include "dcimsum.publicUrl" . }}
 - name: DCIMSUM_PUBLIC_URL
@@ -141,6 +218,13 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
     secretKeyRef:
       name: {{ . }}
       key: {{ include "dcimsum.databaseKey" $ }}
+{{- end }}
+{{- if .Values.gateway.enabled }}
+- name: DCIMSUM_GATEWAY_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "dcimsum.tokenName" . }}
+      key: {{ .Values.gateway.token.key }}
 {{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . }}

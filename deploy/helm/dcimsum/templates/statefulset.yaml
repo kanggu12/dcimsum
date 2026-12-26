@@ -1,6 +1,9 @@
 {{- include "dcimsum.check" . -}}
 {{- $several := include "dcimsum.several" . -}}
 {{- $database := include "dcimsum.databaseName" . -}}
+{{- $gateway := .Values.gateway.enabled -}}
+{{- /* A gateway needs no volume, so whether it has one is asked for apart from the server's. */ -}}
+{{- $volume := ternary .Values.gateway.persistence .Values.persistence $gateway -}}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -10,6 +13,9 @@ metadata:
 spec:
   # With a database on a server all of them work, and one leads; a file in a volume is for one alone.
   # A StatefulSet and not a Deployment, as it never starts a pod before the one it replaces is gone.
+  {{- if $gateway }}
+  # A gateway is known by the name of its pod on its page, and that is the same each time here.
+  {{- end }}
   replicas: {{ .Values.replicas }}
   # There is no order to keep. The other policy waits for a pod to be ready before it
   # goes on, so one that cannot start, as after a mistyped setting, would never be replaced by the
@@ -28,7 +34,8 @@ spec:
         {{- end }}
       {{- $ownSecret := and .Values.secretKey.value (not .Values.secretKey.existingSecret) }}
       {{- $ownDatabase := and .Values.database.value (not .Values.database.existingSecret) }}
-      {{- if or .Values.podAnnotations $ownSecret $ownDatabase }}
+      {{- $ownToken := and $gateway .Values.gateway.token.value (not .Values.gateway.token.existingSecret) }}
+      {{- if or .Values.podAnnotations $ownSecret $ownDatabase $ownToken }}
       annotations:
         {{- if $ownSecret }}
         # The server reads its key at the start, so another key is another pod.
@@ -36,6 +43,10 @@ spec:
         {{- end }}
         {{- if $ownDatabase }}
         checksum/database: {{ .Values.database.value | sha256sum }}
+        {{- end }}
+        {{- if $ownToken }}
+        # A gateway reads its token at the start too.
+        checksum/token: {{ .Values.gateway.token.value | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -60,11 +71,15 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
-        - name: dcimsum
+        - name: {{ ternary "gateway" "dcimsum" $gateway }}
           image: {{ include "dcimsum.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
+            {{- if $gateway }}
+            {{- include "dcimsum.gatewayArgs" . | nindent 12 }}
+            {{- else }}
             - serve
+            {{- end }}
             {{- with .Values.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -72,6 +87,7 @@ spec:
           env:
             {{- . | nindent 12 }}
           {{- end }}
+          {{- if not $gateway }}
           ports:
             - name: http
               containerPort: 8740
@@ -110,6 +126,18 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 10
             failureThreshold: 3
+          {{- else }}
+          # A gateway connects out and has no port to ask, so the program itself is asked whether it is
+          # connected to the server. There is no liveness probe: one that is cut off goes on with what it
+          # reads and with the secrets for it in its memory, and a new start would mend nothing and lose them.
+          readinessProbe:
+            exec:
+              command: [/usr/local/bin/dcimsum, status]
+            initialDelaySeconds: 2
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -121,27 +149,43 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if not $gateway }}
             # The file system of the image is read-only, and the database sorts what is too large
             # for its memory in a temporary file.
             - name: tmp
               mountPath: /tmp
+            {{- end }}
+            {{- if and $gateway .Values.gateway.ca.existingConfigMap }}
+            - name: server-ca
+              mountPath: /server-ca
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+      {{- if or (not $gateway) (not $volume.enabled) .Values.gateway.ca.existingConfigMap .Values.extraVolumes }}
       volumes:
+        {{- if not $gateway }}
         - name: tmp
           emptyDir: {}
-        {{- if not .Values.persistence.enabled }}
+        {{- end }}
+        {{- if not $volume.enabled }}
         - name: data
           emptyDir: {}
-        {{- else if .Values.persistence.existingClaim }}
+        {{- else if $volume.existingClaim }}
         - name: data
           persistentVolumeClaim:
-            claimName: {{ .Values.persistence.existingClaim }}
+            claimName: {{ $volume.existingClaim }}
+        {{- end }}
+        {{- if and $gateway .Values.gateway.ca.existingConfigMap }}
+        - name: server-ca
+          configMap:
+            name: {{ .Values.gateway.ca.existingConfigMap }}
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -164,7 +208,7 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-  {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+  {{- if and $volume.enabled (not $volume.existingClaim) }}
   # Kubernetes keeps the claim when the release is removed, and with it the data.
   volumeClaimTemplates:
     - apiVersion: v1
@@ -174,17 +218,17 @@ spec:
         # Without the version: this part of a StatefulSet cannot be changed by an upgrade.
         labels:
           {{- include "dcimsum.selectorLabels" . | nindent 10 }}
-        {{- with .Values.persistence.annotations }}
+        {{- with $volume.annotations }}
         annotations:
           {{- toYaml . | nindent 10 }}
         {{- end }}
       spec:
         accessModes:
-          {{- toYaml .Values.persistence.accessModes | nindent 10 }}
-        {{- with .Values.persistence.storageClass }}
+          {{- toYaml ($volume.accessModes | default (list "ReadWriteOnce")) | nindent 10 }}
+        {{- with $volume.storageClass }}
         storageClassName: {{ ternary "" . (eq . "-") | quote }}
         {{- end }}
         resources:
           requests:
-            storage: {{ .Values.persistence.size }}
+            storage: {{ $volume.size }}
   {{- end }}

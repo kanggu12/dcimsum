@@ -43,6 +43,23 @@ secretKey:
   existingSecret: dcimsum-key
 ```
 
+## A gateway
+
+A [gateway](https://github.com/kanggu12/dcimsum/blob/main/docs/gateways.md) lets a dcimsum elsewhere reach the devices of
+the network that this cluster is in. It connects out to the server, and nothing connects to it. Add it under **Access**,
+**Gateways** there, and put its token into the file `gateway.token`:
+
+```sh
+kubectl create secret generic dcimsum-gateway --from-file=token=gateway.token
+helm install dcimsum-gateway oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z --set gateway.enabled=true \
+  --set gateway.server=https://dcim.example.com --set 'gateway.allow={10.40.0.0/16}' \
+  --set gateway.token.existingSecret=dcimsum-gateway
+```
+
+The release is the gateway alone, without a server, a Service or a database, and refuses the values that are for those.
+[A gateway in a cluster](https://github.com/kanggu12/dcimsum/blob/main/docs/kubernetes.md#a-gateway-in-a-cluster) goes on
+from here.
+
 ## Values
 
 | Value | Default | What it sets |
@@ -70,7 +87,7 @@ secretKey:
 | `database.cloudnativepg.storage.storageClass` | | Empty is the cluster's default. |
 | `database.cloudnativepg.spec` | `{}` | Anything else of the operator's Cluster, such as `imageName`, `resources` or `backup`. |
 | `extraEnv` | `[]` | More variables, as in a pod: every [setting](https://github.com/kanggu12/dcimsum/blob/main/docs/running.md#settings) has one. |
-| `extraArgs` | `[]` | More flags of `dcimsum serve`. |
+| `extraArgs` | `[]` | More flags of `dcimsum serve`, or of `dcimsum gateway`. |
 | `extraVolumes` | `[]` | More volumes of the pod. |
 | `extraVolumeMounts` | `[]` | Where they are in the container. |
 | `persistence.enabled` | `true` | Off, the data goes with the pod. |
@@ -107,6 +124,18 @@ secretKey:
 | `grafanaDashboard.enabled` | `false` | Make a ConfigMap with the Grafana dashboard. |
 | `grafanaDashboard.labels` | `grafana_dashboard: "1"` | The label that Grafana's sidecar looks for. |
 | `grafanaDashboard.annotations` | `{}` | Such as `grafana_folder`. |
+| `gateway.enabled` | `false` | Run a gateway in place of the server, as above. |
+| `gateway.server` | | The address that people open dcimsum at. Of several, with commas between, the next is tried when one does not answer. |
+| `gateway.insecure` | `false` | Take a server at `http://`. |
+| `gateway.allow` | `[]` | The networks it goes to, and no others. Empty is every private one, among them the pods and the Services of the cluster. |
+| `gateway.token.existingSecret` | | A Secret with the token that dcimsum made for the gateway. |
+| `gateway.token.key` | `token` | The key in that Secret. |
+| `gateway.token.value` | | The token itself, for which the chart makes a Secret. |
+| `gateway.ca.existingConfigMap` | | A ConfigMap with the certificate of the authority that signed the server's, where that is a private one. |
+| `gateway.ca.key` | `ca.crt` | The key in that ConfigMap. |
+| `gateway.persistence.enabled` | `false` | Keep what it reads while the line is cut on a volume, where it outlives the pod. |
+| `gateway.persistence.size` | `1Gi` | The size of the volume. |
+| `gateway.persistence.storageClass` | | Empty is the cluster's default, `-` none. |
 | `serviceAccount.create` | `true` | Make a service account. It gets no token: dcimsum asks Kubernetes for nothing about itself. |
 | `serviceAccount.name` | | Its name. |
 | `serviceAccount.annotations` | `{}` | Annotations of it. |

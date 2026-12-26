@@ -52,7 +52,7 @@ a user of its own, `dcimsum-gateway`, and keeps the token in a file that only th
 `sudo /usr/local/bin/dcimsum gateway remove` takes the service off again. By hand it is `dcimsum gateway` with the same
 options.
 
-In a cluster it is a StatefulSet, which [dcimsum on Kubernetes](kubernetes.md#a-gateway-in-a-cluster) has.
+In a cluster the [Helm chart starts it](kubernetes.md#a-gateway-in-a-cluster), with `gateway.enabled`.
 
 From a terminal that is [signed in](guide.md), `dcimsum gateways add "Plant 2"` adds one and prints its token with these
 commands, and `dcimsum gateways` lists them. An [agent](mcp.md) has `list_gateways`, `save_gateway` and
@@ -66,9 +66,10 @@ its own is asked at that from the gateway too.
 
 ## When it does not connect
 
-The gateway says why in its log: `docker logs dcimsum-gateway`, or `sudo journalctl -u dcimsum-gateway` for the service.
-It goes on trying, so what is put right on the server's side needs no new start. `dcimsum status` beside it says whether it
-is connected, and `docker ps` says `healthy` when it is.
+The gateway says why in its log: `docker logs dcimsum-gateway`, `sudo journalctl -u dcimsum-gateway` for the service, or
+`kubectl logs statefulset/dcimsum-gateway` in a cluster. It goes on trying, so what is put right on the server's side
+needs no new start. `dcimsum status` beside it says whether it is connected. When it is, `docker ps` says `healthy`, and
+its pod in a cluster is ready.
 
 | It says | What to do |
 | --- | --- |
@@ -203,7 +204,7 @@ docker run -d --name dcimsum-gateway --restart unless-stopped --hostname "$(host
   ghcr.io/kanggu12/dcimsum:0.11.1 gateway --server https://dcimsum.example.com
 ```
 
-One [in a cluster](kubernetes.md#a-gateway-in-a-cluster) is given the new image.
+One [in a cluster](kubernetes.md#a-gateway-in-a-cluster) is brought up to date with `helm upgrade`.
 
 ## Options
 

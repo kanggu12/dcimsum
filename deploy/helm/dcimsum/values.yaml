@@ -173,6 +173,44 @@ grafanaDashboard:
   # Such as `grafana_folder: Infrastructure`.
   annotations: {}
 
+# A gateway in place of the server: dcimsum's own program in a network that the server does not reach,
+# which connects out to the server and lets it reach the devices there. The release is then that alone,
+# and refuses what is for a server, such as publicUrl, database or the Ingress. With several replicas
+# another goes on when one is gone.
+# https://github.com/kanggu12/dcimsum/blob/main/docs/gateways.md
+gateway:
+  enabled: false
+  # The address that people open dcimsum at, such as https://dcim.example.com. Of several, with commas
+  # between, the next is tried when one does not answer.
+  server: ""
+  # Take a server at http://, where whoever is on the way reads the token.
+  insecure: false
+  # The networks it goes to, and no others. Empty is every private one, and the pods and the Services of
+  # the cluster are in those. The word private stands for these, to have others beside them.
+  allow: []
+  #  - 10.40.0.0/16
+  # The token that dcimsum makes for the gateway under Access, Gateways.
+  token:
+    # A Secret that is there already.
+    existingSecret: ""
+    # The key in that Secret, or in the one the chart makes of `value`.
+    key: token
+    # The token itself. A Secret of your own is better where others may read the values of the release.
+    value: ""
+  # The certificate, in PEM, of the authority that signed the server's, where that is a private one.
+  ca:
+    # A ConfigMap that is there already.
+    existingConfigMap: ""
+    # The key in it.
+    key: ca.crt
+  # What it reads while the line is cut, 64 MiB at most, outlives a restart of the container in any case.
+  # On a volume it also outlives the pod, as on the way to another node.
+  persistence:
+    enabled: false
+    size: 1Gi
+    # Empty is the cluster's default class, and "-" a volume without a class.
+    storageClass: ""
+
 serviceAccount:
   create: true
   # Empty is the chart's own name, or "default" when none is made.

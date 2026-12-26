@@ -1,5 +1,5 @@
 {{- if include "dcimsum.several" . }}
-# No more than one of several servers is ended at a time when nodes are emptied.
+# No more than one of several servers, or gateways, is ended at a time when nodes are emptied.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:

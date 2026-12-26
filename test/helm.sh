@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the Helm chart on a cluster the way docs/kubernetes.md says to, with the image given: install it,
-# set dcimsum up with the link in the log, replace its pod, start a gateway beside it, upgrade it, put a backup back, and remove
-# it, and look each time that the data is there. Then its data goes into a database with two servers,
+# set dcimsum up with the link in the log, replace its pod, start a gateway beside it, upgrade it,
+# put a backup back, and remove it, and look each time that the data is there. Then its data goes into a database with two servers,
 # of which the one that leads is ended. It makes, changes and deletes things, so it takes only a cluster made by
 # kind, which CI makes for it with the image already loaded.
 #
@@ -118,15 +118,14 @@ up
 [ "$(sites)" = Before ] || fail "the sites are $(sites)"
 if k logs dcimsum-0 | grep -q '/setup?code='; then fail "an installation that is set up prints a setup link"; fi
 
-step "a gateway in the cluster, as docs/kubernetes.md has it"
+step "a gateway in the cluster, by the chart"
 gateway=$(send -d '{"name":"Plant 2"}' "$url/api/v1/gateways" | jq -r .id) || fail "adding a gateway"
 send -d '{}' "$url/api/v1/gateways/$gateway/token" | jq -r .token >"$work/gateway.token" || fail "the token of the gateway"
 k create secret generic dcimsum-gateway --from-file=token="$work/gateway.token"
-# Its manifest as it is there, but for the image and the server, which is this one and without TLS here.
-awk '/^```yaml/ { b = ""; on = 1; next } /^```/ { if (on && b ~ /name: dcimsum-gateway/) printf "%s", b; on = 0 } on { b = b $0 "\n" }' docs/kubernetes.md |
-  sed -e "s|ghcr\.io/kanggu12/dcimsum:X\.Y\.Z|$image|" -e 's|^\( *\)- --server=https://dcim\.example\.com$|\1- --server=http://dcimsum:8740\n\1- --insecure|' >"$work/gateway.yaml"
-grep -q -- --insecure "$work/gateway.yaml" || fail "docs/kubernetes.md has no gateway"
-k apply -f "$work/gateway.yaml"
+# The server is this one, and without TLS here.
+h install dcimsum-gateway "$chart" --set "image.repository=${image%:*},image.tag=${image##*:},image.pullPolicy=Never" \
+  --set gateway.enabled=true,gateway.server=http://dcimsum:8740,gateway.insecure=true --set 'gateway.allow={10.40.0.0/16}' \
+  --set gateway.token.existingSecret=dcimsum-gateway
 # programs are the names of those that are connected as the gateway.
 programs() { get "/gateways" | jq -r --argjson id "$gateway" '[.items[] | select(.id == $id and .linked) | .programs[].host] | join(",")'; }
 connected() {
@@ -138,9 +137,24 @@ connected() {
   done
 }
 connected
+# A pod that is ready is one that is connected.
+k rollout status statefulset/dcimsum-gateway --timeout 2m >&2 || fail "the gateway is connected and its pod is not ready"
+k logs statefulset/dcimsum-gateway | grep -q 'goes to 10\.40\.0\.0/16' || fail "the gateway goes to other networks: $(k logs statefulset/dcimsum-gateway)"
+[ -z "$(k get service dcimsum-gateway --ignore-not-found -o name)" ] || fail "a gateway has a Service"
 # Another pod in its place is the same one for the page: a name that changes would be another program each time.
 k delete pod dcimsum-gateway-0
-k wait --for=condition=Ready pod/dcimsum-gateway-0 --timeout=2m || fail "the gateway does not come back"
+k rollout status statefulset/dcimsum-gateway --timeout 2m >&2 || fail "the gateway does not come back"
+connected
+h uninstall dcimsum-gateway
+k wait --for=delete pod/dcimsum-gateway-0 --timeout=2m
+
+step "a gateway without the chart, as docs/kubernetes.md has it"
+# Its manifest as it is there, but for the image and the server.
+awk '/^```yaml/ { b = ""; on = 1; next } /^```/ { if (on && b ~ /name: dcimsum-gateway/ && b ~ /kind: StatefulSet/) printf "%s", b; on = 0 } on { b = b $0 "\n" }' docs/kubernetes.md |
+  sed -e "s|ghcr\.io/kanggu12/dcimsum:X\.Y\.Z|$image|" -e 's|^\( *\)- --server=https://dcim\.example\.com$|\1- --server=http://dcimsum:8740\n\1- --insecure|' >"$work/gateway.yaml"
+grep -q -- --insecure "$work/gateway.yaml" || fail "docs/kubernetes.md has no gateway"
+k apply -f "$work/gateway.yaml"
+k rollout status statefulset/dcimsum-gateway --timeout 2m >&2 || fail "the gateway of docs/kubernetes.md is not ready"
 connected
 k delete -f "$work/gateway.yaml"
 k delete secret dcimsum-gateway

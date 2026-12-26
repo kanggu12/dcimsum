@@ -1,3 +1,4 @@
+{{- if not .Values.gateway.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -20,3 +21,4 @@ spec:
       {{- if and .Values.service.nodePort (ne .Values.service.type "ClusterIP") }}
       nodePort: {{ .Values.service.nodePort }}
       {{- end }}
+{{- end }}

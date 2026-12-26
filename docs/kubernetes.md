@@ -270,10 +270,65 @@ until `kubectl delete cluster dcimsum-db`. Helm 3 installs beside it without a c
 
 ## A gateway in a cluster
 
-Where what there is in another network is a cluster, the [gateway](gateways.md) of that network runs in it. It needs no
-chart, no Service and no volume of its own: it connects out, and nothing connects to it. Add it under **Access**,
-**Gateways**, put its token into a file, `gateway.token`, and the address of dcimsum and the networks of the devices into
-this one:
+Where what there is in another network is a cluster, the [gateway](gateways.md) of that network runs in it. Add it under
+**Access**, **Gateways**, and put its token into a file, `gateway.token`. The chart starts it, with the address of dcimsum
+and the networks of the devices:
+
+```sh
+kubectl create secret generic dcimsum-gateway --from-file=token=gateway.token
+helm install dcimsum-gateway oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z --set gateway.enabled=true \
+  --set gateway.server=https://dcim.example.com --set 'gateway.allow={10.40.0.0/16}' \
+  --set gateway.token.existingSecret=dcimsum-gateway
+kubectl rollout status statefulset/dcimsum-gateway
+```
+
+The pod is ready once the gateway is connected. `kubectl logs statefulset/dcimsum-gateway` says which networks it goes to,
+or [why there is no connection](gateways.md#when-it-does-not-connect). The release is the gateway alone: it connects out,
+nothing connects to it, and so there is no Service. With more of it in a file:
+
+```yaml
+# gateway.yaml
+replicas: 2
+gateway:
+  enabled: true
+  server: https://dcim.example.com
+  allow: [10.40.0.0/16]
+  token:
+    existingSecret: dcimsum-gateway
+  ca:
+    existingConfigMap: company-ca
+nodeSelector:
+  example.com/management-network: "true"
+```
+
+- **The networks.** Without `gateway.allow` it goes to every private one, and the pods and the Services of the cluster are
+  in those.
+- **Two of them.** With `replicas: 2`, [one goes on](gateways.md#two-for-one-place) when the other is gone. Each pod has the
+  same name each time, by which the gateway's page knows it.
+- **The way to the devices.** `nodeSelector` keeps it on the nodes that have one, and the devices see the node's address.
+- **While the line is cut**, what it reads is in `/data`. That outlives a restart of the container, and with
+  `gateway.persistence.enabled` a new pod as well, as after an update or on another node.
+- **A CA of the company** goes in a ConfigMap: `kubectl create configmap company-ca --from-file=ca.crt=company-ca.pem`. A
+  proxy on the way out goes in `extraEnv`, as `HTTPS_PROXY`.
+- **Another token** is read at the start: `kubectl rollout restart statefulset/dcimsum-gateway` after a change of the
+  Secret.
+
+The probe runs `dcimsum status` in the pod, which says whether it is connected. One that is not is an issue of dcimsum too,
+and is not started again for that: it goes on with what it reads.
+
+For a new release, after the server has it:
+
+```sh
+helm upgrade dcimsum-gateway oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z --reset-then-reuse-values
+```
+
+## Without the chart
+
+Two things in a manifest of your own that are easy to miss. The pod needs `enableServiceLinks: false`: for a Service
+named dcimsum, Kubernetes sets variables such as `DCIMSUM_PORT` in every pod, and dcimsum does not start with a
+`DCIMSUM_` variable it does not know. And with a read-only root file system it needs an `emptyDir` at `/tmp`.
+
+A gateway is one StatefulSet, with the Secret from above:
 
 ```yaml
 # gateway.yaml
@@ -316,6 +371,12 @@ spec:
                 secretKeyRef:
                   name: dcimsum-gateway
                   key: token
+          readinessProbe:
+            exec:
+              command: [/usr/local/bin/dcimsum, status]
+            initialDelaySeconds: 2
+            periodSeconds: 30
+            timeoutSeconds: 10
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -329,27 +390,4 @@ spec:
           emptyDir: {}
 ```
 
-```sh
-kubectl create secret generic dcimsum-gateway --from-file=token=gateway.token
-kubectl apply -f gateway.yaml
-kubectl logs statefulset/dcimsum-gateway
-```
-
-It is a StatefulSet so that its pod has the same name each time, by which the gateway's page knows it. With `replicas: 2`
-there are two, and [one goes on](gateways.md#two-for-one-place) when the other is gone. A `nodeSelector` keeps it on the
-nodes that have a way to the devices, which see the node's address. What it reads while the line is cut is in `/data`:
-it outlives a restart, and not a move to another node, unless a claim takes the place of the `emptyDir`. There is no port
-for a probe to ask. The program ends by itself where somebody has to put something right, and one that is not connected
-is an issue of dcimsum.
-
-For a new release, after the server has it:
-
-```sh
-kubectl set image statefulset/dcimsum-gateway gateway=ghcr.io/kanggu12/dcimsum:X.Y.Z
-```
-
-## Without the chart
-
-Two things in a manifest of your own that are easy to miss. The pod needs `enableServiceLinks: false`: for a Service
-named dcimsum, Kubernetes sets variables such as `DCIMSUM_PORT` in every pod, and dcimsum does not start with a
-`DCIMSUM_` variable it does not know. And with a read-only root file system it needs an `emptyDir` at `/tmp`.
+`kubectl set image statefulset/dcimsum-gateway gateway=ghcr.io/kanggu12/dcimsum:X.Y.Z` gives it a new release.

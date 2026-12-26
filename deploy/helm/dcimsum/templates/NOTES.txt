@@ -1,5 +1,28 @@
 {{- $name := include "dcimsum.fullname" . -}}
 {{- $url := include "dcimsum.publicUrl" . -}}
+{{- if .Values.gateway.enabled -}}
+A gateway of dcimsum {{ .Values.image.tag | default .Chart.AppVersion }} is installed as {{ $name }} in the namespace {{ .Release.Namespace }}. It connects to {{ .Values.gateway.server }}.
+
+Its pod is ready once it is connected:
+
+     kubectl rollout status -n {{ .Release.Namespace }} statefulset/{{ $name }}
+
+The log says which networks it goes to, or why there is no connection:
+
+     kubectl logs -n {{ .Release.Namespace }} statefulset/{{ $name }}
+
+Its devices are those whose access path begins at it, on the pages of dcimsum.
+{{- if not .Values.gateway.allow }}
+
+gateway.allow is empty: it goes to every private network, and the pods and the Services of this cluster are in those.
+{{- end }}
+{{- if .Values.gateway.token.existingSecret }}
+
+It reads the Secret {{ .Values.gateway.token.existingSecret }} at its start. After a change of the token there:
+
+     kubectl rollout restart -n {{ .Release.Namespace }} statefulset/{{ $name }}
+{{- end }}
+{{- else -}}
 dcimsum {{ .Values.image.tag | default .Chart.AppVersion }} is installed as {{ $name }} in the namespace {{ .Release.Namespace }}.
 
 1. Wait until it runs:
@@ -39,4 +62,5 @@ The data is in the volume claim data-{{ $name }}-0. `helm uninstall` leaves it t
 {{- if and (or .Values.ingress.enabled .Values.httpRoute.enabled) (not .Values.trustedProxies) }}
 
 trustedProxies is empty: the log shows the address of the {{ if .Values.ingress.enabled }}Ingress controller{{ else }}Gateway{{ end }} in place of every client's.
+{{- end }}
 {{- end }}

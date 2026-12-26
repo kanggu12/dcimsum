@@ -65,6 +65,44 @@ for helm in $helms; do
       refused "use one of them" $made $database
       # shellcheck disable=SC2086
       refused "a key of its own" $made --set replicas=2
+      # A gateway is the program alone, as the manifest of docs/kubernetes.md has it, and refuses what is for a server.
+      token=dcg_0000000000_0000000000000000000000000000000000000000000
+      gateway="--set gateway.enabled=true,gateway.server=https://dcim.example.com,gateway.token.existingSecret=t"
+      # shellcheck disable=SC2086
+      helm template dcimsum-gateway "$chart" $gateway 2>/dev/null >/tmp/gateway
+      [ "$(sed -n "s/^kind: //p" /tmp/gateway | sort | tr "\n" " ")" = "ServiceAccount StatefulSet " ] || { echo "a gateway comes with: $(grep "^kind" /tmp/gateway)" >&2; exit 1; }
+      [ "$(grep -A8 "^          args:" /tmp/gateway | tr -d " \n")" = "args:-gateway-\"--server=https://dcim.example.com\"env:-name:DCIMSUM_GATEWAY_TOKENvalueFrom:secretKeyRef:name:tkey:token" ] ||
+        { echo "a gateway is started otherwise" >&2; cat /tmp/gateway >&2; exit 1; }
+      grep -A2 "^        - name: data" /tmp/gateway | grep -q "emptyDir: {}"
+      # It is asked whether it is connected, and is not started again when it is not.
+      grep -q "command: \[/usr/local/bin/dcimsum, status\]" /tmp/gateway
+      if grep -qE "(liveness|startup)Probe:|containerPort" /tmp/gateway; then echo "a gateway has the probes of a server" >&2; exit 1; fi
+      for one in publicUrl=https://dcim.example.com "trustedProxies={10.0.0.1}" secretKey.existingSecret=k secretKey.value=k database.existingSecret=d \
+        database.value=postgres://db/dcimsum database.cloudnativepg.enabled=true service.type=NodePort ingress.enabled=true httpRoute.enabled=true \
+        serviceMonitor.enabled=true prometheusRule.enabled=true grafanaDashboard.enabled=true; do
+        name=${one%%=*}
+        # shellcheck disable=SC2086
+        refused "and ${name%%\[*} is for the server" $gateway --set "$one"
+      done
+      # shellcheck disable=SC2086
+      refused "in gateway.persistence" $gateway --set persistence.size=20Gi
+      # shellcheck disable=SC2086
+      refused "at http://" $gateway --set gateway.server=http://dcim.example.com
+      # shellcheck disable=SC2086
+      refused "more than 8" $gateway --set replicas=9
+      # shellcheck disable=SC2086
+      refused "gateway.allow" $gateway --set "gateway.allow={plant}"
+      refused "in gateway.server" --set gateway.enabled=true
+      refused "the token that dcimsum made" --set gateway.enabled=true,gateway.server=https://dcim.example.com
+      refused "not the whole token" --set gateway.enabled=true,gateway.server=https://dcim.example.com,gateway.token.value=${token%0}
+      # A token with a letter missing may be one that is in use, and is not repeated.
+      if grep -q "${token%0}" /tmp/err; then echo "a token is in what helm says" >&2; exit 1; fi
+      refused "gateway.enabled is false" --set gateway.server=https://dcim.example.com
+      # Another token in the values is another pod.
+      for t in "$token" "${token%0}1"; do
+        helm template dcimsum-gateway "$chart" --set "gateway.enabled=true,gateway.server=https://dcim.example.com,gateway.token.value=$t" 2>/dev/null | grep checksum/token
+      done >/tmp/sums
+      [ "$(sort -u /tmp/sums | wc -l)" = 2 ]
       refused "httpRoute.parentRefs" --set httpRoute.enabled=true
       refused "needs publicUrl" --set "httpRoute.enabled=true,httpRoute.parentRefs[0].name=gateway"
       # shellcheck disable=SC2086
@@ -103,6 +141,7 @@ for f in "$work/${helms%% *}"/*.yaml; do
     several.yaml) replicas=3 asked=2 ;;
     operators.yaml) replicas=2 asked=2 ;;
     elsewhere.yaml) asked=2 ;;
+    gateway.yaml) replicas=2 asked=0 ;;
   esac
   [ "$(grep -c "^  replicas: $replicas\$" "$f")" = 1 ]
   [ "$(grep -c 'path: /api/v1/info$' "$f")" = "$asked" ]
