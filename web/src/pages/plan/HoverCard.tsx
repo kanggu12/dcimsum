@@ -15,6 +15,10 @@ import { rackState, type RackStats } from "./paint";
 // How long the pointer rests before the card comes: less, and it flickered over every rack on the
 // way across the hall.
 const REST = 280;
+// How often it is looked again where nothing was found, and until when: the pointer does not move any more, and what lay over
+// the plan as it came to rest, a list that was closing or a page still coming in, kept the card away for good.
+const AGAIN = 160;
+const LONGEST = 1600;
 
 // keyAt is what is drawn at a point of the window. about is the card of it, null for none.
 export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement | null>; keyAt: (x: number, y: number) => string | null; about: (key: string) => ReactNode }) {
@@ -43,17 +47,20 @@ export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement 
         if (find.current(x, y) !== on) away();
         else return;
       }
-      timer = window.setTimeout(() => {
+      const look = (rested: number) => {
         on = find.current(x, y);
         setAt(on === null ? null : { key: on, x, y });
-      }, REST);
+        if (on === null && rested < LONGEST) timer = window.setTimeout(() => look(rested + AGAIN), AGAIN);
+      };
+      timer = window.setTimeout(() => look(REST), REST);
     };
-    el.addEventListener("pointermove", move);
+    // Uncovered again the plan is told that the pointer is over it, and of no move.
+    for (const come of ["pointermove", "pointerover"] as const) el.addEventListener(come, move);
     for (const gone of ["pointerleave", "pointerdown", "wheel"]) el.addEventListener(gone, away, { passive: true });
     window.addEventListener("keydown", away);
     return () => {
       window.clearTimeout(timer);
-      el.removeEventListener("pointermove", move);
+      for (const come of ["pointermove", "pointerover"] as const) el.removeEventListener(come, move);
       for (const gone of ["pointerleave", "pointerdown", "wheel"]) el.removeEventListener(gone, away);
       window.removeEventListener("keydown", away);
     };

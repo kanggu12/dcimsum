@@ -99,6 +99,89 @@ export default async function flow(t) {
     }
   });
 
+  // What is lit in a long list goes to its edge, under its scroll bar; and that shows where the list is and never moves it by
+  // itself. A list that goes softly is asked, as the wheel of a browser without a window goes at once.
+  await t.step("the scroll bar of a list", async () => {
+    const { page } = await t.open("admin", "/devices", { ctx: { viewport: { width: 1280, height: 420 } } });
+    await page.locator("main tbody tr").first().waitFor();
+    const said = (pane, row) => page.evaluate(([pane, row]) => {
+      const p = document.querySelector(pane);
+      const list = p.querySelector("[role=listbox]") ?? p.querySelector(".drop-rows");
+      const [box, r] = [p.getBoundingClientRect(), p.querySelector(row).getBoundingClientRect()];
+      return { short: Math.round(box.right - parseFloat(getComputedStyle(p).borderRightWidth) - r.right), long: list.scrollHeight - list.clientHeight, bar: !!p.querySelector(".railed[data-scrolls] > .rail > div")?.offsetHeight };
+    }, [pane, row]);
+    const goes = async (pane) => page.evaluate(async (pane) => {
+      const list = document.querySelector(`${pane} .railed`).firstElementChild;
+      const thumb = document.querySelector(`${pane} .rail > div`);
+      const most = Math.min(300, list.scrollHeight - list.clientHeight);
+      list.scrollTop = 0;
+      list.scrollBy({ top: most, behavior: "smooth" });
+      const from = performance.now();
+      while (performance.now() - from < 2500 && Math.abs(list.scrollTop - most) > 1) await new Promise((ok) => setTimeout(ok, 30));
+      const [l, b] = [list.getBoundingClientRect(), thumb.getBoundingClientRect()];
+      return { most, went: Math.round(list.scrollTop), at: Math.round(((b.top - l.top) / (l.height - b.height)) * 100), of: Math.round((list.scrollTop / (list.scrollHeight - list.clientHeight)) * 100) };
+    }, pane);
+    await page.locator("main button.field", { hasText: "Any type" }).click();
+    await page.locator(".drop [role=option]").first().waitFor();
+    await sleep(350);
+    const field = await said(".drop", "[data-active]");
+    await t.check("the row that is lit goes to the edge of its list, which has a bar", field.long > 40 && field.short === 0 && field.bar, JSON.stringify(field));
+    const soft = await goes(".drop");
+    await t.check("the list goes as far as it is told, softly, and its bar with it", Math.abs(soft.went - soft.most) <= 1 && Math.abs(soft.at - soft.of) <= 2, JSON.stringify(soft));
+    const thumb = await page.locator(".drop .rail > div").boundingBox();
+    await page.evaluate(() => (document.querySelector(".drop .railed").firstElementChild.scrollTop = 0));
+    const top = (await page.locator(".drop .rail > div").boundingBox()).y;
+    await page.mouse.move(thumb.x + 6, top + 8);
+    await page.mouse.down();
+    await page.mouse.move(thumb.x + 6, top + 400, { steps: 6 });
+    await page.mouse.up();
+    const dragged = await page.evaluate(() => {
+      const list = document.querySelector(".drop .railed").firstElementChild;
+      return { end: list.scrollHeight - list.clientHeight - list.scrollTop, open: !!document.querySelector(".drop"), here: !document.activeElement || document.activeElement !== document.body };
+    });
+    await t.check("dragged down it is at the end, still open, with the keyboard", Math.abs(dragged.end) <= 1 && dragged.open && dragged.here, JSON.stringify(dragged));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("cn0");
+    await waitFor(() => page.locator("[data-found=device]").count().then((n) => n > 5), 5000);
+    await sleep(400);
+    const found = await said(".glass-sheet:has([role=listbox])", "[role=option][aria-selected=true]");
+    const search = await goes(".glass-sheet");
+    await t.check("and so is what the search found", found.long > 40 && found.short === 0 && found.bar && Math.abs(search.went - search.most) <= 1, JSON.stringify([found, search]));
+    for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+    await sleep(300);
+    const seen = await page.evaluate(() => {
+      const [row, list] = [document.querySelector("[role=option][aria-selected=true]"), document.querySelector(".glass-sheet [role=listbox]")].map((e) => e.getBoundingClientRect());
+      return Math.round(Math.min(row.top - list.top, list.bottom - row.bottom));
+    });
+    await t.check("the row that the keyboard is on is in sight", seen >= 0, String(seen));
+    await page.context().close();
+  });
+
+  // The racks of a large hall: all of them are asked for at once, and drawn by the hundred.
+  await t.step("a hall of many racks", async () => {
+    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1280, height: 800 } } });
+    await page.route(/\/api\/v1\/racks(\?.*)?$/, async (r) => {
+      const res = await r.fetch();
+      const all = await res.json();
+      const items = Array.from({ length: 260 }, (_, i) => ({ ...all.items[i % all.items.length], id: 1000 + i, name: `H${String(i + 1).padStart(3, "0")}` }));
+      await r.fulfill({ response: res, json: { ...all, items, total: items.length } });
+    });
+    await page.goto(`${t.base}/racks`);
+    const rows = page.locator("main tbody tr");
+    await rows.nth(20).waitFor();
+    const nav = page.getByRole("navigation", { name: "Pages" });
+    await t.check("they are drawn by the hundred", (await rows.count()) === 100 && (await nav.locator(".pager-page").allInnerTexts()).join(" ") === "1 2 3", `${await rows.count()}, ${await nav.innerText()}`);
+    await nav.getByRole("button", { name: "Page 3", exact: true }).click();
+    await waitFor(async () => (await rows.count()) === 60, 3000);
+    await t.check("the last page has the rest", (await rows.count()) === 60 && (await rows.first().innerText()).includes("H201"), await rows.first().innerText());
+    await page.getByRole("columnheader", { name: "Rack" }).getByRole("button").click();
+    await waitFor(async () => (await rows.first().innerText()).includes("H260"), 3000);
+    await t.check("another order begins at the first page, over all of them", !page.url().includes("offset=") && (await rows.first().innerText()).includes("H260"), `${page.url()} ${await rows.first().innerText()}`);
+    await page.context().close();
+  });
+
   await t.step("turning pages with the keyboard", async () => {
     const { page } = await t.open("admin", "/devices", { ctx: { viewport: { width: 1280, height: 800 } } });
     await page.locator("main tbody tr a").first().waitFor();

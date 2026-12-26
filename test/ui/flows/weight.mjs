@@ -59,6 +59,13 @@ export default async function (t) {
     await t.check("weight: the plan's legend counts the rack over its limit and the one with gaps", await waitFor(async () => /1$/.test((await line(/Over the weight limit/).innerText()).trim()) && (await line(/No weights/).count()) === 1));
     await page.locator(`[data-key="rack:${rack.id}"]`).hover();
     const card = page.locator("[data-hover-card]");
+    // What lies over the plan for a moment as the pointer comes to rest does not keep the card away.
+    await page.evaluate(() => {
+      const over = Object.assign(document.createElement("div"), { id: "over" });
+      over.style.cssText = "position:fixed;inset:0;z-index:99";
+      document.body.append(over);
+      setTimeout(() => over.remove(), 700);
+    });
     await t.check("weight: the card on the plan says how much too much", await waitFor(async () => (await card.innerText().catch(() => "")).includes("522.5 / 500 kg")));
     // Full, with the part past nine tenths in yellow, as the power has it.
     const gauge = await page.locator(`[data-key="rack:${rack.id}"] [data-gauge]`).getAttribute("data-gauge").catch(() => null);

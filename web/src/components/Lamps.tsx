@@ -86,5 +86,5 @@ export function Lamps({ devices, rack, dark }: { devices: readonly S["Device"][]
       off?.();
     };
   }, []);
-  return <canvas ref={canvas} data-lamps="" data-drawing aria-hidden="true" className="pointer-events-none absolute z-[2]" />;
+  return <canvas ref={canvas} data-lamps="" data-drawing aria-hidden="true" className="pointer-events-none absolute z-[2] will-change-transform" />;
 }

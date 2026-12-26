@@ -9,6 +9,9 @@ const AT_ONCE = 6;
 // Firefox it takes several times as long as here.
 const SLOW = 1000;
 
+// How many pages of a list are turned: a visitor who turns one before the server is there waited for it.
+const TURNS = 5;
+
 // record gives the answers by path, the pages with what each asked first, when that was, what takes long, what is
 // sent, and the devices that were read. header is the source of the header, whose menu has the pages (components/Header.tsx).
 export async function record(address, header) {
@@ -58,18 +61,29 @@ export async function record(address, header) {
   const read = async (page, path) => {
     await page.goto(address + path);
     // Until every question has its answer, nothing waits to be drawn, and nothing more is asked for a while.
-    let had = -1;
-    for (let quiet = 0, i = 0; quiet < 3; i++) {
-      if (i > 240) throw new Error(`${path} is still waiting for something after a minute`);
-      await page.waitForTimeout(250);
-      const n = await page.evaluate(() => (window.waitsHere || document.querySelector(".splash, .skeleton") ? -1 : window.heardHere.length));
-      quiet = n >= 0 && n === had ? quiet + 1 : 0;
-      had = n;
+    const settle = async () => {
+      let had = -1;
+      for (let quiet = 0, i = 0; quiet < 3; i++) {
+        if (i > 240) throw new Error(`${path} is still waiting for something after a minute`);
+        await page.waitForTimeout(250);
+        const n = await page.evaluate(() => (window.waitsHere || document.querySelector(".splash, .skeleton") ? -1 : window.heardHere.length));
+        quiet = n >= 0 && n === had ? quiet + 1 : 0;
+        had = n;
+      }
+    };
+    await settle();
+    // What the page asks as it is opened, and then what the next pages of its list do.
+    const asks = await page.evaluate(() => window.heardHere.map((a) => a.path));
+    const links = await page.evaluate((b) => [...document.querySelectorAll("a[href]")].filter((a) => a.origin === location.origin && !a.hasAttribute("download")).map((a) => a.pathname).filter((p) => p.startsWith(b + "/") && !p.startsWith(b + "/api/")).map((p) => p.slice(b.length)), base);
+    for (let i = 0; i < TURNS; i++) {
+      const next = page.locator(".list-foot .pager-step").last();
+      if (!(await next.count()) || (await next.isDisabled())) break;
+      await next.click();
+      await settle();
     }
     const heard = await page.evaluate(() => window.heardHere);
-    const links = await page.evaluate((b) => [...document.querySelectorAll("a[href]")].filter((a) => a.origin === location.origin && !a.hasAttribute("download")).map((a) => a.pathname).filter((p) => p.startsWith(b + "/") && !p.startsWith(b + "/api/")).map((p) => p.slice(b.length)), base);
     for (const a of heard) if (a.status === 200 && !answers.has(a.path)) answers.set(a.path, { type: a.type, body: Buffer.from(a.body, "base64") });
-    visited.set(path, [...new Set(heard.map((a) => a.path))]);
+    visited.set(path, [...new Set(asks)]);
     return links;
   };
   // Each of these goes from page to page. It is a window of the first one, and has its server.

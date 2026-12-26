@@ -4,6 +4,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Place } from "./listPlace";
+import { Railed } from "./Railed";
 
 // Sides nearer than this to the field's read as two lines that almost meet: the pane is as wide as
 // its field, or wider by at least so much.
@@ -115,13 +116,21 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
     filter ? (
       <div {...rest} {...about} aria-label={undefined}>
         {filter}
-        <div {...own} className="drop-rows">
-          {children}
-        </div>
+        <Railed>
+          <div {...own} className="drop-rows">
+            {children}
+          </div>
+        </Railed>
       </div>
     ) : (
       <div {...rest} {...about} {...own} tabIndex={listing ? -1 : rest.tabIndex}>
-        {listing ? <div className="drop-rows">{children}</div> : children}
+        {listing ? (
+          <Railed>
+            <div className="drop-rows">{children}</div>
+          </Railed>
+        ) : (
+          children
+        )}
       </div>
     ),
     document.body,

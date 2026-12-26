@@ -1483,6 +1483,50 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* A list with its scroll bar over it (components/Railed.tsx). A screen that is touched has its own, which lies over what is
+     there and shows as it is pushed. */
+  .railed {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 0 1 auto;
+    flex-direction: column;
+  }
+  .rail {
+    display: none;
+  }
+  @media (pointer: fine) {
+    .railed > :first-child {
+      scrollbar-width: none;
+    }
+    .railed > :first-child::-webkit-scrollbar {
+      display: none;
+    }
+    .railed[data-scrolls] > .rail {
+      position: absolute;
+      inset: 0 0 0 auto;
+      display: block;
+      width: 12px;
+      touch-action: none;
+    }
+    /* As the others are drawn (::-webkit-scrollbar-thumb). */
+    .rail > div {
+      border: 3px solid transparent;
+      border-radius: 5px;
+      background: color-mix(in oklab, var(--ink) 24%, transparent) padding-box;
+      will-change: transform;
+    }
+    .rail:hover > div {
+      background-color: color-mix(in oklab, var(--ink) 42%, transparent);
+    }
+    .rail:active > div {
+      background-color: color-mix(in oklab, var(--ink) 56%, transparent);
+    }
+    /* What stands at the end of a row keeps clear of the bar. */
+    .railed[data-scrolls] .drop-row {
+      padding-right: 18px;
+    }
+  }
   /* The line under the first row takes 1 px of it. */
   .drop-rows:has(> .drop-line) {
     max-height: calc(var(--drop-row) * 8.6 + 1px);

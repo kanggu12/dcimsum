@@ -173,6 +173,25 @@ export default async function flow(t) {
     await calm.close();
   });
 
+  // What a script draws by the width of the window goes with it in one step too, on a page longer than the window: a window
+  // that is put beside another one has no second step.
+  await t.step("a window that is made narrow at once", async () => {
+    const folds = async (width) => {
+      const { page } = await t.open("admin", `/racks/${racks[0].id}`, { ctx: { viewport: { width, height: 900 } } });
+      await page.locator("main .panel").first().waitFor();
+      await sleep(1500);
+      return { page, high: () => page.evaluate(() => document.querySelector("main").offsetHeight) };
+    };
+    const small = await folds(900);
+    const want = await small.high();
+    await small.page.close();
+    const { page, high } = await folds(1300);
+    await size(page, 900, 900);
+    await sleep(700);
+    await t.check("a rack is drawn as in one that was narrow from the first", Math.abs((await high()) - want) < 60, `${await high()}, ${want}`);
+    await page.close();
+  });
+
   await t.step("the keys of a phone", async () => {
     const { page } = await t.open("admin", "/settings/install", { ctx: { viewport: { width: 390, height: 780 }, hasTouch: true } });
     const save = page.getByRole("dialog").locator("footer button").last();
@@ -195,9 +214,11 @@ export default async function flow(t) {
   await t.step("no pane flies over another", async () => {
     const id = devices.find((d) => d.name === "gpu05").id;
     for (const [path, from, to] of [["/settings", 1440, 1390], ["/settings", 1100, 1050], ["/", 1030, 1010], ["/", 2460, 2420], ["/monitor/os", 1030, 1010], ["/monitor/bmc", 2230, 2180], [`/devices/${id}`, 1255, 1215], ["/import", 1290, 1270], [`/racks/${racks[0].id}`, 1030, 1010]]) {
-      // There the drawings of a rack are under each other before its list goes under them, which is out of sight then.
-      if (bar && path.startsWith("/racks/")) continue;
-      const { page } = await t.open("admin", path, { ctx: { viewport: { width: path === "/import" ? from + bar : from, height: 1200 } } });
+      // By the width of the window, but for one that goes by that of its panes. In Safari a rack's drawings are under each
+      // other a moment before their free units are folded, and out of sight at that moment.
+      const by = path === "/monitor/bmc" ? 0 : bar;
+      if (by && path.startsWith("/racks/")) continue;
+      const { page } = await t.open("admin", path, { ctx: { viewport: { width: from + by, height: 1200 } } });
       await page.locator("main .panel").first().waitFor();
       await sleep(1500);
       // Held at its first moment as soon as it begins.
@@ -211,7 +232,7 @@ export default async function flow(t) {
         };
       });
       await page.evaluate(() => (window.__tops = new Map([...document.querySelectorAll("main .panel")].map((e) => [e, e.getBoundingClientRect().top]))));
-      await size(page, to, 1200);
+      await size(page, to + by, 1200);
       await sleep(400);
       // One that glides sets out from where it was seen.
       const jumped = await page.evaluate(() => {

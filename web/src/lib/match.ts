@@ -10,17 +10,36 @@ const resized = (told: () => void) => {
   return () => window.removeEventListener("resize", told);
 };
 
+// Those that ask a media query, told of a new width at once and again once the page is laid out by it: Safari counts the
+// window without its scroll bar, and at first the way it was.
+const asking = new Set<() => void>();
+let later: ReturnType<typeof setTimeout> | undefined;
+const all = () => asking.forEach((told) => told());
+const ask = () => {
+  all();
+  requestAnimationFrame(all);
+  clearTimeout(later);
+  later = setTimeout(all, 100);
+};
+
 // useMatch is whether the window answers a media query now. It is asked while the page is drawn, for the first time as for
 // another query than the last, so that nothing is drawn twice; and a change is drawn with the frame that has the new
-// width, as what the styles change is.
+// width, as what the styles change is. The query is asked anew each time, and as the window changes too: Safari does not
+// always tell one that was asked before that its answer is another, on a page that is longer than its window.
 export function useMatch(query: string) {
   const media = useMemo(() => window.matchMedia(query), [query]);
   const watch = useCallback(
     (told: () => void) => {
       media.addEventListener("change", told);
-      return () => media.removeEventListener("change", told);
+      asking.add(told);
+      if (asking.size === 1) window.addEventListener("resize", ask);
+      return () => {
+        media.removeEventListener("change", told);
+        asking.delete(told);
+        if (!asking.size) window.removeEventListener("resize", ask);
+      };
     },
     [media],
   );
-  return useSyncExternalStore(watch, () => media.matches);
+  return useSyncExternalStore(watch, () => window.matchMedia(query).matches);
 }

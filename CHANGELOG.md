@@ -5,6 +5,26 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.11.1] - 2026-12-26
+
+What was left of 0.11.0: a list of many racks by pages, pages that are light also without a graphics card, and what went
+wrong in Safari as its window was made narrower.
+
+### Changed
+
+- The list of racks has pages of a hundred. A hall of 800 was drawn whole, and took frames from the scrolling.
+- What moves by itself does so less often where a frame takes long to draw, as on a machine without a graphics card or over
+  a remote desktop.
+- What is lit in the list of a field and in the search goes to its edge, under the scroll bar.
+- In the demo the next pages of a list are there from the first moment.
+
+### Fixed
+
+- In Safari what a page draws by the width of its window stayed as it was when the window was made narrower or wider, on a
+  page longer than the window: a rack kept the drawing of a wide one.
+- The card of a rack on the plan did not come where something lay over the plan for a moment as the pointer came to rest
+  on it.
+
 ## [0.11.0] - 2026-12-26
 
 The pages show that the room is at work: machines light up as they are read, their lights blink by the load they have,

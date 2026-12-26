@@ -18,7 +18,8 @@ import { Combo, useDebounced, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox } from "../components/ListBox";
+import { ListBox, ListFoot } from "../components/ListBox";
+import { Pager } from "../components/Pager";
 import { can } from "../components/Header";
 import { AssignTeam, NONE, TeamFilter, TeamMark, useTeams } from "../components/Teams";
 import { ViewActions, ViewRow } from "../components/Views";
@@ -69,6 +70,9 @@ const by = {
   checked: () => undefined as number | undefined,
 } as const;
 type Col = keyof typeof by;
+
+// How many are drawn at once.
+const PAGE = 100;
 
 // sorted puts racks in the order asked for, and those that are equal in the order of their rooms
 // and names.
@@ -157,6 +161,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
       if (v === null || v === "" || v === 0) next.delete(k);
       else next.set(k, String(v));
     }
+    // Other racks, or another order of them, begin at the first page.
+    if (!("offset" in changes)) next.delete("offset");
     setParams(next, { replace: true });
   };
   // The address bar and the field follow each other, as on the device list.
@@ -183,6 +189,10 @@ export default function Racks({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [all, room, team, show, q, sort, checked, asked],
   );
+  // All of them are here, and so many are drawn at once: a hall of 800 took as long to draw as the wheel turns three times.
+  // An address past the last page is of the last.
+  const offset = Math.min(Math.max(0, Math.floor((Number(params.get("offset")) || 0) / PAGE) * PAGE), Math.max(0, Math.ceil(rows.length / PAGE) - 1) * PAGE);
+  const page = useMemo(() => rows.slice(offset, offset + PAGE), [rows, offset]);
   // Fields that somebody picked as columns are what they came for: the readings make room for them.
   const own = custom.columns.length > 0;
   // The team takes the place of what is looked at the least on a window that has no room for all.
@@ -193,7 +203,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
   const body = useRef<HTMLTableSectionElement>(null);
-  useAlive(body, all && rows, params.toString());
+  useAlive(body, all && page, params.toString());
   const filtered = !!(q || room || team || show || custom.filters.length);
   const clear = () => {
     setText("");
@@ -386,7 +396,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                 {!all && (
                   <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden lg:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
                 )}
-                {rows.map((r) => {
+                {page.map((r) => {
                   const s = r.stats;
                   const watts = drawn(r);
                   const over = watts != null && !!r.power_budget_w && watts > r.power_budget_w;
@@ -520,6 +530,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
               />
             )}
           </ListBox>
+          {rows.length > PAGE && (
+            <ListFoot>
+              <Pager offset={offset} limit={PAGE} total={rows.length} onChange={(o) => update({ offset: o })} />
+            </ListFoot>
+          )}
         </div>
       )}
       {chosen.length > 0 && (
