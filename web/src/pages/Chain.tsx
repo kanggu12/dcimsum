@@ -283,7 +283,8 @@ function Tree({
     <section className="panel mb-4 overflow-clip">
       <ListBox>
         <Reach value={reachOf((data?.nodes ?? []).map((n) => ({ load: loadOf(n), rated: n.rated_w, worst: n.worst_w })))}>
-          <table className="table">
+          {/* Six columns stand closer in a small tablet, whose last button was past the edge of the pane beside a scroll bar. */}
+          <table className="table sm:max-[700px]:[&_:is(th,td):not(:first-child,:last-child)]:px-1.5">
             <thead>
               <tr>
                 {/* Over the words of the first level, which stand past the places of the sign for folding and

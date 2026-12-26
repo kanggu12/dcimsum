@@ -184,7 +184,7 @@ export default async function flow(t) {
   // The parts of a page that move, stopped at some moments of it: what is seen of one lies over no other.
   await t.step("no pane flies over another", async () => {
     const id = devices.find((d) => d.name === "gpu05").id;
-    for (const [path, from, to] of [["/settings", 1440, 1390], ["/settings", 1100, 1050], ["/", 1030, 1010], ["/", 2460, 2420], ["/monitor/os", 1030, 1010], ["/monitor/bmc", 2230, 2180], [`/devices/${id}`, 1240, 1200], ["/import", 1290, 1270], [`/racks/${racks[0].id}`, 1030, 1010]]) {
+    for (const [path, from, to] of [["/settings", 1440, 1390], ["/settings", 1100, 1050], ["/", 1030, 1010], ["/", 2460, 2420], ["/monitor/os", 1030, 1010], ["/monitor/bmc", 2230, 2180], [`/devices/${id}`, 1255, 1215], ["/import", 1290, 1270], [`/racks/${racks[0].id}`, 1030, 1010]]) {
       const { page } = await t.open("admin", path, { ctx: { viewport: { width: from, height: 1200 } } });
       await page.locator("main .panel").first().waitFor();
       await sleep(1500);

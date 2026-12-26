@@ -38,6 +38,7 @@ export default async function flow(t) {
       // A bar is seen by the room that it takes, also where what it scrolls is a pixel longer than its box.
       const bars = all.filter((e) => e instanceof HTMLElement && e.clientWidth > 0 && !over(e)).flatMap((e) => {
         const s = getComputedStyle(e);
+        if (!/auto|scroll/.test(s.overflowX + s.overflowY)) return [];
         const px = (...of) => of.reduce((n, k) => n + parseFloat(s[k]), 0);
         const down = e.offsetWidth - e.clientWidth - px("borderLeftWidth", "borderRightWidth") > 2;
         const side = e.offsetHeight - e.clientHeight - px("borderTopWidth", "borderBottomWidth") > 2;

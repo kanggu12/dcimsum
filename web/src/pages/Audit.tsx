@@ -173,7 +173,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
       <ViewRow page="audit" me={me} />
       {/* On a phone the search has a row of its own and the filters share the next two. */}
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full sm:max-lg:!max-w-none sm:max-lg:!basis-full" />
+        <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full sm:max-lg:!max-w-none sm:max-lg:!basis-full lg:!grow-2" />
         <div className="min-w-0 flex-[1_1_140px] lg:max-w-[180px]">
           <Combo
             value={user}
