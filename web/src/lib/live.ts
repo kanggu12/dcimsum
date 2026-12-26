@@ -20,8 +20,9 @@ import { affects } from "../api/queries";
 import { hasWork } from "../components/Leave";
 import { at } from "./base";
 import { onTheWay } from "./line";
+import { linked, readNow } from "./reads";
 
-type Event = { type: "changed" | "job" | "resync" | "ping"; entity?: string; id?: number; job?: unknown };
+type Event = { type: "changed" | "job" | "resync" | "ping"; entity?: string; id?: number; read?: boolean; job?: unknown };
 
 // The shortest wait between two fetches of a kind of query while events keep coming, and how
 // many times its own cost it waits beyond that.
@@ -163,6 +164,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       wait = 1000;
       open = true;
       works = Date.now();
+      linked(true);
       onConnection(true);
     };
     es.onmessage = (m) => {
@@ -188,6 +190,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
         if (job?.kind === "power") add(["power"]);
         // A job that collected changes devices; their own events follow.
       } else if (e.entity) {
+        if (e.read && e.id) readNow(e.id);
         for (const k of affects[e.entity] ?? [e.entity + "s"]) {
           // A device's own page is fetched again for a change of that device only: collection
           // changes others all the time.
@@ -230,7 +233,10 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
           }
           else qc.invalidateQueries({ queryKey: ["me"] });
         }
-        else onConnection(false);
+        else {
+          linked(false);
+          onConnection(false);
+        }
       });
       // Back off up to 30 s, so a stopped server is not asked every second.
       retry = setTimeout(connect, wait);

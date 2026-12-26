@@ -47,7 +47,8 @@ export function PowerMark({ state, stale, sign, size = 12 }: { state?: string; s
 }
 
 // PageHead is a page's title, a line of facts, and the page's actions on the right.
-export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode }) {
+// live is what goes on by itself (Pulse.tsx), beside the title where there is room for it.
+export function PageHead({ title, facts, actions, live }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode; live?: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const under = useUnder(row, !!actions);
   const head = useTitled<HTMLHeadingElement>();
@@ -61,6 +62,7 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
           actions come last. */}
       <div ref={row} className="flex flex-wrap items-center gap-x-6">
         <h1 ref={head} className="min-h-[30px] min-w-0 flex-[1_1_240px] content-center">{title}</h1>
+        {live && <div className="hidden flex-none md:block">{live}</div>}
         {actions && <div data-actions className={`order-3 mt-3 flex basis-full flex-wrap items-center gap-3 ${under ? "" : "md:order-none md:mt-0 md:basis-auto"}`}>{actions}</div>}
         {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>

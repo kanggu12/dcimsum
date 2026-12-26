@@ -15,6 +15,7 @@ import { useNavigateHere } from "../components/Leave";
 import { Blocks, Day, Figure, Parts, Warm } from "../components/Mini";
 import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
+import { Pulse } from "../components/Pulse";
 import { peakOf, PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { TimeBar, useRange } from "../components/TimeBar";
@@ -164,6 +165,7 @@ export function Overview({ me }: { me: S["Me"] }) {
     <div className={arrive}>
       <PageHead
         title={t("overview.title")}
+        live={d.collected > 0 && <Pulse />}
         facts={
           hasExample && (
             // The words wrap under themselves on a phone, not under the dot.

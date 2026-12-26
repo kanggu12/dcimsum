@@ -14,6 +14,7 @@ import { heatOf, shadeOf, type Warmth } from "../lib/hues";
 import { LARGEST, LETTER, linesOf, mostOf, paintOf, roomsOf, ROOM_GAP, sizeOf, slotOf, WIDEST, type Measure, type WallDevice, type WallRoom } from "../lib/wall";
 import { useWidth } from "./Chart";
 import { HealthDot } from "./Health";
+import { Sky } from "./Sky";
 import { ScaleKey } from "./Strip";
 
 // useWall is the mounted devices of a room, or of all.
@@ -67,6 +68,7 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
             return <HallOf key={h.room.id} hall={h} byRack={byRack} size={size} from={from} paint={(d) => paintOf(d, by, most, warmth)} over={over?.d.id} />;
           })}
       </div>
+      <Sky />
       {over && (
         // Over the slat, or under it near the top; its middle on the slat's, inside the wall.
         <div

@@ -17,6 +17,7 @@ import { standOf } from "../lib/front";
 import { PowerMark } from "./Bits";
 import { Front, Meter } from "./Front";
 import { KindIcon } from "./KindIcon";
+import { Sky } from "./Sky";
 
 // Spot is a free place someone chose: its lowest unit, how many units, its face, and its bay when
 // it is beside other devices.
@@ -784,6 +785,7 @@ export function Elevation({
               </div>
             );
           })}
+          <Sky by="data-plate" />
           {/* Where the one that is held would come to stand, beside it as it goes. */}
           {moving &&
             !moving.sent &&

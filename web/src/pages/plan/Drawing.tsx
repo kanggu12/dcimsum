@@ -4,6 +4,7 @@
 // the view's scale, so lines stay one pixel thin at any zoom and the names stay upright and
 // readable; moving the view only shifts what is drawn.
 import { memo, useMemo, type ReactNode } from "react";
+import { Sky } from "../../components/Sky";
 import { useT, type Locale } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { gapsIn } from "../../lib/draw";
@@ -13,7 +14,7 @@ import { textWidth } from "../../lib/text";
 import type { Look, Slat } from "./paint";
 import type { Under } from "./Picture";
 import { unitDot, unitLine, type Unit } from "./plant";
-import { RackNames, RackTop, RackWords, READABLE, ReservedHatch, shapeOf, type Band } from "./RackTop";
+import { RackNames, RackTop, RackWords, READABLE, ReservedHatch, shapeOf, slatAt, type Band } from "./RackTop";
 
 type Words = ReturnType<typeof useT>["t"];
 
@@ -163,6 +164,20 @@ export function Drawing({
   );
   const close = useMemo(() => new Set(names ? names.split(",").map(Number) : []), [names]);
   const k = live.s / view.s;
+  // Where a device is seen now, to be lit there as it is read: on the front of its rack.
+  const standing = useMemo(() => new Map([...slats].flatMap(([rack, s]) => s.front.map((d) => [d.id, { rack, slat: d }] as const))), [slats]);
+  const cellOf = (id: number) => {
+    const d = standing.get(id);
+    const i = d && items.find((x) => x.rack && x.id === d.rack);
+    if (!i) return null;
+    const pos = moved?.[i.key] ?? i.pos;
+    const look = looks.get(i.id);
+    const { cx, cy, shape } = laid(i, pos, look, live.s);
+    const { x, y, w, h } = slatAt(shape, look, d.slat);
+    const a = (pos.rotation * Math.PI) / 180;
+    const [dx, dy] = [x + w / 2 - cx, y + h / 2 - cy];
+    return { x: live.tx + cx + dx * Math.cos(a) - dy * Math.sin(a) - w / 2, y: live.ty + cy + dx * Math.sin(a) + dy * Math.cos(a) - h / 2, w, h, turn: pos.rotation };
+  };
   return (
     // What takes the presses is as large as the view whatever is done with the picture on it.
     <div ref={surface} className="relative touch-none select-none" style={{ width, height }} {...handlers}>
@@ -192,6 +207,7 @@ export function Drawing({
           </svg>
         </div>
       </div>
+      <Sky find={cellOf} />
       {/* Beside the picture and not in it: they stay at the edges while it moves. */}
       <svg width={width} height={height} className="pointer-events-none absolute inset-0" aria-hidden="true">
         <EdgeNames frame={frame} view={live} right={width - edge.right} foot={height - edge.foot} />
