@@ -9,6 +9,7 @@ import { EventLog } from "../../components/EventLog";
 import { Segmented } from "../../components/Fields";
 import { ScaleKey } from "../../components/Strip";
 import { useT } from "../../i18n";
+import { beside } from "../../lib/beside";
 import { evenly } from "../../lib/even";
 import { numberText } from "../../lib/facts";
 import { shadeOf, type Shade } from "../../lib/hues";
@@ -143,7 +144,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
           <Racks halls={halls} value={valueOf[m]} shade={(v) => shade(v)} text={pct} over={over?.id} onOver={setOver} onOpen={(r) => go(`/devices/${r.id}/trends`)} />
           <Silent items={silent} tab="/history" title={t("monitor.silent.os", { n: numberText(locale, silent.length) })} />
         </section>
-        <section className={`panel flex min-w-0 flex-col ${racks > HIGH ? "lg:sticky lg:top-16 lg:self-start" : ""}`}>
+        <section ref={beside} className={`panel flex min-w-0 flex-col ${racks > HIGH ? "lg:sticky lg:self-start" : ""}`}>
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2 className="mr-auto">{t("monitor.ranked")}</h2>
             <Segmented value={least ? "least" : "most"} onChange={(v) => keep("order", v === "least" ? v : null)} label={t("monitor.ranked")} options={[{ value: "most", label: t("monitor.ranked.most") }, { value: "least", label: t("monitor.ranked.least") }]} />
