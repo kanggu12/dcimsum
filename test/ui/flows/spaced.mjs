@@ -100,6 +100,8 @@ export default async function (t) {
   await t.step("the account", async () => {
     const { page } = await t.open("admin", "/account");
     await page.getByRole("button", { name: "Change password" }).waitFor();
+    // The panes come up one after the other.
+    await sleep(800);
     const got = await page.evaluate(() => [...document.querySelectorAll("main section.panel")].map((s) => ({ foot: Math.round(s.getBoundingClientRect().bottom), empty: Math.round(s.getBoundingClientRect().bottom - Math.max(...[...s.querySelectorAll("button, input")].map((e) => e.getBoundingClientRect().bottom))) })));
     await t.check("account: its two panes end on one line, each with 20 px under what stands last", got.length === 2 && got[0].foot === got[1].foot && got.every((p) => Math.abs(p.empty - 21) <= 1), JSON.stringify(got));
   });
