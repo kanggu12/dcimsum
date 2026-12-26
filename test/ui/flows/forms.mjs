@@ -248,4 +248,36 @@ export default async function (t) {
     const out = await waitFor(async () => !(await page.context().request.get(t.base + "/api/v1/auth/me")).ok(), 4000);
     await t.check("device form: leaving signs out", out);
   });
+
+  // The next of several has nothing that only one device can have. The address that SNMP is asked at was kept, and the second
+  // switch showed what the first one read.
+  await t.step("device form: the next one", async () => {
+    const { page } = await t.open("admin", "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const s = sheetOf(page);
+    const model = async (name) => {
+      await s.getByLabel("Model", { exact: true }).fill(name);
+      await page.keyboard.press("Tab");
+    };
+    await s.getByLabel("Name", { exact: true }).fill("next-01");
+    await s.getByLabel("Manufacturer", { exact: true }).fill("Dell");
+    await model("PowerEdge R760");
+    const brought = await waitFor(async () => (await s.getByLabel("Height", { exact: true }).inputValue()) === "2");
+    await s.getByRole("switch", { name: /SNMP/ }).or(s.getByText("SNMP", { exact: true })).first().click();
+    await s.getByLabel("SNMP address").fill("192.0.2.71");
+    await s.getByRole("button", { name: "Save and add another" }).click();
+    await waitFor(async () => (await s.getByLabel("Name", { exact: true }).inputValue()) === "next-02");
+    const address = await s.getByLabel("SNMP address").inputValue();
+    // Of the same model, and of another that nobody knows.
+    const same = await s.getByLabel("Height", { exact: true }).inputValue();
+    await model("Nobody-knows-1");
+    await waitFor(async () => (await s.getByLabel("Weight", { exact: true }).inputValue()) === "");
+    const other = [await s.getByLabel("Height", { exact: true }).inputValue(), await s.getByLabel("Weight", { exact: true }).inputValue()];
+    await t.check("device form: the next device has no SNMP address of the last one", address === "", `"${address}"`);
+    await t.check("device form: it is of the same model, whose size goes with it", brought && same === "2" && other.join() === "1,", `${same}, then ${other.join(" and ")}`);
+    await s.getByRole("button", { name: "Create" }).click();
+    await waitFor(async () => !(await s.isVisible()));
+    const made = (await api.get("/devices?q=next-0&limit=10")).items.map((d) => [d.name, d.snmp_address ?? null, d.height_u]);
+    await t.check("device form: both are stored so", JSON.stringify(made) === JSON.stringify([["next-01", "192.0.2.71", 2], ["next-02", null, 1]]), JSON.stringify(made));
+  });
 }

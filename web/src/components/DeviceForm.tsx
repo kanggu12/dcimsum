@@ -6,6 +6,7 @@ import { MapPinned } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
+import { nextDevice, unfilled } from "../lib/another";
 import { clash, mergeMine } from "../lib/merge";
 import { fromFacts, whatText, type Taken } from "../lib/models";
 import { freePlace, inWay, namesFrom, type Mount } from "../lib/rackfit";
@@ -310,14 +311,15 @@ export function DeviceForm({
   // A model that is picked brings what is known of it, which is said under the field, with where it is from.
   const [filled, setFilled] = useState<{ from: Taken["from"]; what: string } | null>(null);
   const last = useRef<Partial<In>>({});
+  // What the fields have without what a model brings.
+  const bare = useRef(start);
   const take = (m: Taken, typed = false) => {
     // A new device gets all of it, over what a model picked before brought; typed and not picked, only what
     // the person has not set. One that is there already gets what it has none of: how it stands is not
     // changed by the name of its model.
     // What the model before this one brought goes with it, where nobody changed it since.
-    const x: In = { ...f };
-    for (const [k, v] of Object.entries(last.current)) if (JSON.stringify(x[k as keyof In]) === JSON.stringify(v)) (x as Record<string, unknown>)[k] = start[k as keyof In];
-    const free = (k: keyof In) => (device ? x[k] == null : !typed || JSON.stringify(x[k]) === JSON.stringify(start[k]));
+    const x = unfilled(f, last.current, bare.current);
+    const free = (k: keyof In) => (device ? x[k] == null : !typed || JSON.stringify(x[k]) === JSON.stringify(bare.current[k]));
     const kind = !device && m.kind && free("kind") ? (m.kind as In["kind"]) : x.kind;
     const brought: Partial<In> = {
       ...(kind !== x.kind ? { kind } : {}),
@@ -384,7 +386,8 @@ export function DeviceForm({
       const fresh = Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
       if (another) {
         await fresh;
-        const blank = { ...v, name: namesFrom(body.name, 2)[1] ?? "", host_ip: null, bmc_address: null, recorded_serial: "", recorded_hostname: "", asset_tag: "", position_u: null };
+        const blank = nextDevice(v, namesFrom(body.name, 2)[1] ?? "");
+        bare.current = unfilled(blank, last.current, bare.current);
         setFrom(body.position_u ?? 1);
         setF(blank);
         setStart(blank);
