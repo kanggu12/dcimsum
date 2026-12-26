@@ -6,25 +6,10 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { lampsOf, type Lamp } from "../lib/front";
-import { BEATS, litAt, workOf, type Work } from "../lib/lamps";
-import { calm } from "../lib/motion";
+import { beatNow, onBeat } from "../lib/beat";
+import { litAt, workOf, type Work } from "../lib/lamps";
 
 type Lit = { id: number; x: number; y: number; w: number; h: number; lamps: Lamp[]; work: NonNullable<Work> };
-
-// All of them are drawn at one beat, so that the page has one frame for it and not one for each rack.
-const drawings = new Set<(beat: number) => void>();
-let timer = 0;
-function goOn() {
-  const on = drawings.size > 0 && !document.hidden && !calm();
-  if (on && !timer) timer = window.setInterval(() => (document.hidden || calm() ? goOn() : drawings.forEach((f) => f(Math.floor((performance.now() * BEATS) / 1000)))), 1000 / BEATS);
-  if (!on && timer) {
-    window.clearInterval(timer);
-    timer = 0;
-    // Where nothing moves they stay lit.
-    drawings.forEach((f) => f(-1));
-  }
-}
-if (typeof document !== "undefined") document.addEventListener("visibilitychange", goOn);
 
 export function Lamps({ devices, rack, dark }: { devices: readonly S["Device"][]; rack: number | null; dark?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -32,7 +17,7 @@ export function Lamps({ devices, rack, dark }: { devices: readonly S["Device"][]
   const lit = useRef<Lit[]>([]);
   // The ice of what is picked in a rack, as the cabinet has it.
   const ice = useRef("#fff");
-  const draw = useRef((_: number) => {});
+  const draw = useRef((_: number | null) => {});
 
   // Where the fronts are drawn now, and what each has to do.
   const look = useRef(() => {});
@@ -59,7 +44,7 @@ export function Lamps({ devices, rack, dark }: { devices: readonly S["Device"][]
     for (const l of lit.current) [l.x, l.y] = [l.x - x0, l.y - y0];
     Object.assign(el.style, { left: `${w && x0}px`, top: `${h && y0}px`, width: `${w}px`, height: `${h}px` });
     if (el.width !== Math.round(w * k) || el.height !== Math.round(h * k)) [el.width, el.height] = [Math.round(w * k), Math.round(h * k)];
-    draw.current(calm() || document.hidden ? -1 : Math.floor((performance.now() * BEATS) / 1000));
+    draw.current(beatNow());
   };
   draw.current = (beat) => {
     const c = lit.current.length ? canvas.current?.getContext("2d") : null;
@@ -71,9 +56,10 @@ export function Lamps({ devices, rack, dark }: { devices: readonly S["Device"][]
     for (const { id, x, y, lamps, work } of lit.current)
       lamps.forEach((l, n) => {
         if (work.links && work.links[l.port!] !== "1") return;
-        const on = beat < 0 || litAt(id, n, work, beat);
+        // Where nothing moves they stay lit.
+        const on = beat === null || litAt(id, n, work, beat);
         // One that is at rest is there and hardly seen, as the green eye of a disk; a port's says that there is a link.
-        c.globalAlpha = on ? (beat < 0 ? 0.7 : 0.95) : 0.3;
+        c.globalAlpha = on ? (beat === null ? 0.7 : 0.95) : 0.3;
         c.fillStyle = work.links || !on ? ice.current : "#fff";
         c.fillRect(Math.round(x + l.x), Math.round(y + l.y), l.w, l.h);
       });
@@ -81,24 +67,23 @@ export function Lamps({ devices, rack, dark }: { devices: readonly S["Device"][]
   useLayoutEffect(() => look.current());
   useEffect(() => {
     const el = canvas.current!;
-    const own = (beat: number) => draw.current(beat);
     const size = new ResizeObserver(() => look.current());
     size.observe(el.parentElement!);
+    // Only while the drawing can be seen.
+    let off: (() => void) | undefined;
     const seen = new IntersectionObserver((list) => {
-      if (list.at(-1)!.isIntersecting) drawings.add(own);
-      else drawings.delete(own);
-      goOn();
+      const on = list.at(-1)!.isIntersecting;
+      if (on) off ??= onBeat((beat) => draw.current(beat));
+      else {
+        off?.();
+        off = undefined;
+      }
     });
-    seen.observe(el);
-    // Whether anything moves can be picked while it is there.
-    const calmed = new MutationObserver(goOn);
-    calmed.observe(document.documentElement, { attributeFilter: ["data-calm"] });
+    seen.observe(el.parentElement!);
     return () => {
       size.disconnect();
       seen.disconnect();
-      calmed.disconnect();
-      drawings.delete(own);
-      goOn();
+      off?.();
     };
   }, []);
   return <canvas ref={canvas} data-lamps="" data-drawing aria-hidden="true" className="pointer-events-none absolute z-[2]" />;
