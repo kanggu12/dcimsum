@@ -132,7 +132,7 @@ func TestReadsAreSpreadOverTheRound(t *testing.T) {
 	now := start
 	e.m.now = func() time.Time { return now }
 	// What Start has, but short enough to be waited for here.
-	e.m.apart, e.m.first = time.Millisecond, start
+	e.m.apart, e.m.first = time.Millisecond, firstLook(start, time.Minute)
 	e.m.setting = func(key string, def int) int {
 		if key == SettingSSHInterval {
 			return 60
@@ -196,7 +196,7 @@ func TestReadsAreSpreadOverTheRound(t *testing.T) {
 func TestReadTogetherFindTheirTurns(t *testing.T) {
 	m := New(nil, nil, nil, nil, nil, nil, nil)
 	start := time.Now()
-	m.apart, m.first = 45*time.Second, start
+	m.apart, m.first = 45*time.Second, firstLook(start, time.Minute)
 	const devices = 200
 	last := start.Add(17 * time.Minute)
 	for i := range int64(devices) {
@@ -235,11 +235,11 @@ func TestRunsOfOneLookStartApart(t *testing.T) {
 	if w := m.wait(k, 5*time.Minute); w != 0 {
 		t.Fatalf("without a schedule it waits %s", w)
 	}
-	m.apart = 45 * time.Second
+	m.apart = m.tick
 	if w := m.wait(k, 5*time.Minute); w != 0 {
 		t.Fatalf("the first run waits %s", w)
 	}
-	seen := map[time.Duration]bool{}
+	seen := map[time.Duration]int{}
 	for i := range int64(100) {
 		k := runKey{i, SourceSSH}
 		m.started[k] = time.Now()
@@ -247,16 +247,96 @@ func TestRunsOfOneLookStartApart(t *testing.T) {
 		if w < 0 || w >= m.apart || w != m.wait(k, 5*time.Minute) {
 			t.Fatalf("device %d waits %s", i, w)
 		}
-		seen[w/(5*time.Second)] = true
+		seen[w/(10*time.Second)]++
 		if w := m.wait(k, 0); w != 0 {
 			t.Fatalf("one out of turn waits %s", w)
+		}
+		if w := m.wait(k, m.tick); w >= 45*time.Second {
+			t.Fatalf("one due at every look waits %s", w)
 		}
 		m.took[k] = 20 * time.Second
 		if w := m.wait(k, m.tick); w != 0 {
 			t.Fatalf("one due at every look that would not be done by the next waits %s", w)
 		}
 	}
-	if len(seen) != 9 {
-		t.Fatalf("a hundred runs start in %d of the nine parts of the time", len(seen))
+	for part := range time.Duration(6) {
+		if n := seen[part]; n < 5 || n > 30 {
+			t.Fatalf("%d of a hundred runs start in part %d of the minute's six", n, part)
+		}
+	}
+}
+
+// While a run waits for its time in the minute, one that was read by hand is not read again, and none is once collection
+// is off.
+func TestWhatWaitsLooksAgain(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		e := newEnv(t)
+		dev := e.sshDevice(nil)
+		k := runKey{dev, SourceSSH}
+		// The first of its turns, at the start of the schedule: long enough to be read by hand meanwhile.
+		e.m.tick, e.m.apart = time.Minute, 0
+		e.m.launch(e.ctx, dev, SourceSSH, Status, 5*time.Minute, e.m.now())
+		e.m.wg.Wait()
+		e.m.apart = 2 * time.Second
+		for e.m.wait(k, 5*time.Minute) < 300*time.Millisecond {
+			e.m.apart += 100 * time.Millisecond
+		}
+		n := len(e.ssh.calls())
+		e.m.launch(e.ctx, dev, SourceSSH, Status, 5*time.Minute, e.m.now())
+		if off {
+			e.set[SettingEnabled] = 0
+		} else {
+			time.Sleep(5 * time.Millisecond)
+			e.m.collectOne(e.ctx, dev, SourceSSH, Status, nil, true, true)
+			n++
+		}
+		e.m.wg.Wait()
+		if got := len(e.ssh.calls()); got != n {
+			t.Errorf("collection off %v: %d reads, want %d", off, got, n)
+		}
+	}
+}
+
+// A server that is started again, or takes over, goes on where the one before it was: no more are due than would have been.
+func TestTurnsOutliveTheServer(t *testing.T) {
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	const devices, every = 500, 6 * time.Hour
+	last := map[int64]time.Time{}
+	server := func(from time.Time, looks int) (first int) {
+		m := New(nil, nil, nil, nil, nil, nil, nil)
+		m.apart, m.first = m.tick, firstLook(from, m.tick)
+		for n := range looks {
+			now := from.Add(time.Duration(n) * m.tick)
+			for i := range int64(devices) {
+				k := runKey{i, SourceSSH}
+				var at *model.Millis
+				if t, ok := last[i]; ok {
+					ms := model.Millis(t.UnixMilli())
+					at = &ms
+				}
+				if !m.fullDue(k, OutcomeOK, at, "", every, now) {
+					continue
+				}
+				// Stored as it ends, some time after the look.
+				last[i] = now.Add(m.wait(k, every) + 3*time.Second)
+				m.startedFull[k], m.started[k] = now, now
+				if n == 0 {
+					first++
+				}
+			}
+		}
+		return first
+	}
+	if n := server(start, 600); n != devices {
+		t.Fatalf("%d read as the first server starts", n)
+	}
+	at := start.Add(600 * time.Minute)
+	for _, second := range []int{0, 7, 25, 44, 59} {
+		at = at.Add(time.Duration(second) * time.Second)
+		// One in 360 has its turn at any look; some of those of the last ones may be asked again.
+		if n := server(at, 200); n > devices/50 {
+			t.Errorf("%d of %d are read in full as a server starts at second %d", n, devices, second)
+		}
+		at = at.Add(200 * time.Minute).Truncate(time.Minute)
 	}
 }

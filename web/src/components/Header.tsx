@@ -81,8 +81,7 @@ export const mayGo = (me: S["Me"], i: Item) => (!i.role || (i.all ? everywhere(m
 // MenuSheet is a menu of the bar: a sheet that hangs from the bar's foot, under its button, as
 // tall as what it holds; on a phone it spans the page's width. The page under it is dimmed a
 // little, so its edges do not lie across the edges of the panes as if part of them, and a click
-// there closes it. It is put at the end of <body>: inside the sticky bar it would be drawn under
-// what floats over the page, whatever its own z-index.
+// there closes it. It hangs in the bar, which is over all that floats on the page while one is open (.bar in app.css).
 function MenuSheet({
   label,
   button,
