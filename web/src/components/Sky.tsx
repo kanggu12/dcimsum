@@ -3,6 +3,7 @@
 // devices are found in the drawing by an attribute with their id, or by find, for a drawing that has no element for each.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { breathes, useBreath } from "../lib/breath";
+import { stands } from "../lib/enter";
 import { place, type Cell } from "../lib/lights";
 
 const none: number[] = [];
@@ -44,8 +45,22 @@ export function Sky({ by = "data-id", find, urgent = none, rank, className = "" 
   return (
     <div ref={sky} data-drawing aria-hidden="true" className={`sky ${className}`}>
       {rings.map(({ id, cell: c }) => (
-        <b key={id} data-breathes={id} className="breath" style={{ left: c.x, top: c.y, width: c.w, height: c.h, transform: c.turn ? `rotate(${c.turn}deg)` : undefined }} ref={breathes} />
+        <Ring key={id} id={id} cell={c} by={by} />
       ))}
     </div>
   );
+}
+
+// Ring is the edge of one of them. It comes once the rack that it is in stands there: over an empty wall it was a box.
+function Ring({ id, cell: c, by }: { id: number; cell: Cell; by: string }) {
+  const ring = useRef<HTMLElement>(null);
+  useLayoutEffect(
+    () =>
+      breathes(ring.current, () => {
+        const on = ring.current?.closest(".sky")?.parentElement?.querySelector(`[${by}="${id}"]`);
+        return !on || stands(on);
+      }),
+    [by, id],
+  );
+  return <b ref={ring} data-breathes={id} className="breath" style={{ left: c.x, top: c.y, width: c.w, height: c.h, transform: c.turn ? `rotate(${c.turn}deg)` : undefined }} />;
 }

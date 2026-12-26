@@ -2120,7 +2120,9 @@
     .in-grow[data-held] {
       transform: scaleX(0);
     }
-    .figure[data-held] {
+    /* With its unit. */
+    .figure[data-held],
+    .figure[data-held] + * {
       opacity: 0;
     }
   }

@@ -37,12 +37,19 @@ export function Turning({ text, value }: { text: string; value: number }) {
     return comes(el, (late) => {
       // Not at all where nothing moves.
       if (late < 0) return;
-      digits().forEach((d, i) => {
-        const to = Number(d.dataset.sign);
-        turn(d, wheel((to + 10 - PAST) % 10, to, true), true, late + i * APART);
-        // Not seen standing there as another number until its turn.
-        d.animate({ opacity: [0, 1] }, { duration: 160, delay: late + i * APART, fill: "backwards" });
-      });
+      let n = 0;
+      let at = late;
+      // Not seen standing there until its turn. A point comes with the digit before it, and the unit with the last one.
+      const show = (e: Element) => e.animate({ opacity: [0, 1] }, { duration: 160, delay: at, fill: "backwards" });
+      for (const d of el.children as Iterable<Element> as Iterable<HTMLElement>) {
+        if (d.dataset.place !== undefined) {
+          const to = Number(d.dataset.sign);
+          at = late + n++ * APART;
+          turn(d, wheel((to + 10 - PAST) % 10, to, true), true, at);
+        }
+        show(d);
+      }
+      if (el.nextElementSibling) show(el.nextElementSibling);
     });
   }, []);
   useLayoutEffect(() => {
