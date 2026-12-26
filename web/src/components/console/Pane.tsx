@@ -18,6 +18,7 @@ import { MoreMenu, type Action } from "../MoreMenu";
 import { PowerMenu } from "../Power";
 import { hasBMC } from "../PowerWords";
 import { Keys } from "./Keys";
+import { OtherWays } from "./OtherWays";
 import { useRefusal } from "./refusal";
 import { Screen } from "./Screen";
 import type { TermHandle } from "./term";
@@ -293,6 +294,7 @@ function Failed({ tab, me, again, as, onClose }: { tab: Tab; me: S["Me"]; again?
   const { t } = useT();
   const { text, cls, detail } = useRefusal()(tab.problem, tab.kind);
   const code = tab.problem instanceof ApiError ? tab.problem.code : "";
+  const away = cls === "unreachable" || cls === "timeout";
   // Where a credential or a key is put right, for who can do it there.
   const fix = useFixLink(tab.own ? "" : cls, tab.kind === "ssh" ? "ssh" : "bmc", tab.device, can(me, "admin"));
   return (
@@ -312,7 +314,9 @@ function Failed({ tab, me, again, as, onClose }: { tab: Tab; me: S["Me"]; again?
               {t("action.retry")}
             </button>
           )}
-          {as && code !== "consoles_off" && code !== "forbidden" && code !== "other_place" && code !== "console_busy" && (
+          {/* It did not answer at all: another account would get no further. */}
+          {tab.kind === "ssh" && away && <OtherWays device={tab.device} />}
+          {as && !away && code !== "consoles_off" && code !== "forbidden" && code !== "other_place" && code !== "console_busy" && (
             <button className={`btn ${tab.own ? "btn-primary" : ""}`} onClick={as}>
               {t("console.as")}
             </button>

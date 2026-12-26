@@ -253,3 +253,10 @@ export async function flick(page, from, to) {
   await page.mouse.move(...to);
   await page.mouse.up();
 }
+
+// keepMine answers the question of a save that somebody else was before, where it is asked: what each of the two changed of
+// something else goes together by itself.
+export async function keepMine(page) {
+  const mine = page.getByRole("alertdialog").getByRole("button", { name: "Keep my changes" });
+  if (await waitFor(() => mine.isVisible(), 1500)) await mine.click();
+}

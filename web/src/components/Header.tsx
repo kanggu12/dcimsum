@@ -23,6 +23,7 @@ import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 import { About, GitHubMark, Out } from "./Project";
+import { usePast } from "../lib/title";
 
 // needs is a right of its own beside the role, which the settings give.
 // all is a page of what is no place's: the role is asked everywhere, and not in some places alone.
@@ -464,6 +465,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
 
   // One page alone beside the menu, as a viewer has it, needs no list to be found in: it is a word of the menu.
   const words = items.length === 1 ? [...main, items[0]!] : main;
+  const gone = usePast();
   const { shown, named, field } = useRoom(mid, find, who, words.length, words.findIndex(isCurrent));
   const folded = words.filter((_, i) => !shown.includes(i));
   // Out of the bar, and as wide as it is in it.
@@ -511,7 +513,14 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           {/* Beside the menu it takes a share of the window at the most; on a phone what the bar has. */}
           {/* A pixel lower than the middle of its line: with the menu's words, a step larger, on one
               baseline. The search's word and the account's name likewise. */}
-          <span className="truncate pt-px font-semibold tracking-tight sm:max-w-[clamp(88px,14vw,280px)]">{info?.name || "dcimsum"}</span>
+          <span className={`truncate pt-px font-semibold tracking-tight sm:max-w-[clamp(88px,14vw,280px)] ${gone ? "max-sm:hidden" : ""}`}>{info?.name || "dcimsum"}</span>
+          {/* On a phone what is looked at has the name's place once its own heading is over the window. */}
+          {gone && (
+            <span key={gone.words} className="flex min-w-0 items-center gap-2 font-semibold tracking-tight [animation:fade-in_150ms_ease-out] sm:hidden">
+              {gone.mark && <span className={gone.mark} />}
+              <span className="truncate pt-px">{gone.words}</span>
+            </span>
+          )}
         </NavLink>
         <div ref={mid} className="flex min-w-0 flex-[1_1_0px] items-center self-stretch">
           {/* 10 px between the pages: a page under the pointer beside the current one were two

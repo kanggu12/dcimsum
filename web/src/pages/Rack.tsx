@@ -353,14 +353,14 @@ function RackView({ me }: { me: S["Me"] }) {
         facts={
           <>
             {/* Where the rack is, under its name, where a device's page has its place too. */}
-            <nav className="flex min-w-0 flex-wrap items-center gap-x-1.5" aria-label={t("rack.where")}>
+            <nav className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5" aria-label={t("rack.where")}>
               {roomQ.data && (
                 <>
-                  <span>{roomQ.data.site_name}</span>
-                  <ChevronRight size={14} className="text-ink-3" />
+                  <span className="max-w-full truncate" title={roomQ.data.site_name}>{roomQ.data.site_name}</span>
+                  <ChevronRight size={14} className="flex-none text-ink-3" />
                 </>
               )}
-              <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="hover:text-ink hover:underline">
+              <Link to={`/plan/${rack.room_id}?rack=${rack.id}`} className="max-w-[calc(100%-20px)] truncate hover:text-ink hover:underline" title={rack.room_name}>
                 {rack.room_name}
               </Link>
             </nav>

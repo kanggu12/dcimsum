@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeMine } from "./merge";
+import { clash, mergeMine } from "./merge";
 
 describe("keeping my changes over a newer version", () => {
   const start = { name: "db-01", notes: "", serial: "", tags: ["a"], port: 22 as number | null };
@@ -38,5 +38,23 @@ describe("keeping my changes over a newer version", () => {
     // What had none before, and what somebody took all of them from.
     expect(mergeMine({ fields: undefined as unknown }, { fields: { a: 1 } }, { fields: { b: 2 } }).fields).toEqual({ a: 1, b: 2 });
     expect((mergeMine(s, mine, { name: "db-01" } as typeof s).fields as Record<string, unknown>).contract).toBe("MINE");
+  });
+});
+
+describe("clash", () => {
+  const start = { name: "db-01", asset: "", rack_id: 1, position_u: 4, tags: ["a"], fields: { team: "x" } as Record<string, unknown> };
+  it("is none where each changed something else", () => {
+    expect(clash(start, { ...start, name: "db-02" }, { ...start, asset: "7" })).toBe(false);
+    expect(clash(start, { ...start, fields: { team: "x", cost: 1 } }, { ...start, fields: { team: "y" } })).toBe(false);
+    expect(clash(start, { ...start, name: "db-02" }, { ...start, name: "db-02" })).toBe(false);
+  });
+  it("is one where both changed the same to another value", () => {
+    expect(clash(start, { ...start, name: "db-02" }, { ...start, name: "db-03" })).toBe(true);
+    expect(clash(start, { ...start, tags: ["a", "b"] }, { ...start, tags: ["c"] })).toBe(true);
+    expect(clash(start, { ...start, fields: { team: "z" } }, { ...start, fields: { team: "y" } })).toBe(true);
+  });
+  it("takes what is one thing in several fields as one", () => {
+    expect(clash(start, { ...start, position_u: 9 }, { ...start, rack_id: 2 })).toBe(true);
+    expect(clash(start, { ...start, rack_id: 2, position_u: 9 }, { ...start, rack_id: 2, position_u: 9 })).toBe(false);
   });
 });

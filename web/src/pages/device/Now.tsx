@@ -123,7 +123,8 @@ function Nodes() {
   const list = useRef<HTMLUListElement>(null);
   // A fault a cluster reported leads here.
   useEffect(() => {
-    if (hash === "#nodes") list.current?.scrollIntoView({ block: "center" });
+    // In the first pane, and most often in sight already: brought to the middle, it pushed the name of the device out of it.
+    if (hash === "#nodes") list.current?.scrollIntoView({ block: "nearest" });
   }, [hash]);
   if (d.nodes.length === 0) return null;
   return (

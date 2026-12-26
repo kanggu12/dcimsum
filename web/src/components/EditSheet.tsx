@@ -5,11 +5,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type S } from "../api/client";
 import { useT } from "../i18n";
-import { mergeMine } from "../lib/merge";
+import { clash, mergeMine } from "../lib/merge";
 import { ProblemLine } from "./Bits";
 import { withCode } from "./Code";
 import { Typing } from "./Fields";
-import { Dialog, Sheet } from "./Layer";
+import { Dialog, Sheet, useToast } from "./Layer";
 import { useUnsaved } from "./Unsaved";
 
 export type Save = {
@@ -96,6 +96,8 @@ export function useSave<T, F = undefined>({
   // merge is for a form with a list that is changed by its lines, in the place of mergeMine.
   form?: { start: F; value: F; set: (v: F) => void; from: (current: never) => F; merge?: (start: F, mine: F, theirs: F) => F };
 }): Save {
+  const { t } = useT();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -104,15 +106,29 @@ export function useSave<T, F = undefined>({
   // the version their changes were put on.
   const [origin, setOrigin] = useState(form?.start);
   const ended = useRef(false);
-  const go = async (from: number, value = form?.value as F) => {
+  const go = async (from: number, value = form?.value as F, together = false): Promise<void> => {
     setBusy(true);
     setErr(null);
     try {
       const out = await run(from, value);
       ended.current = true;
       done(out);
+      if (together) toast(t("conflict.merged"));
     } catch (e) {
       const ae = e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", code: "internal", detail: String(e) });
+      const cur = ae.problem.current as { version?: number } | undefined;
+      // Somebody saved something else of it meanwhile: the two go together, and nobody is asked. Once in a save, as the next
+      // refusal of it would come of somebody who saves on and on.
+      if (ae.code === "version_conflict" && form && !form.merge && !together && cur?.version !== undefined) {
+        const theirs = form.from(cur as never);
+        if (!clash(origin as F & object, value as F & object, theirs as F & object)) {
+          const merged = mergeMine(origin as F & object, value as F & object, theirs as F & object);
+          setBase(cur.version);
+          form.set(merged);
+          setOrigin(theirs);
+          return await go(cur.version, merged, true);
+        }
+      }
       if (ae.code === "version_conflict") setConflict(true);
       setErr(ae);
     } finally {

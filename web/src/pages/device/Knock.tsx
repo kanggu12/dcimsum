@@ -1,6 +1,7 @@
 // Trying the connections to a device without signing in to it: whether the network, rather than
 // a password or the machine's software, is why nothing is read from it.
 import { useMutation } from "@tanstack/react-query";
+import { type ReactNode } from "react";
 import { api, call, collectsNothing, type S } from "../../api/client";
 import { useT } from "../../i18n";
 import { useProblemText } from "../../components/Bits";
@@ -10,8 +11,8 @@ import { sourceNames } from "../../lib/ways";
 // portOf is the port of an address that may be IPv6 in brackets.
 const portOf = (address: string) => address.slice(address.lastIndexOf(":") + 1);
 
-// Knock is the button and, once it was pressed, a line for each way in.
-export function Knock({ id }: { id: number }) {
+// Knock is the button and, once it was pressed, a line for each way in. children stand beside the button.
+export function Knock({ id, children }: { id: number; children?: ReactNode }) {
   const { t } = useT();
   const problem = useProblemText();
   const run = useMutation({ mutationFn: () => call(api.POST("/devices/{id}/check", { params: { path: { id } } })) });
@@ -32,9 +33,12 @@ export function Knock({ id }: { id: number }) {
         ) : (
           <p className="text-bad">{problem(run.error)}</p>
         ))}
-      <button className="btn btn-sm" onClick={() => run.mutate()} disabled={run.isPending}>
-        {t(run.isPending ? "knock.trying" : run.data ? "knock.again" : "knock.try")}
-      </button>
+      <div className="flex flex-wrap gap-2.5">
+        <button className="btn btn-sm" onClick={() => run.mutate()} disabled={run.isPending}>
+          {t(run.isPending ? "knock.trying" : run.data ? "knock.again" : "knock.try")}
+        </button>
+        {children}
+      </div>
     </div>
   );
 }

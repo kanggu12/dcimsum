@@ -404,18 +404,19 @@ function Collection({ wide = false }: { wide?: boolean }) {
                       {cred(w)}
                     </Fragment>
                   ))}
-                {/* What a search of a network gave it is its own, and goes before every rule. */}
-                {can(me, "admin") && creds.data && shown.some((w) => hasWay(d, w)) && (
-                  <button className="col-start-2 w-fit text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]" onClick={() => setChoosing(true)}>
-                    {t("creds.own.change")}
-                  </button>
-                )}
               </dd>
               {shown.some((w) => hasWay(d, w)) && (
                 <>
                   <dt className="text-ink-3">{t("knock.title")}</dt>
                   <dd>
-                    <Knock id={d.id} />
+                    <Knock id={d.id}>
+                      {/* What a search of a network gave it is its own, and goes before every rule. */}
+                      {can(me, "admin") && creds.data && (
+                        <button className="btn btn-sm" onClick={() => setChoosing(true)}>
+                          {t("creds.own.change")}
+                        </button>
+                      )}
+                    </Knock>
                   </dd>
                 </>
               )}

@@ -330,7 +330,7 @@ export default {
     "work.step.pick.device": "장비를 선택하세요",
     "work.step.pick.rack": "랙을 선택하세요",
     "work.step.plan": "단계 추가",
-    "work.step.added": "{n}단계를 추가했습니다.",
+    "work.step.added": "{n}번째 단계를 추가했습니다.",
     "work.step.plan_many": "단계 {n}개 추가",
     "work.step.added_many": "단계 {n}개를 추가했습니다.",
     "work.step.how_many": "새 장비",

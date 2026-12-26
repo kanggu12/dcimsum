@@ -2,7 +2,7 @@
 // the page and a PDU plugged in, the tree with its loads, what a failure of a source does in the
 // list and on the plan, the rack's and the PDU's pages naming their circuit, a device's feeds
 // where its fault points, what a viewer has, and a circuit deleted with its PDU left on none.
-import { device, place, user, waitFor } from "./lib.mjs";
+import { device, keepMine, place, user, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -147,7 +147,7 @@ export default async function (t) {
     const body = (x) => ({ room_id: x.room_id, source_id: x.source_id, name: x.name, volts: x.volts, amps: x.amps, phases: x.phases, description: x.description });
     await api.put(`/power/panels/${panel.id}`, { ...body(panel), source_id: b.id }, panel.version);
     await s.getByRole("button", { name: "Save" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Keep my changes" }).click();
+    await keepMine(page);
     await s.waitFor({ state: "detached" });
     const now = await api.get(`/power/panels/${panel.id}`);
     await t.check("chain: the source someone else gave a panel stays when another keeps their description", now.source_id === b.id && now.description === "mine", JSON.stringify(now));

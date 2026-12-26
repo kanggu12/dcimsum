@@ -1,7 +1,7 @@
 // Two people at one work order and at one check of a rack, and answers that come late: what one
 // changes while the other has the same thing open stays, a device or a step in view stays in view, a
 // double tap marks one step, and what is refused can be tried again.
-import { device, place, sleep, user, waitFor } from "./lib.mjs";
+import { device, keepMine, place, sleep, user, waitFor } from "./lib.mjs";
 
 const phone = { ctx: { viewport: { width: 390, height: 800 } } };
 
@@ -28,7 +28,7 @@ export default async function (t) {
     await sheet(page).waitFor();
   };
   const mine = async (page) => {
-    await box(page).getByRole("button", { name: "Keep my changes" }).click();
+    await keepMine(page);
     await sheet(page).waitFor({ state: "detached", timeout: 6000 }).catch(() => {});
   };
 

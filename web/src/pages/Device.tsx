@@ -223,21 +223,21 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
           }
           facts={
             <>
-              <nav aria-label={t("detail.place")} className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+              <nav aria-label={t("detail.place")} className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5">
                 {d.rack_id ? (
                   <>
                     {room?.site_name && (
                       <>
-                        <span>{room.site_name}</span>
-                        <ChevronRight size={14} className="text-ink-3" />
+                        <span className="max-w-full truncate" title={room.site_name}>{room.site_name}</span>
+                        <ChevronRight size={14} className="flex-none text-ink-3" />
                       </>
                     )}
                     {d.room_id && (
                       <>
-                        <Link to={`/plan/${d.room_id}?rack=${d.rack_id}`} className="hover:text-ink hover:underline">
+                        <Link to={`/plan/${d.room_id}?rack=${d.rack_id}`} className="max-w-[calc(100%-20px)] truncate hover:text-ink hover:underline" title={d.room_name}>
                           {d.room_name}
                         </Link>
-                        <ChevronRight size={14} className="text-ink-3" />
+                        <ChevronRight size={14} className="flex-none text-ink-3" />
                       </>
                     )}
                     <Link to={`/racks/${d.rack_id}`} className="mono text-ink hover:underline">
@@ -250,10 +250,10 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
                     {/* A cooling unit or a UPS that stands on the floor is of the room whose plan it is on. */}
                     {d.room_id && (
                       <>
-                        <Link to={`/plan/${d.room_id}`} className="hover:text-ink hover:underline">
+                        <Link to={`/plan/${d.room_id}`} className="max-w-full truncate hover:text-ink hover:underline" title={d.room_name}>
                           {d.room_name}
                         </Link>
-                        <ChevronRight size={14} className="text-ink-3" />
+                        <ChevronRight size={14} className="flex-none text-ink-3" />
                       </>
                     )}
                     <span className="text-ink-3">{t("device.no_rack")}</span>

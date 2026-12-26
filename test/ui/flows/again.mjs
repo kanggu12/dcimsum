@@ -1,6 +1,6 @@
 // What is tried again after it was refused, what two people have open at once, and what comes late: each
 // goes on from where things are, and not from where they were when the form was opened.
-import { device, place, sleep, user, waitFor } from "./lib.mjs";
+import { device, keepMine, place, sleep, user, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const api = t.api;
@@ -45,7 +45,7 @@ export default async function (t) {
     // The page behind the sheet has read them again by then.
     await sleep(1500);
     await sheet(page).getByRole("button", { name: "Save" }).click();
-    await box(page).getByRole("button", { name: "Keep my changes" }).click();
+    await keepMine(page);
     await page.getByText("Settings saved.").waitFor();
     const now = await api.get("/settings");
     await t.check("settings: what the other one changed stays", at("health.inlet_critical_c", now) === at("health.inlet_critical_c") + 3, String(at("health.inlet_critical_c", now)));
@@ -61,7 +61,7 @@ export default async function (t) {
     await sheet(page).getByLabel("Memory usage, Warning").or(sheet(page).getByLabel(/^Memory.*Warning$/)).first().fill("77");
     await api.put(`/limits/devices/${id}`, { limits: { inlet_warning_c: 28, inlet_critical_c: 41 } });
     await sheet(page).getByRole("button", { name: "Save" }).click();
-    await box(page).getByRole("button", { name: "Keep my changes" }).click();
+    await keepMine(page);
     const own = async () => (await api.get("/limits")).items.find((x) => x.scope === "device" && x.id === id).limits;
     await t.check("limits: both people's stay", await waitFor(async () => (await own()).memory_warning_percent === 77 && (await own()).inlet_critical_c === 41 && (await own()).inlet_warning_c === 28), JSON.stringify(await own()));
   });

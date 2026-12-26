@@ -279,7 +279,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             {/* On a phone the device heads its fault: as a column of its own, it
                                 pushed the button to acknowledge out of the screen. */}
-                            <span className="basis-full font-medium sm:hidden">{ofIssue(i)}</span>
+                            <span className="basis-full font-medium [overflow-wrap:anywhere] sm:hidden">{ofIssue(i)}</span>
                             <FaultText fault={i} />
                             {!i.closed_at && <QuietTag until={i.quiet_until} />}
                             {/* Where the columns for them have no room, the place and the time are

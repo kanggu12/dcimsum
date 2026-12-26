@@ -130,10 +130,25 @@ export default async function (t) {
     await ctx.clearCookies();
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const again = page.getByRole("dialog", { name: "Sign in again" });
     const box = page.getByRole("alertdialog");
-    await t.check("to sign in again asks before the form goes", await waitFor(() => box.getByRole("button", { name: /Leave/ }).isVisible(), 4000));
+    await t.check("to sign in again is over the form", await waitFor(() => again.isVisible(), 4000));
+    // As somebody else, the form goes, and that is asked about.
+    await again.getByRole("button", { name: "As someone else" }).click();
+    await t.check("to sign in as someone else asks before the form goes", await waitFor(() => box.getByRole("button", { name: /Leave/ }).isVisible(), 4000));
     await box.getByRole("button", { name: /Keep|Stay/ }).click();
     await t.check("and it stays when that is wanted", (await sheet.getByLabel("Asset tag").inputValue()) === "A-200");
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
+    await again.getByLabel("Password").fill("not this one");
+    await page.keyboard.press("Enter");
+    await t.check("a wrong password is said at its field", await waitFor(() => again.getByText("Wrong user name or password.").isVisible(), 4000));
+    await again.getByLabel("Password").fill(t.password);
+    await page.keyboard.press("Enter");
+    await again.waitFor({ state: "detached", timeout: 6000 }).catch(() => {});
+    await t.check("signed in again, what was typed is there", (await sheet.getByLabel("Asset tag").inputValue()) === "A-200");
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    await t.check("and is saved", await waitFor(async () => (await api.get(`/devices/${d.id}`)).asset_tag === "A-200", 5000));
   });
 
   // Signed out in another place, the page hears of it by itself: what is being typed stays, and is asked about.
@@ -151,6 +166,7 @@ export default async function (t) {
     const again = page.getByRole("button", { name: "Sign in", exact: true });
     await t.check("a form that is being filled in stays as the session ends elsewhere", (await waitFor(() => again.isVisible(), 40000)) && (await sheet.getByLabel("Asset tag").inputValue().catch(() => "gone")) === "A-300");
     await again.click();
+    await page.getByRole("dialog", { name: "Sign in again" }).getByRole("button", { name: "As someone else" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: /Leave/ }).click();
     await page.getByLabel("User name").waitFor();
     // Somebody else at the same browser, who may see one room, first in another tab.

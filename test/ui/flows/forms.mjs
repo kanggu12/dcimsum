@@ -8,9 +8,8 @@ export default async function (t) {
   const sheetOf = (page) => page.locator("aside[role=dialog]");
   const question = (page) => page.getByRole("alertdialog");
 
-  // Someone else saves another field while the form is open: "keep my changes" puts what this
-  // person changed on top of the newer version and leaves the other field as they saved it.
-  await t.step("device form: keep my changes", async () => {
+  // Someone else saves another field while the form is open: the two go together, and nobody is asked.
+  await t.step("device form: two people at two fields", async () => {
     const d = await api.post("/devices", device("conflict-1", { rack_id: rack.id, position_u: 10 }));
     const { page } = await t.open("admin", `/devices/${d.id}`);
     await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
@@ -18,13 +17,27 @@ export default async function (t) {
     const cur = await api.get(`/devices/${d.id}`);
     await api.put(`/devices/${d.id}`, device("conflict-1", { rack_id: rack.id, position_u: 10, recorded_serial: "THEIRS" }), cur.version);
     await sheetOf(page).getByRole("button", { name: "Save" }).click();
-    await question(page).getByRole("button", { name: "Keep my changes" }).click();
     await waitFor(async () => !(await sheetOf(page).isVisible()));
+    await t.check("device form: it is said that the two were saved together", await waitFor(() => page.getByText("Saved together with what someone else saved meanwhile.").first().isVisible(), 3000));
     const now = await api.get(`/devices/${d.id}`);
-    await t.check("device form: keep my changes saves mine and keeps theirs", now.description === "mine" && now.recorded_serial === "THEIRS", `notes=${now.description} serial=${now.recorded_serial}`);
+    await t.check("device form: mine is saved and theirs stays", now.description === "mine" && now.recorded_serial === "THEIRS", `notes=${now.description} serial=${now.recorded_serial}`);
   });
 
-  await t.step("user form: keep my changes", async () => {
+  // Half of one person's place and half of another's is a place that nobody meant: that is asked.
+  await t.step("device form: two people at one place", async () => {
+    const d = await api.post("/devices", device("conflict-2", { rack_id: rack.id, position_u: 20 }));
+    const other = await api.post("/racks", { room_id: rack.room_id, name: "OTHER", x_mm: 3600, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+    const { page } = await t.open("admin", `/devices/${d.id}`);
+    await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
+    await sheetOf(page).getByLabel(/^Position/).first().fill("30");
+    await api.put(`/devices/${d.id}`, device("conflict-2", { rack_id: other.id, position_u: 20 }), (await api.get(`/devices/${d.id}`)).version);
+    await sheetOf(page).getByRole("button", { name: "Save" }).click();
+    await t.check("device form: a place that both changed is asked about", await waitFor(() => question(page).getByRole("button", { name: "Keep my changes" }).isVisible(), 4000));
+    await t.check("device form: and nothing is saved until then", (await api.get(`/devices/${d.id}`)).rack_id === other.id && (await api.get(`/devices/${d.id}`)).position_u === 20);
+    await page.context().close();
+  });
+
+  await t.step("user form: two people at two fields", async () => {
     await user(api, "olive", "operator");
     const olive = (await api.get("/users")).items.find((u) => u.username === "olive");
     const { page } = await t.open("admin", "/users");
@@ -35,10 +48,9 @@ export default async function (t) {
     await t.check("user form: there is nothing to save before something is changed", before && (await save.isEnabled()));
     await api.put(`/users/${olive.id}`, { display_name: "", role: "viewer", disabled: false }, olive.version);
     await sheetOf(page).getByRole("button", { name: "Save" }).click();
-    await question(page).getByRole("button", { name: "Keep my changes" }).click();
     await waitFor(async () => !(await sheetOf(page).isVisible()));
     const now = (await api.get("/users")).items.find((u) => u.username === "olive");
-    await t.check("user form: keep my changes saves mine and keeps theirs", now.display_name === "Olive Mine" && now.role === "viewer", `name=${now.display_name} role=${now.role}`);
+    await t.check("user form: mine is saved and theirs stays", now.display_name === "Olive Mine" && now.role === "viewer", `name=${now.display_name} role=${now.role}`);
   });
 
   await t.step("rack form: keep my changes", async () => {
@@ -46,7 +58,7 @@ export default async function (t) {
     await page.getByRole("button", { name: "Edit rack" }).click();
     await sheetOf(page).getByLabel("Notes").fill("mine");
     const cur = await api.get(`/racks/${rack.id}`);
-    const input = { room_id: cur.room_id, name: cur.name, row_label: "THEIRS", x_mm: cur.x_mm, y_mm: cur.y_mm, rotation: cur.rotation, width_mm: cur.width_mm, depth_mm: cur.depth_mm, height_u: cur.height_u, status: cur.status, power_budget_w: cur.power_budget_w ?? null, description: cur.description ?? "", tags: cur.tags ?? [] };
+    const input = { room_id: cur.room_id, name: cur.name, row_label: "THEIRS", x_mm: cur.x_mm, y_mm: cur.y_mm, rotation: cur.rotation, width_mm: cur.width_mm, depth_mm: cur.depth_mm, height_u: cur.height_u, status: cur.status, power_budget_w: cur.power_budget_w ?? null, description: "theirs", tags: cur.tags ?? [] };
     await api.put(`/racks/${rack.id}`, input, cur.version);
     await sheetOf(page).getByRole("button", { name: "Save" }).click();
     // Escape on the question keeps the form and what was typed in it.

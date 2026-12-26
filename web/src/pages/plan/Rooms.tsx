@@ -119,7 +119,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
           return (
             <section key={site.id} aria-labelledby={`site-${site.id}`}>
               <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h2 id={`site-${site.id}`}>{site.name}</h2>
+                <h2 id={`site-${site.id}`} className="max-w-full [overflow-wrap:anywhere]">{site.name}</h2>
                 <span className="text-ink-3">{t("plan.rooms.count", { n: list.length })}</span>
                 <span className="flex-1" />
                 {mayAt(me, "operator", { site_id: site.id }) && (
@@ -208,7 +208,8 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
   return (
     <div className="panel group relative flex h-full flex-col transition-colors duration-150 hover:border-line-2">
       <Link to={`/plan/${room.id}`} className="flex flex-1 flex-col focus-visible:outline-offset-[-2px]" aria-label={room.name}>
-        <div className="border-b border-line bg-[var(--desk)] px-4 py-4 sm:px-5 sm:py-5">
+        {/* Where nothing points the button to edit is always there, and the floor keeps clear of it. */}
+        <div className={`border-b border-line bg-[var(--desk)] px-4 py-4 sm:px-5 sm:py-5 ${onEdit ? "[@media(hover:none)]:px-[68px]" : ""}`}>
           <Floor room={room} racks={racks} objects={objects} height={floor} />
         </div>
         <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">

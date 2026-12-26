@@ -34,7 +34,8 @@ import { useRest } from "./pages/setup/rest";
 import { Overview } from "./pages/Overview";
 import { Devices } from "./pages/Devices";
 import { signedOut, type S } from "./api/client";
-import { askLeave, LeaveBlocker } from "./components/Leave";
+import { askLeave, hasWork, LeaveBlocker } from "./components/Leave";
+import { SignInAgain } from "./components/SignInAgain";
 import { ahead } from "./lib/ahead";
 import { base, inside } from "./lib/base";
 import { watchEntrances } from "./lib/enter";
@@ -236,6 +237,8 @@ function Shell({ me }: { me: S["Me"] }) {
   const [online, setOnline] = useState(true);
   const [search, setSearch] = useState(false);
   const [keys, setKeys] = useState(false);
+  // The sign-in over a form that is open, when its session ended.
+  const [again, setAgain] = useState(false);
   const nav = useNavigate();
   const page = useRef<HTMLElement>(null);
   useFlow(page);
@@ -263,10 +266,11 @@ function Shell({ me }: { me: S["Me"] }) {
     // One word of it is enough for all that is refused at a time.
     let at = -Infinity;
     let gone = () => {};
+    const leave = () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null));
     const told = () => {
       if (performance.now() - at < 8000) return;
       at = performance.now();
-      gone = toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null)) } });
+      gone = toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => (hasWork() ? setAgain(true) : leave()) } });
     };
     window.addEventListener(signedOut, told);
     return () => {
@@ -389,6 +393,7 @@ function Shell({ me }: { me: S["Me"] }) {
       {!whole && <Footer />}
       </div>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
+      {again && <SignInAgain me={me} onOther={() => (setAgain(false), void askLeave().then((go) => go && qc.setQueryData(["me"], null)))} onClose={() => setAgain(false)} />}
       {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path, onPlan) => (setSearch(false), nav(path, onPlan ? { state: { show: true } } : undefined))} />}
      </ConsolesProvider>
     </JobWatch>

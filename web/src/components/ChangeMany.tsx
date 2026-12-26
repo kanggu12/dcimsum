@@ -68,6 +68,11 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
   const { fe } = useFieldText(err, (field, code) => customWords(t, fields, field, code) ?? (field === "warranty_ends" ? t("life.error.day") : undefined));
   const day = !warranty || /^\d{4}-\d{2}-\d{2}$/.test(warranty);
   const told = !!fe("warranty_ends") || mine.some((f) => fe(`fields.${f.key}`));
+  const ends = (
+    <Field label={t("life.warranty")} error={fe("warranty_ends")}>
+      {(id) => <DateField id={id} value={warranty} onChange={setWarranty} invalid={!!fe("warranty_ends")} />}
+    </Field>
+  );
   return (
     <Dialog
       title={t("devices.change.title", { n: devices.length })}
@@ -96,9 +101,6 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
               {(id) => <Combo<number> id={id} value={team} onChange={setTeam} options={[{ value: AS_IS, label: t("devices.change.as_is") }, { value: 0, label: t("teams.by_rack"), rule: true }, ...teams.map((x) => ({ value: x.id, label: x.name, text: x.name }))]} />}
             </Field>
           )}
-          <Field label={t("life.warranty")} error={fe("warranty_ends")}>
-            {(id) => <DateField id={id} value={warranty} onChange={setWarranty} invalid={!!fe("warranty_ends")} />}
-          </Field>
         </div>
         {/* A gateway or a jump host that is new is that of many devices. */}
         {paths.length > 0 && (
@@ -112,7 +114,9 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
             <CredentialPicks devices={devices} picks={creds} onPicks={setCreds} />
           </div>
         )}
-        <div className={`grid grid-cols-1 gap-4 ${has.length ? "sm:grid-cols-2" : ""}`}>
+        {/* The day beside the tags, or after both kinds of them: no field stands alone with others after it. */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {!has.length && ends}
           <Field label={t("rack.tags.add")}>{(id) => <TagInput id={id} value={add} onChange={setAdd} />}</Field>
           {has.length > 0 && (
             <Field label={t("rack.tags.remove")}>
@@ -129,6 +133,7 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
               )}
             </Field>
           )}
+          {has.length > 0 && ends}
         </div>
         {fields.length > 0 && <ManyFields fields={fields} picked={picked} onPicked={setPicked} values={values} onValues={setValues} fe={fe} />}
         {go.error && !told && <ProblemLine error={go.error} />}
