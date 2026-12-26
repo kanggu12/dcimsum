@@ -72,11 +72,9 @@ export function SkField({ w = 180, className = "" }: { w?: number | string; clas
   return <span aria-hidden="true" className={`field skeleton pointer-events-none flex-none border-transparent ${className}`} style={{ width: w, ...waited }} />;
 }
 
-// arrive fades in what took a skeleton's place. Filled backwards only: once in, the part's own
-// opacity is its own again (a list dimmed while its next page comes); kept "both", the fade's
-// last frame held it at full and the dimming never showed. The ! puts it over .arrive's own
-// fill, which is written outside the layers and would win otherwise.
-const arrive = "arrive [animation-fill-mode:backwards]!";
+// arrive fades in what took a skeleton's place (lib/enter.ts). Once in, the part's own opacity is its own again: a list is
+// dimmed while its next page comes.
+const arrive = "arrive";
 
 // useArrive gives the class that fades in a part once its data has come: only when the part was
 // first drawn waiting, so a page whose data was already kept comes in with the page and not a

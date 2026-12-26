@@ -116,7 +116,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
                         <td className="w-[40%]">
                           <span className="flex items-center gap-3 max-sm:justify-end">
                             <span data-drawing className="track hidden h-2.5 min-w-0 flex-1 sm:block" aria-hidden="true">
-                              <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
+                              <Level pct={Math.round((100 * r.used_u) / r.height_u)} />
                             </span>
                             <span className="mono w-[66px] flex-none text-right">
                               {r.used_u} / {r.height_u}

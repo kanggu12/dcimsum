@@ -18,14 +18,14 @@ type Asks = (Promise<void> | undefined)[];
 
 // The pages by the first part of their address, each without a filter, as the menu opens it.
 const pages: Record<string, (me: S["Me"], id: number, part: string) => Asks> = {
-  "": () => [get(ask.overview()), get(ask.rooms()), get(ask.racksCounted()), get(ask.wall())],
+  "": () => [get(ask.overview()), get(ask.rooms()), get(ask.racksCounted()), get(ask.wall()), get(ask.reads())],
   plan: (_, id) => (id ? [get(ask.room(id)), get(ask.racksIn(id)), get(ask.objectsIn(id)), get(ask.devicesIn(id)), get(ask.roles())] : [get(ask.sites()), get(ask.rooms()), get(ask.racks()), get(ask.objects())]),
   racks: (me, id) => (id ? [get(ask.rack(id)), get(ask.devicesOf(id)), get(ask.roles())] : [get(ask.racksCounted()), get(ask.racksChecked()), get(ask.teams()), get(ask.fields()), get(ask.settings()), can(me, "operator") ? get(ask.rooms()) : undefined]),
   power: () => [get(ask.chain()), get(ask.rooms())],
   devices: (_, id) => (id ? [get(ask.device(id)), get(ask.rooms())] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
   monitor: (_, _id, side) => {
     const what = { source: side === "bmc" ? ("bmc" as const) : ("os" as const), bad: true };
-    return [get(ask.rooms()), get(ask.settings()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", side === "bmc" ? 8 : 12))];
+    return [get(ask.rooms()), get(ask.settings()), get(ask.reads()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", side === "bmc" ? 8 : 12))];
   },
   issues: () => [get(ask.issues({ state: "open", limit: sizes.issues, offset: 0 })), get(ask.rooms()), get(ask.teams())],
   cables: (_, _id, view) => (view ? [] : [get(ask.cables({ limit: sizes.cables, offset: 0 })), get(ask.drift({ kind: "cable" }))]),

@@ -7,6 +7,7 @@ import type { S } from "../../api/client";
 import { useWidth } from "../../components/Chart";
 import { EventLog } from "../../components/EventLog";
 import { Segmented } from "../../components/Fields";
+import { Sky } from "../../components/Sky";
 import { ScaleKey } from "../../components/Strip";
 import { useT } from "../../i18n";
 import { beside } from "../../lib/beside";
@@ -161,7 +162,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
                   </Link>
                   <span className="tabular-nums">{pct(v)}</span>
                   <span data-drawing aria-hidden="true" className="track col-span-2 mt-1 block h-1.5">
-                    <span className="block h-full" style={{ width: `${v}%`, background: shade(Math.max(45, v)).css }} />
+                    <span className="in-grow block h-full" style={{ width: `${v}%`, background: shade(Math.max(45, v)).css }} />
                   </span>
                 </li>
               );
@@ -215,7 +216,8 @@ function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hal
   const high = lines <= 9 ? 30 : lines <= 13 ? 22 : 16;
   return (
     <div className="grow border-t border-line-soft px-4 pt-4 pb-5 sm:px-5" onPointerLeave={(e) => e.pointerType !== "touch" && onOver(null)}>
-     <div ref={box} className="flex flex-col gap-5">
+     <div ref={box} className="relative flex flex-col gap-5">
+      <Sky />
       {width > 0 &&
         halls.map((h) => (
           <div key={h.id}>
@@ -234,6 +236,7 @@ function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hal
                       return (
                         <button
                           key={r.id}
+                          data-id={r.id}
                           type="button"
                           aria-label={words}
                           title={words}

@@ -9,6 +9,7 @@ import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo } from "../components/Fields";
 import { NothingYet } from "../components/NothingYet";
+import { Pulse } from "../components/Pulse";
 import { SkeletonSections, SkText, useArrive } from "../components/Skeleton";
 import { Tabs } from "../components/Tabs";
 import { useT } from "../i18n";
@@ -46,6 +47,7 @@ export default function Monitor({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={t("nav.monitor")}
+        live={!!items?.length && <Pulse />}
         facts={items ? items.length > 0 && <span>{t("monitor.answering", { n: answering, all: items.length })}</span> : !q.error && <SkText w={140} />}
         actions={
           (rooms.data?.items.length ?? 0) > 1 && (

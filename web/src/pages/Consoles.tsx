@@ -2,17 +2,19 @@
 // is looked at, or ended when somebody left it on a serial port that another program waits for.
 import { useQuery } from "@tanstack/react-query";
 import { Eye, Monitor, Square } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { useConsoles } from "../components/console/Dock";
 import { kindIcon } from "../components/console/Pane";
 import { Confirm } from "../components/Layer";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
-import { ago, formatTime, useT } from "../i18n";
+import { formatTime, useT } from "../i18n";
+import { useAlive } from "../lib/alive";
 import type { Kind } from "../lib/console";
 
 // Open is one of either sort, as a row shows it.
@@ -32,6 +34,9 @@ export default function Consoles({ me }: { me: S["Me"] }) {
     ...(screens.data?.items ?? []).map((s): Open => ({ id: s.id, device: s.device, deviceID: s.device_id, kind: "screen", account: s.account, by: s.opened_by, at: s.opened_at, watching: s.shown ? 1 : 0 })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const arrive = useArrive(come);
+  const rows = useRef<HTMLTableSectionElement>(null);
+  const known = useMemo(() => (texts.data && screens.data ? [texts.data, screens.data] : undefined), [texts.data, screens.data]);
+  useAlive(rows, known, "");
   const kind = (o: Open) => (o.kind === "screen" ? t("screen.menu") : o.kind === "serial" ? t(o.way === "ssh" ? "console.menu.serial.ssh" : "console.menu.serial") : t(`console.menu.${o.kind}`));
   // One that somebody opened with an account of their own is theirs alone: an admin may end it.
   const mayLook = (o: Open) => !!dock && !!o.console && (o.console.shared || o.console.opened_by_id === me.user.id);
@@ -59,12 +64,12 @@ export default function Consoles({ me }: { me: S["Me"] }) {
                     <th className="w-[88px] sm:w-[160px]" />
                   </tr>
                 </thead>
-                <tbody className={arrive}>
+                <tbody ref={rows} className={arrive}>
                   {!come && <SkeletonRows rows={4} cols={["", "hidden sm:table-cell", "hidden xl:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", "num hidden md:table-cell", "hidden xl:table-cell", { cls: "", w: 0 }]} />}
                   {items.map((o) => {
                     const Icon = o.kind === "screen" ? Monitor : kindIcon[o.kind];
                     return (
-                      <tr key={o.id}>
+                      <tr key={o.id} data-row={o.id}>
                         <td className="max-sm:py-2.5">
                           <Link to={`/devices/${o.deviceID}`} className="font-medium hover:underline">
                             {o.device}
@@ -79,7 +84,7 @@ export default function Consoles({ me }: { me: S["Me"] }) {
                         <td className="mono hidden xl:table-cell">{o.account}</td>
                         <td className="hidden text-ink-2 md:table-cell">{o.by}</td>
                         <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, o.at)}</td>
-                        <td className="hidden tabular-nums text-ink-2 lg:table-cell">{o.active ? ago(ctx, o.active) : ""}</td>
+                        <td className="hidden tabular-nums text-ink-2 lg:table-cell">{o.active ? <Ago at={o.active} /> : ""}</td>
                         <td className="num hidden tabular-nums md:table-cell">{o.watching}</td>
                         <td className={`hidden xl:table-cell ${o.waiting ? "text-warn" : "text-ink-2"}`}>{state(o)}</td>
                         <td>

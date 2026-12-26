@@ -5,6 +5,9 @@
 // While that lasts the browser draws two pictures, and a press on them is one on nothing: Chromium and WebKit say that
 // the document itself was pressed, and Firefox what the bar is in. The first press ends it, and goes to what is there.
 
+import { aside, here } from "./enter";
+import { calm } from "./motion";
+
 // Of a page that takes the place of another, and of the light theme and the dark one.
 type How = "page" | "theme";
 
@@ -13,14 +16,10 @@ let going: ViewTransition | undefined;
 let under: Element | null = null;
 let listens = false;
 
-// How the parts of a page come that stands there already: a graph is drawn from its first reading on, a bar grows. In a page
-// that comes in whole they are whole as well: one motion at a time, and each of forty bars was a layer of its own to draw.
-const entrances = new Set(["wipe", "stand", "grow"]);
-
 // cross makes a change, softly.
 export function cross(change: () => void, how: How) {
   const root = document.documentElement;
-  if (!("startViewTransition" in document) || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  if (!("startViewTransition" in document) || document.hidden || calm()) return change();
   listen();
   // A mark on the whole page has every element of it styled anew, and the theme has them all anyway.
   if (how === "theme") root.dataset.cross = how;
@@ -28,16 +27,16 @@ export function cross(change: () => void, how: How) {
   // page. An open menu hangs under the bar.
   const bar = how === "page" && !document.querySelector("[aria-modal=true]:not(.drop-card)");
   if (bar) document.querySelectorAll(".bar, .toast").forEach((e) => e.setAttribute("data-still", ""));
-  const t = document.startViewTransition(() => {
-    change();
-    if (how === "page") for (const a of document.getAnimations()) if (entrances.has((a as CSSAnimation).animationName)) a.finish();
-  });
+  // Its pictures come once it is there: one motion at a time.
+  if (how === "page") aside();
+  const t = document.startViewTransition(change);
   going = t;
   // One that another change or a press ended early is no failure.
   t.ready.catch(() => {});
   const over = () => {
     if (going !== t) return;
     going = undefined;
+    here();
     delete root.dataset.cross;
     document.querySelectorAll("[data-still]").forEach((e) => e.removeAttribute("data-still"));
   };

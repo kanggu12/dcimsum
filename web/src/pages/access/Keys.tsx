@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { can } from "../../components/Header";
@@ -195,7 +196,7 @@ function KeyTable({
                         )}
                       </td>
                       <td className="hidden text-ink-2 xl:table-cell">{formatTime(ctx, k.first_seen_at)}</td>
-                      <td className="hidden text-ink-2 sm:table-cell">{ago(ctx, k.last_seen_at)}</td>
+                      <td className="hidden text-ink-2 sm:table-cell"><Ago at={k.last_seen_at} /></td>
                       {admin && (
                         <td>
                           <span className="flex items-center justify-end gap-1">

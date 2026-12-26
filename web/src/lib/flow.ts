@@ -5,6 +5,7 @@
 // are shuffled. One that follows the edge of the window while it is dragged is drawn where it is at every frame, with
 // nothing in between.
 import { useEffect, type RefObject } from "react";
+import { calm } from "./motion";
 
 export type Spot = { x: number; y: number };
 
@@ -70,7 +71,6 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const box = root.current;
     if (!box) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     const running = new Map<HTMLElement, Animation>();
     let seen: Seen = { spots: new Map(), cells: new Map() };
     // Of the window with its scroll bar: one that comes with the rows of a page moves nothing to another place.
@@ -143,7 +143,7 @@ export function useFlow(root: RefObject<HTMLElement | null>) {
       const was = seen;
       const all = [...panes, ...figures];
       seen = { spots: new Map(all.map((i) => [i.key, { x: i.at.x, y: i.at.y, high: i.at.h }])), cells: new Map(all.map((i) => [i.key, i.cells.join()])) };
-      if (now - changed >= (looks < 2 ? SLOW : AFTER) || still.matches) return;
+      if (now - changed >= (looks < 2 ? SLOW : AFTER) || calm()) return;
       const leapt = (i: (typeof all)[number]) => (was.cells.get(i.key) ?? i.cells.join()) !== i.cells.join();
       // What a page draws anew comes a frame after its new width: a pane that is on its way by then goes on from where it
       // is seen to the place that it has now.

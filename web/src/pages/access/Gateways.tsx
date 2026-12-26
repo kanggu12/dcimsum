@@ -7,6 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useInfo } from "../../api/queries";
+import { Ago } from "../../components/Ago";
 import { Empty, ErrorNote, Name, useProblemText } from "../../components/Bits";
 import { CodeBlock, withCode } from "../../components/Code";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
@@ -45,7 +46,7 @@ function State({ g, row }: { g: Gateway; row?: boolean }) {
           <span className="text-ink-3">
             {/* On a phone a row of the list has no room for why, which its sheet has. */}
             {why && <span className={row && at ? "max-sm:hidden" : ""}>{at ? `${why}, ` : why}</span>}
-            {at && ago(ctx, at)}
+            {at && <Ago at={at} />}
           </span>
         )}
       </span>
@@ -370,7 +371,7 @@ function Facts({ g }: { g: Gateway }) {
       g.addresses.length > 1 && (
         <ul key="a">
           {g.addresses.map((a) => (
-            <li key={a.address}>{t("gateways.addresses.first", { address: a.address, at: ago(ctx, a.first_at) })}</li>
+            <li key={a.address}><Ago at={a.first_at} say={(at) => t("gateways.addresses.first", { address: a.address, at })} /></li>
           ))}
         </ul>
       ),

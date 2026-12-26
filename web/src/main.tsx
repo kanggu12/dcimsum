@@ -8,8 +8,10 @@ import { ToastProvider } from "./components/Layer";
 import "./styles/app.css";
 import { at, inside, isUnder } from "./lib/base";
 import { watchLost } from "./lib/lost";
+import { watchMotion } from "./lib/motion";
 
 watchLost();
+watchMotion();
 // Opened without the path it is served under, as at the server's own address behind a proxy: the
 // page is there with the path in front.
 if (!isUnder(window.location.pathname)) window.location.replace(at(window.location.pathname) + window.location.search + window.location.hash);

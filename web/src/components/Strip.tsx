@@ -174,7 +174,7 @@ export function Strip({
               {rows.map((r, n) => (
                 <rect key={r.key} y={n * rowH} width={width} height={rowH - gapY} fill="var(--track)" opacity={0.45} />
               ))}
-              <g className="wipe" shapeRendering="crispEdges">
+              <g className="in-wipe" shapeRendering="crispEdges">
                 {drawn.map((c) => (
                   <path key={c.key} d={c.d} style={{ fill: c.css }} />
                 ))}

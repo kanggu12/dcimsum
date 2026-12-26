@@ -7,6 +7,17 @@ date when the release is tagged.
 
 ## [0.11.0] - 2026-12-26
 
+### Added
+
+- A device lights up where it is drawn the moment it is read: on the wall of racks of the overview, in its rack, on the
+  plan and in monitoring. The heads of the overview and of monitoring say which one was read last and how many were in
+  the last minute.
+- What is critical and nobody has acknowledged breathes, on the overview, in the racks, on the plan and in the list of
+  issues.
+- **Motion** in the account's menu: as the system asks for it, on, or off, for this browser.
+- `GET /monitoring/reads` says how many devices were read in the last minute, and the stream of events says of a device
+  that it was read (`read`).
+
 ### Changed
 
 - **One scroll on every page**: the window's. Lists, the racks of the power page, the labels and all else that scrolled in
@@ -18,6 +29,12 @@ date when the release is tagged.
 - The devices are read one after another over the round, each at a time of its own. They were all read in the same minute
   every five minutes, which came as a burst to the network and to the hosts on the way, and left the pages without
   anything new in between.
+- Graphs are drawn, bars grow and figures turn into place as they are first seen, also further down the page. A graph
+  goes on to its next reading and does not jump.
+- A list of issues, jobs, consoles, devices or racks makes room for a row that comes, closes up where one goes, and
+  lights up a cell that changed.
+- How long ago something was goes on by itself.
+- The edge of a pane is brighter near the pointer, and a line goes along with the row under it.
 
 ### Fixed
 

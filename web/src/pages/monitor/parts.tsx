@@ -2,9 +2,10 @@
 // line of those that do not answer.
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { Ago } from "../../components/Ago";
 import { useWidth } from "../../components/Chart";
 import { Figure } from "../../components/Mini";
-import { ago, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { numberText } from "../../lib/facts";
 import type { Shade } from "../../lib/hues";
 import type { Spread } from "../../lib/spread";
@@ -19,7 +20,7 @@ export function Columns({ spread: s, shade, limits = [], text, height = 64, labe
   const x = (v: number) => ((v - s.from) / (s.to - s.from)) * width;
   return (
     <div ref={box} role="img" aria-label={t("monitor.spread", { what: label, n: s.n })}>
-      <svg data-drawing width={width || "100%"} height={height} className="wipe block overflow-visible">
+      <svg data-drawing width={width || "100%"} height={height} className="in-wipe block overflow-visible">
         {width > 0 && (
           <>
             {s.counts.map((n, i) => {
@@ -105,7 +106,7 @@ export function Silent({ items, tab, title }: { items: { id: number; name: strin
       {(whole ? items : items.slice(0, 12)).map((i) => (
         <Link key={i.id} to={`/devices/${i.id}${tab}`} className="hover:underline">
           {i.name}
-          {i.seen_at && <span className="ml-1.5 text-ink-3">{ago(ctx, i.seen_at)}</span>}
+          {i.seen_at && <span className="ml-1.5 text-ink-3"><Ago at={i.seen_at} /></span>}
         </Link>
       ))}
       {!whole && items.length > 12 && (

@@ -81,11 +81,15 @@ let shots = 0;
 const measured = [];
 async function shot(page, name, full = false) {
   if (filter && !name.includes(filter)) return;
-  // Let the motion that shows a change settle first.
+  // Let the motion that shows a change settle first, and have what waits to be scrolled to stand there: a picture has all
+  // of a page, and nobody scrolls in it.
   await page.waitForTimeout(650);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForTimeout(50);
   await page.screenshot({ path: `/w/shots/${name}.png`, fullPage: full });
   shots++;
   measured.push({ shot: name, ...(await measureAll(page)) });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
 }
 
 // measureAll measures the window where it is, then, on a page taller than the window, a window

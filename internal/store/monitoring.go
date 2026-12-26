@@ -418,3 +418,135 @@ func plainFact(v sql.NullString) string {
 	}
 	return s
 }
+
+// Reads is how many devices were read lately: in each step of the last minute those that were read last in it.
+type Reads struct {
+	Step    int64        `json:"step" doc:"How long a step is, in milliseconds."`
+	Counts  []int64      `json:"counts" nullable:"false" doc:"How many devices were read in each step, the last of which ends now. One that was read twice counts where it was read last."`
+	Devices int64        `json:"devices" doc:"How many devices were read in that minute."`
+	Last    []ReadDevice `json:"last" nullable:"false" doc:"The devices that were read last, the newest first."`
+}
+
+// ReadDevice is a device and when it was read.
+type ReadDevice struct {
+	ID   int64        `json:"id"`
+	Name string       `json:"name"`
+	At   model.Millis `json:"at"`
+}
+
+const (
+	readStep  = 2500
+	readSteps = 24
+	// readNames is how many of them are named.
+	readNames = 8
+)
+
+// LastReads is the minute until now.
+func (s *Store) LastReads(ctx context.Context, q querier, now model.Millis) (*Reads, error) {
+	from := now - readStep*readSteps
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0)) AS seen
+		FROM device_now n JOIN devices d ON d.id = n.device_id
+		WHERE n.ssh_seen_at > ? OR n.bmc_seen_at > ? OR n.snmp_seen_at > ? ORDER BY seen DESC, d.id`, from, from, from)
+	if err != nil {
+		return nil, err
+	}
+	r := &Reads{Step: readStep, Counts: make([]int64, readSteps), Last: []ReadDevice{}}
+	for rows.Next() {
+		var d ReadDevice
+		if err := rows.Scan(&d.ID, &d.Name, &d.At); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		// One of a server whose clock is ahead was read now.
+		r.Counts[max(0, min(readSteps-1, int((d.At-from)/readStep)))]++
+		r.Devices++
+		if len(r.Last) < readNames {
+			r.Last = append(r.Last, d)
+		}
+	}
+	return r, closeRows(rows)
+}
+
+// Activity is what the lights on the front of a device go by, besides how busy it is: what goes through its ports, and
+// which of a switch's have a link.
+type Activity struct {
+	DeviceID int64    `json:"device_id"`
+	Traffic  *float64 `json:"traffic" doc:"Bytes per second, in and out of all ports together; null where nothing says so."`
+	Links    string   `json:"links,omitempty" doc:"Of a switch, its ports in the order of their names: 1 for one with a link, 0 for one without."`
+}
+
+// RackActivity is that of the devices in a rack that answer.
+func (s *Store) RackActivity(ctx context.Context, q querier, rackID int64) ([]Activity, error) {
+	since := seenSince()
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.kind, f.key, f.value FROM devices d JOIN device_now n ON n.device_id = d.id
+		JOIN facts f ON f.device_id = d.id AND (f.key = 'net.traffic' OR d.kind = 'switch' AND f.key IN ('net.interfaces', 'switch.ports'))
+		WHERE d.rack_id = ? AND (n.ssh_ok = 1 AND n.ssh_seen_at >= ? OR n.snmp_ok = 1 AND n.snmp_seen_at >= ?) ORDER BY d.id`, rackID, since, since)
+	if err != nil {
+		return nil, err
+	}
+	type table = []map[string]any
+	out := []Activity{}
+	said := map[int64]map[string]table{}
+	for rows.Next() {
+		var id int64
+		var kind, key, value string
+		if err := rows.Scan(&id, &kind, &key, &value); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if said[id] == nil {
+			said[id] = map[string]table{}
+			out = append(out, Activity{DeviceID: id})
+		}
+		var list table
+		// What is not a table, from an older server, says nothing.
+		if json.Unmarshal([]byte(value), &list) == nil {
+			said[id][key] = list
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		of := said[out[i].DeviceID]
+		// What is made of other ports would count what goes through those once more.
+		made := map[string]bool{}
+		up := map[string]bool{}
+		for _, r := range of["net.interfaces"] {
+			name, _ := r["name"].(string)
+			kind, _ := r["kind"].(string)
+			made[name] = kind != "" && !socket(name, kind)
+			up[name] = r["state"] == "up"
+		}
+		for _, r := range of["net.traffic"] {
+			name, _ := r["name"].(string)
+			if made[name] {
+				continue
+			}
+			for _, way := range []string{"rx_bytes_per_sec", "tx_bytes_per_sec"} {
+				if v, ok := r[way].(float64); ok {
+					if out[i].Traffic == nil {
+						out[i].Traffic = new(float64)
+					}
+					*out[i].Traffic += v
+				}
+			}
+		}
+		var ports []string
+		for _, r := range of["switch.ports"] {
+			if name, _ := r["port"].(string); name != "" && !made[name] {
+				ports = append(ports, name)
+			}
+		}
+		slices.SortFunc(ports, naturalCompare)
+		links := make([]byte, len(ports))
+		for k, name := range ports {
+			links[k] = '0'
+			if up[name] {
+				links[k] = '1'
+			}
+		}
+		out[i].Links = string(links)
+	}
+	return out, nil
+}

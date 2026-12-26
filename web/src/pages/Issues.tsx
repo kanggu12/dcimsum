@@ -2,11 +2,12 @@
 // and who has seen it. The filters live in the address bar, so a list can be sent as a link.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BellOff, Check, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
@@ -22,7 +23,9 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox, ListFoot } from "../components/ListBox";
 import { TimeFilter } from "../components/TimeBar";
 import { ViewActions, ViewRow } from "../components/Views";
-import { ago, formatNumber, formatTime, useT } from "../i18n";
+import { formatNumber, formatTime, useT } from "../i18n";
+import { useAlive } from "../lib/alive";
+import { useBreath } from "../lib/breath";
 import { duration } from "../lib/facts";
 import { allCodes, faultLine, faultName, groups, issueLink, ofIssue, placePath } from "../lib/health";
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
@@ -101,6 +104,9 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const arrive = useArrive(!!list.data);
+  const breathing = useBreath(items.filter((i) => i.level === "critical" && !i.acked_at && !i.closed_at).map((i) => i.id));
+  const rows = useRef<HTMLTableSectionElement>(null);
+  useAlive(rows, list.data, `${list.isPlaceholderData} ${JSON.stringify(query)}`);
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
   useEffect(() => {
     if (past !== null) update({ offset: past });
@@ -248,13 +254,13 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   {operator && <th className="sm:w-[136px]" />}
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={rows} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const mine = operator && mayNear(me, "operator", i.room_id);
                   const can = mine && !i.closed_at && !i.acked_at;
                   return (
-                    <tr key={i.id} aria-selected={picked.has(i.id)}>
+                    <tr key={i.id} data-row={i.id} aria-selected={picked.has(i.id)}>
                       {operator && (
                         <td className="!pr-2.5">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
                       )}
@@ -267,7 +273,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="!whitespace-normal">
                         <Led to={issueLink(i, me)} className={`flex min-w-[150px] items-center gap-2.5 py-[7px] ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
-                          <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
+                          <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} breathes={breathing.has(i.id)} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             {/* On a phone the device heads its fault: as a column of its own, it
                                 pushed the button to acknowledge out of the screen. */}
@@ -278,7 +284,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                                 under the fault: whoever reads this on a phone is on the way there. */}
                             <span className="flex basis-full gap-x-2.5 text-xs text-ink-3 sm:hidden">
                               {i.rack_name && <span className="mono">{[i.rack_name, i.position_u && `U${i.position_u}`].filter(Boolean).join(" ")}</span>}
-                              <span>{ago(ctx, i.opened_at)}</span>
+                              <span><Ago at={i.opened_at} /></span>
                             </span>
                           </span>
                         </Led>
@@ -304,14 +310,14 @@ export default function Issues({ me }: { me: S["Me"] }) {
                         </td>
                       )}
                       <td className="hidden text-ink-2 sm:table-cell" title={formatTime(ctx, i.opened_at, "long")}>
-                        {ago(ctx, i.opened_at)}
+                        <Ago at={i.opened_at} />
                       </td>
                       <td className={`hidden ${ticketed ? "min-[1440px]:table-cell" : "xl:table-cell"}`}>
                         <SpanBar issue={i} now={now} axis={axis} />
                       </td>
                       {ended && (
                         <td className="hidden text-ink-2 sm:table-cell" title={i.closed_at ? formatTime(ctx, i.closed_at, "long") : undefined}>
-                          {i.closed_at ? ago(ctx, i.closed_at) : "-"}
+                          {i.closed_at ? <Ago at={i.closed_at} /> : "-"}
                         </td>
                       )}
                       <td className="hidden max-w-[190px] truncate lg:table-cell 2xl:max-w-[240px]">

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, collectsNothing, ifMatch, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
 import { ConsoleMenu } from "../components/console/Open";
 import { DeleteDevices } from "../components/DeleteDevices";
@@ -24,7 +25,7 @@ import { hasBMC } from "../components/PowerWords";
 import { QuietMark, QuietSheet } from "../components/Quiet";
 import { GatewayNote, ReachNote } from "../components/Reach";
 import { useWatchJob } from "../components/Watch";
-import { ago, formatTime, useT } from "../i18n";
+import { formatTime, useT } from "../i18n";
 import { comparePath } from "../lib/compare";
 import { tabOf } from "../lib/health";
 import { idOf, notThere } from "../lib/route";
@@ -395,7 +396,7 @@ function PowerWord({ glance: o }: { glance: S["Glance"] }) {
     return (
       <span className="inline-flex items-center gap-2 text-ink-3" title={formatTime(ctx, o.bmc_seen_at, "long")}>
         <PowerMark state="off" sign />
-        {t(`detail.power.was.${o.power_state}`, { at: ago(ctx, o.bmc_seen_at) })}
+        <Ago at={o.bmc_seen_at} say={(at) => t(`detail.power.was.${o.power_state}`, { at })} />
       </span>
     );
   // Off because someone turned it off from here: who and when, as it is no fault then.
@@ -403,7 +404,7 @@ function PowerWord({ glance: o }: { glance: S["Glance"] }) {
     return (
       <span className="inline-flex items-center gap-2" title={formatTime(ctx, o.turned_off_at, "long")}>
         <PowerMark state="off" sign />
-        {t("detail.power.turned_off", { who: o.turned_off_by || "dcimsum", at: ago(ctx, o.turned_off_at) })}
+        <Ago at={o.turned_off_at} say={(at) => t("detail.power.turned_off", { who: o.turned_off_by || "dcimsum", at })} />
       </span>
     );
   return (

@@ -44,7 +44,7 @@ export function Carry({ load, rated, worst }: { load: number; rated: number; wor
   return (
     <span data-drawing aria-hidden="true" className="relative block h-2.5 w-full">
       <span className="track absolute inset-0" />
-      <span className="absolute inset-y-0 left-0 origin-left [animation:grow_500ms_ease-out]" style={{ width: at(Math.min(load, rated)), background: "var(--watt)" }} />
+      <span className="in-grow absolute inset-y-0 left-0" style={{ width: at(Math.min(load, rated)), background: "var(--watt)" }} />
       {over(load) && <span className="absolute inset-y-0" style={{ ...from(rated, load), background: "var(--bad-dot)" }} />}
       {worst != null && worst > load && (
         <span className="absolute inset-y-0 border border-dashed" style={{ ...from(load, worst), borderColor: over(worst) ? "var(--bad-dot)" : "var(--watt)" }} />

@@ -6,10 +6,11 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
 import { SkText, useArrive } from "../../components/Skeleton";
-import { ago, formatTime, useT } from "../../i18n";
+import { formatTime, useT } from "../../i18n";
 import { NetBoxForm } from "./NetBoxForm";
 import { PreviewSheet, RunSheet } from "./RunReport";
 import { useEvery, useNetBoxWhy } from "./words";
@@ -125,8 +126,8 @@ function Row({ box: b, onOpen }: { box: S["NetBox"]; onOpen: (what: "form" | "re
         )}
       </div>
       <div className="min-w-0 text-ink-3 max-lg:order-last max-lg:col-span-2 max-lg:flex max-lg:flex-wrap max-lg:gap-x-4">
-        {b.run_at && <p title={formatTime(ctx, b.run_at, "long")}>{ago(ctx, b.run_at)}</p>}
-        <p title={b.next_at ? `${every(b.every_hours ?? 0)}, ${formatTime(ctx, b.next_at, "long")}` : undefined}>{b.next_at ? t("netbox.next", { at: ago(ctx, b.next_at) }) : t("netbox.by_hand")}</p>
+        {b.run_at && <p title={formatTime(ctx, b.run_at, "long")}><Ago at={b.run_at} /></p>}
+        <p title={b.next_at ? `${every(b.every_hours ?? 0)}, ${formatTime(ctx, b.next_at, "long")}` : undefined}>{b.next_at ? <Ago at={b.next_at} say={(at) => t("netbox.next", { at })} /> : t("netbox.by_hand")}</p>
       </div>
       <div className="flex items-center gap-2.5">
         <button className="btn btn-sm btn-icon" onClick={() => onOpen("preview")} aria-label={`${t("netbox.preview")}: ${b.name}`} title={t("netbox.preview")}>

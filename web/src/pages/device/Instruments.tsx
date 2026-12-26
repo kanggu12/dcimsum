@@ -134,7 +134,7 @@ function Temperatures({ rows }: { rows: Row[] }) {
             <span className="text-right font-medium tabular-nums">{withUnit(locale, v, text(r.unit))}</span>
             <span data-drawing aria-hidden="true" className="relative block h-3 max-sm:order-last max-sm:col-span-2">
               <span className="track block h-full">
-                <span className="block h-full [transition:width_500ms_var(--glide)]" style={{ width: at(v), background: inkOf(level) ?? heatOf(v, { low: 15, warm: warm ?? undefined, hot: hot ?? undefined, top: 95 }).css }} />
+                <span className="in-grow block h-full [transition:width_500ms_var(--glide)]" style={{ width: at(v), background: inkOf(level) ?? heatOf(v, { low: 15, warm: warm ?? undefined, hot: hot ?? undefined, top: 95 }).css }} />
               </span>
               {warm !== null && <span className="absolute -inset-y-[3px] w-[1.5px] bg-[var(--warn-dot)]" style={{ left: at(warm) }} />}
               {hot !== null && <span className="absolute -inset-y-[3px] w-[1.5px] bg-[var(--bad-dot)]" style={{ left: at(hot) }} />}
@@ -205,7 +205,7 @@ function Supplies({ rows }: { rows: Row[] }) {
               <Toned tone={toneOf("state", state)}>{valueText(state, "string", undefined, locale, t)}</Toned>
             </span>
             <span data-drawing aria-hidden="true" className="track block h-3 max-sm:order-last max-sm:col-span-2">
-              <span className="block h-full [transition:width_500ms_var(--glide)]" style={{ width: `${input !== null && capacity ? Math.min(100, (100 * input) / capacity) : 0}%`, background: inkOf(level) ?? "var(--watt)" }} />
+              <span className="in-grow block h-full [transition:width_500ms_var(--glide)]" style={{ width: `${input !== null && capacity ? Math.min(100, (100 * input) / capacity) : 0}%`, background: inkOf(level) ?? "var(--watt)" }} />
             </span>
             <span className="text-right whitespace-nowrap tabular-nums max-sm:hidden">
               {input === null ? "-" : withUnit(locale, Math.round(input), "watts")}

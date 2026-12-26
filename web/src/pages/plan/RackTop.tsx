@@ -152,6 +152,14 @@ export const RackTop = memo(function RackTop({ shape, look, slats, units, kept }
   );
 });
 
+// slatAt is where a device is drawn in its rack, in the rack's own frame: on its slat, or all of the rack where that is
+// one colour.
+export function slatAt({ bay, x, y, w, h }: Shape, look: Look | undefined, s: Slat): { x: number; y: number; w: number; h: number } {
+  if (!bay) return { x, y, w, h };
+  const left = look?.gauge != null && look.tint && !look.heat && look.key !== "part" && look.key !== "full" ? gaugeWidth(bay.w) + 1.5 : 0;
+  return { x: bay.x + left + (bay.w - left) * s.x, y: bay.y + bay.h * (1 - s.hi), w: (bay.w - left) * s.w, h: Math.max(1, bay.h * (s.hi - s.lo)) };
+}
+
 const gaugeWidth = (w: number) => Math.max(2.5, Math.min(14, w * 0.14));
 
 // Gauge is the level of a rack's measure against what it may be, at the side of its devices.

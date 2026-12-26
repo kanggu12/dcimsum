@@ -9,16 +9,18 @@ import type { Headers as Pairs, State, ToPage, ToWorker } from "./words";
 
 // The recorded answers: when they were recorded, and what was asked, in the order of their files, with the type of
 // what is no JSON; which of them, by their place, the server takes long for; and what pages send by themselves, by its
-// shape: nobody did anything while they were recorded, so those are questions as well, or say who looks. site.mjs puts it
-// before this script.
-declare const RECORDED: { at: number; asked: (string | [path: string, type: string])[]; slow: number[]; sent: string[] };
+// shape: nobody did anything while they were recorded, so those are questions as well, or say who looks. reads are the
+// devices that the server read meanwhile, each with the ms since it began to be listened to. site.mjs puts it before this
+// script.
+declare const RECORDED: { at: number; asked: (string | [path: string, type: string])[]; slow: number[]; sent: string[]; reads: [ms: number, device: number][] };
 
 type Host = { join(port: MessagePort): void; state(): State; changed(): boolean; change(): void };
 declare global {
   interface Window {
     dcimsumDemo?: Host;
     // What the recorder listens with (record.mjs): each question, with its shape where it sends something, and its answer.
-    dcimsumRecorder?: { asked(sent: string): void; heard(asked: string, status: number, type: string, body: ArrayBuffer): void };
+    // told is each word of the stream of what changed.
+    dcimsumRecorder?: { asked(sent: string): void; heard(asked: string, status: number, type: string, body: ArrayBuffer): void; told(data: string): void };
   }
 }
 
@@ -256,7 +258,8 @@ window.fetch = async (input, init) => {
   return answer(new Request(input, init), path);
 };
 
-// The stream of what changed. Until the server is asked, nothing does.
+// The stream of what changed. Until the server is asked it has the devices that were read while the answers were recorded,
+// one after the other as they were then.
 const streams = new Set<Events>();
 class Events extends EventTarget {
   readyState = 0;
@@ -274,12 +277,16 @@ class Events extends EventTarget {
       if (live) return void this.run();
       this.readyState = 1;
       this.onopen?.(new Event("open"));
+      for (const [ms, id] of RECORDED.reads) setTimeout(() => !this.running && this.readyState === 1 && this.tell(JSON.stringify({ type: "changed", entity: "device", id, read: true })), ms);
     });
+  }
+  private tell(data: string) {
+    this.onmessage?.(new MessageEvent("message", { data }));
   }
   goLive() {
     if (this.readyState === 2) return;
     // Everything on the page may be another now.
-    if (this.running) this.onmessage?.(new MessageEvent("message", { data: '{"type":"resync"}' }));
+    if (this.running) this.tell('{"type":"resync"}');
     else void this.run(true);
   }
   private async run(again = false) {
@@ -288,7 +295,7 @@ class Events extends EventTarget {
       const res = await passOn(new Request(this.url, { headers: { Accept: "text/event-stream" }, signal: this.stop.signal }));
       if (!res.ok || !res.body) throw new Error(`${res.status}`);
       this.readyState = 1;
-      if (again) this.onmessage?.(new MessageEvent("message", { data: '{"type":"resync"}' }));
+      if (again) this.tell('{"type":"resync"}');
       else this.onopen?.(new Event("open"));
       const from = res.body.pipeThrough(new TextDecoderStream() as ReadableWritablePair<string, Uint8Array>).getReader();
       let text = "";
@@ -300,7 +307,7 @@ class Events extends EventTarget {
         text = parts.pop()!;
         for (const p of parts) {
           const data = p.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
-          if (data) this.onmessage?.(new MessageEvent("message", { data }));
+          if (data) (window.dcimsumRecorder?.told(data), this.tell(data));
         }
       }
     } catch {

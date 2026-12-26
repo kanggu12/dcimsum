@@ -134,7 +134,7 @@ export function Units({ team: x }: { team: Pick<S["Team"], "units_used" | "units
   return (
     <span className="flex items-center gap-3" title={t("teams.units.title", { used: x.units_used, own: x.units_own })}>
       <span data-drawing className="track h-2.5 min-w-[60px] flex-1" aria-hidden="true">
-        <Level pct={Math.min(100, (100 * x.units_used) / x.units_own)} grow={false} />
+        <Level pct={Math.min(100, (100 * x.units_used) / x.units_own)} />
       </span>
       <span className="mono w-[86px] flex-none text-right text-ink-2">
         {x.units_used} / {x.units_own} U

@@ -3,7 +3,7 @@
 // shows what was asked, how each device went and what the job said at the end.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Square } from "lucide-react";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
@@ -16,6 +16,7 @@ import { Confirm, useToast } from "../components/Layer";
 import { useOrderWords } from "../components/PowerWords";
 import { ListBox, ListFoot } from "../components/ListBox";
 import { formatTime, useT } from "../i18n";
+import { useAlive } from "../lib/alive";
 import { duration, humanize, isData, lookup } from "../lib/facts";
 import { shownOf } from "../lib/pages";
 import { idOf, notThere } from "../lib/route";
@@ -93,6 +94,8 @@ function JobList({ me }: { me: S["Me"] }) {
   const nav = useNavigate();
   // The jobs fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!jobs.data);
+  const rows = useRef<HTMLTableSectionElement>(null);
+  useAlive(rows, jobs.data, String(jobs.data?.pages.length));
   return (
     <>
       <PageHead
@@ -141,7 +144,7 @@ function JobList({ me }: { me: S["Me"] }) {
                     {operator && <th className="hidden w-[60px] sm:table-cell" />}
                   </tr>
                 </thead>
-                <tbody className={arrive}>
+                <tbody ref={rows} className={arrive}>
                   {!jobs.data && (
                     <SkeletonRows
                       rows={12}
@@ -152,7 +155,7 @@ function JobList({ me }: { me: S["Me"] }) {
                       press on the link is the link's alone: the row went there too, and Back
                       then had two entries to go through. */}
                   {items.map((j) => (
-                    <tr key={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
+                    <tr key={j.id} data-row={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
                       {/* The words of these two go on a second line before Stop goes past the side. */}
                       <td className="py-[7px] whitespace-normal max-sm:wrap-anywhere">
                         <Link to={`/jobs/${j.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>

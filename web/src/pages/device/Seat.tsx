@@ -7,6 +7,7 @@ import { api, call, type S } from "../../api/client";
 import { useWidth } from "../../components/Chart";
 import { Front } from "../../components/Front";
 import { HealthDot } from "../../components/Health";
+import { Lamps } from "../../components/Lamps";
 import { useT } from "../../i18n";
 import { fitRack, othersIn, plateOf } from "../../lib/rackfit";
 import { inOrder } from "../../lib/text";
@@ -84,12 +85,13 @@ function Face({ d }: { d: S["Device"] }) {
   const full = width * Math.max(1, d.bays);
   const h = Math.round(Math.min(104, Math.max(26, (full * u * 44.45) / 483)));
   return (
-    <div ref={box} className="cabinet w-full">
+    <div ref={box} className="cabinet relative w-full">
       {width > 0 && (
         <div className="face flex items-center justify-center rounded-[1px] border border-line-2 px-[10px]" style={{ height: h, boxShadow: "inset 5px 0 0 var(--rail), inset -5px 0 0 var(--rail)" }}>
-          <Front kind={d.kind} u={u} w={width - 22} h={h - 2} gpu={d.observed.gpu_busy != null} outlets={d.pdu_outlets} bays={d.bays} still={d.status !== "active" || d.observed.power_state === "off"} />
+          <Front id={d.id} kind={d.kind} u={u} w={width - 22} h={h - 2} gpu={d.observed.gpu_busy != null} outlets={d.pdu_outlets} bays={d.bays} still={d.status !== "active" || d.observed.power_state === "off"} />
         </div>
       )}
+      <Lamps devices={[d]} rack={d.rack_id ?? null} />
     </div>
   );
 }

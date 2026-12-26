@@ -3,11 +3,12 @@
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, CircleQuestionMark, Diff, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, collectsNothing, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
@@ -28,8 +29,9 @@ import { ConfirmReach, GatewayMark, ReachMark } from "../components/Reach";
 import { TeamMark, teamQuery, usePlaceFilter, useTeams } from "../components/Teams";
 import { pressed, ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
-import { ago, useT } from "../i18n";
+import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
+import { useAlive } from "../lib/alive";
 import { joinFilter, nodeStates, splitFilter } from "../lib/cluster";
 import { sayValue } from "../lib/custom";
 import { withUnit } from "../lib/facts";
@@ -205,6 +207,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
   const arrive = useArrive(!!list.data);
+  const rows = useRef<HTMLTableSectionElement>(null);
+  useAlive(rows, list.data, `${list.isPlaceholderData} ${params}`);
   // A device that left the page (deleted elsewhere, or filtered out by a change) leaves the
   // selection too: a bulk action went on to name it, and was refused for a device not shown.
   useEffect(() => {
@@ -618,7 +622,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th className="hidden sm:table-cell">{t("devices.col.seen")}</Th>
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={rows} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile.
                     The columns hide at the widths their headings do. */}
                 {!list.data && (
@@ -630,7 +634,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {items.map((d) => {
                   const seen = lastSeen(d);
                   return (
-                    <tr key={d.id} aria-selected={selected.has(d.id)} onClick={() => setPeek(d)} className="cursor-default">
+                    <tr key={d.id} data-row={d.id} aria-selected={selected.has(d.id)} onClick={() => setPeek(d)} className="cursor-default">
                       <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={selected.has(d.id)} onChange={() => toggle(d.id)} aria-label={t("devices.select", { name: d.name })} />
                       </td>
@@ -934,7 +938,7 @@ function Share({ v, at, title, className, hue = "load" }: { v: number | null | u
         <span className="relative inline-block w-[52px]">
           <span className={loud(at)}>{Math.round(v)}%</span>
           <span data-drawing aria-hidden="true" className="track absolute inset-x-0 top-[21px] block h-[3px]">
-            <span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: colour }} />
+            <span className="in-grow block h-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: colour }} />
           </span>
         </span>
       )}
@@ -948,8 +952,7 @@ function Read({ v, unit, at, className }: { v: number | null | undefined; unit: 
 }
 
 function TimeAgo({ iso }: { iso: string }) {
-  const ctx = useT();
-  return <>{ago(ctx, iso)}</>;
+  return <Ago at={iso} />;
 }
 
 // WayChip says which access path or gateway the devices of the list go by. There is no filter for it in the row: it

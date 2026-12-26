@@ -38,7 +38,7 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 	}
 	if c.Demo {
 		// Some machines every few seconds, so that whoever looks sees that it goes on (store.SpreadReads).
-		m.SetPace(10 * time.Second)
+		m.SetPace(2 * time.Second)
 	}
 	m.Start(ctx)
 	return m, scans, m.Stop

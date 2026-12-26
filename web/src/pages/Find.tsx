@@ -7,6 +7,7 @@ import { MapPinned, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Pager, Under } from "../components/Bits";
 import { Segmented, Toggle } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
@@ -14,7 +15,7 @@ import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ago, useT } from "../i18n";
+import { useT } from "../i18n";
 import { canPick, counts, idOfMachine, shows, type Machine, type Show } from "../lib/found";
 import { AddFound } from "./find/AddFound";
 import { FoundTable, foundCols } from "./find/FoundTable";
@@ -113,7 +114,7 @@ export default function Find({ me }: { me: S["Me"] }) {
             <>
               <span className="mono max-w-[60ch] truncate">{scan.targets}</span>
               <span>{scan.actor}</span>
-              <span>{ago(ctx, scan.created_at)}</span>
+              <span><Ago at={scan.created_at} /></span>
             </>
           ) : (
             !res.data && !res.error && <SkText w={240} />

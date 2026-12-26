@@ -23,7 +23,7 @@
       .splash-lid { transform-box: view-box; transform-origin: 50% 40%; animation: splash-hop 1.6s 650ms cubic-bezier(0.22, 1, 0.36, 1) infinite; }
       @keyframes splash-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
       @keyframes splash-hop { 0%, 40%, 100% { transform: none; } 12% { transform: translateY(-9%) rotate(-4deg); } 24% { transform: none; } 32% { transform: translateY(-3%) rotate(2deg); } }
-      @media (prefers-reduced-motion: reduce) { .splash, .splash-lid { animation: none; } }
+      html[data-calm] .splash, html[data-calm] .splash-lid { animation: none; }
     </style>
   </head>
   <body>

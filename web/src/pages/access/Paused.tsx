@@ -5,9 +5,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { ProblemLine } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
-import { ago, useT } from "../../i18n";
+import { useT } from "../../i18n";
 
 export const usePaused = () => useQuery({ queryKey: ["paused"], queryFn: () => call(api.GET("/credentials/paused")) });
 
@@ -55,7 +56,7 @@ function Group({ on }: { on: S["PausedOn"][] }) {
         <p className="flex flex-wrap gap-x-3">
           <span className="font-medium">{first.name}</span>
           <span className="text-warn">{t("access.paused.n", { n: on.length })}</span>
-          <span className="text-ink-2">{t("access.paused.last", { when: ago(ctx, last) })}</span>
+          <span className="text-ink-2"><Ago at={last} say={(when) => t("access.paused.last", { when })} /></span>
         </p>
         <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
           {shown.map((p) => (

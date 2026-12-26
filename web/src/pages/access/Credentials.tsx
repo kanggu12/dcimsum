@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
@@ -11,7 +12,7 @@ import { Combo, Field, PasswordField } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
-import { ago, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { ways } from "../../lib/ways";
 import { PlaceCheck, TryOn, Uses, useUses } from "./CredentialMore";
 
@@ -39,7 +40,6 @@ export const kindsFor: Record<Purpose, string[]> = { ssh: ["ssh_password", "ssh_
 
 export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list: ListQ<S["Credential"]>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
   const { t } = useT();
-  const ctx = useT();
   const [editing, setEditing] = useState<S["Credential"] | null>(null);
   const admin = can(me, "admin");
   const items = list.data?.items ?? [];
@@ -116,8 +116,8 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                     ))}
                     {!usedBy(c).length && <span className="text-ink-3">{t("access.used.none")}</span>}
                   </td>
-                  <td className="hidden text-ink-2 md:table-cell">{c.last_used_at ? ago(ctx, c.last_used_at) : <span className="text-ink-3">{t("access.never_used")}</span>}</td>
-                  <td className={`hidden md:table-cell ${c.old ? "text-warn" : "text-ink-2"}`}>{c.secret_at ? ago(ctx, c.secret_at) : ""}</td>
+                  <td className="hidden text-ink-2 md:table-cell">{c.last_used_at ? <Ago at={c.last_used_at} /> : <span className="text-ink-3">{t("access.never_used")}</span>}</td>
+                  <td className={`hidden md:table-cell ${c.old ? "text-warn" : "text-ink-2"}`}>{c.secret_at ? <Ago at={c.secret_at} /> : ""}</td>
                 </tr>
               ))}
             </tbody>

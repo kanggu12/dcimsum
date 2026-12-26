@@ -368,7 +368,7 @@ function RackView({ me }: { me: S["Me"] }) {
             {rack.name_only ? <span title={t("teams.name_only.why")}>{t("teams.name_only")}</span> : <OfTeam team={rack.team} />}
             <span className="flex items-center gap-2">
               <span data-drawing className="track inline-block h-1.5 w-16" aria-hidden="true">
-                <Level pct={pct} grow={false} />
+                <Level pct={pct} />
               </span>
               <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
             </span>
@@ -596,6 +596,7 @@ function RackView({ me }: { me: S["Me"] }) {
                       onToggle={operator ? toggle : undefined}
                       onAdd={operator ? (s) => addAt(id, s) : undefined}
                       grip={operator ? mover.grip : undefined}
+                      alive
                     />
                   </div>
                 )}

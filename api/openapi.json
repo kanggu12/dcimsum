@@ -179,6 +179,47 @@
         ],
         "type": "object"
       },
+      "Activity": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "links": {
+            "description": "Of a switch, its ports in the order of their names: 1 for one with a link, 0 for one without.",
+            "type": "string"
+          },
+          "traffic": {
+            "description": "Bytes per second, in and out of all ports together; null where nothing says so.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "traffic"
+        ],
+        "type": "object"
+      },
+      "ActivityOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AddCredential": {
         "additionalProperties": false,
         "properties": {
@@ -7085,6 +7126,10 @@
             "type": "integer"
           },
           "job": {},
+          "read": {
+            "description": "The device was read: it answered, and what it said is stored.",
+            "type": "boolean"
+          },
           "type": {
             "enum": [
               "changed",
@@ -19988,6 +20033,28 @@
         ],
         "type": "object"
       },
+      "ReadDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "at"
+        ],
+        "type": "object"
+      },
       "ReadInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -20006,6 +20073,43 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Reads": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "description": "How many devices were read in each step, the last of which ends now. One that was read twice counts where it was read last.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "description": "How many devices were read in that minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "description": "The devices that were read last, the newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ReadDevice"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "How long a step is, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "counts",
+          "devices",
+          "last"
+        ],
         "type": "object"
       },
       "Record": {
@@ -40299,6 +40403,61 @@
         ]
       }
     },
+    "/monitoring/activity": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listActivity",
+        "parameters": [
+          {
+            "description": "The rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "required": true,
+            "schema": {
+              "description": "The rack.",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What goes through the ports of each device in a rack, and which ports of its switches have a link",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
     "/monitoring/bmcs": {
       "get": {
         "description": "Needs the viewer role.",
@@ -40348,6 +40507,53 @@
           }
         ],
         "summary": "How the hardware of each machine is, as its BMC says: power, power supplies, fans, the sensor nearest to its limit, and firmware",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/monitoring/reads": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getReads",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reads"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How many devices were read in the last minute, step by step, and which came last",
         "tags": [
           "Health"
         ]

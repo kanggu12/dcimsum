@@ -17,6 +17,8 @@ import { standOf } from "../lib/front";
 import { PowerMark } from "./Bits";
 import { Front, Meter } from "./Front";
 import { KindIcon } from "./KindIcon";
+import { Lamps } from "./Lamps";
+import { Sky } from "./Sky";
 
 // Spot is a free place someone chose: its lowest unit, how many units, its face, and its bay when
 // it is beside other devices.
@@ -120,6 +122,7 @@ export function Elevation({
   onAdd,
   addWords,
   grip,
+  alive,
 }: {
   height: number;
   fit: RackFit;
@@ -154,6 +157,8 @@ export function Elevation({
   // addWords is what a free place says it does.
   addWords?: string;
   grip?: Grip;
+  // alive has the lights of the machines at work (Lamps.tsx), on a drawing of what stands there.
+  alive?: boolean;
 }) {
   const { t } = useT();
   const [hover, setHover] = useState<string | null>(null);
@@ -457,6 +462,8 @@ export function Elevation({
     return { p: to ?? far ?? p, from: p, onMove: !!m, away: !!moving?.away?.has(p.id) };
   });
 
+  const urgent = plates.flatMap((p) => (p.mounted && devices.get(p.id)?.health === "critical" && devices.get(p.id)?.status !== "failed" ? [p.id] : []));
+
   // data-drawing: the rack drawn to scale; each device stands where its units put it, so the
   // layout checks (test/ui) leave the drawing out.
   return (
@@ -716,7 +723,7 @@ export function Elevation({
                     far up its scale it is, as a meter. */}
                 {front > 0 && !value?.measure && (
                   <span className="absolute top-0" style={{ right: end }}>
-                    <Front kind={d.kind} u={d.height_u} w={front} h={Math.round(r.h) - 3} gpu={d.observed.gpu_busy != null} outlets={d.pdu_outlets} bays={d.bays} behind={behind} still={!behind && (d.status !== "active" || d.observed.power_state === "off")} />
+                    <Front id={behind ? undefined : d.id} kind={d.kind} u={d.height_u} w={front} h={Math.round(r.h) - 3} gpu={d.observed.gpu_busy != null} outlets={d.pdu_outlets} bays={d.bays} behind={behind} still={!behind && (d.status !== "active" || d.observed.power_state === "off")} />
                   </span>
                 )}
                 {metered && (front > 0 ? (
@@ -784,6 +791,8 @@ export function Elevation({
               </div>
             );
           })}
+          <Sky by="data-plate" urgent={urgent} />
+          {alive && <Lamps devices={[...devices.values()]} rack={[...devices.values()][0]?.rack_id ?? null} dark={!!moving} />}
           {/* Where the one that is held would come to stand, beside it as it goes. */}
           {moving &&
             !moving.sent &&

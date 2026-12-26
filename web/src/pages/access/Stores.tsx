@@ -5,6 +5,7 @@ import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { Empty, entityHref, ErrorNote, Name, ServerWords, useInSight, useProblemText } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, PasswordField } from "../../components/Fields";
@@ -12,7 +13,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ListBox } from "../../components/ListBox";
-import { ago, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { useErrorText } from "../device/parts";
 import type { ListQ } from "./Credentials";
 
@@ -112,13 +113,13 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
                         <span className="min-w-0">
                           {why(s.error)}
                           {s.detail && <span className="mono block text-xs text-ink-2 [overflow-wrap:anywhere]">{s.detail}</span>}
-                          {s.answered_at && <span className="block text-ink-3">{t("stores.answered", { at: ago(ctx, s.answered_at) })}</span>}
+                          {s.answered_at && <span className="block text-ink-3"><Ago at={s.answered_at} say={(at) => t("stores.answered", { at })} /></span>}
                         </span>
                       </span>
                     ) : (
                       <span className="flex items-center gap-2 text-ink-2">
                         <span className={`dot ${s.answered_at ? "dot-ok" : ""}`} />
-                        {s.answered_at ? ago(ctx, s.answered_at) : t("clusters.waiting")}
+                        {s.answered_at ? <Ago at={s.answered_at} /> : t("clusters.waiting")}
                       </span>
                     )}
                   </td>

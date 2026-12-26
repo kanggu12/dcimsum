@@ -47,7 +47,8 @@ export function PowerMark({ state, stale, sign, size = 12 }: { state?: string; s
 }
 
 // PageHead is a page's title, a line of facts, and the page's actions on the right.
-export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode }) {
+// live is what goes on by itself (Pulse.tsx), beside the title where there is room for it.
+export function PageHead({ title, facts, actions, live }: { title: ReactNode; facts?: ReactNode; actions?: ReactNode; live?: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const under = useUnder(row, !!actions);
   const head = useTitled<HTMLHeadingElement>();
@@ -61,6 +62,7 @@ export function PageHead({ title, facts, actions }: { title: ReactNode; facts?: 
           actions come last. */}
       <div ref={row} className="flex flex-wrap items-center gap-x-6">
         <h1 ref={head} className="min-h-[30px] min-w-0 flex-[1_1_240px] content-center">{title}</h1>
+        {live && <div className="hidden flex-none md:block">{live}</div>}
         {actions && <div data-actions className={`order-3 mt-3 flex basis-full flex-wrap items-center gap-3 ${under ? "" : "md:order-none md:mt-0 md:basis-auto"}`}>{actions}</div>}
         {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
       </div>
@@ -388,7 +390,7 @@ export function Bar({ parts, total }: { parts: { value: number; className: strin
           <div
             key={p.label}
             title={`${p.label}: ${p.value}`}
-            className={`${p.className} h-full origin-left [animation:grow_500ms_ease-out]`}
+            className={`${p.className} in-grow h-full`}
             style={{ width: `${(100 * p.value) / Math.max(1, total)}%` }}
           />
         ) : null,
@@ -400,10 +402,10 @@ export function Bar({ parts, total }: { parts: { value: number; className: strin
 // Level is the part of a capacity taken, inside a track: ice blue, as every measure, and golden
 // yellow only for the part past 90 %, so that a nearly full rack reads as nearly full and not as
 // an alarm (the whole bar in yellow made the warning colour outweigh the brand on the overview).
-export function Level({ pct, grow = true }: { pct: number; grow?: boolean }) {
+export function Level({ pct }: { pct: number }) {
   const ok = Math.min(pct, 90);
   return (
-    <span className={`flex h-full w-full ${grow ? "origin-left [animation:grow_500ms_ease-out]" : ""}`}>
+    <span className="in-grow flex h-full w-full">
       <span className="block h-full flex-none bg-[var(--room)]" style={{ width: `${ok}%` }} />
       {pct > 90 && <span className="block h-full flex-none bg-[var(--warn-dot)]" style={{ width: `${pct - 90}%` }} />}
     </span>

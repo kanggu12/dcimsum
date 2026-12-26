@@ -34,7 +34,7 @@ function Bar({ level: l, hue }: { level: Pick<Level, "now" | "held" | "adds" | "
   const over = l.after > l.limit;
   return (
     <span data-drawing className="track relative block h-2.5 overflow-hidden" aria-hidden="true">
-      <span className="absolute inset-y-0 left-0" style={{ width: pct(l.now), background: `var(--${hue})` }} />
+      <span className="in-grow absolute inset-y-0 left-0" style={{ width: pct(l.now), background: `var(--${hue})` }} />
       <span className="absolute inset-y-0" style={{ left: pct(l.now), width: pct(l.held), background: hatched(hue) }} />
       <span className="absolute inset-y-0" style={{ left: pct(l.now + l.held), width: pct(l.adds), background: over ? "var(--bad-dot)" : "var(--accent)" }} />
     </span>
@@ -118,7 +118,7 @@ function Feed({ f }: { f: S["SpaceFeed"] }) {
       value={`${kwTenths(locale, f.fails_w)} / ${kwTenths(locale, f.rated_w)} kW`}
     >
       <span data-drawing data-holds={f.holds} className="track relative block h-2.5 overflow-hidden" aria-hidden="true">
-        <span className="absolute inset-y-0 left-0" style={{ width: `${now}%`, background: "var(--watt)" }} />
+        <span className="in-grow absolute inset-y-0 left-0" style={{ width: `${now}%`, background: "var(--watt)" }} />
         <span className="absolute inset-y-0" style={{ left: `${now}%`, width: `${after - now}%`, background: "var(--accent)" }} />
         {/* What moves onto it when the other side is gone. */}
         <span className="absolute inset-y-0" style={{ left: `${after}%`, width: `${fails - after}%`, background: f.holds ? hatched("watt") : "repeating-linear-gradient(135deg, var(--bad-dot) 0 2px, color-mix(in oklab, var(--bad-dot) 30%, transparent) 2px 5px)" }} />

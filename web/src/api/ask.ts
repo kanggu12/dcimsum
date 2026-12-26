@@ -57,6 +57,10 @@ export const ask = {
   chain: (room = 0, rack = 0) => queryOptions({ queryKey: ["power-chain", room, rack], queryFn: () => call(api.GET("/power", { params: { query: { room_id: room || undefined, rack_id: rack || undefined } } })) }),
   systems: (query: QueryOf<"/monitoring/systems">) => queryOptions({ queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })) }),
   bmcs: (query: QueryOf<"/monitoring/bmcs">) => queryOptions({ queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })) }),
+  // How many devices were read in the minute before; from then on the live updates tell of each (lib/reads.ts).
+  reads: () => queryOptions({ queryKey: ["monitoring", "reads"], queryFn: () => call(api.GET("/monitoring/reads")), staleTime: Infinity }),
+  // What the lights on the fronts in a rack go by (components/Lamps.tsx): asked for again now and then, not with each read.
+  activity: (rack: number) => queryOptions({ queryKey: ["monitoring", "activity", rack], queryFn: () => call(api.GET("/monitoring/activity", { params: { query: { rack } } })), staleTime: 60_000, refetchInterval: 60_000 }),
   issues: (query: QueryOf<"/issues">) => queryOptions({ queryKey: ["issues", query], queryFn: () => call(api.GET("/issues", { params: { query } })) }),
   cables: (query: QueryOf<"/cables">) => queryOptions({ queryKey: ["cables", query], queryFn: () => call(api.GET("/cables", { params: { query } })) }),
   drift: (query: QueryOf<"/drift">) => queryOptions({ queryKey: ["drift", query], queryFn: () => call(api.GET("/drift", { params: { query } })) }),

@@ -20,6 +20,7 @@ import { DemoWait } from "./components/DemoWait";
 import { Tips } from "./components/Tips";
 import { I18nProvider, browserLocale, useT, useWords, type Locale } from "./i18n";
 import { useFlow } from "./lib/flow";
+import { followHand } from "./lib/hand";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
 import { everywhere } from "./lib/where";
@@ -36,7 +37,8 @@ import { signedOut, type S } from "./api/client";
 import { askLeave, LeaveBlocker } from "./components/Leave";
 import { ahead } from "./lib/ahead";
 import { base, inside } from "./lib/base";
-import { softly } from "./lib/softly";
+import { watchEntrances } from "./lib/enter";
+import { pageOf, softly } from "./lib/softly";
 
 // Pages that are not the first thing anyone opens load when first visited, or a moment after the
 // first page has been drawn (Shell), so that going to one for the first time is as quick as
@@ -237,6 +239,9 @@ function Shell({ me }: { me: S["Me"] }) {
   const nav = useNavigate();
   const page = useRef<HTMLElement>(null);
   useFlow(page);
+  useEffect(() => followHand(page.current!), []);
+  // The pictures of a page come in as they are first seen.
+  useEffect(() => watchEntrances(page.current!, () => pageOf(inside(window.location.pathname))), []);
   // A page comes in softly when the menu takes you to another one (not when its own tabs or
   // rows change the address).
   const { pathname } = useLocation();

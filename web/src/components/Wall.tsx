@@ -14,6 +14,7 @@ import { heatOf, shadeOf, type Warmth } from "../lib/hues";
 import { LARGEST, LETTER, linesOf, mostOf, paintOf, roomsOf, ROOM_GAP, sizeOf, slotOf, WIDEST, type Measure, type WallDevice, type WallRoom } from "../lib/wall";
 import { useWidth } from "./Chart";
 import { HealthDot } from "./Health";
+import { Sky } from "./Sky";
 import { ScaleKey } from "./Strip";
 
 // useWall is the mounted devices of a room, or of all.
@@ -39,6 +40,9 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
   const most = useMemo(() => mostOf(devices), [devices]);
   const size = sizeOf(width, halls);
   const find = new Map(devices.map((d) => [d.id, d]));
+
+  // What is critical and nobody has said they know of. One that people marked failed is known.
+  const urgent = devices.filter((d) => d.health === "critical" && d.status !== "failed").map((d) => d.id);
 
   const point = (e: React.PointerEvent) => {
     const el = (e.target as Element).closest<SVGElement>("[data-id]");
@@ -67,6 +71,7 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
             return <HallOf key={h.room.id} hall={h} byRack={byRack} size={size} from={from} paint={(d) => paintOf(d, by, most, warmth)} over={over?.d.id} />;
           })}
       </div>
+      <Sky urgent={urgent} />
       {over && (
         // Over the slat, or under it near the top; its middle on the slat's, inside the wall.
         <div
@@ -139,7 +144,7 @@ function Column({ rack, devices, size, nth, paint, over }: { rack: S["Rack"]; de
   const id = `wall-${rack.id}`;
   return (
     <div className="flex flex-col gap-1.5" style={{ width: w }}>
-      <svg data-drawing role="img" aria-label={`${rack.name}: ${t("rack.units", { used: rack.used_u, total: rack.height_u })}`} width={w} height={h} className="wall-rack block overflow-visible" style={{ animationDelay: `${Math.min(nth, 40) * 22}ms` }}>
+      <svg data-drawing role="img" aria-label={`${rack.name}: ${t("rack.units", { used: rack.used_u, total: rack.height_u })}`} width={w} height={h} data-late={Math.min(nth, 40) * 22} className="in-stand block overflow-visible">
         <defs>
           <pattern id={`${id}-u`} width={w} height={u} patternUnits="userSpaceOnUse">
             <rect width={w} height={slat} style={{ fill: "var(--unlit)" }} />
