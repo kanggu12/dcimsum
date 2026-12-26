@@ -17,7 +17,11 @@ card, and what went wrong in Safari as its window was made narrower.
   is not. The image has Docker ask it, so that `docker ps` says `healthy`, and `docker compose up --wait` comes back once
   the server answers.
 - The tag `X.Y` of the image, as `0.12`: the newest fix of that release.
-- The page of the image in the registry says what it is.
+- The Helm chart runs a [gateway](docs/kubernetes.md#a-gateway-in-a-cluster) too: `gateway.enabled`, with the address of
+  dcimsum, the networks and the token. Its pod is ready once it is connected.
+- `networkPolicy.enabled` in the chart lets others come to port 8740 of the pods alone, and `networkPolicy.from` says who.
+- The page of the image in the registry says what it is, and the chart where its documentation and the demo are and which
+  image it runs, for Artifact Hub.
 
 ### Changed
 

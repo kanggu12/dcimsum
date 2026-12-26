@@ -90,7 +90,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 
 {{/* The Secret with the token of the gateway. */}}
 {{- define "dcimsum.tokenName" -}}
-{{- .Values.gateway.token.existingSecret | default (include "dcimsum.fullname" .) -}}
+{{- ((.Values.gateway).token).existingSecret | default (include "dcimsum.fullname" .) -}}
 {{- end -}}
 
 {{/* Whether there are several servers, or several programs of one gateway. */}}
@@ -101,15 +101,15 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/* What a gateway is started with. */}}
 {{- define "dcimsum.gatewayArgs" -}}
 - gateway
-- {{ printf "--server=%s" .Values.gateway.server | quote }}
-{{- if .Values.gateway.insecure }}
+- {{ printf "--server=%s" (.Values.gateway).server | quote }}
+{{- if (.Values.gateway).insecure }}
 - --insecure
 {{- end }}
-{{- range .Values.gateway.allow }}
+{{- range (.Values.gateway).allow }}
 - {{ printf "--allow=%s" . | quote }}
 {{- end }}
-{{- if .Values.gateway.ca.existingConfigMap }}
-- {{ printf "--ca-file=/server-ca/%s" .Values.gateway.ca.key | quote }}
+{{- if ((.Values.gateway).ca).existingConfigMap }}
+- {{ printf "--ca-file=/server-ca/%s" ((.Values.gateway).ca).key | quote }}
 {{- end }}
 {{- end -}}
 
@@ -166,10 +166,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 
 {{/* What cannot work together is said before anything is changed. */}}
 {{- define "dcimsum.check" -}}
-{{- if .Values.gateway.enabled -}}
+{{- if (.Values.gateway).enabled -}}
 {{- include "dcimsum.checkGateway" . -}}
 {{- else -}}
-{{- if or .Values.gateway.server .Values.gateway.allow .Values.gateway.token.existingSecret .Values.gateway.token.value -}}
+{{- if or (.Values.gateway).server (.Values.gateway).allow ((.Values.gateway).token).existingSecret ((.Values.gateway).token).value -}}
 {{- fail "there are values of a gateway, and gateway.enabled is false: with it this release is that gateway, and without it another server" -}}
 {{- end -}}
 {{- $database := include "dcimsum.databaseName" . -}}
@@ -220,12 +220,12 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
       name: {{ . }}
       key: {{ include "dcimsum.databaseKey" $ }}
 {{- end }}
-{{- if .Values.gateway.enabled }}
+{{- if (.Values.gateway).enabled }}
 - name: DCIMSUM_GATEWAY_TOKEN
   valueFrom:
     secretKeyRef:
       name: {{ include "dcimsum.tokenName" . }}
-      key: {{ .Values.gateway.token.key }}
+      key: {{ ((.Values.gateway).token).key }}
 {{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . }}

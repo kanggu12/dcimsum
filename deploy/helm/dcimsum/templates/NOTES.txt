@@ -1,7 +1,7 @@
 {{- $name := include "dcimsum.fullname" . -}}
 {{- $url := include "dcimsum.publicUrl" . -}}
-{{- if .Values.gateway.enabled -}}
-A gateway of dcimsum {{ .Values.image.tag | default .Chart.AppVersion }} is installed as {{ $name }} in the namespace {{ .Release.Namespace }}. It connects to {{ .Values.gateway.server }}.
+{{- if (.Values.gateway).enabled -}}
+A gateway of dcimsum {{ .Values.image.tag | default .Chart.AppVersion }} is installed as {{ $name }} in the namespace {{ .Release.Namespace }}. It connects to {{ (.Values.gateway).server }}.
 
 Its pod is ready once it is connected:
 
@@ -12,13 +12,13 @@ The log says which networks it goes to, or why there is no connection:
      kubectl logs -n {{ .Release.Namespace }} statefulset/{{ $name }}
 
 Its devices are those whose access path begins at it, on the pages of dcimsum.
-{{- if not .Values.gateway.allow }}
+{{- if not (.Values.gateway).allow }}
 
 gateway.allow is empty: it goes to every private network, and the pods and the Services of this cluster are in those.
 {{- end }}
-{{- if .Values.gateway.token.existingSecret }}
+{{- if ((.Values.gateway).token).existingSecret }}
 
-It reads the Secret {{ .Values.gateway.token.existingSecret }} at its start. After a change of the token there:
+It reads the Secret {{ ((.Values.gateway).token).existingSecret }} at its start. After a change of the token there:
 
      kubectl rollout restart -n {{ .Release.Namespace }} statefulset/{{ $name }}
 {{- end }}

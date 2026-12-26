@@ -1,9 +1,11 @@
 {{- include "dcimsum.check" . -}}
 {{- $several := include "dcimsum.several" . -}}
 {{- $database := include "dcimsum.databaseName" . -}}
-{{- $gateway := .Values.gateway.enabled -}}
+{{- /* An upgrade with --reuse-values has the values of the release before, in which there were neither these nor
+     those of the NetworkPolicy. That is why they are asked for in brackets. */ -}}
+{{- $gateway := (.Values.gateway).enabled | default false -}}
 {{- /* A gateway needs no volume, so whether it has one is asked for apart from the server's. */ -}}
-{{- $volume := ternary .Values.gateway.persistence .Values.persistence $gateway -}}
+{{- $volume := ternary (.Values.gateway).persistence .Values.persistence $gateway -}}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -34,7 +36,7 @@ spec:
         {{- end }}
       {{- $ownSecret := and .Values.secretKey.value (not .Values.secretKey.existingSecret) }}
       {{- $ownDatabase := and .Values.database.value (not .Values.database.existingSecret) }}
-      {{- $ownToken := and $gateway .Values.gateway.token.value (not .Values.gateway.token.existingSecret) }}
+      {{- $ownToken := and $gateway ((.Values.gateway).token).value (not ((.Values.gateway).token).existingSecret) }}
       {{- if or .Values.podAnnotations $ownSecret $ownDatabase $ownToken }}
       annotations:
         {{- if $ownSecret }}
@@ -46,7 +48,7 @@ spec:
         {{- end }}
         {{- if $ownToken }}
         # A gateway reads its token at the start too.
-        checksum/token: {{ .Values.gateway.token.value | sha256sum }}
+        checksum/token: {{ ((.Values.gateway).token).value | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -155,7 +157,7 @@ spec:
             - name: tmp
               mountPath: /tmp
             {{- end }}
-            {{- if and $gateway .Values.gateway.ca.existingConfigMap }}
+            {{- if and $gateway ((.Values.gateway).ca).existingConfigMap }}
             - name: server-ca
               mountPath: /server-ca
               readOnly: true
@@ -163,7 +165,7 @@ spec:
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-      {{- if or (not $gateway) (not $volume.enabled) .Values.gateway.ca.existingConfigMap .Values.extraVolumes }}
+      {{- if or (not $gateway) (not $volume.enabled) ((.Values.gateway).ca).existingConfigMap .Values.extraVolumes }}
       volumes:
         {{- if not $gateway }}
         - name: tmp
@@ -177,10 +179,10 @@ spec:
           persistentVolumeClaim:
             claimName: {{ $volume.existingClaim }}
         {{- end }}
-        {{- if and $gateway .Values.gateway.ca.existingConfigMap }}
+        {{- if and $gateway ((.Values.gateway).ca).existingConfigMap }}
         - name: server-ca
           configMap:
-            name: {{ .Values.gateway.ca.existingConfigMap }}
+            name: {{ ((.Values.gateway).ca).existingConfigMap }}
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

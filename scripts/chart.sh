@@ -40,6 +40,9 @@ for helm in $helms; do
         if helm template dcimsum "$chart" "$@" >/dev/null 2>/tmp/err; then echo "taken, and should not be: $*" >&2; exit 1; fi
         grep -q "$words" /tmp/err || { echo "refused in other words: $*" >&2; cat /tmp/err >&2; exit 1; }
       }
+      # What helm upgrade --reuse-values has of a release before there were gateways and policies.
+      helm template dcimsum "$chart" --namespace dcim --set gateway=null,networkPolicy=null >/tmp/reused 2>/tmp/err || { cat /tmp/err >&2; exit 1; }
+      cmp /out/defaults.yaml /tmp/reused || { echo "the values of an older release make another one" >&2; exit 1; }
       refused replicaCount --set replicaCount=2
       refused publicUrl --set "publicUrl=https://example.com/dcim?x=1"
       # A path of the address is the only one that is led to dcimsum, and / when there is none.
