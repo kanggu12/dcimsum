@@ -15,6 +15,9 @@ date when the release is tagged.
   list ends. A page shorter than the window ends at its foot.
 - Another filter, order or page of a list goes to its head, and back goes to where the window was, also after the page was
   read again.
+- The devices are read one after another over the round, each at a time of its own. They were all read in the same minute
+  every five minutes, which came as a burst to the network and to the hosts on the way, and left the pages without
+  anything new in between.
 
 ### Fixed
 

@@ -148,6 +148,10 @@ type Manager struct {
 	started map[runKey]time.Time
 	// startedFull is the same for full reads.
 	startedFull map[runKey]time.Time
+	// apart is the time over which the runs of one look at the schedule are started, zero for all at once. paced are the
+	// devices whose second read since the start has come, which is where each finds its own time in a round.
+	apart time.Duration
+	paced map[runKey]bool
 	// counters are each device's as the last run by SSH or SNMP read them, for the rates of the
 	// next. After a start there are none: the first run over SSH works with the second it takes
 	// itself, and the first over SNMP has no rates.
@@ -199,7 +203,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now, stopWait: StopWait, powerTimes: defaultPowerTimes,
-		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, took: map[runKey]time.Duration{}, silent: map[runKey]int{}, queued: map[runKey]context.CancelFunc{}, woken: map[int64]time.Time{}, ended: map[[2]string]int64{},
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, paced: map[runKey]bool{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, took: map[runKey]time.Duration{}, silent: map[runKey]int{}, queued: map[runKey]context.CancelFunc{}, woken: map[int64]time.Time{}, ended: map[[2]string]int64{},
 	}
 }
 
@@ -243,6 +247,7 @@ func (m *Manager) Start(ctx context.Context) {
 	ctx, m.cancel = context.WithCancel(ctx)
 	m.mu.Lock()
 	m.base = ctx
+	m.apart = m.tick * 3 / 4
 	m.mu.Unlock()
 	m.wg.Add(1)
 	go func() {
@@ -361,10 +366,10 @@ func (m *Manager) schedule(ctx context.Context) {
 			// Unless the password was changed since: then it is another one that is tried.
 			last, full := news.since(ctx, d, o.LastSSHError, o.LastSSHAt, "ssh"), news.since(ctx, d, o.LastSSHFullError, o.LastSSHFullAt, "ssh")
 			if every := m.interval(d, SettingSSHInterval, DefaultSSHInterval); ways.turn(d, k, true, every, now) && (m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, every, now) || m.confirmed(d, k, full, o.LastSSHFullAt)) {
-				m.launch(ctx, d.ID, SourceSSH, Full, now)
+				m.launch(ctx, d.ID, SourceSSH, Full, every, now)
 			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !ways.stays(d, SourceSSH, last, o.LastSSHAt, now) && last != AuthFailed &&
 				(m.due(k, o.LastSSHAt, soon(d, o.LastSSH, every), now) || m.confirmed(d, k, last, o.LastSSHAt)) {
-				m.launch(ctx, d.ID, SourceSSH, Status, now)
+				m.launch(ctx, d.ID, SourceSSH, Status, soon(d, o.LastSSH, every), now)
 			}
 		}
 		if hasWay(d, SourceBMC) && m.bmc != nil && ways.open(d, SourceBMC) {
@@ -380,20 +385,20 @@ func (m *Manager) schedule(ctx context.Context) {
 				every = min(every, healthSettles)
 			}
 			if ways.turn(d, k, true, every, now) && (m.fullDue(k, o.LastBMCFull, o.LastBMCFullAt, class, every, now) || m.confirmed(d, k, class, o.LastBMCFullAt)) {
-				m.launch(ctx, d.ID, SourceBMC, Full, now)
+				m.launch(ctx, d.ID, SourceBMC, Full, every, now)
 			} else if every := m.minutes(SettingBMCStatusInterval, DefaultBMCStatusInterval); ways.turn(d, k, false, every, now) && !ways.stays(d, SourceBMC, o.LastBMCError, o.LastBMCAt, now) &&
 				(m.due(k, o.LastBMCAt, every, now) || m.confirmed(d, k, o.LastBMCError, o.LastBMCAt)) {
-				m.launch(ctx, d.ID, SourceBMC, Status, now)
+				m.launch(ctx, d.ID, SourceBMC, Status, every, now)
 			}
 		}
 		if hasWay(d, SourceSNMP) && m.snmp != nil && ways.open(d, SourceSNMP) {
 			k := runKey{d.ID, SourceSNMP}
 			last, full := news.since(ctx, d, o.LastSNMPError, o.LastSNMPAt, "snmp"), news.since(ctx, d, o.LastSNMPFullError, o.LastSNMPFullAt, "snmp")
 			if every := m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval); ways.turn(d, k, true, every, now) && (m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, every, now) || m.confirmed(d, k, full, o.LastSNMPFullAt)) {
-				m.launch(ctx, d.ID, SourceSNMP, Full, now)
+				m.launch(ctx, d.ID, SourceSNMP, Full, every, now)
 			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && ways.turn(d, k, false, time.Duration(every)*time.Minute, now) && !ways.stays(d, SourceSNMP, last, o.LastSNMPAt, now) && last != AuthFailed &&
 				(m.due(k, o.LastSNMPAt, soon(d, o.LastSNMP, every), now) || m.confirmed(d, k, last, o.LastSNMPAt)) {
-				m.launch(ctx, d.ID, SourceSNMP, Status, now)
+				m.launch(ctx, d.ID, SourceSNMP, Status, soon(d, o.LastSNMP, every), now)
 			}
 		}
 	}
@@ -467,6 +472,11 @@ func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration
 	if _, busy := m.running[k]; busy {
 		return false
 	}
+	if m.apart > 0 && !m.started[k].IsZero() && !m.paced[k] {
+		// Everything is read as the server starts, and would be at the same minute ever after: a burst every five
+		// minutes and nothing in between. The second read comes early, by a time that is the device's own.
+		interval -= Side{k.device, k.source}.Turn(interval - m.tick)
+	}
 	interval = max(interval, spared(m.took[k]))
 	// A time still to come is from before the clock was set back, and says nothing about when the
 	// last run was: waiting for it, a server whose clock had been a month ahead collected nothing
@@ -525,12 +535,26 @@ func (m *Manager) fullDue(k runKey, outcome string, at *model.Millis, class stri
 	return last.IsZero() || now.Sub(last) >= interval
 }
 
-// launch starts a scheduled run in the background.
-func (m *Manager) launch(ctx context.Context, id int64, source string, scope Scope, now time.Time) {
+// wait is how long a run that comes round every so often waits after the look at the schedule that found it due: always
+// the same for a device, so that its reads stay as far apart as they are to be. The first one waits for nothing, and
+// neither does one that is due at every look.
+func (m *Manager) wait(k runKey, every time.Duration) time.Duration {
+	if m.apart <= 0 || m.started[k].IsZero() || every <= m.tick {
+		return 0
+	}
+	return Side{k.device, k.source}.Turn(m.apart)
+}
+
+// launch starts a scheduled run in the background, one of those that come round every so often. With zero it is one out
+// of turn, which starts at once and after which the device finds its time again.
+func (m *Manager) launch(ctx context.Context, id int64, source string, scope Scope, every time.Duration, now time.Time) {
+	k := runKey{id, source}
 	m.mu.Lock()
-	m.started[runKey{id, source}] = now
+	wait := m.wait(k, every)
+	m.paced[k] = every > 0 && !m.started[k].IsZero()
+	m.started[k] = now
 	if scope == Full {
-		m.startedFull[runKey{id, source}] = now
+		m.startedFull[k] = now
 	}
 	m.mu.Unlock()
 	m.wg.Add(1)
@@ -543,6 +567,13 @@ func (m *Manager) launch(ctx context.Context, id int64, source string, scope Sco
 				m.log.Error("a scheduled run stopped on an internal fault", "device", id, "source", source, "panic", r, "stack", string(debug.Stack()))
 			}
 		}()
+		if wait > 0 {
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+				return
+			}
+		}
 		m.collectOne(ctx, id, source, scope, nil, false, true)
 	}()
 }

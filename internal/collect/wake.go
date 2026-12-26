@@ -57,7 +57,7 @@ func (m *Manager) wake(ctx context.Context, id int64, runSource string, obs *sto
 	}
 	defer m.wg.Done()
 	m.log.Debug("reading the other side of a device at once", "device", d.Name, "told by", runSource, "reading", other)
-	m.launch(base, id, other, scope, m.now())
+	m.launch(base, id, other, scope, 0, m.now())
 }
 
 // firstSilence keeps whether a side of a device answered, and tells whether it is the first time that it did not: one
