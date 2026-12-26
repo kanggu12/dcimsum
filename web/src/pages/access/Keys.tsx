@@ -221,7 +221,7 @@ function KeyTable({
                 })}
               </tbody>
             </table>
-            {list.data && items.length === 0 && <Empty title={empty} />}
+            {list.data && items.length === 0 && <Empty of="keys" title={empty} />}
           </ListBox>
         </div>
       )}

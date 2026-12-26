@@ -32,6 +32,21 @@ export function WireKind({ kind }: { kind: string }) {
     </span>
   );
 }
+
+// Run is a cable between its two ends, as it lies between them in a list: a plug at each, and the cable in the colour of its
+// kind. One that is only planned is dashed, one on its way out stands back, and an open end has no plug.
+export function Run({ kind, status, open }: { kind: string; status: string; open?: boolean }) {
+  const wire = wireOf(kind);
+  return (
+    <svg data-drawing aria-hidden="true" width="72" height="12" viewBox="0 0 72 12" className="block flex-none" opacity={status === "decommissioning" ? 0.5 : 1}>
+      <path d="M0 3h7v6h-7ZM7 4.5h3v3h-3Z" fill="var(--ink-3)" />
+      {!open && <path d="M65 3h7v6h-7ZM62 4.5h3v3h-3Z" fill="var(--ink-3)" />}
+      <path d={open ? "M10 6H44" : "M10 6H62"} stroke={wire} strokeWidth="2" strokeDasharray={status === "planned" ? "4 3" : undefined} />
+      {open && <circle cx="47.5" cy="6" r="2.5" fill="none" stroke="var(--ink-3)" />}
+    </svg>
+  );
+}
+
 const statuses = ["connected", "planned", "decommissioning"] as const;
 
 // The light a cable's status shows, in the devices' LED words: connected is lit, planned is a

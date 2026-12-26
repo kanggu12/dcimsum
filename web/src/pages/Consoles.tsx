@@ -110,6 +110,7 @@ export default function Consoles({ me }: { me: S["Me"] }) {
           )}
           {come && items.length === 0 && (
             <Empty
+              of="console"
               title={t("consoles.none")}
               action={
                 <Link to="/devices" className="btn">

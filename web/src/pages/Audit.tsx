@@ -3,13 +3,13 @@
 // "entries older than this one", so the list grows with "show older" rather than numbered pages.
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { By, useBy } from "../components/By";
 import { ask, periods, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
-import { Empty, ErrorNote, Moment, PageHead, entityHref } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox, ListFoot } from "../components/ListBox";
 import { MoreRow } from "../components/Pager";
@@ -21,6 +21,9 @@ import { bookkeeping, partsOf, rowsOf, type Row } from "../lib/auditdiff";
 import { saidOf } from "../lib/auditsaid";
 import { useSought } from "../lib/listquery";
 import { shownOf } from "../lib/pages";
+import { ClockTime, DayRow } from "../components/DayRow";
+import { DeedSign } from "../components/Signs";
+import { byDays } from "../lib/bydays";
 
 const LIMIT = sizes.audit;
 const entities = [
@@ -145,6 +148,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
     placeholderData: keepPreviousData,
   });
   const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);
+  const days = useMemo(() => byDays(items, (e) => e.at, ctx.tz), [items, ctx.tz]);
   const filtered = !!(q || user || entity || action || period);
   // The entries fade in where the skeleton stood, the first time they come (not with a filter).
   const arrive = useArrive(!!log.data);
@@ -219,18 +223,24 @@ export default function Audit({ me }: { me: S["Me"] }) {
               </thead>
               <tbody className={`${arrive} ${log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: another filter keeps the last entries, dimmed, meanwhile. */}
-                {!log.data && <SkeletonRows rows={12} cols={[{ w: 110 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
-                {items.map((e) => (
+                {!log.data && <SkeletonRows rows={12} cols={[{ w: 56 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
+                {days.map((d) => (
+                  <Fragment key={d.day}>
+                    <DayRow day={d.day} cols={4} />
+                    {d.items.map((e) => (
                   <tr key={e.id} className="cursor-default" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && setOpen(e)}>
-                    <td className="text-ink-2 max-lg:py-1.5 max-lg:!whitespace-normal" title={formatTime(ctx, e.at, "long")}>
-                      <Moment at={e.at} />
+                    <td className="text-ink-2" title={formatTime(ctx, e.at, "long")}>
+                      <ClockTime at={e.at} day={d.day} seconds />
                     </td>
                     <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor ? <By of={e.actor} /> : <span className="text-ink-3">{t("audit.system")}</span>}</td>
                     <td className="max-sm:w-full max-sm:max-w-0 max-sm:py-1.5">
-                      {actionWord(word, e.action)}
+                      <span className="inline-flex items-center gap-2.5">
+                        <DeedSign action={verbOf(e.action)} />
+                        {actionWord(word, e.action)}
+                      </span>
                       {/* On a phone what it was done to stands under what was done: beside it the
                           names ran past the edge. */}
-                      <span className="block truncate sm:hidden">
+                      <span className="block truncate pl-6 sm:hidden">
                         <Thing entry={e} />
                       </span>
                     </td>
@@ -238,10 +248,12 @@ export default function Audit({ me }: { me: S["Me"] }) {
                       <Thing entry={e} />
                     </td>
                   </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
-            {log.data && items.length === 0 && <Empty title={filtered ? t("audit.none_match") : t("audit.none")} />}
+            {log.data && items.length === 0 && <Empty of={filtered ? "search" : "log"} title={filtered ? t("audit.none_match") : t("audit.none")} />}
           </ListBox>
           {log.hasNextPage && (
             <ListFoot middle>
@@ -257,9 +269,11 @@ export default function Audit({ me }: { me: S["Me"] }) {
   );
 }
 
+const verbOf = (action: string) => action.split(".").pop() ?? action;
+
 // actionWord is "Changed" for "device.update": the second half of the action, in words.
 function actionWord(word: (k: string, raw: string) => string, action: string) {
-  const verb = action.split(".").pop() ?? action;
+  const verb = verbOf(action);
   return word(`audit.action.${verb}`, verb);
 }
 

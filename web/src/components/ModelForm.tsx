@@ -21,6 +21,7 @@ import { Confirm, Sheet, useToast } from "./Layer";
 import { LibraryField, MakerField, ModelField } from "./ModelField";
 import { PortList, PortsEditor, type Line } from "./ModelPorts";
 import { SkText } from "./Skeleton";
+import { ModelFace } from "./ModelFace";
 
 const airs = ["front-to-rear", "rear-to-front", "left-to-right", "right-to-left", "side-to-rear", "rear-to-side", "bottom-to-top", "top-to-bottom", "passive", "mixed"] as const;
 
@@ -222,6 +223,10 @@ function Form({ row, maker, model, list, onClose }: { row?: ModelRow; maker: str
         </FormSection>
       )}
       <FormSection title={t("models.section.what")}>
+        {/* What it looks like in a rack, as it is typed. */}
+        <div className="col-span-2 empty:hidden">
+          <ModelFace kind={f.kind || lib?.kind || known?.kind || row?.kind || "server"} u={f.height_u ?? lib?.height_u ?? known?.height_u} />
+        </div>
         <Field label={t("device.kind")} hint={hint(f.kind, lib && t(`kind.${lib.kind}`), "kind", known?.kind && t(`kind.${known.kind}`))}>
           {(id) => (
             <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={[{ value: "", label: t("models.field.kind.auto") }, ...kinds.map((k) => ({ value: k as string, label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))]} />
@@ -368,6 +373,9 @@ function Read({ maker, model, row, onClose }: { maker: string; model: string; ro
       ) : (
         <>
           <FormSection title={t("models.section.what")}>
+            <div className="col-span-2 empty:hidden">
+              <ModelFace kind={f.kind || row?.kind || "server"} u={f.height_u} />
+            </div>
             <dl className="col-span-2 grid grid-cols-[140px_minmax(0,1fr)] gap-x-4 gap-y-2">
               {line(t("device.kind"), f.kind && t(`kind.${f.kind}`))}
               {line(t("models.field.part"), f.part_number && <span className="mono">{f.part_number}</span>)}

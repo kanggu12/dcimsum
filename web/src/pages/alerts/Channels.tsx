@@ -14,6 +14,7 @@ import type { ListQ } from "../access/Credentials";
 import { ChannelForm, ChannelView, usePlaces } from "./ChannelForm";
 import { opensTickets, type Kind } from "./form";
 import { tellsText, toText, whyText, refusedText } from "./words";
+import { Sign } from "../../components/Signs";
 
 // useTest sends a test message and says how it went, as nobody should have to look for it.
 export function useTest() {
@@ -73,7 +74,12 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                     </span>
                     <span className="block text-xs text-ink-3 sm:hidden">{t(`alerts.kind.${c.kind}`)}</span>
                   </td>
-                  <td className="hidden text-ink-2 sm:table-cell">{t(`alerts.kind.${c.kind}`)}</td>
+                  <td className="hidden text-ink-2 sm:table-cell">
+                    <span className="inline-flex items-center gap-2.5">
+                      <Sign of="channel" kind={c.kind} />
+                      {t(`alerts.kind.${c.kind}`)}
+                    </span>
+                  </td>
                   <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={toText(c)}>
                     {toText(c)}
                   </td>
@@ -128,6 +134,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
           </table>
           {list.data && items.length === 0 && (
             <Empty
+              of="message"
               title={t("alerts.none")}
               action={
                 admin && <button className="btn btn-primary" onClick={onAdd}>

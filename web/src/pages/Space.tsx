@@ -107,6 +107,7 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
   if (!a.total && !refused && !racks.length)
     return (
       <Empty
+        of="racks"
         title={t("space.no_racks")}
         action={
           <Link to="/plan" className="btn btn-primary">

@@ -520,6 +520,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             </table>
             {all && rows.length === 0 && (
               <Empty
+                of={filtered ? "search" : "racks"}
                 title={filtered ? t("racks.none_match") : t(noneFor(me, "racks.none"))}
                 action={
                   filtered ? (

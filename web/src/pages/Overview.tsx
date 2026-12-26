@@ -997,6 +997,7 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
     return (
       <div className="panel">
         <Empty
+          of="people"
           title={
             <>
               <p className="mb-1.5 font-medium text-ink">{t("where.empty")}</p>
@@ -1010,6 +1011,7 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
     return (
       <div className="panel">
         <Empty
+          of="plan"
           title={t("overview.empty.title")}
           action={
             room && mayAt(me, "operator", { room_id: room.id }) ? (

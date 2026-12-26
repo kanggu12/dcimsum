@@ -113,6 +113,7 @@ function Part({ body, list, heads, cols, empty, offset, go, children }: {
         <div className="panel overflow-clip">
           {list.data?.total === 0 ? (
             <Empty
+              of="same"
               title={
                 <span className="inline-flex items-center gap-2.5 text-ink">
                   <span className="dot dot-ok" />

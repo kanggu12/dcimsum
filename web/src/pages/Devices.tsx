@@ -17,7 +17,7 @@ import { DevicesFile } from "../components/DevicesFile";
 import { ChangeMany } from "../components/ChangeMany";
 import { CompareButton } from "../components/CompareButton";
 import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
-import { Combo, Field, useDebounced } from "../components/Fields";
+import { Combo, Field } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
@@ -41,6 +41,7 @@ import { useMatch } from "../lib/match";
 import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
 import { kinds, type Kind } from "../lib/kinds";
 import { allOf, keptIn, pageToggled, settled, toggled, type Picked } from "../lib/picked";
+import { useSought } from "../lib/listquery";
 import { offsetOf, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
@@ -70,8 +71,9 @@ export function Devices({ me }: { me: S["Me"] }) {
   const problem = useProblemText();
   const manyRooms = useManyRooms();
   const [params, setParams] = useSearchParams();
-  const [text, setText] = useState(params.get("q") ?? "");
-  const typed = useDebounced(text.trim(), 250);
+  // The search is the address bar's too, and an address that changes by other means (the menu's link to the plain list, Back)
+  // puts its own text in the field.
+  const [text, setText] = useSought(params.get("q") ?? "", (typed) => update({ q: typed }));
   const [selected, setSelected] = useState<Picked<S["Device"]>>(new Map());
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -120,15 +122,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   };
   const sort = get("sort") || "name";
   const offset = offsetOf(params);
-  // The search is the address bar's too: what is typed goes there once the typing settles, and
-  // the list asks with what is there. An address that changes by other means (the menu's link
-  // to the plain list, Back) puts its own text in the field; the field kept the old words, and
-  // the list went on asking with them.
   const q = get("q");
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
   const update = (changes: Record<string, string | number | null>, keepPage = false) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -138,10 +132,6 @@ export function Devices({ me }: { me: S["Me"] }) {
     if (!keepPage) next.delete("offset");
     setParams(next, { replace: true });
   };
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
 
   // By the fields of the installation's own, and which of them are columns.
   const custom = useCustomList("device", params, setParams);
@@ -825,6 +815,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && past === null && (
               <Empty
+                of={filtered ? "search" : "devices"}
                 title={filtered ? t("devices.none_match") : t(noneFor(me, "devices.none"))}
                 action={
                   filtered ? undefined : operator ? (

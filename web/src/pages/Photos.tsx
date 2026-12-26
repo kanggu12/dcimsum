@@ -100,6 +100,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
         <div className="panel overflow-clip">
           {nothing ? (
             <Empty
+              of={filtered ? "search" : "photos"}
               title={t(filtered ? "photos.none_match" : noneFor(me, "photos.none"))}
               action={
                 filtered ? (

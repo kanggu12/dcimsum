@@ -180,7 +180,7 @@ export default function Find({ me }: { me: S["Me"] }) {
             // Under the form a line says it: the pane is the form's, with room for what is found.
             <p className="px-4 py-4 text-ink-2 sm:px-5">{none}</p>
           ) : (
-            <Empty title={none} />
+            <Empty of="search" title={none} />
           )}
         </div>
       )}

@@ -80,7 +80,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
           <FirstRoom sites={sites.data.items} onMade={(id) => nav(`/plan/${id}?edit=1`)} />
         ) : (
           <div className="panel">
-            <Empty title={t(noneFor(me, "plan.rooms.none_viewer"))} />
+            <Empty of="plan" title={t(noneFor(me, "plan.rooms.none_viewer"))} />
           </div>
         )}
       </>

@@ -156,6 +156,7 @@ export function Checks({ me }: { me: S["Me"] }) {
       ) : list.data && total === 0 ? (
         <div className="panel">
           <Empty
+            of={show === "open" ? "same" : "work"}
             title={
               show === "open" ? (
                 <span className="inline-flex items-center gap-2.5 text-ink">

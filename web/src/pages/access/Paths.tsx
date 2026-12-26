@@ -2,8 +2,8 @@
 // straight (a jump host into the management network, and maybe another behind it). One may begin at a gateway,
 // a program in another network, and then has no hosts at all or those that are reached from there.
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Router, Trash2, X } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, Plus, Router, Server, Trash2, X } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
@@ -16,6 +16,7 @@ import { useT } from "../../i18n";
 import { kindsFor } from "../../lib/creds";
 import { type ListQ } from "./Credentials";
 import { Devices, InUse } from "./Gateways";
+import { Logo } from "../../components/Logo";
 
 type Path = S["AccessPath"];
 const MAX_HOPS = 8;
@@ -83,6 +84,7 @@ export function Paths({
           </table>
           {list.data && items.length === 0 && (
             <Empty
+              of="way"
               title={t("access.paths.none")}
               action={
                 admin && (
@@ -110,36 +112,42 @@ export function Paths({
   );
 }
 
-// Chain is the gateway that it begins at, the hops in order, then the device at the end. From one to the next it goes on
-// under itself where the table is narrow.
+// Chain is the way from here to the device as it is gone: the gateway that it begins at, the hops in order, and the device at
+// the end, each a stop on one line. Where the table is narrow it goes on under itself, from one stop to the next.
 function Chain({ gateway, hops }: { gateway?: string; hops: S["Hop"][] }) {
   const { t } = useT();
-  const next = <ChevronRight size={14} className="mx-1.5 inline-block align-[-2px] text-ink-3" />;
   return (
-    <span className="max-sm:[overflow-wrap:anywhere]">
+    <span className="flex flex-wrap items-center gap-y-1.5 max-sm:[overflow-wrap:anywhere]">
+      <span className="flex items-center" title="dcimsum">
+        <Logo size={16} />
+      </span>
       {gateway && (
-        <>
-          <span className="sm:whitespace-nowrap">
-            <Router size={14} className="mr-1.5 inline-block align-[-2px] text-ink-3" role="img" aria-label={t("access.tab.gateways")} />
-            {gateway}
-            {next}
-          </span>
-          <wbr />
-        </>
+        <Stop sign={<Router size={14} role="img" aria-label={t("access.tab.gateways")} />}>
+          {gateway}
+        </Stop>
       )}
       {hops.map((h, i) => (
-        <Fragment key={i}>
-          <span className="sm:whitespace-nowrap">
-            <span className="mono" title={h.credential_name}>
-              {h.host}
-              {h.port && h.port !== 22 ? <span className="text-ink-3">:{h.port}</span> : null}
-            </span>
-            {next}
+        <Stop key={i} sign={<span className="block h-2 w-2 rounded-full border-[1.5px] border-ink-2" />}>
+          <span className="mono" title={h.credential_name}>
+            {h.host}
+            {h.port && h.port !== 22 ? <span className="text-ink-3">:{h.port}</span> : null}
           </span>
-          <wbr />
-        </Fragment>
+        </Stop>
       ))}
-      <span className="text-ink-3">{t("access.the_device")}</span>
+      <Stop sign={<Server size={14} aria-hidden="true" />}>
+        <span className="text-ink-3">{t("access.the_device")}</span>
+      </Stop>
+    </span>
+  );
+}
+
+// Stop is one of the way, with the line that leads to it.
+function Stop({ sign, children }: { sign: ReactNode; children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center">
+      <span className="mx-2 h-[1.5px] w-5 flex-none bg-[var(--line-2)]" aria-hidden="true" />
+      <span className="mr-2 flex-none text-ink-2">{sign}</span>
+      <span className="min-w-0">{children}</span>
     </span>
   );
 }

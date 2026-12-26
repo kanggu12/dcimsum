@@ -74,6 +74,7 @@ export default function Compare() {
       ) : ids.length < 2 || (data && data.devices.length < 2) ? (
         <div className="panel">
           <Empty
+            of="compare"
             title={t("compare.pick")}
             action={
               <div className="flex w-full max-w-[280px] flex-col gap-3">
@@ -105,6 +106,7 @@ export default function Compare() {
                   <Sheet devices={data.devices} lines={lines} catalog={catalog.data!} ids={ids} set={set} />
                   {lines.length === 0 && (
                     <Empty
+                      of={data.same > 0 ? "same" : "compare"}
                       title={data.same > 0 ? t("compare.alike", { n: data.same }) : t("compare.nothing")}
                       action={
                         data.rows.length > 0 ? (

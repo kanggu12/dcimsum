@@ -26,6 +26,7 @@ import { OpenDCIMImport } from "./transfer/OpenDCIM";
 import { changesOf, comesTo } from "./transfer/outcome";
 import { Notes, Problems, useNetBoxHas, useNetboxKey } from "./transfer/Problems";
 import { Steps } from "./transfer/Steps";
+import { Art, type Subject } from "../components/Art";
 
 type Result = S["ImportResult"];
 type Preview = S["TablePreview"];
@@ -53,14 +54,14 @@ export default function Transfer({ me }: { me: S["Me"] }) {
       {known && (
         <div className={`flex flex-col gap-6 ${arrive}`}>
           <Group title={t("transfer.group.in")}>
-            <Tile title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
+            <Tile of="sheet" title={t("transfer.sheet.title")} body={t("transfer.sheet.body")}>
               <button className="btn btn-primary" onClick={() => setOpen("sheet")}>
                 <FileUp size={14} />
                 {t("transfer.sheet.open")}
               </button>
             </Tile>
             {admin && (
-              <Tile title={t("transfer.file.title")} body={t("transfer.file.body")}>
+              <Tile of="file" title={t("transfer.file.title")} body={t("transfer.file.body")}>
                 <button className="btn" onClick={() => setOpen("file")}>
                   <FileUp size={14} />
                   {t("transfer.file.open")}
@@ -70,7 +71,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
             {/* NetBox and openDCIM in one tile: both are another DCIM read over its API, and a tile
                 each made the row five long while the example is there. */}
             {admin && (
-              <Tile title={t("opendcim.tile.title")} body={t("opendcim.tile.body")}>
+              <Tile of="compare" title={t("opendcim.tile.title")} body={t("opendcim.tile.body")}>
                 <button className="btn" onClick={() => setOpen("netbox")}>
                   <Network size={14} />
                   {t("transfer.netbox.open")}
@@ -85,7 +86,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
           </Group>
           <Group title={t("transfer.group.out")}>
             <ExportTile />
-            <Tile title={t("transfer.devices.title")} body={t("transfer.devices.body")}>
+            <Tile of="devices" title={t("transfer.devices.title")} body={t("transfer.devices.body")}>
               <button className="btn" onClick={() => setOpen("devices")}>
                 <Download size={14} />
                 {t("devices.file.open")}
@@ -117,10 +118,16 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Tile({ title, body, children }: { title: string; body: ReactNode; children: ReactNode }) {
+function Tile({ of, title, body, children }: { of: Subject; title: string; body: ReactNode; children: ReactNode }) {
   return (
     <section className="panel flex flex-col gap-3 px-4 pt-4 pb-5 sm:px-5">
-      <h2>{title}</h2>
+      <div className="flex items-start justify-between gap-4">
+        <h2 className="pt-0.5">{title}</h2>
+        {/* What goes where, drawn: its foot hangs into the lines of the words, which stay clear of it. */}
+        <span className="-mb-2 flex-none text-ink-2">
+          <Art of={of} size={40} />
+        </span>
+      </div>
       {/* Its words take the width there is and ask for none: the tile is as wide as its buttons at least. */}
       <p className="w-0 min-w-full flex-1 text-ink-2">{withCode(body)}</p>
       {/* 12 px: two buttons that wrap on a narrow window stand clearly apart, not 8 px close. */}
@@ -140,7 +147,7 @@ function ExportTile() {
   const some = items.some((r) => r.picture && (!room || r.id === room));
   const query = [room && `room_id=${room}`, some && !pictures && "pictures=false"].filter(Boolean).join("&");
   return (
-    <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
+    <Tile of="out" title={t("transfer.export.title")} body={t("transfer.export.body")}>
       {items.length > 1 && (
         // The button on its line, where there is room: under it, the tile beside was as much taller than what it says.
         <div className="min-w-[200px] flex-1">
@@ -202,7 +209,7 @@ function ExampleTile() {
     }
   };
   return (
-    <Tile title={t("transfer.example.title")} body={t("transfer.example.body", { devices: n("device"), racks: n("rack"), cables: n("cable") })}>
+    <Tile of="racks" title={t("transfer.example.title")} body={t("transfer.example.body", { devices: n("device"), racks: n("rack"), cables: n("cable") })}>
       <button className="btn btn-danger" onClick={() => setAsking(true)}>
         {t("transfer.example.remove")}
       </button>

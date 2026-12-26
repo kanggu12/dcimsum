@@ -20,6 +20,7 @@ import { shortTime, spanOf } from "../../lib/quiet";
 import { offsetOf, pastEnd } from "../../lib/route";
 import { whenOf } from "../../lib/work";
 import { OrderForm } from "./OrderForm";
+import { Sign } from "../../components/Signs";
 
 const PAGE = sizes.work;
 type Show = "open" | "done" | "all";
@@ -151,7 +152,9 @@ export function WorkList({ me }: { me: S["Me"] }) {
                 {items.map((w) => (
                   <tr key={w.id}>
                     <td className="!whitespace-normal">
-                      <Link to={`/work/${w.id}`} className="flex min-w-[160px] flex-col py-[7px] hover:underline">
+                      <Link to={`/work/${w.id}`} className="signed min-w-[160px] py-[7px] hover:underline">
+                        <Sign of="work" kind={w.kind ?? "other"} size={16} />
+                        <span className="flex min-w-0 flex-col">
                         <span className="font-medium">{w.title}</span>
                         <span className="text-xs text-ink-3">
                           {t(`work.kind.${w.kind ?? "other"}`)}
@@ -159,9 +162,10 @@ export function WorkList({ me }: { me: S["Me"] }) {
                           <span className="md:hidden">{when(w) && `, ${when(w)}`}</span>
                           <span className="sm:hidden">{w.step_count > 0 && `, ${t("work.steps_of", { done: w.steps_done, n: w.step_count })}`}</span>
                         </span>
+                        </span>
                       </Link>
                       {(w.ticket || w.ticket_url) && (
-                        <span className="flex pb-2 text-xs lg:hidden">
+                        <span className="flex pb-2 pl-[26px] text-xs lg:hidden">
                           <WorkTicket of={w} />
                         </span>
                       )}
@@ -194,6 +198,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && past === null && (
               <Empty
+                of={filtered ? "search" : "work"}
                 title={filtered ? t("work.none_match") : operator ? t("work.none") : t("work.none_viewer")}
                 action={
                   filtered ? (

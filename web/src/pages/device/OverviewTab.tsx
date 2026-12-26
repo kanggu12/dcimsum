@@ -30,6 +30,7 @@ import { Now } from "./Now";
 import { Outlets } from "./Outlets";
 import { Seat } from "./Seat";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, noWay, useFixLink, Why } from "./parts";
+import { Differs } from "../../components/Differs";
 
 // Addresses a machine always has, which say nothing about where it is reached.
 const local = (a: string) => a.startsWith("127.") || a === "::1" || a.toLowerCase().startsWith("fe80:");
@@ -271,7 +272,7 @@ function Differences({ items, wide = false }: { items: S["DriftItem"][]; wide?: 
                     </span>
                   )}
                   <span className="min-w-0 break-words text-ink-2">
-                    {t("detail.seen")} <span className="mono text-warn">{x.observed}</span>
+                    {t("detail.seen")} <span className="mono text-warn">{x.recorded ? <Differs seen={x.observed} recorded={x.recorded} /> : x.observed}</span>
                   </span>
                 </span>
                 <Since at={x.since} className={`text-ink-3 ${wide ? "text-right" : ""}`} />

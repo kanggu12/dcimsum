@@ -2,7 +2,7 @@
 // arrive and why. A row opens the message with what it said, and can send it once more.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { By } from "../../components/By";
 import { api, call, type S } from "../../api/client";
@@ -19,6 +19,8 @@ import { formatTime, useT } from "../../i18n";
 import type { Fault } from "../../lib/health";
 import { olderThan, shownOf } from "../../lib/pages";
 import { whyText } from "./words";
+import { ClockTime, DayRow } from "../../components/DayRow";
+import { byDays } from "../../lib/bydays";
 
 const LIMIT = 50;
 const states = ["sent", "waiting", "failed"] as const;
@@ -45,6 +47,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
     placeholderData: keepPreviousData,
   });
   const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);
+  const days = useMemo(() => byDays(items, (s) => s.created_at, ctx.tz), [items, ctx.tz]);
   const arrive = useArrive(!!log.data);
   return (
     <>
@@ -74,14 +77,19 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
               </thead>
               <tbody className={`${arrive} ${log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!log.data && <SkeletonRows rows={8} cols={["hidden sm:table-cell", "", "hidden md:table-cell", "", "num hidden lg:table-cell"]} />}
-                {items.map((s) => (
+                {days.map((d) => (
+                  <Fragment key={d.day}>
+                    <DayRow day={d.day} cols={5} />
+                    {d.items.map((s) => (
                   <tr key={s.id} className="cursor-default" onClick={() => setOpen(s)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(s)}>
-                    <td className="hidden text-ink-2 tabular-nums sm:table-cell">{formatTime(ctx, s.created_at)}</td>
+                    <td className="hidden text-ink-2 tabular-nums sm:table-cell">
+                      <ClockTime at={s.created_at} day={d.day} />
+                    </td>
                     <td className="max-w-[460px] !whitespace-normal">
                       <span className="block pt-1 font-medium sm:pb-1">{withDays(s.title)}</span>
                       {/* On a phone when and where to stand under it: five of the same title in a row said nothing. */}
                       <span className="flex gap-x-2.5 pb-1 text-xs text-ink-3 sm:hidden">
-                        <span className="tabular-nums">{formatTime(ctx, s.created_at)}</span>
+                        <ClockTime at={s.created_at} day={d.day} />
                         <span className="truncate">{s.channel_name}</span>
                         {s.ticket?.key && <span className="mono">{s.ticket.key}</span>}
                       </span>
@@ -95,10 +103,12 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
                     </td>
                     <td className="num hidden text-ink-2 lg:table-cell">{s.attempts}</td>
                   </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
-            {log.data && items.length === 0 && <Empty title={t(channel || state ? "alerts.log.none_match" : "alerts.log.none")} />}
+            {log.data && items.length === 0 && <Empty of={channel || state ? "search" : "message"} title={t(channel || state ? "alerts.log.none_match" : "alerts.log.none")} />}
           </ListBox>
           {log.hasNextPage && (
             <ListFoot middle>

@@ -14,6 +14,7 @@ import { Confirm, useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
 import { PlaceCheck, TryOn, Uses, useUses } from "./CredentialMore";
+import { Sign } from "../../components/Signs";
 
 export type ListQ<T> = { data?: { items: T[] }; error: Error | null; refetch: () => unknown };
 
@@ -72,7 +73,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                   onKeyDown={admin ? (e) => e.key === "Enter" && setEditing(c) : undefined}
                 >
                   <td>
-                    <Name title={c.name} className="font-medium" beside={!c.has_secret && !(c.kind === "snmp_v3" && !c.auth_protocol) && <span className="tag tag-warn">{t(c.kind === "ssh_key" ? "access.no_key" : "access.no_secret")}</span>}>
+                    <Name sign={<Sign of="credential" kind={c.kind} />} title={c.name} className="font-medium" beside={!c.has_secret && !(c.kind === "snmp_v3" && !c.auth_protocol) && <span className="tag tag-warn">{t(c.kind === "ssh_key" ? "access.no_key" : "access.no_secret")}</span>}>
                       {c.name}
                     </Name>
                   </td>
@@ -115,6 +116,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
           </table>
           {list.data && items.length === 0 && (
             <Empty
+              of="keys"
               title={t("access.credentials.none")}
               action={
                 admin && (

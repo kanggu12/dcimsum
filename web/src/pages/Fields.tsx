@@ -132,6 +132,7 @@ export default function Fields() {
             )}
             {list.data && items.length === 0 && (
               <Empty
+                of="labels"
                 title={t("fields.none")}
                 action={
                   <button className="btn btn-primary" onClick={() => setOpen("new")}>

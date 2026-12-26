@@ -24,6 +24,7 @@ import { useSought } from "../lib/listquery";
 import { nameOf, sorted, stands, toFill, wattText, type Col, type ModelRow } from "../lib/models";
 import { kgText } from "../lib/weight";
 import { everywhere } from "../lib/where";
+import { ModelMini } from "../components/ModelFace";
 
 const shows = ["gaps", "unsupported", "unused"] as const;
 
@@ -203,7 +204,10 @@ export default function Models({ me }: { me: S["Me"] }) {
                     <tr key={`${m.manufacturer}\n${m.model}`} className="cursor-pointer" onClick={() => setOpen(what)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpen(what)}>
                       <td className="py-2 whitespace-normal lg:min-w-[240px]">
                         <span className="flex items-center gap-2.5">
-                          <KindIcon kind={m.kind} plain className="flex-none text-ink-3" />
+                          <span className="flex max-sm:hidden" title={t(`kind.${m.kind}`)}>
+                            <ModelMini kind={m.kind} u={m.height_u} />
+                          </span>
+                          <KindIcon kind={m.kind} plain className="flex-none text-ink-3 sm:hidden" />
                           <span className="min-w-0 break-words">
                             {m.manufacturer && <span className="text-ink-2">{m.manufacturer} </span>}
                             {/* The name of a model is whole on the next line before it is broken at a hyphen. */}
@@ -211,7 +215,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                           </span>
                         </span>
                         {/* On a narrow window what its devices lack stands under it. */}
-                        {lacks.length > 0 && <span className="mt-0.5 block pl-6 text-xs text-ink-3 md:hidden">{lacks.join(", ")}</span>}
+                        {lacks.length > 0 && <span className="mt-0.5 block pl-6 text-xs text-ink-3 sm:pl-[102px] md:hidden">{lacks.join(", ")}</span>}
                       </td>
                       <td className="num">{m.devices || dash}</td>
                       <td className="num hidden sm:table-cell">{stands(m) ? `${m.height_u}U` : dash}</td>
@@ -258,6 +262,7 @@ export default function Models({ me }: { me: S["Me"] }) {
             </table>
             {all && rows.length === 0 && (
               <Empty
+                of={all.length ? "search" : "model"}
                 title={t(all.length === 0 ? "models.none" : "models.none_match")}
                 action={
                   all.length === 0

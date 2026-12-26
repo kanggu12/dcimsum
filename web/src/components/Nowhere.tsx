@@ -17,6 +17,7 @@ export function Nowhere({ me, page }: { me: S["Me"]; page?: string }) {
       <PageHead title={closed ? t(closed) : t("nowhere.title")} />
       <div className="panel">
         <Empty
+          of="gone"
           title={
             <span className="flex flex-col items-center gap-1.5">
               <span className="text-ink">{t(closed ? "nowhere.closed" : "nowhere.none")}</span>

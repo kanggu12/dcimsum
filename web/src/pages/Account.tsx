@@ -274,6 +274,7 @@ function Tokens({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && (
               <Empty
+                of="keys"
                 title={t("account.tokens.none")}
                 action={
                   session && (

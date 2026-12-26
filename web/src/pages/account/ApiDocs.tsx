@@ -108,7 +108,7 @@ export default function ApiDocs() {
               })}
             </tbody>
           </table>
-          {doc.data && found.length === 0 && <Empty title={t("apidoc.none_match")} />}
+          {doc.data && found.length === 0 && <Empty of="search" title={t("apidoc.none_match")} />}
         </ListBox>
       </div>
       {open && doc.data && <OperationSheet doc={doc.data} op={open} server={server} onClose={() => set("op", "")} />}

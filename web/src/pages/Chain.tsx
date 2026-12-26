@@ -155,6 +155,7 @@ export default function Chain({ me }: { me: S["Me"] }) {
         <>
           <div className="panel mb-4">
             <Empty
+              of="power"
               title={
                 <span className="flex flex-col items-center gap-1.5">
                   <span className="text-ink">{t(noneFor(me, "chain.none"))}</span>

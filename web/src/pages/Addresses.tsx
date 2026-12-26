@@ -169,6 +169,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && (
               <Empty
+                of="addresses"
                 title={t(noneFor(me, "ip.none"))}
                 action={
                   operator && (
@@ -179,7 +180,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
                 }
               />
             )}
-            {items.length > 0 && shown.length === 0 && <Empty title={t("ip.none_match")} />}
+            {items.length > 0 && shown.length === 0 && <Empty of="search" title={t("ip.none_match")} />}
           </ListBox>
         </div>
       )}
@@ -514,9 +515,10 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
               ))}
             </tbody>
           </table>
-          {items.length === 0 && filtered && past === null && <Empty title={t("ip.none_match_address")} />}
+          {items.length === 0 && filtered && past === null && <Empty of="search" title={t("ip.none_match_address")} />}
           {empty && past === null && (
             <Empty
+              of="addresses"
               title={t("ip.empty")}
               action={
                 operator && (

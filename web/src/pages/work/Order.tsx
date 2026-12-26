@@ -24,6 +24,7 @@ import { Progress, StateWord } from "./List";
 import { OrderForm } from "./OrderForm";
 import { Preview } from "./Preview";
 import { StepForm } from "./StepForm";
+import { Sign } from "../../components/Signs";
 
 // useOrder is one work order with its steps.
 export function useOrder(id: number) {
@@ -43,6 +44,7 @@ export function Gone() {
   const { t } = useT();
   return (
     <Empty
+      of="gone"
       title={t("work.gone")}
       action={
         <Link to="/work" className="btn">
@@ -249,6 +251,8 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
     onSettled: refresh,
   });
   const noRack = t("device.no_rack");
+  // The one that comes next stands out on the line of them.
+  const next = over(w) ? 0 : (steps.find((s) => !s.done_at)?.id ?? 0);
   return (
     <section className="panel">
       <div className="pane-head">
@@ -288,7 +292,11 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
               <tr key={s.id}>
                 {/* The number, the step and its buttons all start at the top: a step may take
                     several lines, and its number stands beside its first. */}
-                <td className={`mono w-12 py-2.5 align-top ${s.done_at ? "text-ink-3" : ""}`}>{s.seq}</td>
+                <td className="rail w-[58px] align-top">
+                  <span className={`rail-stop ${s.done_at ? "rail-done" : s.id === next ? "rail-next" : ""}`}>
+                    {s.done_at ? <Check size={12} strokeWidth={2.5} aria-label={String(s.seq)} /> : s.seq}
+                  </span>
+                </td>
                 {/* A step with no buttons takes their cell too: on a phone its words wrapped early
                     beside an empty column. A long name or place breaks rather than push the table
                     past the pane's edge. */}
@@ -350,7 +358,10 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
   return (
     <div className={`min-w-0 ${s.done_at ? "text-ink-2" : ""}`}>
       <div className={`flex flex-wrap items-baseline gap-x-2 ${large ? "text-md" : ""}`}>
-        <span className="text-ink-3">{t(`work.step.short.${s.kind}`)}</span>
+        <span className="flex items-center gap-2 text-ink-3">
+          <Sign of="step" kind={s.kind} />
+          {t(`work.step.short.${s.kind}`)}
+        </span>
         {s.kind === "note" ? (
           <span className="whitespace-pre-wrap">{s.text}</span>
         ) : s.device_id && (s.kind !== "install" || s.done_at) ? (

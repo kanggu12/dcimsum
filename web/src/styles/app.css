@@ -2679,7 +2679,8 @@
   /* What a row is of (Name, Bits.tsx). The column asks for all of the name and can do with little of it: the table
      gives it what the others leave, and a short name stands as in any other column. The least it is cut to is the
      cell's, more where something stands beside the name. */
-  .table td:has(> .name) {
+  .table td:has(> .name),
+  .table td:has(> .signed) {
     min-width: 116px;
   }
   .table td:has(> .name > .name-by) {
@@ -2692,6 +2693,13 @@
     grid-auto-columns: max-content;
     align-items: center;
     column-gap: 8px;
+  }
+  /* A picture of what it is stands before it. */
+  .signed {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    column-gap: 10px;
   }
   .name-of {
     overflow: hidden;
@@ -2713,7 +2721,8 @@
     .table td:has(> .name > .name-by) {
       min-width: 104px;
     }
-    .table td > .name:only-child {
+    .table td > .name:only-child,
+    .table td > .signed > .name {
       padding-block: 8px;
     }
     .name-of {
@@ -2727,6 +2736,62 @@
      read as one, beside gaps five times as wide. What stands in the middle of its column has it already. */
   .table :is(th, td).num + :is(th, td):not(.num, .text-center) {
     padding-left: 24px;
+  }
+  /* The steps of a work order: stops on one line, that is broken off over the first and under the last. */
+  .table td.rail {
+    position: relative;
+    padding-block: 8px;
+    border-bottom-color: transparent;
+  }
+  .rail::before,
+  .rail::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--edge, 10px) + 11px);
+    width: 1px;
+    background: var(--line-2);
+  }
+  .rail::before {
+    top: 0;
+    height: 8px;
+  }
+  .rail::after {
+    top: 30px;
+    bottom: -1px;
+  }
+  tr:first-child > .rail::before,
+  tr:last-child > .rail::after {
+    display: none;
+  }
+  .rail-stop {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--line-2);
+    border-radius: 2px;
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1;
+  }
+  .rail-next {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .rail-done {
+    border-color: var(--ok-dot);
+    color: var(--ok);
+  }
+  /* What the rows under it have in common: a day, a room. */
+  .table .row-group > th {
+    position: static;
+    color: var(--ink);
+    font-size: 13px;
+    border-bottom-color: var(--line-soft);
+  }
+  .table tbody tr.row-group:hover {
+    background: none;
   }
   .table tbody tr {
     transition: background 160ms;
@@ -3326,6 +3391,35 @@ html[data-calm] .logo-lid {
   animation: none !important;
 }
 
+/* The picture of an empty list: its blue piece is set down as the picture comes, from the side it
+   stands to. Once, and not where motion is off. */
+.art-ice {
+  animation: art-top 560ms var(--glide) 120ms backwards;
+}
+.art-left {
+  animation-name: art-left;
+}
+.art-right {
+  animation-name: art-right;
+}
+@keyframes art-top {
+  from {
+    transform: translateY(-9px);
+    opacity: 0;
+  }
+}
+@keyframes art-left {
+  from {
+    transform: translateX(-9px);
+    opacity: 0;
+  }
+}
+@keyframes art-right {
+  from {
+    transform: translateX(9px);
+    opacity: 0;
+  }
+}
 /* The plan on paper: a sheet with the picture alone, whole on one page. On a screen it is not
    there to be seen. */
 [data-print] {

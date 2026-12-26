@@ -98,6 +98,7 @@ export function Definitions({ me, list, adding, given, device, onAdd, onAdded, o
           </table>
           {list.data && items.length === 0 && (
             <Empty
+              of="file"
               title={
                 <span className="flex flex-col items-center gap-1.5">
                   <span className="text-ink">{t("defs.none")}</span>

@@ -172,7 +172,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
             {waiting ? (
               <Waiting />
             ) : cables.length === 0 ? (
-              <Empty title={kind ? t("cables.none_match") : device ? t("cables.map.none_device") : t("cables.map.none_room")} />
+              <Empty of={kind ? "search" : "cables"} title={kind ? t("cables.none_match") : device ? t("cables.map.none_device") : t("cables.map.none_room")} />
             ) : (
               width > 0 && (
                 <div className={`${arrive} ${map.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>

@@ -43,6 +43,7 @@ export function NetBoxes() {
       ) : list.data && items.length === 0 ? (
         <div className={`panel ${arrive}`}>
           <Empty
+            of="file"
             title={
               <span className="flex flex-col items-center gap-1.5">
                 <span className="text-ink">{t("netbox.none")}</span>

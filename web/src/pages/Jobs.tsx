@@ -25,6 +25,9 @@ import { idOf, notThere } from "../lib/route";
 import { sourceNames, wayOf, ways } from "../lib/ways";
 import { PowerResults } from "./jobs/PowerResults";
 import { FixLink, Outcome, Pairs, Section, toldInWords, useErrorText } from "./device/parts";
+import { ClockTime, DayRow } from "../components/DayRow";
+import { Sign } from "../components/Signs";
+import { byDays } from "../lib/bydays";
 
 export default function Jobs({ me }: { me: S["Me"] }) {
   const { id } = useParams();
@@ -89,6 +92,7 @@ function JobList({ me }: { me: S["Me"] }) {
   // log pages; events about jobs fetch the list again, so progress moves without a reload.
   const jobs = useInfiniteQuery(ask.jobs());
   const items = useMemo(() => jobs.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [], [jobs.data]);
+  const days = useMemo(() => byDays(items, (j) => j.created_at, ctx.tz), [items, ctx.tz]);
   const running = items.filter((j) => !jobEnded(j.state)).length;
   // Devices held back for an admin to confirm their connection are counted in a column of their
   // own, there only when some job has any.
@@ -156,14 +160,22 @@ function JobList({ me }: { me: S["Me"] }) {
                   {/* The whole row opens the job; the link in it is the way there by keyboard. A
                       press on the link is the link's alone: the row went there too, and Back
                       then had two entries to go through. */}
-                  {items.map((j) => (
+                  {days.map((d) => (
+                    <Fragment key={d.day}>
+                      <DayRow day={d.day} cols={12} />
+                      {d.items.map((j) => (
                     <tr key={j.id} data-row={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
                       {/* The words of these two go on a second line before Stop goes past the side. */}
                       <td className="py-[7px] whitespace-normal max-sm:wrap-anywhere">
-                        <Link to={`/jobs/${j.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
-                          {title(j)}
-                        </Link>
-                        <span className="mono ml-2 text-ink-3">#{j.id}</span>
+                        <span className="signed">
+                          <Sign of="job" kind={j.kind} />
+                          <span>
+                            <Link to={`/jobs/${j.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                              {title(j)}
+                            </Link>
+                            <span className="mono ml-2 text-ink-3">#{j.id}</span>
+                          </span>
+                        </span>
                       </td>
                       {/* 10 px above and below the two lines on a phone, where the row grew to hold them. */}
                       <td className="py-[7px] whitespace-normal max-sm:py-2.5">
@@ -178,8 +190,12 @@ function JobList({ me }: { me: S["Me"] }) {
                       <td className={`num hidden tabular-nums sm:table-cell ${realFailed(j) > 0 ? "text-bad" : "text-ink-3"}`}>{realFailed(j)}</td>
                       {anyHeld && <td className={`num hidden tabular-nums xl:table-cell ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
                       <td className="hidden text-ink-2 lg:table-cell">{j.actor ? <By of={j.actor} /> : t("jobs.by_server")}</td>
-                      <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.started_at || j.created_at)}</td>
-                      <td className="hidden tabular-nums xl:table-cell">{formatTime(ctx, j.finished_at)}</td>
+                      <td className="hidden lg:table-cell">
+                        <ClockTime at={j.started_at || j.created_at} day={d.day} />
+                      </td>
+                      <td className="hidden xl:table-cell">
+                        <ClockTime at={j.finished_at} day={d.day} />
+                      </td>
                       <td className="num hidden tabular-nums md:table-cell">{took(locale, j)}</td>
                       {operator && (
                         <td className="hidden text-right sm:table-cell">
@@ -197,6 +213,8 @@ function JobList({ me }: { me: S["Me"] }) {
                         </td>
                       )}
                     </tr>
+                      ))}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -211,6 +229,7 @@ function JobList({ me }: { me: S["Me"] }) {
           )}
           {jobs.data && items.length === 0 && (
             <Empty
+              of="log"
               title={t("jobs.none")}
               action={
                 operator ? (

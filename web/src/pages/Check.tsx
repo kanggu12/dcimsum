@@ -68,7 +68,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
 // NoCheck says that a check is not there, with the way to the racks.
 function NoCheck() {
   const { t } = useT();
-  return <Empty title={t("check.gone")} action={<Link to="/racks" className="btn">{t("check.to_racks")}</Link>} />;
+  return <Empty of="gone" title={t("check.gone")} action={<Link to="/racks" className="btn">{t("check.to_racks")}</Link>} />;
 }
 
 function Check({ id, me }: { id: number; me: S["Me"] }) {

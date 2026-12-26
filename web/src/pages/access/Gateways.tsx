@@ -128,6 +128,7 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
           </table>
           {list.data && items.length === 0 && (
             <Empty
+              of="way"
               title={
                 <span className="flex flex-col items-center gap-1.5">
                   <span className="text-ink">{t("gateways.none")}</span>

@@ -75,7 +75,7 @@ export default function Monitor({ me }: { me: S["Me"] }) {
       ) : (
         <div className={arrive}>
           {items.length === 0 ? (
-            <div className="panel">{room ? <Empty title={t(`monitor.none.${side}.room`)} /> : overview.data && <NothingYet me={me} devices={overview.data.devices} words={t(`monitor.none.${side}`)} />}</div>
+            <div className="panel">{room ? <Empty of="readings" title={t(`monitor.none.${side}.room`)} /> : overview.data && <NothingYet me={me} devices={overview.data.devices} words={t(`monitor.none.${side}`)} />}</div>
           ) : side === "bmc" ? (
             <Bmcs rows={bmcs.data!.items} room={room} />
           ) : (

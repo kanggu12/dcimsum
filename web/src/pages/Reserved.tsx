@@ -228,6 +228,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
             </table>
             {all && rows.length === 0 && (
               <Empty
+                of={filtered ? "search" : "racks"}
                 title={filtered ? t("reserved.none_match") : t(noneFor(me, "reserved.none"))}
                 action={
                   filtered ? (

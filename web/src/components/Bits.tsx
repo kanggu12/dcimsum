@@ -1,6 +1,6 @@
 // Small parts shared by the pages: status lights, the page head, the pager, error notes.
 import { withCode } from "./Code";
-import { Logo } from "./Logo";
+import { Art, type Subject } from "./Art";
 import { ChevronRight, Power } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router";
@@ -144,14 +144,23 @@ export function Under({ to, of, waiting, children }: { to: string; of: string; w
 // Name is what a row of a list is of: whole while the table has the room, and cut before it pushes the columns beside it
 // out of the pane, with all of it in its title. On a phone it goes on once under itself. beside is what stands by it and is
 // never cut, as its tags.
-export function Name({ children, title, beside, className = "" }: { children: ReactNode; title?: string; beside?: ReactNode; className?: string }) {
-  return (
+export function Name({ children, title, beside, sign, className = "" }: { children: ReactNode; title?: string; beside?: ReactNode; sign?: ReactNode; className?: string }) {
+  const name = (
     <span className="name">
       <span className={`name-of ${className}`} title={title}>
         {children}
       </span>
       {beside && <span className="name-by">{beside}</span>}
     </span>
+  );
+  // sign is a small picture before it, on the middle of its line.
+  return sign ? (
+    <span className="signed">
+      {sign}
+      {name}
+    </span>
+  ) : (
+    name
   );
 }
 
@@ -344,17 +353,16 @@ export function ProblemLine({ error }: { error: unknown }) {
   );
 }
 
-// Empty is what a list shows with nothing in it: what to do next, not a lesson.
-// Set in the middle: the words' capitals as far from the top as the foot of what is lowest
+// Empty is what a list shows with nothing in it: a picture of what it is about (Art.tsx) and what to
+// do next, not a lesson. Set in the middle: the words' capitals as far from the top as the foot of what is lowest
 // (the button, or the words' baseline) is from the bottom. A line of words has 5 px over its
 // capitals, so the top is 5 px less.
-export function Empty({ title, action }: { title: ReactNode; action?: ReactNode }) {
+export function Empty({ of, title, action }: { of: Subject; title: ReactNode; action?: ReactNode }) {
   return (
     // The mark's box is its top edge; the words' or the button's foot the bottom: 64 px each.
     <div className={`arrive flex flex-col items-center gap-3 px-6 pt-16 text-center ${action ? "pb-16" : "pb-[59px]"}`}>
-      {/* An empty steamer: nothing in it yet. */}
-      <span className="opacity-60">
-        <Logo size={40} />
+      <span className="mb-1 text-ink-2">
+        <Art of={of} />
       </span>
       <div className="text-ink-2">{title}</div>
       {action}

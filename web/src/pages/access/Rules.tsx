@@ -16,6 +16,7 @@ import { useT } from "../../i18n";
 import { kindsFor, purposes, type Purpose } from "../../lib/creds";
 import { type ListQ } from "./Credentials";
 import { RulePreview } from "./RulePreview";
+import { Sign } from "../../components/Signs";
 
 const matches = ["all", "role", "tag", "room", "name_glob", "cidr"] as const;
 type Rule = S["CredentialRule"];
@@ -106,7 +107,12 @@ export function Rules({
                   tabIndex={admin ? 0 : undefined}
                   onKeyDown={admin ? (e) => e.key === "Enter" && setEditing(r) : undefined}
                 >
-                  <td className="text-ink-2">{t(`access.purpose.${r.purpose}`)}</td>
+                  <td className="text-ink-2">
+                    <span className="inline-flex items-center gap-2.5">
+                      <Sign of="purpose" kind={r.purpose} />
+                      {t(`access.purpose.${r.purpose}`)}
+                    </span>
+                  </td>
                   <td className="num">{order.get(r.id)}</td>
                   <td className="max-sm:py-1.5">
                     <Applies rule={r} names={names} />
@@ -122,6 +128,7 @@ export function Rules({
           </table>
           {list.data && items.length === 0 && (
             <Empty
+              of="way"
               title={
                 <span className="flex flex-col items-center gap-1.5">
                   <span className="text-ink">{t("access.rules.none")}</span>

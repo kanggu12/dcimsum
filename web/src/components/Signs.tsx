@@ -1,0 +1,93 @@
+// The small pictures that say what kind of thing a row or a pane is of, in the tone of the words that stand back: a list
+// is looked through by shape before its words are read. The kinds of devices have theirs in KindIcon.tsx.
+import {
+  Archive,
+  ArrowDownToLine,
+  ArrowRightLeft,
+  ArrowUpFromLine,
+  Ban,
+  BellRing,
+  Cable,
+  Check,
+  ClipboardList,
+  Dot,
+  Download,
+  EthernetPort,
+  FileDown,
+  Gauge,
+  Hourglass,
+  KeyRound,
+  LogIn,
+  LogOut,
+  Mail,
+  MessageSquare,
+  Monitor,
+  Network,
+  Pencil,
+  Play,
+  Plug,
+  Plus,
+  Power,
+  Radar,
+  RectangleEllipsis,
+  RefreshCw,
+  ServerCog,
+  SquareTerminal,
+  StickyNote,
+  Tag,
+  Ticket,
+  Trash2,
+  Undo2,
+  Unplug,
+  UserRound,
+  Users,
+  Warehouse,
+  Webhook,
+  type LucideIcon,
+} from "lucide-react";
+
+const signs = {
+  // What a credential is: a key, words to type, and whose they are.
+  credential: { ssh_key: KeyRound, ssh_password: RectangleEllipsis, bmc: ServerCog, snmp_v2c: EthernetPort, snmp_v3: EthernetPort },
+  // What a rule is for: the way in it chooses a credential of.
+  purpose: { ssh: SquareTerminal, bmc: ServerCog, snmp: EthernetPort, snmp_write: Plug },
+  job: { collect: RefreshCw, power: Power, put_back: Undo2, scan: Radar, netbox: Network },
+  work: { install: ArrowDownToLine, move: ArrowRightLeft, remove: ArrowUpFromLine, other: ClipboardList },
+  step: { install: ArrowDownToLine, move: ArrowRightLeft, remove: ArrowUpFromLine, connect: Cable, disconnect: Unplug, note: StickyNote },
+  settings: { install: Warehouse, collect: RefreshCw, power: Power, console: SquareTerminal, access: KeyRound, auth: UserRound, backup: Archive, retention: Hourglass, health: Gauge, import: FileDown, servers: ServerCog },
+  channel: { email: Mail, webhook: Webhook, ntfy: BellRing, pagerduty: BellRing, jira: Ticket, servicenow: Ticket },
+} satisfies Record<string, Record<string, LucideIcon>>;
+
+const fallback: Record<keyof typeof signs, LucideIcon> = { credential: KeyRound, purpose: KeyRound, job: RefreshCw, work: ClipboardList, step: Dot, settings: Tag, channel: MessageSquare };
+
+export function Sign({ of, kind, size = 14, className = "" }: { of: keyof typeof signs; kind: string; size?: number; className?: string }) {
+  const Icon = (signs[of] as Record<string, LucideIcon>)[kind] ?? fallback[of];
+  return <Icon size={size} aria-hidden="true" className={`flex-none text-ink-3 ${className}`} />;
+}
+
+// What was done, for the audit log. What takes something away is the one that stands out among them, by its shape.
+const deeds: [RegExp, LucideIcon][] = [
+  [/^(create|token|setup|found|put)$/, Plus],
+  [/^(delete|revoke|forget_secrets)$/, Trash2],
+  [/^login$/, LogIn],
+  [/^logout$/, LogOut],
+  [/^(password|credential)$/, KeyRound],
+  [/^(move|readdress|layout|order)$/, ArrowRightLeft],
+  [/^power_/, Power],
+  [/^circuit$/, Plug],
+  [/^console_/, SquareTerminal],
+  [/^kvm_/, Monitor],
+  [/^(run|start|try|test|snmp_try|snmp_walk)$/, Play],
+  [/^download$/, Download],
+  [/^(done|acknowledge|accept|drift_accept|reach_confirm|settle)$/, Check],
+  [/^(undo|restore|unacknowledge|unmark|resend)$/, Undo2],
+  [/^(cancel|end)$/, Ban],
+  [/^connect$/, Cable],
+  [/^ticket$/, Ticket],
+  [/^match$/, Users],
+];
+
+export function DeedSign({ action }: { action: string }) {
+  const Icon = deeds.find(([re]) => re.test(action))?.[1] ?? Pencil;
+  return <Icon size={14} aria-hidden="true" className="flex-none text-ink-3" />;
+}

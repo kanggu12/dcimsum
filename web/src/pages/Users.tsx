@@ -21,6 +21,7 @@ import { useT } from "../i18n";
 import { useListQuery } from "../lib/listquery";
 import { useProviders } from "./users/ProviderForm";
 import { Providers } from "./users/Providers";
+import { Plate } from "../components/People";
 
 const roles = ["viewer", "operator", "admin"] as const;
 
@@ -78,6 +79,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                   <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
                     <td>
                       <Name
+                        sign={<Plate name={u.display_name || u.username} role={u.role ?? "viewer"} off={u.disabled} />}
                         title={[u.display_name, u.username].filter(Boolean).join("\n")}
                         beside={
                           (u.id === me.user.id || u.provider_id || u.disabled) && (
@@ -115,7 +117,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                 ))}
               </tbody>
             </table>
-            {list.data && items.length === 0 && <Empty title={t(all.length ? "users.none_match" : "users.none")} />}
+            {list.data && items.length === 0 && <Empty of={all.length ? "search" : "people"} title={t(all.length ? "users.none_match" : "users.none")} />}
           </ListBox>
         </div>
       </>

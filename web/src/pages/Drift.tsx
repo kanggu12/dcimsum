@@ -26,6 +26,7 @@ import { isData } from "../lib/facts";
 import { offsetOf, pastEnd } from "../lib/route";
 import { Checks } from "./drift/Checks";
 import { DriftTabs, Duplicates, Outliers } from "./drift/Fleet";
+import { Differs } from "../components/Differs";
 
 type Kind = (typeof driftKinds)[number];
 // Devices a page shows; a device's differences are never split over two pages.
@@ -229,6 +230,7 @@ function Records({ me }: { me: S["Me"] }) {
             <NothingYet me={me} devices={overview.data!.devices} words={t("overview.nothing_seen")} />
           ) : drift.data && page.length === 0 ? (
             <Empty
+              of={filtered ? "search" : "same"}
               title={
                 filtered ? (
                   t("drift.none_match")
@@ -397,7 +399,7 @@ function Records({ me }: { me: S["Me"] }) {
                                   {x.recorded || <span className="text-ink-3">{t("drift.nothing_recorded")}</span>}
                                 </td>
                                 <td className={`!h-auto max-w-[420px] pt-0.5 pb-[7px] align-top !whitespace-normal break-words text-warn sm:pt-2 ${isData(x.observed) || x.observed.includes(",") ? "mono" : ""}`}>
-                                  {x.observed}
+                                  <Differs seen={x.observed} recorded={x.recorded} />
                                 </td>
                                 <td className="!h-auto hidden pt-2 pb-[7px] align-top text-ink-3 md:table-cell" title={formatTime(ctx, x.since, "long")}>
                                   <Ago at={x.since} />

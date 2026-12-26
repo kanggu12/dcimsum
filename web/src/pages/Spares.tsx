@@ -81,7 +81,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
     }
     return out;
   }, [items]);
-  const cols = operator ? 7 : 6;
+  const cols = operator ? 8 : 7;
 
   return (
     <>
@@ -142,17 +142,18 @@ export default function Spares({ me }: { me: S["Me"] }) {
                   <th className="hidden md:table-cell">{t("spares.col.number")}</th>
                   <th className="num">{t("spares.col.kept")}</th>
                   <th className="num hidden sm:table-cell">{t("spares.col.fewest")}</th>
+                  <th className="hidden xl:table-cell" aria-hidden="true" />
                   <th className="hidden lg:table-cell">{t("spares.col.where")}</th>
                   {operator && <th className="w-[1%]" aria-label={t("spares.col.move")} />}
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-                {!list.data && <SkeletonRows rows={6} cols={["", "hidden md:table-cell", "hidden md:table-cell", "num", "num hidden sm:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
+                {!list.data && <SkeletonRows rows={6} cols={["", "hidden md:table-cell", "hidden md:table-cell", "num", "num hidden sm:table-cell", { cls: "hidden xl:table-cell", w: 129 }, "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {byRoom.map((g) => (
                   <Fragment key={`${g.site}/${g.room}`}>
                     {/* Each room a band of its own over its parts, with its site where rooms share names. */}
-                    <tr className="bg-[var(--hover)]">
-                      <th colSpan={cols} className="text-left font-[550]">
+                    <tr className="row-group">
+                      <th colSpan={cols} scope="rowgroup">
                         {g.room}
                         {manyRooms && <span className="ml-2 font-normal text-ink-3">{g.site}</span>}
                       </th>
@@ -194,6 +195,9 @@ export default function Spares({ me }: { me: S["Me"] }) {
                           {p.low && <span className="block text-xs text-warn sm:hidden">{t("spares.low", { n: p.minimum ?? 0 })}</span>}
                         </td>
                         <td className="num hidden text-ink-2 sm:table-cell">{p.minimum || <span className="text-ink-3">-</span>}</td>
+                        <td className="hidden xl:table-cell">
+                          <Stock n={p.quantity} least={p.minimum ?? 0} />
+                        </td>
                         <td className="hidden break-words text-ink-2 lg:table-cell">{p.location}</td>
                         {operator && !may && <td />}
                         {may && (
@@ -218,6 +222,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && (
               <Empty
+                of={filtered ? "search" : "spares"}
                 title={filtered ? t("spares.none_match") : t(noneFor(me, "spares.none"))}
                 action={
                   // A list the filters left empty is cleared from here, as the other lists are.
@@ -442,5 +447,23 @@ function MoveDialog({ spare, way, onClose }: { spare: Spare; way: "take" | "put"
         </Field>
       </div>
     </Dialog>
+  );
+}
+
+// Stock is the tray that a part is kept in: a slot for each that is there, and an empty one in amber for each that is missing
+// to the fewest there should be. Where there are more than fit, a slot stands for several.
+const SLOTS = 12;
+function Stock({ n, least }: { n: number; least: number }) {
+  const step = Math.max(1, Math.ceil(Math.max(n, least) / SLOTS));
+  const [have, want] = [Math.ceil(n / step), Math.ceil(least / step)];
+  return (
+    <span data-drawing aria-hidden="true" className="flex w-[129px] gap-[3px]">
+      {Array.from({ length: SLOTS }, (_, i) => (
+        <span
+          key={i}
+          className={`h-3 w-2 flex-none ${i < have ? "bg-ink-3" : i < want ? "border border-[var(--warn-dot)]" : "bg-[var(--track)]"}`}
+        />
+      ))}
+    </span>
   );
 }

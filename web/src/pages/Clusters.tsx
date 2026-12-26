@@ -68,6 +68,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
       ) : list.data && items.length === 0 ? (
         <div className="panel">
           <Empty
+            of="clusters"
             title={
               <span className="flex flex-col items-center gap-1.5">
                 <span className="text-ink">{t(noneFor(me, "clusters.none"))}</span>

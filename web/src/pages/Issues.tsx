@@ -325,6 +325,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
               <NothingYet me={me} devices={overview.data.devices} words={t("issues.nothing_seen")} />
             ) : list.data && items.length === 0 && past === null && (filtered || !overview.isPending) && (
               <Empty
+                of={filtered ? "search" : "calm"}
                 title={filtered ? t("issues.none_match") : t("issues.none")}
                 action={
                   filtered ? (

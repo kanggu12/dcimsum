@@ -21,6 +21,7 @@ import { inOrder } from "../../lib/text";
 import { rackTrouble } from "../plan/paint";
 import { TeamForm } from "./TeamForm";
 import { UsageOf } from "./Usage";
+import { Plate } from "../../components/People";
 
 export function TeamPage({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
@@ -88,7 +89,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
           )
         }
       />
-      {x && !theirs && <Empty title={t("teams.not_yours")} />}
+      {x && !theirs && <Empty of="people" title={t("teams.not_yours")} />}
       {x && theirs && (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr]">
           <Trend id={id} />
@@ -132,6 +133,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               ) : (
                 racks.data && (
                   <Empty
+                    of="racks"
                     title={t("teams.racks.none")}
                     action={
                       admin && (
@@ -165,6 +167,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               <ul className="flex flex-col">
                 {x.members.map((m) => (
                   <li key={m.user_id} className="flex min-h-9 items-center gap-3 border-b border-line-soft last:border-b-0">
+                    <Plate name={m.display_name || m.username} role={m.role} />
                     <span className="min-w-0 flex-1 truncate">
                       {m.display_name || m.username}
                       {m.display_name && <span className="mono ml-2 text-ink-3">{m.username}</span>}

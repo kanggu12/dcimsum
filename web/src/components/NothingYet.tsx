@@ -13,6 +13,7 @@ export function NothingYet({ me, devices, words }: { me: S["Me"]; devices: numbe
   if (devices === 0)
     return (
       <Empty
+        of="devices"
         title={t(noneFor(me, "devices.none"))}
         action={
           <Link to="/devices" className="btn">
@@ -23,6 +24,7 @@ export function NothingYet({ me, devices, words }: { me: S["Me"]; devices: numbe
     );
   return (
     <Empty
+      of="readings"
       title={words}
       action={
         // The access pages are an admin's to change.

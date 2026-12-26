@@ -265,7 +265,7 @@ export default function Labels() {
             </p>
           )}
           {count === 0 ? (
-            <Empty title={t("labels.empty")} />
+            <Empty of="labels" title={t("labels.empty")} />
           ) : sheet.error && !sheet.data ? (
             <ErrorNote error={sheet.error} retry={() => sheet.refetch()} />
           ) : !sheet.data && sized ? (

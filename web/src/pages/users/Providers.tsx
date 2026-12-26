@@ -93,6 +93,7 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
           </table>
           {list.data && items.length === 0 && (
             <Empty
+              of="people"
               title={t("idp.none")}
               action={
                 <button className="btn btn-primary" onClick={onAdd}>

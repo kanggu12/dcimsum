@@ -106,6 +106,7 @@ function List({ me }: { me: S["Me"] }) {
               </table>
               {list.data && items.length === 0 && (
                 <Empty
+                  of="people"
                   title={t(admin ? "teams.empty" : narrow(me) ? "teams.empty.mine" : "teams.empty.none")}
                   action={
                     admin && (

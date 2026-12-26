@@ -9,7 +9,7 @@ import { ask, sizes } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Pager } from "../components/Pager";
-import { CableForm, CableStatus, WireKind, cableKinds, type CableKind } from "../components/CableForm";
+import { CableForm, CableStatus, Run, WireKind, cableKinds, type CableKind } from "../components/CableForm";
 import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
 import { Combo, Toggle } from "../components/Fields";
@@ -165,8 +165,10 @@ function CableList({ me }: { me: S["Me"] }) {
               <thead>
                 <tr>
                   {/* One end is not half a large window from the other. */}
-                  <th className="min-[1900px]:w-[24%] min-[2800px]:w-[18%]">{t("cables.col.a")}</th>
-                  <th className="min-[1900px]:w-[24%] min-[2800px]:w-[18%]">{t("cables.col.b")}</th>
+                  <th className="min-[1900px]:w-[20%] min-[2800px]:w-[14%]">{t("cables.col.a")}</th>
+                  {/* The cable itself, from the one to the other. */}
+                  <th className="hidden w-[1%] md:table-cell" aria-hidden="true" />
+                  <th className="min-[1900px]:w-[22%] min-[2800px]:w-[16%]">{t("cables.col.b")}</th>
                   <th className="hidden md:table-cell">{t("cables.col.kind")}</th>
                   <th className="num hidden lg:table-cell">{t("cables.col.length")}</th>
                   <th className="hidden lg:table-cell">{t("cables.col.color")}</th>
@@ -177,7 +179,7 @@ function CableList({ me }: { me: S["Me"] }) {
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile. */}
-                {!list.data && <SkeletonRows rows={12} cols={["", "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
+                {!list.data && <SkeletonRows rows={12} cols={["", { cls: "hidden md:table-cell", w: 72 }, "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
                 {items.map((c) => (
                   <tr
                     key={c.id}
@@ -191,6 +193,9 @@ function CableList({ me }: { me: S["Me"] }) {
                     <td>
                       <End end={c.a} differs={differs.get(`${c.a.device_id}|${c.a.port}`)} />
                     </td>
+                    <td className="hidden md:table-cell">
+                      <Run kind={c.kind ?? "other"} status={c.status} open={!c.b && !c.elsewhere} />
+                    </td>
                     <td>
                       {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t(c.elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>}
                       {/* On a phone the state goes under the second end, and the way stays in sight. */}
@@ -198,7 +203,7 @@ function CableList({ me }: { me: S["Me"] }) {
                         <CableStatus status={c.status} />
                       </span>
                     </td>
-                    <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind ?? "other"} /></td>
+                    <td className="hidden text-ink-2 md:table-cell">{t(`cables.kind.${c.kind ?? "other"}`)}</td>
                     <td className="num hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
                     <td className="hidden lg:table-cell">{c.color && <Swatch color={c.color} />}</td>
                     <td className="mono hidden max-w-[220px] truncate md:table-cell">{c.label}</td>
@@ -215,6 +220,7 @@ function CableList({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && past === null && (
               <Empty
+                of={filtered ? "search" : "cables"}
                 title={filtered ? t("cables.none_match") : t(noneFor(me, "cables.none"))}
                 action={
                   !filtered && operator ? (

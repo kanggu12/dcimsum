@@ -16,6 +16,7 @@ import { Combo, Field, Toggle } from "../components/Fields";
 import { LimitsSheet, useLimits, type LimitsOf } from "../components/Limits";
 import { useToast } from "../components/Layer";
 import { formatTime, useT, type Vars } from "../i18n";
+import { Sign } from "../components/Signs";
 
 type Item = S["SettingValue"];
 // The groups in the order a person thinks of them; a group the server adds later comes after.
@@ -129,7 +130,8 @@ function Tiles() {
     lines: items.length + (g === "backup" || g === "retention" ? 1 : 0),
     tile: (
       <Link to={`/settings/${g}`} className="panel group flex flex-1 flex-col px-4 pt-5 pb-[15px] sm:px-5 transition-colors duration-150 hover:border-[var(--line-2)]">
-        <div className="mb-3 flex items-center gap-3">
+        <div className="mb-3 flex items-center gap-2.5">
+          <Sign of="settings" kind={g} size={16} className="transition-colors duration-150 group-hover:text-ink" />
           <h2 className="flex-1">{word(`settings.group.${g}`, g)}</h2>
           <span className="btn btn-sm">{t("action.edit")}</span>
         </div>
@@ -163,8 +165,9 @@ function Tiles() {
       {/* Tiles have 20 px all round: the Edit button at the top, the last line's baseline at the foot. */}
       <div className={arrive}>
         <TileColumns tiles={tiles} />
-        <Link to="/import" className="panel mt-4 flex flex-col px-4 pt-5 pb-[15px] sm:px-5 transition-colors duration-150 hover:border-[var(--line-2)]">
-          <div className="mb-3 flex items-center gap-3">
+        <Link to="/import" className="panel group mt-4 flex flex-col px-4 pt-5 pb-[15px] sm:px-5 transition-colors duration-150 hover:border-[var(--line-2)]">
+          <div className="mb-3 flex items-center gap-2.5">
+            <Sign of="settings" kind="import" size={16} className="transition-colors duration-150 group-hover:text-ink" />
             <h2 className="flex-1">{t("settings.group.import")}</h2>
             <span className="btn btn-sm">{t("settings.import.open")}</span>
           </div>
