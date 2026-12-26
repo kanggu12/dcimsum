@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -273,6 +274,14 @@ func TestWhatWaitsLooksAgain(t *testing.T) {
 		e := newEnv(t)
 		dev := e.sshDevice(nil)
 		k := runKey{dev, SourceSSH}
+		// Turned off while a run waits, which reads it.
+		var stopped atomic.Bool
+		e.m.setting = func(key string, def int) int {
+			if key == SettingEnabled && stopped.Load() {
+				return 0
+			}
+			return def
+		}
 		// The first of its turns, at the start of the schedule: long enough to be read by hand meanwhile.
 		e.m.tick, e.m.apart = time.Minute, 0
 		e.m.launch(e.ctx, dev, SourceSSH, Status, 5*time.Minute, e.m.now())
@@ -284,7 +293,7 @@ func TestWhatWaitsLooksAgain(t *testing.T) {
 		n := len(e.ssh.calls())
 		e.m.launch(e.ctx, dev, SourceSSH, Status, 5*time.Minute, e.m.now())
 		if off {
-			e.set[SettingEnabled] = 0
+			stopped.Store(true)
 		} else {
 			time.Sleep(5 * time.Millisecond)
 			e.m.collectOne(e.ctx, dev, SourceSSH, Status, nil, true, true)
