@@ -14,6 +14,7 @@ import { can } from "../components/Header";
 import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
 import { useOrderWords } from "../components/PowerWords";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { formatTime, useT } from "../i18n";
 import { duration, humanize, isData, lookup } from "../lib/facts";
 import { shownOf } from "../lib/pages";
@@ -114,10 +115,10 @@ function JobList({ me }: { me: S["Me"] }) {
       {jobs.error && !jobs.data ? (
         <ErrorNote error={jobs.error} retry={() => jobs.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           {/* The table while the jobs come too, its rows blocks, so the panel has its shape. */}
           {(items.length > 0 || !jobs.data) && (
-            <div className="overflow-x-auto">
+            <ListBox>
               <table className="table">
                 <thead>
                   <tr>
@@ -194,14 +195,14 @@ function JobList({ me }: { me: S["Me"] }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ListBox>
           )}
           {jobs.hasNextPage && (
-            <div className="flex justify-center border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot middle>
               <button className="btn" disabled={jobs.isFetchingNextPage} onClick={() => jobs.fetchNextPage()}>
                 {jobs.isFetchingNextPage ? t("loading") : t("jobs.older")}
               </button>
-            </div>
+            </ListFoot>
           )}
           {jobs.data && items.length === 0 && (
             <Empty
@@ -433,7 +434,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
             ) : runs.data && runItems.length === 0 ? (
               <p className="text-ink-2">{failedOnly ? t("job.no_failed") : t("job.no_runs")}</p>
             ) : (
-              <div className="-mx-2.5 overflow-x-auto">
+              <ListBox of="" className="-mx-2.5">
                 <table className="table">
                   <thead>
                     <tr>
@@ -501,7 +502,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ListBox>
             )}
           </Section>
         )}
@@ -563,7 +564,7 @@ function Summary({ value, named }: { value: Record<string, unknown>; named: (k: 
         return (
           <div key={k}>
             <h3 className="mb-2 font-semibold">{humanize(k)}</h3>
-            <div className="-mx-2.5 overflow-x-auto">
+            <ListBox of="" className="-mx-2.5">
               <table className="table">
                 <thead>
                   <tr>
@@ -582,7 +583,7 @@ function Summary({ value, named }: { value: Record<string, unknown>; named: (k: 
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ListBox>
           </div>
         );
       })}

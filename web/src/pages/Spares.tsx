@@ -142,7 +142,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>

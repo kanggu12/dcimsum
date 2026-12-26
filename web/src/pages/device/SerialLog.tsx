@@ -1,6 +1,6 @@
-// What the serial port of a machine printed, for one that is set to have it kept: the last of it at the foot
-// as in a terminal, with the time of each line beside it, what came before it on request, and a search
-// through all that is kept. It says how the keeping goes, and turns it on and off.
+// What the serial port of a machine printed, for one that is set to have it kept: the last lines of it, with the time of
+// each beside it, what came before them on request, and a search through all that is kept. It says how the keeping goes,
+// and turns it on and off.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +15,9 @@ import { formatTime, useT } from "../../i18n";
 import { base } from "../../lib/base";
 import { bytes } from "../../lib/format";
 import { Section, useDevice } from "./parts";
+
+// How many lines are there at first.
+const LAST = 23;
 
 export function SerialLog() {
   const ctx = useT();
@@ -54,29 +57,30 @@ export function SerialLog() {
     const all = [...(log.data?.pages ?? [])].reverse().flatMap((p) => p.lines);
     return all.slice(Math.max(0, all.findIndex((l) => l.text)));
   }, [log.data]);
+  // The end of it, which is what is looked at; what was printed before that comes with a press, and more of it with each.
+  const [whole, setWhole] = useState(false);
+  const cut = !whole && !find && lines.length > LAST + 3;
+  const shown = useMemo(() => (cut ? lines.slice(-LAST) : lines), [lines, cut]);
   const times = useMemo(() => {
     const out: { from: number; at: string; lines: typeof lines }[] = [];
-    for (const [i, l] of lines.entries()) {
+    for (const [i, l] of shown.entries()) {
       const at = formatTime(ctx, l.at);
       if (out.at(-1)?.at !== at) out.push({ from: i, at, lines: [] });
       out.at(-1)!.lines.push(l);
     }
     return out;
-  }, [lines, ctx.locale, ctx.tz]);
-  // At the foot it stays there when more is printed; with more put before it what one reads stays where it is.
+  }, [shown, ctx.locale, ctx.tz]);
+  // With more put before it, what one reads stays where it is in the window.
   const box = useRef<HTMLDivElement>(null);
-  const foot = useRef(true);
   const high = useRef(0);
-  const pages = log.data?.pages.length ?? 0;
-  const had = useRef(pages);
+  const before = `${whole} ${log.data?.pages.length ?? 0}`;
+  const had = useRef(before);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
-    if (pages > had.current) el.scrollTop += el.scrollHeight - high.current;
-    else if (foot.current) el.scrollTop = el.scrollHeight;
-    had.current = pages;
-    high.current = el.scrollHeight;
-  }, [lines, pages]);
+    if (el && high.current && had.current !== before && !find) window.scrollBy(0, el.offsetHeight - high.current);
+    had.current = before;
+    high.current = el?.offsetHeight ?? 0;
+  }, [shown, before, find]);
 
   const record = first?.record;
   const state = !d.serial_log ? t("serial.off") : !record || (!record.on && !record.error_class) ? t("serial.starting") : record.on ? t("serial.on") : why(record.error_class) || record.error;
@@ -111,15 +115,13 @@ export function SerialLog() {
       ) : any ? (
         <div
           ref={box}
-          tabIndex={0}
           role="log"
           aria-label={t("serial.title")}
-          className={`mt-3 max-h-[420px] overflow-auto border border-line py-3 max-sm:pt-0 ${log.isPlaceholderData ? "opacity-60" : ""}`}
-          onScroll={(e) => (foot.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 24)}
+          className={`mt-3 border border-line py-3 max-sm:pt-0 ${log.isPlaceholderData ? "opacity-60" : ""}`}
         >
-          {log.hasNextPage && !find && (
+          {(cut || (log.hasNextPage && !find)) && (
             <div className="px-4 pb-2.5 max-sm:pt-3">
-              <button className="btn btn-sm" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
+              <button className="btn btn-sm" disabled={log.isFetchingNextPage} onClick={() => (cut ? setWhole(true) : void log.fetchNextPage())}>
                 {t("serial.before")}
               </button>
             </div>
@@ -132,7 +134,7 @@ export function SerialLog() {
                 // The time stands once where many lines were printed in one minute, and stays in sight as they go
                 // by. On a phone, with no room beside them, it is a band over its lines, as the head of a table is.
                 <div key={g.from} className="flex gap-4 max-sm:flex-col max-sm:gap-1 max-sm:not-first:mt-2">
-                  <span className="sticky -top-3 z-[1] w-[92px] flex-none self-start whitespace-nowrap text-ink-3 select-none max-sm:top-0 max-sm:-mx-4 max-sm:w-auto max-sm:self-stretch max-sm:bg-[var(--table-head)] max-sm:px-4 max-sm:py-1">{g.at}</span>
+                  <span className="sticky top-[calc(var(--bar)+12px)] z-[1] w-[92px] flex-none self-start whitespace-nowrap text-ink-3 select-none max-sm:top-[var(--bar)] max-sm:-mx-4 max-sm:w-auto max-sm:self-stretch max-sm:bg-[var(--table-head)] max-sm:px-4 max-sm:py-1">{g.at}</span>
                   <div className="min-w-0 flex-1">
                     {g.lines.map((l, i) => (
                       <div key={i} data-line className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">

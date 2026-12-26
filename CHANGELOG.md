@@ -5,6 +5,22 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.11.0] - 2026-12-26
+
+### Changed
+
+- **One scroll on every page**: the window's. Lists, the racks of the power page, the labels and all else that scrolled in
+  itself are as long as they are, and a long list in a pane among others shows its first few until all of it is asked
+  for. The head of a list goes along under the bar, and what turns its pages stands at the foot of the window until the
+  list ends. A page shorter than the window ends at its foot.
+- Another filter, order or page of a list goes to its head, and back goes to where the window was, also after the page was
+  read again.
+
+### Fixed
+
+- A list that hangs from a field closes as the field goes under the bar, the head of a list or the foot of a sheet, where
+  it hung from nothing.
+
 ## [0.10.1] - 2026-12-26
 
 Gateways: dcimsum runs in another site or a management network as well, connects out from there, and reads, opens

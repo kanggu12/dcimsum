@@ -41,7 +41,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
-      <div className="panel overflow-hidden">
+      <div className="panel overflow-clip">
         <ListBox>
           <table className="table">
             <thead>

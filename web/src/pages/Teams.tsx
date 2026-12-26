@@ -66,7 +66,7 @@ function List({ me }: { me: S["Me"] }) {
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="panel overflow-hidden">
+          <div className="panel overflow-clip">
             <ListBox>
               <table className="table">
                 <thead>

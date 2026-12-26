@@ -12,8 +12,10 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
+import { MoreRows, STEP, useFew } from "../components/Few";
 import { Combo, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
+import { ListBox } from "../components/ListBox";
 import { MoreMenu, type Action } from "../components/MoreMenu";
 import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
@@ -214,8 +216,8 @@ export default function Chain({ me }: { me: S["Me"] }) {
 // from a wide one.
 const cols = { side: "hidden md:table-cell", where: "hidden lg:table-cell", load: "hidden sm:table-cell", worst: "hidden xl:table-cell", devices: "hidden lg:table-cell num" };
 
-// STEP is how many rows are drawn at first, and how many more each time they are asked for.
-const STEP = 300;
+// DRAWN is how many rows are drawn at first.
+const DRAWN = 300;
 
 function Tree({
   data,
@@ -254,7 +256,7 @@ function Tree({
   // What goes with the failing part: it and every part under it.
   const gone = useMemo(() => (failing && data ? below(data.nodes, failing.level, failing.id) : new Set<string>()), [failing, data]);
   const all = tree.rows.length + tree.loosePanels.length + tree.loosePDUs.length;
-  const [asked, setMost] = useState(STEP);
+  const [asked, setMost] = useState(DRAWN);
   const pointed = [...tree.rows, ...tree.loosePanels, ...tree.loosePDUs].findIndex((r) => r.key === at);
   const most = Math.max(asked, pointed + 1);
   let left = most;
@@ -278,8 +280,8 @@ function Tree({
       </>
     );
   return (
-    <section className="panel mb-4 overflow-hidden">
-      <div className="overflow-x-auto">
+    <section className="panel mb-4 overflow-clip">
+      <ListBox>
         <Reach value={reachOf((data?.nodes ?? []).map((n) => ({ load: loadOf(n), rated: n.rated_w, worst: n.worst_w })))}>
           <table className="table">
             <thead>
@@ -315,22 +317,10 @@ function Tree({
             </tbody>
           </table>
         </Reach>
-      </div>
-      {all > most && <MoreRows n={all - most} onMore={() => setMost(most + STEP)} />}
+      </ListBox>
+      {all > most && <MoreRows all={all} left={all - most} onMore={() => setMost(all - most <= STEP ? all : most + STEP)} />}
       {only && data && all === 0 ? <p className="px-4 py-8 text-center text-ink-2 sm:px-5">{t("chain.trouble.none")}</p> : empty && <p className="px-4 py-8 text-center text-ink-2 sm:px-5">{t("chain.none.room")}</p>}
     </section>
-  );
-}
-
-// MoreRows is the foot of a list that does not draw all of its rows at once.
-function MoreRows({ n, onMore }: { n: number; onMore: () => void }) {
-  const { t } = useT();
-  return (
-    <div className="flex justify-center border-t border-line py-3">
-      <button className="btn btn-sm" onClick={onMore}>
-        {t("chain.more_rows", { n })}
-      </button>
-    </div>
   );
 }
 
@@ -472,8 +462,8 @@ function Line({
   );
 }
 
-// RACKS is how many racks are drawn at first: those with the least left, which are the ones to look at.
-const RACKS = 50;
+// RACKS is how many racks are shown at first: those with the least left, which are the ones to look at.
+const RACKS = 12;
 
 // Racks is what each rack draws against its power budget and what is left, the least left first.
 function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
@@ -487,14 +477,17 @@ function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
         .sort((a, b) => (a.left_w ?? Infinity) - (b.left_w ?? Infinity) || a.rack_name.localeCompare(b.rack_name, undefined, { numeric: true })),
     [data],
   );
-  const [most, setMost] = useState(RACKS);
+  const { shown, more } = useFew(racks, RACKS);
   if (data && racks.length === 0) return null;
   return (
-    <section className="panel overflow-hidden">
+    <section className="panel overflow-clip">
       <div className="pane-head">
-        <h2>{t("chain.racks")}</h2>
+        <h2>
+          {t("chain.racks")}
+          {racks.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{racks.length}</span>}
+        </h2>
       </div>
-      <div className="max-h-[560px] overflow-auto border-t border-line">
+      <ListBox>
         <Reach value={reachOf(racks.map((r) => ({ load: r.load_w, rated: r.budget_w })))}>
           <table className="table table-in">
             <thead>
@@ -510,7 +503,7 @@ function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
             </thead>
             <tbody>
               {!data && <SkeletonRows rows={4} cols={["", ...(many ? ["hidden md:table-cell"] : []), "hidden sm:table-cell", "hidden sm:table-cell", "hidden sm:table-cell", "num"]} />}
-              {racks.slice(0, most).map((r) => (
+              {shown.map((r) => (
                 <tr key={r.rack_id}>
                   <td>
                     <Link to={`/racks/${r.rack_id}`} className="mono hover:underline">
@@ -534,8 +527,8 @@ function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
             </tbody>
           </table>
         </Reach>
-        {racks.length > most && <MoreRows n={racks.length - most} onMore={() => setMost(most + STEP)} />}
-      </div>
+      </ListBox>
+      {more}
     </section>
   );
 }

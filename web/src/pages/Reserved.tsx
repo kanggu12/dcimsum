@@ -164,7 +164,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
       {list.error && !all ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>

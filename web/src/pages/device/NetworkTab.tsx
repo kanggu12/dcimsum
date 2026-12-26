@@ -12,6 +12,7 @@ import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { CableForm } from "../../components/CableForm";
 import { LinksButton } from "../../components/CableLinks";
+import { ListBox } from "../../components/ListBox";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { FollowButton, TraceSheet, type TraceOf } from "../../components/Trace";
 import { useT } from "../../i18n";
@@ -68,7 +69,7 @@ export function NetworkTab() {
   const others = list.filter((p) => !paired(p));
   const onFollow = (port: string) => setFollow({ device: d.id, port });
   const table = (rows: S["DevicePort"][]) => (
-    <div className="-mx-2.5 overflow-x-auto">
+    <ListBox of="" className="-mx-2.5">
       <table className="table">
         <thead>
           <tr>
@@ -85,7 +86,7 @@ export function NetworkTab() {
           ))}
         </tbody>
       </table>
-    </div>
+    </ListBox>
   );
 
   return (
@@ -238,7 +239,7 @@ function PairTable({ pairs, list, onCable, onFollow }: { pairs: number; list: S[
   return (
     <>
       <p className="mb-3 text-ink-2">{t("patch.pairs_count", { n: pairs, used })}</p>
-      <div className="-mx-2.5 overflow-x-auto">
+      <ListBox of="" className="-mx-2.5">
         <table className="table" aria-label={t("patch.pairs")}>
           <thead>
             <tr>
@@ -260,7 +261,7 @@ function PairTable({ pairs, list, onCable, onFollow }: { pairs: number; list: S[
             ))}
           </tbody>
         </table>
-      </div>
+      </ListBox>
     </>
   );
 }

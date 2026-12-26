@@ -19,7 +19,7 @@ import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { Tickets } from "../components/Tickets";
 import { usePlaceFilter } from "../components/Teams";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox } from "../components/ListBox";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { TimeFilter } from "../components/TimeBar";
 import { ViewActions, ViewRow } from "../components/Views";
 import { ago, formatNumber, formatTime, useT } from "../i18n";
@@ -219,7 +219,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>
@@ -339,9 +339,9 @@ export default function Issues({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o || null })} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

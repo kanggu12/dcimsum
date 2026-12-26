@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import type { S } from "../../api/client";
+import { ListBox } from "../../components/ListBox";
 import { formatTime, useT } from "../../i18n";
 import {
   cellText,
@@ -337,7 +338,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
       {given.length > 0 && (
         // Smaller names on a phone, where four columns with a MAC address among them are as wide as
         // the pane.
-        <div className="-mx-2.5 overflow-x-auto max-sm:[&_.mono]:text-[12px]">
+        <ListBox of="" className="-mx-2.5 max-sm:[&_.mono]:text-[12px]">
           <table className="table">
             <thead>
               <tr>
@@ -392,7 +393,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
                   {look.unfold && open === i && (
                     <tr>
                       <td colSpan={shown.length + 1} className="!p-0 !whitespace-normal">
-                        <pre className="mono max-h-[360px] overflow-auto bg-panel-2 px-2.5 py-2.5 text-[12px] leading-[18px] text-ink-2">{String(r[look.unfold])}</pre>
+                        <pre className="mono overflow-x-auto bg-panel-2 px-2.5 py-2.5 text-[12px] leading-[18px] text-ink-2">{String(r[look.unfold])}</pre>
                       </td>
                     </tr>
                   )}
@@ -400,7 +401,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
               ))}
             </tbody>
           </table>
-        </div>
+        </ListBox>
       )}
       {given.length > ROWS && !deep && (
         <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => setAll((a) => !a)}>

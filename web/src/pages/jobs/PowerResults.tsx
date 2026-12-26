@@ -5,6 +5,7 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote, Pager } from "../../components/Bits";
+import { ListBox } from "../../components/ListBox";
 import { StepList, useSteps } from "../../components/PowerNodes";
 import { OrderEnd } from "../../components/PowerWords";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
@@ -68,7 +69,7 @@ function Orders({ job }: { job: number }) {
       ) : list.data && items.length === 0 ? (
         <p className="text-ink-2">{t("job.power.none")}</p>
       ) : (
-        <div className="-mx-2.5 overflow-x-auto">
+        <ListBox of="" className="-mx-2.5">
           <table className="table">
             <thead>
               <tr>
@@ -112,7 +113,7 @@ function Orders({ job }: { job: number }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ListBox>
       )}
     </Section>
   );

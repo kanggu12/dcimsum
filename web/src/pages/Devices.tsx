@@ -41,7 +41,7 @@ import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox } from "../components/ListBox";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 import { TicketMark } from "../components/Tickets";
 import { everywhere, noneFor } from "../lib/where";
@@ -531,7 +531,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>
@@ -804,9 +804,9 @@ export function Devices({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

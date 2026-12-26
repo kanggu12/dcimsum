@@ -118,7 +118,7 @@ export function Usage({ teams }: { teams: S["Team"][] }) {
   const all = items.reduce((n, x) => n + x.kwh, 0);
   const dash = <span className="text-ink-3">-</span>;
   return (
-    <section className="panel overflow-hidden" aria-label={t("teams.use")}>
+    <section className="panel overflow-clip" aria-label={t("teams.use")}>
       <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 sm:py-3">
         <span className="flex flex-wrap items-baseline gap-x-5">
           <h2>{t("teams.use")}</h2>

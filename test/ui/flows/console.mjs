@@ -58,9 +58,7 @@ export default async function (t) {
     await still(page.locator("main"));
     const foot = await page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
-      // A list scrolls in its own box: its rows go on below the foot of that.
-      const last = [...document.querySelectorAll("main *")].filter((e) => !e.parentElement.closest("main .overflow-auto")).reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0);
-      return [last, document.querySelector(".dock").getBoundingClientRect().top];
+      return [document.querySelector(".shell > footer").getBoundingClientRect().bottom, document.querySelector(".dock").getBoundingClientRect().top];
     });
     await t.check("shell: a page scrolled to its end is not under the dock", foot[0] <= foot[1], foot.join(" "));
 

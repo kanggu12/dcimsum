@@ -10,6 +10,7 @@ import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, PasswordField } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
+import { ListBox } from "../../components/ListBox";
 import { ago, useT } from "../../i18n";
 import { ways } from "../../lib/ways";
 import { PlaceCheck, TryOn, Uses, useUses } from "./CredentialMore";
@@ -54,8 +55,8 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="panel overflow-clip">
+        <ListBox>
           <table className="table">
             <thead>
               <tr>
@@ -133,7 +134,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
               }
             />
           )}
-        </div>
+        </ListBox>
       </div>
       {(adding || editing) && (
         <CredentialForm

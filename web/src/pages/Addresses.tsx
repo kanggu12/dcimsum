@@ -10,12 +10,13 @@ import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { AddressMap, AddressStrip } from "../components/AddressMap";
 import { Empty, ErrorNote, PageHead, Pager, lost, Under } from "../components/Bits";
+import { useFew } from "../components/Few";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
-import { ListBox } from "../components/ListBox";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
@@ -121,8 +122,8 @@ function PrefixList({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-clip">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -178,7 +179,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
               />
             )}
             {items.length > 0 && shown.length === 0 && <Empty title={t("ip.none_match")} />}
-          </div>
+          </ListBox>
         </div>
       )}
       {loose.length > 0 && <Loose items={loose} operator={can(me, "operator")} />}
@@ -208,22 +209,26 @@ function Clashes({ n, row }: { n: number; row?: boolean }) {
   );
 }
 
+// How many of them are shown at first.
+const OUTSIDE = 8;
+
 // Loose is the reservations in no recorded network, under the networks.
 function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boolean }) {
   const { t } = useT();
   const [editing, setEditing] = useState<S["IPReservation"] | null>(null);
   const [freeing, setFreeing] = useState<S["IPReservation"] | null>(null);
+  const { shown, more } = useFew(items, OUTSIDE);
   return (
     <>
       <section className="panel mt-4 overflow-hidden">
         <div className="pane-head">
           <h2>{t("ip.outside", { n: items.length })}</h2>
         </div>
-        <div className="max-h-[360px] overflow-auto border-t border-line">
+        <div className="overflow-x-auto border-t border-line">
           <table className="table">
             <AddressHead operator={operator} />
             <tbody>
-              {items.map((r) => (
+              {shown.map((r) => (
                 <tr key={r.id}>
                   <td className="mono">{r.address}</td>
                   <td className="max-sm:!whitespace-normal">
@@ -237,6 +242,7 @@ function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boo
             </tbody>
           </table>
         </div>
+        {more}
       </section>
       {editing && <ReserveForm key={editing.id} reservation={editing} onClose={() => setEditing(null)} />}
       {freeing && <Freeing reservation={freeing} onClose={() => setFreeing(null)} />}
@@ -362,7 +368,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
         />
         {/* The search field's place, so the table stands where it will. */}
         <Sk h={34} className="mb-3 w-full sm:w-[300px]" />
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <AddressHead operator={operator} />
@@ -460,7 +466,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )}
         </div>
       )}
-      <div className="panel overflow-hidden">
+      <div className="panel overflow-clip">
         <ListBox>
           {/* One table for all columns: a row that is higher, as of an address two things claim, is so in all of
               them, and the columns are alike. */}
@@ -522,9 +528,9 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )}
         </ListBox>
         {d.total > PAGE && (
-          <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+          <ListFoot>
             <Pager offset={offset} limit={PAGE} total={d.total} onChange={(o) => update({ offset: o }, true)} />
-          </div>
+          </ListFoot>
         )}
       </div>
       {editing && <PrefixForm prefix={p} onClose={() => setEditing(false)} onDeleted={() => nav("/ip")} />}

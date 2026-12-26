@@ -9,6 +9,7 @@ import { useFieldOf } from "../../components/Custom";
 import { ErrorNote, Moment } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { FaultText } from "../../components/Health";
+import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { Older, useMoveWords, useSpareMoves } from "../../components/SpareMoves";
 import { Tickets } from "../../components/Tickets";
@@ -53,7 +54,7 @@ function Issues() {
   if (!items.length) return null;
   return (
     <Section title={t("detail.history.issues")}>
-      <div className="-mx-2.5 overflow-x-auto">
+      <ListBox of="" className="-mx-2.5">
         <table className="table">
           <thead>
             <tr>
@@ -79,7 +80,7 @@ function Issues() {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListBox>
       {!all && (q.data?.total ?? 0) > items.length && (
         <button className="btn btn-sm mt-3" onClick={() => setAll(true)}>
           {t("detail.history.older")}
@@ -147,7 +148,7 @@ function Changes() {
       ) : q.data && items.length === 0 ? (
         <p className="text-ink-2">{t("detail.history.no_changes")}</p>
       ) : (
-        <div className="-mx-2.5 overflow-x-auto">
+        <ListBox of="" className="-mx-2.5">
           <table className="table">
             <thead className="max-sm:hidden">
               <tr>
@@ -203,7 +204,7 @@ function Changes() {
               })}
             </tbody>
           </table>
-        </div>
+        </ListBox>
       )}
       {q.hasNextPage && (
         <button className="btn btn-sm mt-3" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
@@ -374,7 +375,7 @@ function Runs() {
       ) : runs.data && items.length === 0 ? (
         <p className="text-ink-2">{t(filtered ? "runs.none_match" : "detail.history.no_runs")}</p>
       ) : (
-        <div className="-mx-2.5 overflow-x-auto">
+        <ListBox of="" className="-mx-2.5">
           <table className="table">
             <thead>
               <tr>
@@ -422,7 +423,7 @@ function Runs() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ListBox>
       )}
       {runs.hasNextPage && (
         <button className="btn btn-sm mt-3" disabled={runs.isFetchingNextPage} onClick={() => runs.fetchNextPage()}>
@@ -513,7 +514,7 @@ function Parts() {
   if (moves.items.length === 0) return null;
   return (
     <Section title={t("nav.spares")}>
-      <div className="-mx-2.5 overflow-x-auto">
+      <ListBox of="" className="-mx-2.5">
         <table className="table">
           <thead>
             <tr>
@@ -541,7 +542,7 @@ function Parts() {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListBox>
       <Older moves={moves} />
     </Section>
   );
@@ -577,7 +578,7 @@ function Edits() {
       ) : q.data && items.length === 0 ? (
         <p className="text-ink-2">{t("detail.history.no_edits")}</p>
       ) : (
-        <div className="-mx-2.5 overflow-x-auto">
+        <ListBox of="" className="-mx-2.5">
           <table className="table">
             <thead>
               <tr>
@@ -622,7 +623,7 @@ function Edits() {
               })}
             </tbody>
           </table>
-        </div>
+        </ListBox>
       )}
       {q.hasNextPage && (
         <button className="btn btn-sm mt-3" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>

@@ -15,7 +15,7 @@ import { Combo, Toggle, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { FollowButton, TraceSheet } from "../components/Trace";
-import { ListBox } from "../components/ListBox";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { nearestName } from "../lib/colour";
@@ -165,7 +165,7 @@ function CableList({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>
@@ -236,9 +236,9 @@ function CableList({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

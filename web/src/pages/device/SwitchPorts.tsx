@@ -9,6 +9,7 @@ import { api, call, type S } from "../../api/client";
 import { ErrorNote, Pager } from "../../components/Bits";
 import { SearchField, Segmented, useDebounced } from "../../components/Fields";
 import { HealthDot } from "../../components/Health";
+import { ListBox } from "../../components/ListBox";
 import { SkeletonRows } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import { withUnit } from "../../lib/facts";
@@ -67,7 +68,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
       {found.length === 0 ? (
         <p className="text-ink-2">{t("detail.net.states.none")}</p>
       ) : (
-        <div className="-mx-2.5 overflow-x-auto">
+        <ListBox of="" className="-mx-2.5">
           <table className="table">
             <thead>
               <tr>
@@ -121,7 +122,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ListBox>
       )}
       {found.length > SHOWN && (
         <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => setAll((a) => !a)}>
@@ -243,7 +244,7 @@ export function Learned() {
       {list.data?.items.length === 0 ? (
         <p className="text-ink-2">{t("detail.net.macs.none")}</p>
       ) : (
-        <div className="-mx-2.5 overflow-x-auto">
+        <ListBox of="" className="-mx-2.5">
           <table className="table">
             <thead>
               <tr>
@@ -284,7 +285,7 @@ export function Learned() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ListBox>
       )}
     </Section>
   );

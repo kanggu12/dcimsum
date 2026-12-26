@@ -92,7 +92,7 @@ export default function Compare() {
             <Toggle checked={only} onChange={(on) => set(ids, on ? "differing" : "all")} label={t("compare.only")} />
             {add("w-full sm:w-[240px]")}
           </div>
-          <div className="panel overflow-hidden">
+          <div className="panel overflow-clip">
             <ListBox>
               {waiting || !data ? (
                 <table className="table">
