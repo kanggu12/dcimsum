@@ -67,6 +67,7 @@ import {
   step,
   through,
   undo,
+  untied,
   type Added,
   type Draft,
   type Item,
@@ -1578,7 +1579,13 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         r = request(rest);
         n = countOf(rest);
       }
-      const out = await call(api.POST("/rooms/{id}/layout", { params: { path: { id: roomId } }, body: r.body }));
+      const send = (body: typeof r.body) => call(api.POST("/rooms/{id}/layout", { params: { path: { id: roomId } }, body }));
+      const out = await send(r.body).catch((e) => {
+        // The device that an object brought back stood for was deleted since, or is of another kind: the object comes alone.
+        const alone = e instanceof ApiError && e.field("device_id") ? untied(r.body) : undefined;
+        if (alone) return send(alone);
+        throw e;
+      });
       // The answer is the room's racks and objects as saved: shown at once, before the event
       // that tells every page arrives.
       qc.setQueryData(["racks", { room: roomId }], { items: out.racks, total: out.racks.length });

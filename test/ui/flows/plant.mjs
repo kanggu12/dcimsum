@@ -118,4 +118,36 @@ export default async function (t) {
     const graph = await api.get(`/devices/${pdu}/graph?hours=24&metric=outlet.power`);
     await t.check("outlets: the readings of all of them are kept", graph.lines.length === 24 && graph.lines.every((l) => l.metric === "outlet.power"), `${graph.lines.length} lines`);
   });
+
+  // Deleted on the plan, saved, and taken back: it is the same UPS again, and not a box that looks like it.
+  await t.step("back over a saved delete", async () => {
+    const { page } = await t.open("olga", `/plan/${hall.id}?edit=1`);
+    const ups = await object("UPS-A");
+    const save = async () => {
+      await page.keyboard.press("Control+s");
+      await waitFor(async () => (await page.getByText(/unsaved change/i).count()) === 0);
+    };
+    await drawn(page, ups).click();
+    await page.keyboard.press("Delete");
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) > 0);
+    await save();
+    const gone = await waitFor(async () => !(await object("UPS-A")));
+    await page.keyboard.press("Control+z");
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) > 0);
+    await save();
+    const back = await waitFor(() => object("UPS-A"));
+    await t.check("plan: a UPS that was deleted and brought back stands for the same device", gone && back?.device_id === id("ups-a"), JSON.stringify(back));
+    // Its device is deleted before it is brought back: the object comes alone.
+    await drawn(page, back).click();
+    await page.keyboard.press("Delete");
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) > 0);
+    await save();
+    const device = await api.get(`/devices/${id("ups-a")}`);
+    const dropped = await api.req("DELETE", `/devices/${device.id}`, undefined, { "If-Match": `"${device.version}"` });
+    await page.keyboard.press("Control+z");
+    await waitFor(async () => (await page.getByText(/unsaved change/i).count()) > 0);
+    await save();
+    const alone = await waitFor(() => object("UPS-A"));
+    await t.check("plan: and comes back alone where the device is gone", dropped.status < 300 && !!alone && alone.device_id == null, `${dropped.status} ${JSON.stringify(alone)}`);
+  });
 }

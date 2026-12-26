@@ -148,6 +148,13 @@ export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
   locked: o.locked,
   text_size: o.text_size,
 });
+// tieOf is the device that an object stands for, and which of its probes. A copy has none: two objects would show one unit.
+const tieOf = (o: S["RoomObject"]): Pick<S["RoomObjectInput"], "device_id" | "probe"> => (o.device_id ? { device_id: o.device_id, ...(o.probe ? { probe: o.probe } : {}) } : {});
+// untied is what a drawing adds without those, or nothing where none stands for a device.
+export function untied(body: ReturnType<typeof request>["body"]): ReturnType<typeof request>["body"] | undefined {
+  if (!body.add_objects.some((o) => o.device_id)) return undefined;
+  return { ...body, add_objects: body.add_objects.map(({ device_id: _, probe: __, ...o }) => o) };
+}
 // asAdded is a thing on the plan as one to add: what a copy is made from. A copy is to be put
 // where it belongs, so it is not locked, and what is in its custom fields is of the one rack.
 export const asAdded = (i: Item): Added =>
@@ -363,7 +370,8 @@ export function carry(d: Draft, keys: Iterable<string>, was: Stored, is: Stored,
     if (g) {
       if (now) gone[key] = { ...g, version: (now.rack ?? now.obj)!.version };
     } else if (now) show(key, look);
-    else added[anew(key)] = old.rack ? { entity: "rack", rack: rackWith(rackInput(old.rack), look) } : { entity: "room_object", object: objectWith(objectInput(old.obj!), look) };
+    // It is the one that was there, and not one like it: it stands for the device that it stood for.
+    else added[anew(key)] = old.rack ? { entity: "rack", rack: rackWith(rackInput(old.rack), look) } : { entity: "room_object", object: objectWith({ ...objectInput(old.obj!), ...tieOf(old.obj!) }, look) };
   }
   return { edits, added, gone };
 }

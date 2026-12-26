@@ -317,3 +317,10 @@ export function besideOf(of: Box, long: number, high: number, racks: Box[], floo
   const inside = (b: Box) => b.x >= floor.x && b.y >= floor.y && b.x + b.w <= floor.x + floor.w && b.y + b.d <= floor.y + floor.d;
   return sides.find((b) => inside(b) && !racks.some((r) => overlaps(b, r))) ?? sides[0]!;
 }
+
+// metres shows millimetres as metres with at most two decimals, for the fields of a room's size.
+export const metres = (mm: number) => Math.round(mm / 10) / 100;
+
+// sizeOf reads such a field back, in millimetres. One that says what it said at first is the size that is stored (was): a
+// room of 6,004 mm was made one of 6,000 by a change of its name, with a rack at its wall outside.
+export const sizeOf = (typed: number | null, was?: number): number => (was !== undefined && typed === metres(was) ? was : Math.round((typed ?? 0) * 1000));

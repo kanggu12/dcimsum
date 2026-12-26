@@ -280,4 +280,19 @@ export default async function (t) {
     const made = (await api.get("/devices?q=next-0&limit=10")).items.map((d) => [d.name, d.snmp_address ?? null, d.height_u]);
     await t.check("device form: both are stored so", JSON.stringify(made) === JSON.stringify([["next-01", "192.0.2.71", 2], ["next-02", null, 1]]), JSON.stringify(made));
   });
+
+  // A room whose size is no round number, as one that was read from a drawing: only what was changed is saved.
+  await t.step("room form: its name alone", async () => {
+    const site = (await api.get("/sites")).items[0];
+    const room = await api.post("/rooms", { site_id: site.id, name: "Odd hall", width_mm: 6004, depth_mm: 6096, tile_mm: 600 });
+    await api.post("/racks", { room_id: room.id, name: "WALL", x_mm: 5404, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+    const { page } = await t.open("admin", "/plan");
+    const row = page.locator("main li, main tr, main article, main section > div").filter({ hasText: "Odd hall" }).last();
+    await row.getByRole("button", { name: "Edit", exact: true }).last().click();
+    await sheetOf(page).getByLabel("Server room", { exact: true }).fill("Even hall");
+    await sheetOf(page).getByRole("button", { name: "Save" }).click();
+    const closed = await waitFor(async () => !(await sheetOf(page).isVisible()), 4000);
+    const now = await api.get(`/rooms/${room.id}`);
+    await t.check("room form: another name leaves the size as it is", closed && now.name === "Even hall" && now.width_mm === 6004 && now.depth_mm === 6096, `closed ${closed}, ${now.name} ${now.width_mm} x ${now.depth_mm}`);
+  });
 }

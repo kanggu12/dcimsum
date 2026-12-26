@@ -22,7 +22,7 @@ import { TeamField } from "../../components/Teams";
 import type { CustomField } from "../../lib/custom";
 import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
-import { footprint, freeSpot, leftOut, overlaps, type Box } from "../../lib/floor";
+import { footprint, freeSpot, leftOut, metres, overlaps, sizeOf, type Box } from "../../lib/floor";
 import { clash, mergeMine } from "../../lib/merge";
 import { mayAt } from "../../lib/where";
 import { solid } from "./tools";
@@ -201,9 +201,6 @@ function FormSheet({
   );
 }
 
-// metres shows millimetres as metres with at most two decimals, for the room's size fields.
-export const metres = (mm: number) => Math.round(mm / 10) / 100;
-
 // Sites
 
 // siteShape is what the site form holds of a site, or of a new one.
@@ -341,6 +338,7 @@ export function RoomForm({
   const start = roomShape(room, siteId ?? sites[0]?.id ?? 0);
   const [f, setF] = useState(start);
   const [base, setBase] = useState(room?.version ?? 0);
+  const [stored, setStored] = useState(room);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
   const { keep, asks } = useKeepMine(start);
@@ -349,20 +347,19 @@ export function RoomForm({
   // The names of what a smaller room would leave outside its walls, asked about before it is saved,
   // with the values to save if the answer is yes.
   const [out, setOut] = useState<{ names: string[]; go: () => void } | null>(null);
-  const save = (from = base, v = f, sure = false) =>
+  // was is the room that the values are saved over.
+  const save = (from = base, v = f, sure = false, was = stored) =>
     s.run(async () => {
-      if (room && !sure) {
-        const to = { w: Math.round((v.width ?? 0) * 1000), d: Math.round((v.depth ?? 0) * 1000) };
-        if (to.w < room.width_mm || to.d < room.depth_mm) {
-          const names = leftOut(things ?? (await standing(room.id, t)), { w: room.width_mm, d: room.depth_mm }, to);
-          if (names.length) return setOut({ names, go: () => save(from, v, true) });
-        }
+      const to = { w: sizeOf(v.width, was?.width_mm), d: sizeOf(v.depth, was?.depth_mm) };
+      if (was && !sure && (to.w < was.width_mm || to.d < was.depth_mm)) {
+        const names = leftOut(things ?? (await standing(was.id, t)), { w: was.width_mm, d: was.depth_mm }, to);
+        if (names.length) return setOut({ names, go: () => save(from, v, true, was) });
       }
       const body: S["RoomInput"] = {
         site_id: v.site_id,
         name: v.name.trim(),
-        width_mm: Math.round((v.width ?? 0) * 1000),
-        depth_mm: Math.round((v.depth ?? 0) * 1000),
+        width_mm: to.w,
+        depth_mm: to.d,
         tile_mm: v.tile_mm ?? 600,
         description: v.description,
       };
@@ -401,7 +398,8 @@ export function RoomForm({
             const merged = keep(f, roomShape(cur, cur.site_id));
             setF(merged);
             setBase(cur.version);
-            return save(cur.version, merged);
+            setStored(cur);
+            return save(cur.version, merged, false, cur);
           }
           return false;
         }}

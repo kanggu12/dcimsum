@@ -11,10 +11,11 @@ import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
 import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-import { RoomForm, SiteForm, metres } from "./forms";
+import { RoomForm, SiteForm } from "./forms";
 import { rackTrouble } from "./paint";
 import { useNavigateHere } from "../../components/Leave";
 import { FirstRoom, Floor } from "./FirstRoom";
+import { metres } from "../../lib/floor";
 import { everywhere, mayAt, noneFor } from "../../lib/where";
 
 export function Rooms({ me }: { me: S["Me"] }) {

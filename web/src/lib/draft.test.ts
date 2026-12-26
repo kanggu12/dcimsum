@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { add, again, asAdded, blank, bySide, carry, change, changeOf, countOf, drawn, drop, keptOf, rebase, redo, remove, request, settle, started, step, through, undo, type Added, type Draft, type Item } from "./draft";
+import { add, again, asAdded, blank, bySide, carry, change, changeOf, countOf, drawn, drop, keptOf, rebase, redo, remove, request, settle, started, step, through, undo, untied, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
   ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, max_weight_kg: null, ...more }) as unknown as S["Rack"];
@@ -169,6 +169,21 @@ describe("a plan being drawn", () => {
     expect(h.now.edits["rack:1"]!.version).toBe(2);
     expect(Object.keys(h.now.gone)).toEqual(["rack:9"]);
     expect(names(redo(redo(redo(h))).now)).toEqual(["A01 1200", "B01 0"]);
+  });
+
+  it("brings an object back with the device it stands for", () => {
+    const unit = { ...column, id: 3, kind: "sensor", label: "S1", device_id: 69, probe: "Rack 4" } as unknown as S["RoomObject"];
+    const key = "room_object:3";
+    let h = step(started, remove(blank, [drawn([], [unit], blank)[0]!]));
+    h = { ...through(h, (d) => carry(d, [key], keptOf([], [unit]), keptOf([], []), new Map(), () => "room_object:-1")), now: blank };
+    const sent = request(undo(h).now).body;
+    expect(sent.add_objects).toMatchObject([{ kind: "sensor", label: "S1", device_id: 69, probe: "Rack 4" }]);
+    // Where that device is gone by now, the object can still come back.
+    expect(untied(sent)!.add_objects[0]).not.toHaveProperty("device_id");
+    expect(untied(request(add(blank, { "rack:-1": fresh })).body)).toBeUndefined();
+    // A copy of it is another object.
+    const copy = asAdded(drawn([], [unit], blank)[0]!);
+    expect(copy.entity === "room_object" && copy.object).not.toHaveProperty("device_id");
   });
 
   it("leaves no step that changes nothing", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aimed, nearer, SOFT, atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, besideOf, clearAlong } from "./floor";
+import { aimed, nearer, SOFT, atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, besideOf, clearAlong, metres, sizeOf } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -214,4 +214,15 @@ it("the words of a probe stand where there is no rack", () => {
   // Racks on every side: where they always were. So it is at the wall.
   expect(besideOf(probe, 90, 26, [right, left], floor).x).toBe(314);
   expect(besideOf({ x: 575, y: 190, w: 20, d: 20 }, 50, 26, [], floor).x).toBe(521);
+});
+
+describe("the size of a room", () => {
+  it("stays as it is stored while its field says what it said", () => {
+    expect(metres(6004)).toBe(6);
+    expect(sizeOf(metres(6004), 6004)).toBe(6004);
+    expect(sizeOf(metres(6096), 6096)).toBe(6096);
+    expect(sizeOf(6.5, 6004)).toBe(6500);
+    expect(sizeOf(12)).toBe(12_000);
+    expect(sizeOf(null, 6004)).toBe(0);
+  });
 });
