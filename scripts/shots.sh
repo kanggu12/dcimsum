@@ -33,7 +33,7 @@ trap 'rm -rf "$work"' EXIT
 
 # The binary, built in a throwaway Go container and passed back on stdout.
 ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
-  'CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/kanggu12/dcimsum/internal/version.Version=v0.10.1" -o /tmp/dcimsum ./cmd/dcimsum >&2 && cat /tmp/dcimsum' > "$work/dcimsum"
+  'CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/kanggu12/dcimsum/internal/version.Version=v0.11.0" -o /tmp/dcimsum ./cmd/dcimsum >&2 && cat /tmp/dcimsum' > "$work/dcimsum"
 chmod +x "$work/dcimsum"
 cp test/ui/shots.mjs test/ui/measure.mjs test/ui/defects.html test/ui/netbox.mjs test/ui/opendcim.mjs test/ui/vault.mjs "$work/"
 # What a real openDCIM 26.01 answered, for the openDCIM of the pictures (test/ui/opendcim.mjs).
