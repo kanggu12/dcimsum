@@ -777,12 +777,98 @@
   }
   /* The bar across the top: glass from side to side, with a line under it and none round it. */
   .bar {
+    isolation: isolate;
+  }
+  /* The glass is a sheet of its own behind what stands in the bar: a menu hangs in the bar, and in one that was glass
+     itself it had nothing behind it to blur. */
+  .bar::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: "";
     background: var(--glass);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
     /* Its foot line lies outside its height, so that what stands in the middle of the bar is as
        far from the line as from the window's edge. */
     box-shadow: 0 1px 0 var(--glass-line);
+  }
+  /* The demo says what it is in the ice of the mark: a sign on a block of it, and its word beside that. */
+  .demo-mark {
+    position: relative;
+    display: flex;
+    height: 28px;
+    flex: none;
+    align-items: center;
+    overflow: hidden;
+    border: 1px solid var(--accent);
+    border-radius: var(--r-sm);
+    background: var(--accent-soft);
+    color: var(--ink);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 150ms;
+  }
+  /* How much of the demo's server is here fills it from the sign on. */
+  .demo-mark::before {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0.22;
+    content: "";
+    transform: scaleX(var(--share, 0));
+    transform-origin: 0 50%;
+    transition:
+      transform 240ms linear,
+      opacity 600ms;
+  }
+  .demo-mark[data-here]::before {
+    opacity: 0;
+  }
+  /* And once it is, a light goes over it. */
+  .demo-mark[data-here]::after {
+    position: absolute;
+    inset: 0;
+    background: var(--ink);
+    content: "";
+    animation: demo-here 700ms 200ms var(--glide) both;
+  }
+  .demo-mark > * {
+    position: relative;
+  }
+  .demo-mark:hover,
+  .demo-mark[data-open] {
+    background: color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+  .demo-mark-sign {
+    display: grid;
+    width: 26px;
+    align-self: stretch;
+    place-items: center;
+    background: var(--accent);
+    color: var(--on-primary);
+  }
+  @keyframes demo-here {
+    from {
+      opacity: 0.5;
+      transform: translateX(-100%);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(100%);
+    }
+  }
+  @media (pointer: coarse) {
+    .demo-mark {
+      height: 40px;
+    }
+    .demo-mark-sign {
+      width: 32px;
+    }
+  }
+  /* With a menu open the bar is over the consoles too, which the menu's veil covers. */
+  .bar:has([data-menu-veil]) {
+    z-index: 45;
   }
 
   /* What is typed as it stands, or read by a machine: in a line of words it has a shade round it. */

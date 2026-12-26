@@ -9,6 +9,7 @@ import { useProblemText } from "../components/Bits";
 import { CodeBlock, withCode } from "../components/Code";
 import { Combo, Field, PasswordField } from "../components/Fields";
 import { Wordmark } from "../components/Logo";
+import { Imprint } from "../components/Project";
 import { I18nProvider, useT, type Locale } from "../i18n";
 import { keep } from "../lib/keep";
 import { CollectStep } from "./setup/CollectStep";
@@ -45,30 +46,33 @@ function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; 
       </div>
       {/* The card's top on the same line as the name's top in the pane beside it (48 px down, as
           the pane's own padding); on a phone, where there is no pane, lower. */}
-      <div className="flex min-w-0 flex-1 items-start justify-center px-4 pt-[12vh] pb-10 lg:pt-12">
-        <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
-          <div className="mb-7 flex justify-center lg:hidden">
-            <Wordmark height={40} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-1 items-start justify-center px-4 pt-[12vh] pb-6 lg:pt-12">
+          <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
+            <div className="mb-7 flex justify-center lg:hidden">
+              <Wordmark height={40} />
+            </div>
+            {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
+                line has some 8 px over the capitals. With a box beside it, the box's top edge is
+                what stands 24 px in. */}
+            {/* The card's title is the form's, in the body's face: the name's face is in the mark
+                beside it or above it. */}
+            <div className={`panel arrive rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
+              {aside ? (
+                <div className="mb-5 flex items-center gap-4">
+                  {/* A step smaller on a phone, where the box beside it left room for half of it. */}
+                  <h1 ref={head} className="min-w-0 flex-1 font-sans text-[15px] leading-7 sm:text-[20px]">{title}</h1>
+                  {aside}
+                </div>
+              ) : (
+                <h1 ref={head} className="mb-5 font-sans text-[20px] leading-7">{title}</h1>
+              )}
+              {children}
+            </div>
+            {foot && <div className="mt-4 text-center text-xs text-ink-3">{foot}</div>}
           </div>
-          {/* The heading's capitals stand 24 px in, as the sides and the button's foot do: its
-              line has some 8 px over the capitals. With a box beside it, the box's top edge is
-              what stands 24 px in. */}
-          {/* The card's title is the form's, in the body's face: the name's face is in the mark
-              beside it or above it. */}
-          <div className={`panel arrive rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
-            {aside ? (
-              <div className="mb-5 flex items-center gap-4">
-                {/* A step smaller on a phone, where the box beside it left room for half of it. */}
-                <h1 ref={head} className="min-w-0 flex-1 font-sans text-[15px] leading-7 sm:text-[20px]">{title}</h1>
-                {aside}
-              </div>
-            ) : (
-              <h1 ref={head} className="mb-5 font-sans text-[20px] leading-7">{title}</h1>
-            )}
-            {children}
-          </div>
-          {foot && <div className="mt-4 text-center text-xs text-ink-3">{foot}</div>}
         </div>
+        <Imprint />
       </div>
     </div>
   );
