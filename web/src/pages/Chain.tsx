@@ -152,17 +152,22 @@ export default function Chain({ me }: { me: S["Me"] }) {
       {q.error && !data ? (
         <ErrorNote error={q.error} retry={() => q.refetch()} />
       ) : nothing ? (
-        <div className="panel">
-          <Empty
-            title={
-              <span className="flex flex-col items-center gap-1.5">
-                <span className="text-ink">{t(noneFor(me, "chain.none"))}</span>
-                <span className="max-w-[560px] text-balance">{t(everywhere(me, "operator") ? "chain.none.body" : narrow(me) ? "where.none.rooms" : "chain.none.viewer")}</span>
-              </span>
-            }
-            action={everywhere(me, "operator") ? add("source") : undefined}
-          />
-        </div>
+        <>
+          <div className="panel mb-4">
+            <Empty
+              title={
+                <span className="flex flex-col items-center gap-1.5">
+                  <span className="text-ink">{t(noneFor(me, "chain.none"))}</span>
+                  <span className="max-w-[560px] text-balance">{t(everywhere(me, "operator") ? "chain.none.body" : narrow(me) ? "where.none.rooms" : "chain.none.viewer")}</span>
+                </span>
+              }
+              action={everywhere(me, "operator") ? add("source") : undefined}
+            />
+          </div>
+          {/* What the racks draw against their budgets needs no chain: who has only that on record, or sees no more of it, has
+              it here as in the overview, which leads to it. */}
+          <Racks data={data} many={new Set(data?.racks.map((r) => r.room_id)).size > 1} />
+        </>
       ) : (
         <>
           {/* A room picked keeps its choice also when the last of its chain goes: with it gone, there was

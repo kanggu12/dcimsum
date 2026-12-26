@@ -32,6 +32,18 @@ export default async function (t) {
   });
 
   const { page } = await t.open("olive", "/power");
+  // What the racks draw against their budgets is no part of the chain: it was gone with it.
+  await t.step("racks with a budget and no chain", async () => {
+    const was = await api.get(`/racks/${rack.id}`);
+    const keep = { room_id: was.room_id, name: was.name, x_mm: was.x_mm, y_mm: was.y_mm, width_mm: was.width_mm, depth_mm: was.depth_mm, height_u: was.height_u, status: was.status };
+    await api.put(`/racks/${rack.id}`, { ...keep, power_budget_w: 8000 }, was.version);
+    const { page } = await t.open("vera", "/power");
+    await page.getByText("No power chain on record").waitFor();
+    const there = await waitFor(() => row(page, rack.name).isVisible());
+    await t.check("chain: without a chain the racks are there with their budgets", there && (await row(page, rack.name).innerText()).includes("8"), there ? await row(page, rack.name).innerText() : "no row");
+    await api.put(`/racks/${rack.id}`, keep, (await api.get(`/racks/${rack.id}`)).version);
+  });
+
   await t.step("record a source, a panel and a circuit on the page", async () => {
     await page.getByRole("button", { name: "Add source" }).first().click();
     let s = sheet(page);
