@@ -64,11 +64,11 @@ export function Pulse() {
   if (name && !held) shown.current = { id: last.id, name };
   const row = useRef<HTMLSpanElement>(null);
   const was = useRef(step);
-  // The strip goes on by a bar.
+  // The strip goes on by a bar, sixty times a second as the lights (lib/lights.ts).
   useLayoutEffect(() => {
     if (was.current === step) return;
     was.current = step;
-    if (!calm()) row.current?.animate([{ transform: `translateX(${BAR + GAP}px)` }, { transform: "none" }], { duration: 360, easing: GLIDE });
+    if (!calm()) row.current?.animate([{ transform: `translateX(${BAR + GAP}px)` }, { transform: "none" }], { duration: 240, easing: "steps(14)" });
   }, [step]);
   return (
     <div className="flex h-5 items-center gap-3 text-ink-3">
@@ -86,7 +86,7 @@ export function Pulse() {
           {minute.map((_, k) => (step - k) % minute.length).map((back, k) => ({ k, i: minute.length - 1 - back, n: minute[minute.length - 1 - back]! })).map(({ k, i, n }) => (
             <span
               key={k}
-              className="block h-full flex-none origin-bottom transition-transform duration-300 ease-[var(--glide)]"
+              className="block h-full flex-none origin-bottom [transition:transform_240ms_steps(14)]"
               style={{ order: i, width: BAR, transform: `scaleY(${n ? Math.max(0.2, n / most) : 0.1})`, background: !n ? "var(--track)" : i === minute.length - 1 && up ? "var(--accent)" : "var(--load)" }}
             />
           ))}

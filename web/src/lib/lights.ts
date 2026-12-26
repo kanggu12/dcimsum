@@ -59,7 +59,8 @@ function pass(sky: HTMLElement, cell: Cell, delay: number) {
   box.style.cssText = `left:${cell.x}px;top:${cell.y}px;width:${cell.w}px;height:${cell.h}px;${cell.turn ? `transform:rotate(${cell.turn}deg);` : ""}`;
   box.dataset.lit = "";
   lit++;
-  ray.animate([{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: LASTS, delay, easing: "cubic-bezier(0.4, 0, 0.3, 1)", fill: "backwards" });
+  // Sixty times a second: on a screen that is drawn four times as often it took four times as much, and looked the same.
+  ray.animate([{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: LASTS, delay, easing: "steps(36)", fill: "backwards" });
   // By a clock and not by the end of the motion: a drawing can go away under it.
   window.setTimeout(() => {
     lit--;
