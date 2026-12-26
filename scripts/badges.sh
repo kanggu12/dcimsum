@@ -59,6 +59,8 @@ done
 # docs/install.md writes X.Y.Z and says once what that is.
 edit_file docs/install.md -E -e "s|(is the release, such as \`)[0-9.]+|\1$version|"
 # The chart's own number and the release it runs, for an install from the repository; the release
-# workflow packs the published chart with the number of its tag.
-edit_file deploy/helm/dcimsum/Chart.yaml -E -e "s|^version: .*|version: $version|" -e "s|^appVersion: .*|appVersion: \"$version\"|"
+# workflow packs the published chart with the number of its tag. The image that Artifact Hub shows is
+# packed as it is here.
+edit_file deploy/helm/dcimsum/Chart.yaml -E -e "s|^version: .*|version: $version|" -e "s|^appVersion: .*|appVersion: \"$version\"|" \
+  -e "s|(image: ghcr\.io/kanggu12/dcimsum:)[0-9.]+|\1$version|"
 echo "wrote $dir: release v$version; the commands of the guides and the chart name v$version"

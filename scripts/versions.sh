@@ -51,5 +51,7 @@ done
 others docs/install.md 'is the release, such as `%s`'
 others docs/assets/badges/release.svg 'release: v%s'
 others deploy/helm/dcimsum/Chart.yaml 'version: %s' 'appVersion: "%s"'
+# By itself, so that it is missed when it is not there: the numbers above would do for it.
+others deploy/helm/dcimsum/Chart.yaml 'image: ghcr\.io/kanggu12/dcimsum:%s'
 [ "$wrong" = 0 ] || { echo "versions: make badges writes the newest release of CHANGELOG.md into the others" >&2; exit 1; }
 echo "versions: $version everywhere"
