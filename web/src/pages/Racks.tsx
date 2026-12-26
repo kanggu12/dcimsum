@@ -4,7 +4,7 @@
 // room and the order are in the address bar, as the device list's are.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, MapPinned, Plus, Search, TextCursorInput, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
@@ -28,6 +28,7 @@ import { besidePath, MOST } from "./rack/Beside";
 import { RackTabs } from "./rack/RackTabs";
 import { LastChecked, useRacksChecked } from "./rack/Checked";
 import { useT } from "../i18n";
+import { useAlive } from "../lib/alive";
 import { matches, order, sayValue, type CustomField, type Values } from "../lib/custom";
 import { kwText } from "../lib/facts";
 import { useAdding } from "../lib/adding";
@@ -191,6 +192,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
+  const body = useRef<HTMLTableSectionElement>(null);
+  useAlive(body, all && rows, params.toString());
   const filtered = !!(q || room || team || show || custom.filters.length);
   const clear = () => {
     setText("");
@@ -379,7 +382,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   </Th>
                 </tr>
               </thead>
-              <tbody className={arrive}>
+              <tbody ref={body} className={arrive}>
                 {!all && (
                   <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden lg:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
                 )}
@@ -390,7 +393,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   const tone = s?.inlet_max_c != null ? toneOf(s.inlet_max_c, heat) : undefined;
                   const trouble = rackTrouble(r);
                   return (
-                    <tr key={r.id} aria-selected={picked.has(r.id)} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
+                    <tr key={r.id} data-row={r.id} aria-selected={picked.has(r.id)} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
                       <td className="!pr-2.5 max-sm:hidden" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={picked.has(r.id)} onChange={() => pick(r.id)} aria-label={t("rack.beside.select", { name: r.name })} />
                       </td>

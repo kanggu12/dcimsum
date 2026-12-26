@@ -2,7 +2,7 @@
 // and who has seen it. The filters live in the address bar, so a list can be sent as a link.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BellOff, Check, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
@@ -24,6 +24,7 @@ import { ListBox } from "../components/ListBox";
 import { TimeFilter } from "../components/TimeBar";
 import { ViewActions, ViewRow } from "../components/Views";
 import { formatNumber, formatTime, useT } from "../i18n";
+import { useAlive } from "../lib/alive";
 import { duration } from "../lib/facts";
 import { allCodes, faultLine, faultName, groups, issueLink, ofIssue, placePath } from "../lib/health";
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
@@ -102,6 +103,8 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const arrive = useArrive(!!list.data);
+  const rows = useRef<HTMLTableSectionElement>(null);
+  useAlive(rows, list.data, `${list.isPlaceholderData} ${JSON.stringify(query)}`);
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
   useEffect(() => {
     if (past !== null) update({ offset: past });
@@ -249,13 +252,13 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   {operator && <th className="sm:w-[136px]" />}
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={rows} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const mine = operator && mayNear(me, "operator", i.room_id);
                   const can = mine && !i.closed_at && !i.acked_at;
                   return (
-                    <tr key={i.id} aria-selected={picked.has(i.id)}>
+                    <tr key={i.id} data-row={i.id} aria-selected={picked.has(i.id)}>
                       {operator && (
                         <td className="!pr-2.5">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
                       )}

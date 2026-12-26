@@ -23,6 +23,7 @@ import { TimeBar, useRange } from "../components/TimeBar";
 import { useWall, Wall, WallKey } from "../components/Wall";
 import { Tickets } from "../components/Tickets";
 import { formatNumber, useT } from "../i18n";
+import { useAlive } from "../lib/alive";
 import { nodePaint, nodeStates } from "../lib/cluster";
 import { evenly } from "../lib/even";
 import { kwText } from "../lib/facts";
@@ -500,6 +501,8 @@ function OpenIssues({ me, wide, failed, room }: { me: S["Me"]; wide: boolean; fa
   const shown = beside ? Math.min(20, Math.max(5, Math.floor(room / 37))) : 9;
   const q = useQuery({ queryKey: ["issues", { front: shown }], queryFn: () => call(api.GET("/issues", { params: { query: { acked: "no", limit: shown } } })), placeholderData: keepPreviousData });
   const items = q.data?.items ?? [];
+  const list = useRef<HTMLUListElement>(null);
+  useAlive(list, q.data, `${q.isPlaceholderData} ${shown}`);
   const rest = (q.data?.total ?? 0) - items.length;
   const ticketed = items.some((i) => i.tickets.length > 0);
   return (
@@ -533,9 +536,9 @@ function OpenIssues({ me, wide, failed, room }: { me: S["Me"]; wide: boolean; fa
       ) : (
         // The names take the width of the longest, so that the fault has what is left of the row. The
         // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
-        <ul className={`grid gap-x-3 border-t border-line-soft px-4 sm:px-5 ${ticketed ? "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto_auto]" : "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]"}`}>
+        <ul ref={list} className={`grid gap-x-3 border-t border-line-soft px-4 sm:px-5 ${ticketed ? "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto_auto]" : "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]"}`}>
           {items.map((i, n) => (
-            <li key={i.id} className="col-span-full -mx-4 grid grid-cols-subgrid border-b border-line-soft px-4 last:border-b-0 sm:-mx-5 sm:px-5">
+            <li key={i.id} data-row={i.id} className="col-span-full -mx-4 grid grid-cols-subgrid border-b border-line-soft px-4 last:border-b-0 sm:-mx-5 sm:px-5">
               {/* The last row has the pane's foot in it, so that its tone under the pointer runs to
                   the edge: 4 px short of it, it was a second line beside the pane's. Beside the other
                   pane with fewer rows than it has room for, the list ends above the foot, and the
