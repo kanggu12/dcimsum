@@ -71,8 +71,13 @@ export default async function (t) {
           await whole.goto(t.base + at);
           await whole.locator("main h1, main h2, main .panel, main svg").first().waitFor();
           await sleep(700);
-          const usual = await off(whole);
-          const more = dead.filter((x) => !usual.includes(x) && !/^(No previous rack|No next rack|Whole row|Later)$/.test(x));
+          // One that waits for an answer is off until it has that, for some seconds where a browser draws without a GPU.
+          const extra = async () => {
+            const usual = await off(whole);
+            return (await off(page)).filter((x) => !usual.includes(x) && !/^(No previous rack|No next rack|Whole row|Later)$/.test(x));
+          };
+          await waitFor(async () => (await extra()).length === 0, 6000);
+          const more = await extra();
           if (more.length) odd.push(`${at}: off ${more.join("|")}`);
         }
       }
