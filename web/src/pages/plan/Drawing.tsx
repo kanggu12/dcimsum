@@ -85,6 +85,7 @@ export function Drawing({
   moved,
   looks,
   slats,
+  urgent,
   kept,
   spot,
   selected,
@@ -118,6 +119,8 @@ export function Drawing({
   // slats are the devices of each rack as they stand in it; spot is the entry of the legend that
   // is pointed at: the racks it does not count step back.
   slats: Map<number, { front: Slat[] }>;
+  // urgent are the devices whose edge breathes.
+  urgent?: number[];
   // kept are the units of each rack that are reserved.
   kept?: Map<number, Band[]>;
   spot: string | null;
@@ -207,7 +210,7 @@ export function Drawing({
           </svg>
         </div>
       </div>
-      <Sky find={cellOf} />
+      <Sky find={cellOf} urgent={urgent} />
       {/* Beside the picture and not in it: they stay at the edges while it moves. */}
       <svg width={width} height={height} className="pointer-events-none absolute inset-0" aria-hidden="true">
         <EdgeNames frame={frame} view={live} right={width - edge.right} foot={height - edge.foot} />

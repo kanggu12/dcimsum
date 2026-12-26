@@ -458,6 +458,8 @@ export function Elevation({
     return { p: to ?? far ?? p, from: p, onMove: !!m, away: !!moving?.away?.has(p.id) };
   });
 
+  const urgent = plates.flatMap((p) => (p.mounted && devices.get(p.id)?.health === "critical" && devices.get(p.id)?.status !== "failed" ? [p.id] : []));
+
   // data-drawing: the rack drawn to scale; each device stands where its units put it, so the
   // layout checks (test/ui) leave the drawing out.
   return (
@@ -785,7 +787,7 @@ export function Elevation({
               </div>
             );
           })}
-          <Sky by="data-plate" />
+          <Sky by="data-plate" urgent={urgent} />
           {/* Where the one that is held would come to stand, beside it as it goes. */}
           {moving &&
             !moving.sent &&

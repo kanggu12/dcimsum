@@ -24,6 +24,7 @@ import { useWall, Wall, WallKey } from "../components/Wall";
 import { Tickets } from "../components/Tickets";
 import { formatNumber, useT } from "../i18n";
 import { useAlive } from "../lib/alive";
+import { useBreath } from "../lib/breath";
 import { nodePaint, nodeStates } from "../lib/cluster";
 import { evenly } from "../lib/even";
 import { kwText } from "../lib/facts";
@@ -501,6 +502,8 @@ function OpenIssues({ me, wide, failed, room }: { me: S["Me"]; wide: boolean; fa
   const shown = beside ? Math.min(20, Math.max(5, Math.floor(room / 37))) : 9;
   const q = useQuery({ queryKey: ["issues", { front: shown }], queryFn: () => call(api.GET("/issues", { params: { query: { acked: "no", limit: shown } } })), placeholderData: keepPreviousData });
   const items = q.data?.items ?? [];
+  // After the wall, which has the same ones where they stand.
+  const breathing = useBreath(items.filter((i) => i.level === "critical").map((i) => i.id), 1);
   const list = useRef<HTMLUListElement>(null);
   useAlive(list, q.data, `${q.isPlaceholderData} ${shown}`);
   const rest = (q.data?.total ?? 0) - items.length;
@@ -548,7 +551,7 @@ function OpenIssues({ me, wide, failed, room }: { me: S["Me"]; wide: boolean; fa
                   elsewhere, lies over that one and not in it. */}
               <div className={`relative col-span-full -mx-4 grid grid-cols-subgrid items-center px-4 sm:-mx-5 sm:px-5 hover:bg-[var(--hover)] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}>
                 <Link to={issueLink(i, me)} aria-label={`${ofIssue(i)}, ${faultLine(t, ctx.locale, i)}`} className="absolute inset-0 focus-visible:outline-offset-[-3px]" />
-                <HealthDot state={i.level} />
+                <HealthDot state={i.level} breathes={breathing.has(i.id)} />
                 <span className="min-w-0 truncate sm:pr-4">
                   {/* A fault of a rack names the rack alone; a device's has its rack beside it. */}
                   <span className={`font-medium ${!i.device_id && i.rack_id ? "mono" : ""}`}>{ofIssue(i)}</span>

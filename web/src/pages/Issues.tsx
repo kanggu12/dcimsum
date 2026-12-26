@@ -25,6 +25,7 @@ import { TimeFilter } from "../components/TimeBar";
 import { ViewActions, ViewRow } from "../components/Views";
 import { formatNumber, formatTime, useT } from "../i18n";
 import { useAlive } from "../lib/alive";
+import { useBreath } from "../lib/breath";
 import { duration } from "../lib/facts";
 import { allCodes, faultLine, faultName, groups, issueLink, ofIssue, placePath } from "../lib/health";
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
@@ -103,6 +104,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const arrive = useArrive(!!list.data);
+  const breathing = useBreath(items.filter((i) => i.level === "critical" && !i.acked_at && !i.closed_at).map((i) => i.id));
   const rows = useRef<HTMLTableSectionElement>(null);
   useAlive(rows, list.data, `${list.isPlaceholderData} ${JSON.stringify(query)}`);
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
@@ -271,7 +273,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="!whitespace-normal">
                         <Led to={issueLink(i, me)} className={`flex min-w-[150px] items-center gap-2.5 py-[7px] ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
-                          <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
+                          <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} breathes={breathing.has(i.id)} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             {/* On a phone the device heads its fault: as a column of its own, it
                                 pushed the button to acknowledge out of the screen. */}

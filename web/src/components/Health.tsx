@@ -9,11 +9,13 @@ import { faultDetail, faultName, type Fault, type Health } from "../lib/health";
 import { StatusDot, useProblemText } from "./Bits";
 import { Field } from "./Fields";
 import { Dialog, useToast } from "./Layer";
+import { together } from "./Sky";
 
-export function HealthDot({ state, title }: { state: Health | string; title?: string }) {
+// breathes is for what is critical and nobody has said they know of (lib/breath.ts).
+export function HealthDot({ state, title, breathes }: { state: Health | string; title?: string; breathes?: boolean }) {
   const { t } = useT();
   const words = title ?? t(`health.${state}`);
-  return <span className={`dot hp-${state}`} role="img" aria-label={words} title={words} />;
+  return <span ref={breathes ? together : undefined} className={`dot hp-${state} ${breathes ? "breathes" : ""}`} role="img" aria-label={words} title={words} />;
 }
 
 // RackDot is the light by a rack's name: what is wrong in it first, as on the plan, where a green

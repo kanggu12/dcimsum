@@ -41,6 +41,9 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
   const size = sizeOf(width, halls);
   const find = new Map(devices.map((d) => [d.id, d]));
 
+  // What is critical and nobody has said they know of. One that people marked failed is known.
+  const urgent = devices.filter((d) => d.health === "critical" && d.status !== "failed").map((d) => d.id);
+
   const point = (e: React.PointerEvent) => {
     const el = (e.target as Element).closest<SVGElement>("[data-id]");
     const d = el && find.get(Number(el.dataset.id));
@@ -68,7 +71,7 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
             return <HallOf key={h.room.id} hall={h} byRack={byRack} size={size} from={from} paint={(d) => paintOf(d, by, most, warmth)} over={over?.d.id} />;
           })}
       </div>
-      <Sky />
+      <Sky urgent={urgent} />
       {over && (
         // Over the slat, or under it near the top; its middle on the slat's, inside the wall.
         <div

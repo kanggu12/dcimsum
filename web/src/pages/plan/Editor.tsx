@@ -924,6 +924,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     };
   }, [paint, stats, dense, roles, heat]);
   const slats = useMemo(() => new Map(racksNow.map((r) => [r.id, slatsFor(r)])), [racksNow, slatsFor]);
+  // Those of them that are critical and that nobody has said they know of.
+  const urgent = useMemo(() => devices.filter((d) => d.rack_id !== null && d.health === "critical" && d.status !== "failed").map((d) => d.id), [devices]);
   // The units of the racks that are reserved, a list for each rack that stays the same one while they do.
   const reservedQ = useReservations();
   const keptUnits = useMemo(() => {
@@ -2408,6 +2410,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               moved={preview}
               looks={looks}
               slats={slats}
+              urgent={editing ? undefined : urgent}
               kept={keptUnits}
               spot={spotted}
               selected={selected}

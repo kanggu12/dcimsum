@@ -23,7 +23,7 @@ export default async function (t) {
   const read = (ids) => api.post("/collect", { device_ids: ids });
   const wide = { ctx: { viewport: { width: 1440, height: 1000 } } };
 
-  // lights has the page note where a light passes, from now on: what is under its middle.
+  // lights has the page note where a light passes, from now on: the device that it lies over.
   const lights = (page) =>
     page.evaluate(() => {
       window.__lit = [];
@@ -33,7 +33,8 @@ export default async function (t) {
           for (const n of m.addedNodes)
             if (n instanceof HTMLElement && n.parentElement?.matches(".sky")) {
               const b = n.getBoundingClientRect();
-              const under = document.elementsFromPoint(b.x + b.width / 2, b.y + b.height / 2).map((e) => e.closest("[data-id], [data-plate]")).find(Boolean);
+              const near = (e) => ["x", "y", "width", "height"].every((k) => Math.abs(e.getBoundingClientRect()[k] - b[k]) < 1.5);
+              const under = [...n.parentElement.parentElement.querySelectorAll("[data-id], [data-plate]")].find(near);
               window.__lit.push(under?.dataset.id ?? under?.dataset.plate ?? "?");
               window.__most = Math.max(window.__most, document.querySelectorAll(".sky > div").length);
             }
@@ -116,6 +117,97 @@ export default async function (t) {
     await t.check("a figure is written once", /^[\d,]+$/.test(said), said);
     const wheels = await page.locator("main .readout").first().evaluate((e) => [...e.querySelectorAll(".digit")].map((d) => getComputedStyle(d, "::before").content.replaceAll('"', "")).join(""));
     await t.check("and shows the same", wheels === said.replaceAll(",", ""), `${wheels} for ${said}`);
+    await page.context().close();
+  });
+
+  // moves has the page note what is moved by a script, from its first moment: the row it is of, and how.
+  const moves = (page) =>
+    page.addInitScript(() => {
+      window.__moves = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, how) {
+        const row = this.closest("[data-row]")?.dataset.row;
+        if (row) window.__moves.push({ row, cell: this.tagName === "TD", does: Object.keys(Array.isArray(frames) ? frames[0] : frames).join() });
+        return animate.call(this, frames, how);
+      };
+    });
+
+  await t.step("a list goes on by itself", async () => {
+    const { page } = await t.open("admin", "/account", wide);
+    await moves(page);
+    await page.goto(`${t.base}/issues?acked=no`);
+    await page.locator("main tbody tr[data-row]").nth(4).waitFor();
+    await sleep(800);
+    await t.check("nothing moves as it is opened", (await page.evaluate(() => window.__moves.length)) === 0, await page.evaluate(() => JSON.stringify(window.__moves.slice(0, 3))));
+    const ids = await page.locator("main tbody tr[data-row]").evaluateAll((l) => l.map((r) => r.dataset.row));
+    // Somebody else says that they know of the second one.
+    await api.post(`/issues/${ids[1]}/ack`, { acked: true, note: "" });
+    await t.check("a row that goes has the others close up", await waitFor(() => page.evaluate((id) => window.__moves.some((m) => m.row === id && m.does === "transform"), ids[2]), 8000));
+    await t.check("and those over it stand still", !(await page.evaluate((id) => window.__moves.some((m) => m.row === id), ids[0])));
+    await page.evaluate(() => (window.__moves.length = 0));
+    await api.post(`/issues/${ids[1]}/ack`, { acked: false, note: "" });
+    await t.check("one that comes lights up", await waitFor(() => page.evaluate((id) => window.__moves.some((m) => m.row === id && m.does === "backgroundColor") && window.__moves.some((m) => m.row === id && m.does === "opacity"), ids[1]), 8000), await page.evaluate(() => JSON.stringify(window.__moves.slice(0, 5))));
+    // What somebody asks for is there at once.
+    await sleep(500);
+    await page.evaluate(() => (window.__moves.length = 0));
+    await page.locator("main input").first().fill("cn0");
+    await waitFor(async () => (await page.locator("main tbody tr[data-row]").count()) < ids.length, 4000);
+    await sleep(700);
+    await t.check("a filter moves nothing", (await page.evaluate(() => window.__moves.length)) === 0, await page.evaluate(() => JSON.stringify(window.__moves.slice(0, 5))));
+    await page.context().close();
+  });
+
+  await t.step("what nobody knows of breathes", async () => {
+    const { page } = await t.open("admin", "/issues", wide);
+    await page.locator("main tbody tr[data-row]").first().waitFor();
+    const breathing = () => page.locator("main .breathes").evaluateAll((l) => l.map((e) => e.closest("[data-row]")?.dataset.row));
+    const some = await waitFor(async () => ((await breathing()).length ? breathing() : null), 3000);
+    await t.check("some of the critical ones do, and five at the most", some?.length > 0 && some.length <= 5, JSON.stringify(some));
+    await api.post(`/issues/${some[0]}/ack`, { acked: true, note: "" });
+    await t.check("one that somebody knows of does no more", await waitFor(async () => !(await breathing()).includes(some[0]), 8000));
+    await api.post(`/issues/${some[0]}/ack`, { acked: false, note: "" });
+    await page.goto(`${t.base}/`);
+    await page.locator("main .breath").first().waitFor();
+    const all = await page.locator("main .breath, main .breathes").count();
+    await t.check("on the overview they are five at the most as well", all > 0 && all <= 5, String(all));
+    const off = await page.locator("main .breath").first().evaluate((e) => {
+      const [a, b] = [e.getBoundingClientRect(), document.querySelector(`main svg [data-id="${e.dataset.breathes}"]`).getBoundingClientRect()];
+      return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
+    });
+    await t.check("the edge is that of the device", off < 1, String(off));
+    await page.context().close();
+  });
+
+  await t.step("the light follows the hand", async () => {
+    const { page } = await t.open("admin", "/issues", wide);
+    const row = page.locator("main tbody tr[data-row]");
+    await row.nth(3).waitFor();
+    await sleep(500);
+    const lies = (what, on) =>
+      waitFor(async () => {
+        const a = await page.locator(what).boundingBox();
+        const b = await on.boundingBox();
+        return (await page.locator(`${what}[data-on]`).count()) === 1 && Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.height - b.height) < 2;
+      }, 2500);
+    await row.nth(1).hover();
+    await t.check("the edge of the pane is lit", await lies(".hand-rim", page.locator("main .panel").first()));
+    await t.check("and the row under it has the line", await lies(".hand-line", row.nth(1)));
+    await row.nth(3).hover();
+    await t.check("which goes along to the next", await lies(".hand-line", row.nth(3)));
+    await page.mouse.move(700, 20);
+    await t.check("off the panes there is none, and it takes no place", await waitFor(async () => (await page.locator(".hand-rim[data-on], .hand-line[data-on]").count()) === 0 && (await page.locator(".hand-rim").boundingBox()).height < 3, 2500));
+    await page.context().close();
+  });
+
+  await t.step("the time goes on", async () => {
+    const { page } = await t.open("admin", "/account", wide);
+    await page.clock.install();
+    await page.goto(`${t.base}/issues`);
+    await page.locator("main tbody tr[data-row]").first().waitFor();
+    const said = () => page.locator("main tbody tr[data-row] [data-goes]").evaluateAll((l) => l.map((e) => e.textContent).find((x) => /^\d+ min/.test(x)) ?? "");
+    const was = parseInt(await said());
+    await page.clock.fastForward(5 * 60_000);
+    await t.check("what was so long ago is five minutes longer ago", await waitFor(async () => was > 0 && parseInt(await said()) === was + 5, 3000), `${was}, then ${await said()}`);
     await page.context().close();
   });
 
