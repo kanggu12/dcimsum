@@ -730,7 +730,7 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 	var n model.Reading
 	var gpus, gpuBusy, gpuMem float64
 	var watts, stallCPU, stallMemory, stallIO *float64
-	in, out := portsCarry(obs)
+	in, out := portsCarry(obs.Facts["net.interfaces"], obs.Facts["net.traffic"])
 	top := func(p **float64, v float64) bool {
 		if *p == nil || v > **p {
 			*p = &v

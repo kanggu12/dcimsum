@@ -368,11 +368,12 @@ func (s *Store) GetEventsGraph(ctx context.Context, q querier, f EventFilter, fr
 }
 
 // portsCarry is what went through all the ports of a machine, in bytes a second: its own ones, and not a bond or a VLAN
-// that is made of them, whose traffic is theirs counted again. Where all are of that kind they are all there is.
-func portsCarry(obs *Observation) (rx, tx *float64) {
+// that is made of them, whose traffic is theirs counted again. Where all are of that kind they are all there is. It goes
+// by the facts net.interfaces, which a short read does not have, and net.traffic.
+func portsCarry(interfaces, traffic any) (rx, tx *float64) {
 	kinds := map[string]string{}
 	told := false
-	list, _ := obs.Facts["net.interfaces"].([]any)
+	list, _ := interfaces.([]any)
 	for _, r := range list {
 		m, _ := r.(map[string]any)
 		name, _ := m["name"].(string)
@@ -380,13 +381,13 @@ func portsCarry(obs *Observation) (rx, tx *float64) {
 		told = told || kinds[name] != ""
 	}
 	sum := func(own bool) {
-		ports, _ := obs.Facts["net.traffic"].([]any)
+		ports, _ := traffic.([]any)
 		for _, p := range ports {
 			m, _ := p.(map[string]any)
 			name, _ := m["name"].(string)
 			made := madeOf.MatchString(name)
 			if kind, ok := kinds[name]; ok && told {
-				made = kind != "" && (kind != "ipoib" || strings.Contains(name, "."))
+				made = kind != "" && !socket(name, kind)
 			}
 			if own && made {
 				continue
@@ -479,14 +480,13 @@ type Activity struct {
 func (s *Store) RackActivity(ctx context.Context, q querier, rackID int64) ([]Activity, error) {
 	since := seenSince()
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.kind, f.key, f.value FROM devices d JOIN device_now n ON n.device_id = d.id
-		JOIN facts f ON f.device_id = d.id AND (f.key = 'net.traffic' OR d.kind = 'switch' AND f.key IN ('net.interfaces', 'switch.ports'))
+		JOIN facts f ON f.device_id = d.id AND (f.key IN ('net.traffic', 'net.interfaces') OR d.kind = 'switch' AND f.key = 'switch.ports')
 		WHERE d.rack_id = ? AND (n.ssh_ok = 1 AND n.ssh_seen_at >= ? OR n.snmp_ok = 1 AND n.snmp_seen_at >= ?) ORDER BY d.id`, rackID, since, since)
 	if err != nil {
 		return nil, err
 	}
-	type table = []map[string]any
 	out := []Activity{}
-	said := map[int64]map[string]table{}
+	said := map[int64]map[string]any{}
 	for rows.Next() {
 		var id int64
 		var kind, key, value string
@@ -495,13 +495,12 @@ func (s *Store) RackActivity(ctx context.Context, q querier, rackID int64) ([]Ac
 			return nil, err
 		}
 		if said[id] == nil {
-			said[id] = map[string]table{}
+			said[id] = map[string]any{}
 			out = append(out, Activity{DeviceID: id})
 		}
-		var list table
-		// What is not a table, from an older server, says nothing.
-		if json.Unmarshal([]byte(value), &list) == nil {
-			said[id][key] = list
+		var fact any
+		if json.Unmarshal([]byte(value), &fact) == nil {
+			said[id][key] = fact
 		}
 	}
 	if err := closeRows(rows); err != nil {
@@ -509,32 +508,26 @@ func (s *Store) RackActivity(ctx context.Context, q querier, rackID int64) ([]Ac
 	}
 	for i := range out {
 		of := said[out[i].DeviceID]
-		// What is made of other ports would count what goes through those once more.
+		if in, all := portsCarry(of["net.interfaces"], of["net.traffic"]); in != nil {
+			*all += *in
+			out[i].Traffic = all
+		}
 		made := map[string]bool{}
 		up := map[string]bool{}
-		for _, r := range of["net.interfaces"] {
-			name, _ := r["name"].(string)
-			kind, _ := r["kind"].(string)
+		// What is not a table, from an older server, says nothing.
+		list, _ := of["net.interfaces"].([]any)
+		for _, r := range list {
+			m, _ := r.(map[string]any)
+			name, _ := m["name"].(string)
+			kind, _ := m["kind"].(string)
 			made[name] = kind != "" && !socket(name, kind)
-			up[name] = r["state"] == "up"
-		}
-		for _, r := range of["net.traffic"] {
-			name, _ := r["name"].(string)
-			if made[name] {
-				continue
-			}
-			for _, way := range []string{"rx_bytes_per_sec", "tx_bytes_per_sec"} {
-				if v, ok := r[way].(float64); ok {
-					if out[i].Traffic == nil {
-						out[i].Traffic = new(float64)
-					}
-					*out[i].Traffic += v
-				}
-			}
+			up[name] = m["state"] == "up"
 		}
 		var ports []string
-		for _, r := range of["switch.ports"] {
-			if name, _ := r["port"].(string); name != "" && !made[name] {
+		list, _ = of["switch.ports"].([]any)
+		for _, r := range list {
+			m, _ := r.(map[string]any)
+			if name, _ := m["port"].(string); name != "" && !made[name] {
 				ports = append(ports, name)
 			}
 		}

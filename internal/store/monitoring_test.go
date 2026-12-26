@@ -106,6 +106,7 @@ func TestRackActivity(t *testing.T) {
 	ctx := context.Background()
 	sw, readSwitch := watched(t, s, "sw1")
 	_, readDown := watched(t, s, "n1")
+	bonded, readBonded := watched(t, s, "n2")
 	var rack int64
 	write(t, s, func(tx *sql.Tx) (err error) {
 		site, err := s.CreateSite(ctx, tx, &model.SiteInput{Name: "S"})
@@ -132,12 +133,25 @@ func TestRackActivity(t *testing.T) {
 		"net.traffic":    []any{flow("Ethernet1", 100), flow("Ethernet10", 50), flow("bond0", 150)},
 	})
 	readDown("ssh", "full", "failed", "unreachable", nil)
+	// A server's kinds of ports are not known before the first full read of it: then it goes by their names.
+	flows := []any{flow("eno1", 20), flow("eno2", 10), flow("bond0", 30), flow("bond0.120", 30)}
+	readBonded("ssh", "status", "ok", "", map[string]any{"net.traffic": flows})
 	got, err := s.RackActivity(ctx, s.Read(), rack)
-	if err != nil || len(got) != 1 {
+	if err != nil || len(got) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if a := got[0]; a.DeviceID != sw || a.Links != "101" || a.Traffic == nil || *a.Traffic != 300 {
 		t.Errorf("%+v", a)
+	}
+	if a := got[1]; a.DeviceID != bonded || a.Traffic == nil || *a.Traffic != 60 {
+		t.Errorf("%+v", a)
+	}
+	// And by their kinds after that, as a bond may be called anything.
+	flows = append(flows, flow("storage", 30))
+	readBonded("ssh", "full", "ok", "", map[string]any{"net.traffic": flows, "net.interfaces": []any{port("eno1", "", "up"), port("eno2", "", "up"),
+		port("bond0", "bond", "up"), port("bond0.120", "vlan", "up"), port("storage", "bond", "up")}})
+	if got, err = s.RackActivity(ctx, s.Read(), rack); err != nil || len(got) != 2 || *got[1].Traffic != 60 {
+		t.Errorf("%+v %v", got, err)
 	}
 }
 
