@@ -12,6 +12,17 @@
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 })();
 
+// Whether anything moves (src/lib/motion.ts), before the splash does.
+(function () {
+  var picked = null;
+  try {
+    picked = localStorage.getItem("dcimsum.motion");
+  } catch (e) {
+    // As the system asks, then.
+  }
+  if (picked === "off" || (picked !== "on" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) document.documentElement.dataset.calm = "";
+})();
+
 // The words of the language that will be shown, asked for at once: the app's script would come to it last.
 (function () {
   var at = document.currentScript.dataset, l;

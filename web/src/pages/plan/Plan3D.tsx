@@ -20,6 +20,7 @@ import { backToFront, inside, lens, type Block, type Lens, type Point3 } from ".
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
 import { recall } from "../../lib/keep";
+import { calm } from "../../lib/motion";
 import { nameOf, rowsOf, wordPx } from "./Drawing";
 import { floorPicture } from "./floorPicture";
 import type { Hall, HallSlat, RGBA } from "./hall";
@@ -119,9 +120,6 @@ function usePalette() {
   );
   return { get, forget: useCallback(() => read.current.clear(), []), probes };
 }
-
-// calm is whether the person asked for less motion.
-const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function Plan3D({
   room,

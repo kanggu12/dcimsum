@@ -13,6 +13,7 @@ import { forgetAll, queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { inside } from "../lib/base";
 import { fitting } from "../lib/menu";
+import { calm, pickMotion, usePickedMotion } from "../lib/motion";
 import { more as fades } from "../lib/more";
 import { everywhere } from "../lib/where";
 import { useComing } from "./DemoWait";
@@ -233,6 +234,19 @@ function MenuChoice<V extends string>({ label, value, options, onPick }: { label
   );
 }
 
+// MotionChoice is whether anything moves on the pages in this browser (lib/motion.ts).
+function MotionChoice() {
+  const { t } = useT();
+  return (
+    <MenuChoice
+      label={t("menu.motion")}
+      value={usePickedMotion()}
+      options={(["", "on", "off"] as const).map((m) => ({ value: m, label: t(`menu.motion.${m || "system"}`) }))}
+      onPick={pickMotion}
+    />
+  );
+}
+
 // The block of ink behind the current page of the menu, as tall as a button. It slides from page
 // to page. It finds the menu as its own parent: the menu's ref is not set yet when this first
 // measures. at is which words are in the bar: where they change the page's own word can move, and the
@@ -316,7 +330,7 @@ function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLEleme
       // A word that has the keyboard and goes into the list leaves it to the list's button, and that one to the word that
       // came out of it last.
       if (on instanceof HTMLElement && nav.contains(on) && getComputedStyle(on).visibility === "hidden") nav.querySelector<HTMLElement>(on.matches("[data-list]") ? `[data-word]:nth-child(${2 + (next.shown.at(-1) ?? 0)})` : "[data-list]")?.focus({ preventScroll: true });
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (calm()) return;
       const how = { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
       nav.querySelectorAll("[data-word]").forEach((el, i) => next.shown.includes(i) && !had.has(i) && el.animate({ opacity: [0, 1] }, how));
       moved().forEach(({ el, left, out }, i) => {
@@ -597,6 +611,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                   options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))}
                   onPick={(theme) => prefs({ theme })}
                 />
+                <MotionChoice />
                 <MenuChoice
                   label={t("menu.language")}
                   value={locale}

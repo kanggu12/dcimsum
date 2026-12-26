@@ -641,17 +641,17 @@
       padding: 15px 16px 14px;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 1ms !important;
-      animation-iteration-count: 1 !important;
-      /* None at all: with any length, every property of every element has a transition, also the
-         padding that a narrower window changes, and graphs were measured a frame too early. */
-      transition-duration: 0s !important;
-      transition-delay: 0s !important;
-    }
+  /* Where nothing is to move (lib/motion.ts). */
+  html[data-calm],
+  html[data-calm] *,
+  html[data-calm] *::before,
+  html[data-calm] *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    /* None at all: with any length, every property of every element has a transition, also the
+       padding that a narrower window changes, and graphs were measured a frame too early. */
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -2706,11 +2706,8 @@ a:hover > .logo .logo-lid {
     transform: translateY(-3%) rotate(2deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .logo-busy .logo-lid,
-  a:hover > .logo .logo-lid {
-    animation: none;
-  }
+html[data-calm] .logo-lid {
+  animation: none !important;
 }
 
 /* The plan on paper: a sheet with the picture alone, whole on one page. On a screen it is not
@@ -2776,10 +2773,8 @@ a:hover > .logo .logo-lid {
     transform: translateX(100%);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .skeleton::after {
-    animation: none;
-  }
+html[data-calm] .skeleton::after {
+  animation: none;
 }
 /* What came in place of the skeleton fades in. Glass stays, and what is on it comes: glass inside something that is not
    whole yet has nothing behind it to blur, and turned dull and clear again. The names of the page and of its panes stood

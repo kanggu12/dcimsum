@@ -107,6 +107,7 @@ import { frameOf, type Quarter } from "../../lib/frame";
 import { useHeat } from "../../lib/heat";
 import { keep, recall } from "../../lib/keep";
 import { keyOf } from "../../lib/keys";
+import { calm } from "../../lib/motion";
 import { useGone, useSeen } from "../../lib/recent";
 import { Plan3D, camHome, type Cam, type Hand } from "./Plan3D";
 import { Drawing, Minimap, levelOf, nameOf, notesShown } from "./Drawing";
@@ -472,7 +473,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     const from = viewNow.current;
     if (!from) return;
     const s = aimed(from.s, zoom.current?.s, by, MIN_SCALE, MAX_SCALE);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return look(zoomAt(from, s / from.s, x, y), true);
+    if (calm()) return look(zoomAt(from, s / from.s, x, y), true);
     const going = zoom.current !== null;
     zoom.current = { s, x, y, soft };
     if (going) return;
@@ -495,7 +496,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     cancelAnimationFrame(glide.current);
     zoom.current = null;
     const from = viewNow.current;
-    if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return look(to);
+    if (!from || calm()) return look(to);
     goal.current = to;
     const t0 = performance.now();
     const step = (now: number) => {

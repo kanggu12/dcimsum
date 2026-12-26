@@ -5,6 +5,8 @@
 // While that lasts the browser draws two pictures, and a press on them is one on nothing: Chromium and WebKit say that
 // the document itself was pressed, and Firefox what the bar is in. The first press ends it, and goes to what is there.
 
+import { calm } from "./motion";
+
 // Of a page that takes the place of another, and of the light theme and the dark one.
 type How = "page" | "theme";
 
@@ -20,7 +22,7 @@ const entrances = new Set(["wipe", "stand", "grow"]);
 // cross makes a change, softly.
 export function cross(change: () => void, how: How) {
   const root = document.documentElement;
-  if (!("startViewTransition" in document) || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  if (!("startViewTransition" in document) || document.hidden || calm()) return change();
   listen();
   // A mark on the whole page has every element of it styled anew, and the theme has them all anyway.
   if (how === "theme") root.dataset.cross = how;
