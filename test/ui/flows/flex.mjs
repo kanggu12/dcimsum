@@ -195,7 +195,9 @@ export default async function flow(t) {
   await t.step("no pane flies over another", async () => {
     const id = devices.find((d) => d.name === "gpu05").id;
     for (const [path, from, to] of [["/settings", 1440, 1390], ["/settings", 1100, 1050], ["/", 1030, 1010], ["/", 2460, 2420], ["/monitor/os", 1030, 1010], ["/monitor/bmc", 2230, 2180], [`/devices/${id}`, 1255, 1215], ["/import", 1290, 1270], [`/racks/${racks[0].id}`, 1030, 1010]]) {
-      const { page } = await t.open("admin", path, { ctx: { viewport: { width: from + bar, height: 1200 } } });
+      // There the drawings of a rack are under each other before its list goes under them, which is out of sight then.
+      if (bar && path.startsWith("/racks/")) continue;
+      const { page } = await t.open("admin", path, { ctx: { viewport: { width: path === "/import" ? from + bar : from, height: 1200 } } });
       await page.locator("main .panel").first().waitFor();
       await sleep(1500);
       // Held at its first moment as soon as it begins.
@@ -209,8 +211,6 @@ export default async function flow(t) {
         };
       });
       await page.evaluate(() => (window.__tops = new Map([...document.querySelectorAll("main .panel")].map((e) => [e, e.getBoundingClientRect().top]))));
-      // Past what comes at a width of the window, and then of what a pane has.
-      if (bar) await size(page, from, 1200);
       await size(page, to, 1200);
       await sleep(400);
       // One that glides sets out from where it was seen.

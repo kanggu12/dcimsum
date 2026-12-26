@@ -87,7 +87,8 @@ async function run(file, i, turn) {
     api: null,
     // open signs a browser context in and opens path; the page's own errors are kept on it.
     async open(username, path = "/", opts = {}) {
-      const asked = { viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "UTC", ...opts.ctx };
+      // In Safari the scroll bar is no part of the width that the styles ask for: 1280 there is as 1268 in the others.
+      const asked = { viewport: { width: kind === "webkit" ? 1292 : 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "UTC", ...opts.ctx };
       // Firefox has no phone to pretend to be: there it is a small window with a touch screen.
       if (kind === "firefox") delete asked.isMobile;
       const ctx = await browser.newContext(asked);

@@ -85,7 +85,7 @@ export default async function (t) {
         const grid = s.querySelector("section > div");
         const parts = [...grid.children].map((x) => x.getBoundingClientRect());
         return {
-          around: [b.top - bar, innerWidth - b.right, innerHeight - b.bottom].map(Math.round),
+          around: [b.top - bar, document.documentElement.clientWidth - b.right, innerHeight - b.bottom].map(Math.round),
           sign: Math.round(foot.querySelector(".btn-quiet svg").getBoundingClientRect().left - field.left),
           buttons: Math.round(edit[1].left - edit[0].right),
           fields: parts.slice(1).map((p, i) => Math.round(p.top - parts[i].bottom)),
