@@ -65,10 +65,10 @@ export function Pulse() {
     if (!calm()) row.current?.animate([{ transform: `translateX(${BAR + GAP}px)` }, { transform: "none" }], { duration: 240, easing: "steps(14)" });
   }, [step]);
   return (
-    <div className="flex h-5 items-center gap-3 text-ink-3">
+    <div className="flex items-baseline gap-3 leading-5 text-ink-3">
       {up && <Newest last={last} />}
-      {!up && <span className="hidden min-[1100px]:inline">{t("pulse.lost")}</span>}
-      <span data-pulse={up ? "on" : "off"} role="img" aria-label={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} title={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} className="relative block h-5 flex-none overflow-hidden" style={{ width: minute.length * (BAR + GAP) - GAP }}>
+      {!up && <span>{t("pulse.lost")}</span>}
+      <span data-pulse={up ? "on" : "off"} role="img" aria-label={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} title={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} className="relative block h-3.5 flex-none overflow-hidden" style={{ width: minute.length * (BAR + GAP) - GAP }}>
         <span ref={row} data-drawing className={`flex h-full items-end ${up ? "" : "opacity-40"}`} style={{ gap: GAP }}>
           {/* The same bars as long as it stands there, each in its turn the newest: the one that was the oldest. One put
               in and one taken out each time had the styles of the whole page looked through (lib/lights.ts). */}
@@ -81,7 +81,7 @@ export function Pulse() {
           ))}
         </span>
       </span>
-      {up && <span className="hidden tabular-nums min-[1100px]:inline">{t("pulse.rate", { n: formatNumber(locale, all) })}</span>}
+      {up && <span className="tabular-nums">{t("pulse.rate", { n: formatNumber(locale, all) })}</span>}
     </div>
   );
 }
