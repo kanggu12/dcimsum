@@ -306,10 +306,10 @@ var TableFields = []Field{
 	{"site", []string{"site", "building", "campus", "사이트", "건물", "센터"}},
 	{"room", []string{"room", "hall", "server room", "data hall", "서버룸", "전산실", "서버실", "룸", "홀"}},
 	{"rack", []string{"rack", "rack name", "cabinet", "랙", "랙 이름", "랙 번호", "랙번호", "캐비닛"}},
-	{"position_u", []string{"position", "u", "unit", "rack unit", "u position", "start u", "lowest u", "위치(u)", "u 위치", "시작 u", "유닛", "실장 위치"}},
+	{"position_u", []string{"position", "u", "unit", "rack unit", "u position", "start u", "lowest u", "start position", "lowest unit", "position (lowest unit)", "위치(u)", "시작 위치", "시작 위치(맨 아래 u)", "시작 유닛", "u 위치", "시작 u", "유닛", "실장 위치"}},
 	{"height_u", []string{"height", "u height", "size", "size u", "units", "높이", "크기", "크기(u)", "u 수", "높이(u)"}},
 	{"bay", []string{"bay", "slot", "node slot", "chassis slot", "칸", "가로 칸", "슬롯", "좌우"}},
-	{"face", []string{"face", "side", "orientation", "방향", "면", "장착 면"}},
+	{"face", []string{"face", "side", "orientation", "mounted on", "방향", "면", "장착 면"}},
 	{"stand_side", []string{"stand side", "rack side", "pdu side", "세로 위치", "랙 옆", "세울 쪽", "pdu 위치"}},
 	{"weight_kg", []string{"weight", "weight kg", "mass", "무게", "무게(kg)", "중량", "중량(kg)", "장비 무게", "장비 중량"}},
 	{"power_inlets", []string{"power inlets", "power supplies", "power supply count", "number of power supplies", "psus", "psu count", "power feeds", "전원 입력 수", "전원 수", "전원 공급 장치 수", "파워 수", "psu 수", "psu 개수"}},
@@ -462,7 +462,7 @@ func GuessMapping(columns []string, custom ...model.CustomField) Mapping {
 var (
 	kindWords = map[string]string{
 		"server": "server", "switch": "switch", "storage": "storage", "pdu": "pdu", "patchpanel": "patch_panel", "ups": "ups", "cooling": "cooling", "sensor": "sensor", "other": "other",
-		"crac": "cooling", "crah": "cooling", "inrow": "cooling", "cdu": "cooling", "aircon": "cooling", "envmonitor": "sensor", "environmentsensor": "sensor", "netbotz": "sensor",
+		"coolingunit": "cooling", "crac": "cooling", "crah": "cooling", "inrow": "cooling", "cdu": "cooling", "aircon": "cooling", "envmonitor": "sensor", "environmentsensor": "sensor", "netbotz": "sensor", "roomsensor": "sensor",
 		"networkswitch": "switch", "router": "switch", "firewall": "other", "nas": "storage", "san": "storage",
 		"서버": "server", "스위치": "switch", "스토리지": "storage", "저장장치": "storage", "패치패널": "patch_panel", "무정전전원장치": "ups", "환경센서": "sensor", "온습도센서": "sensor", "항온항습기": "cooling", "냉방기": "cooling", "기타": "other",
 	}
