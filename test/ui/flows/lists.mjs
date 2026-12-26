@@ -118,6 +118,8 @@ export default async function flow(t) {
       list.scrollBy({ top: most, behavior: "smooth" });
       const from = performance.now();
       while (performance.now() - from < 2500 && Math.abs(list.scrollTop - most) > 1) await new Promise((ok) => setTimeout(ok, 30));
+      // The bar is told of the last of it a frame later.
+      await new Promise((ok) => setTimeout(ok, 120));
       const [l, b] = [list.getBoundingClientRect(), thumb.getBoundingClientRect()];
       return { most, went: Math.round(list.scrollTop), at: Math.round(((b.top - l.top) / (l.height - b.height)) * 100), of: Math.round((list.scrollTop / (list.scrollHeight - list.clientHeight)) * 100) };
     }, pane);
@@ -130,16 +132,25 @@ export default async function flow(t) {
     await t.check("the list goes as far as it is told, softly, and its bar with it", Math.abs(soft.went - soft.most) <= 1 && Math.abs(soft.at - soft.of) <= 2, JSON.stringify(soft));
     const thumb = await page.locator(".drop .rail > div").boundingBox();
     await page.evaluate(() => (document.querySelector(".drop .railed").firstElementChild.scrollTop = 0));
+    await sleep(120);
     const top = (await page.locator(".drop .rail > div").boundingBox()).y;
     await page.mouse.move(thumb.x + 6, top + 8);
     await page.mouse.down();
     await page.mouse.move(thumb.x + 6, top + 400, { steps: 6 });
+    await sleep(120);
     await page.mouse.up();
     const dragged = await page.evaluate(() => {
       const list = document.querySelector(".drop .railed").firstElementChild;
       return { end: list.scrollHeight - list.clientHeight - list.scrollTop, open: !!document.querySelector(".drop"), here: !document.activeElement || document.activeElement !== document.body };
     });
     await t.check("dragged down it is at the end, still open, with the keyboard", Math.abs(dragged.end) <= 1 && dragged.open && dragged.here, JSON.stringify(dragged));
+    const page0 = await page.evaluate(() => window.scrollY);
+    await page.evaluate(() => (document.querySelector(".drop .railed").firstElementChild.scrollTop = 0));
+    await page.mouse.move(thumb.x + 6, top + 60);
+    await page.mouse.wheel(0, 60);
+    await sleep(300);
+    const wheeled = await page.evaluate(() => [Math.round(document.querySelector(".drop .railed")?.firstElementChild.scrollTop ?? -1), window.scrollY]);
+    await t.check("the wheel over the bar turns the list, and not the page behind it", wheeled[0] > 20 && wheeled[1] === page0, JSON.stringify([wheeled, page0]));
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+k");
@@ -176,9 +187,38 @@ export default async function flow(t) {
     await nav.getByRole("button", { name: "Page 3", exact: true }).click();
     await waitFor(async () => (await rows.count()) === 60, 3000);
     await t.check("the last page has the rest", (await rows.count()) === 60 && (await rows.first().innerText()).includes("H201"), await rows.first().innerText());
+    await page.getByRole("checkbox", { name: "Select all racks shown" }).check();
+    const some = await page.getByText("60 racks selected").isVisible();
+    await page.getByRole("button", { name: "Select all 260" }).click();
+    await t.check("the box at the head is of those that are drawn, and a word of all of them", some && (await page.getByText("260 racks selected").isVisible()) && !(await page.getByRole("button", { name: "Select all 260" }).count()), String(some));
+    await page.getByRole("button", { name: "Clear", exact: true }).click().catch(() => {});
     await page.getByRole("columnheader", { name: "Rack" }).getByRole("button").click();
     await waitFor(async () => (await rows.first().innerText()).includes("H260"), 3000);
     await t.check("another order begins at the first page, over all of them", !page.url().includes("offset=") && (await rows.first().innerText()).includes("H260"), `${page.url()} ${await rows.first().innerText()}`);
+    await page.context().close();
+  });
+
+  // Pressed, a rack of the plan has its panel, and the plan goes aside under a pointer that stands still: another rack comes to
+  // lie there, which nobody asked about.
+  await t.step("the racks of a plan that goes aside", async () => {
+    const { page } = await t.open("admin", `/plan/${(await api.get("/racks")).items.find((r) => r.name === "A04").room_id}`, { ctx: { viewport: { width: 1536, height: 730 } } });
+    const cards = [];
+    for (const name of ["A02", "A03", "A04", "A05", "A06"]) {
+      const rack = (await api.get("/racks")).items.find((r) => r.name === name);
+      await page.locator(`svg [data-key="rack:${rack.id}"]`).first().waitFor();
+      await sleep(600);
+      await page.locator(`svg [data-key="rack:${rack.id}"]`).first().click();
+      await page.locator("aside").waitFor();
+      let n = 0;
+      for (let i = 0; i < 14; i++) {
+        await sleep(100);
+        n = Math.max(n, await page.locator("[data-hover-card]").count());
+      }
+      cards.push(`${name} ${n}`);
+      await page.keyboard.press("Escape");
+      await page.mouse.move(4, 400);
+    }
+    await t.check("no card comes for one that came under the pointer by itself", cards.every((c) => c.endsWith(" 0")), cards.join(", "));
     await page.context().close();
   });
 

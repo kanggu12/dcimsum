@@ -20,16 +20,24 @@ let drawn = -Infinity;
 let took = { sum: 0, n: 0 };
 function measure() {
   const from = performance.now();
+  const of = took;
   // After what is drawn in the frame.
   requestAnimationFrame(() =>
     setTimeout(() => {
-      took = { sum: took.sum + performance.now() - from, n: took.n + 1 };
-      if (took.n < SOME) return;
-      if (took.sum / took.n > LONG && every < 2 * BEATS) every *= 2;
+      // Of a time that is over, or with the time in it that the tab was out of sight.
+      if (of !== took || document.hidden) return;
+      took.sum += performance.now() - from;
+      if (++took.n < SOME) return;
+      const mean = took.sum / took.n;
+      // Back again where it was slow for a while: a screen on a wall stands there for weeks.
+      if (mean > LONG && every < 2 * BEATS) every *= 2;
+      else if (mean < LONG / 2 && every > 1) every /= 2;
       took = { sum: 0, n: 0 };
     }),
   );
 }
+// slow is whether beats are left out now.
+export const slow = () => every > 1;
 
 const still = () => document.hidden || calm();
 // now is the beat that it is, or null where it stands still.

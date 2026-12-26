@@ -2,7 +2,7 @@
 // a page at the most, shared out among the drawings and lists that have any, in the order they stand in: more than that
 // is a field of lights, and says nothing any more.
 import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
-import { BEATS, onBeat } from "./beat";
+import { BEATS, onBeat, slow } from "./beat";
 
 const MOST = 5;
 type Claim = { want: number; rank: number };
@@ -32,7 +32,8 @@ const breathe = (beat: number | null) => {
   // How far out it is, 0 to 1, for all of them alike. --breathes is what the styles go by.
   const now = beat === null ? 0 : 0.5 - 0.5 * Math.cos((2 * Math.PI * beat) / BEATS / BREATH);
   breathing.forEach((b, el) => {
-    b.on ||= now < 0.03 && (b.ready?.() ?? true);
+    // With beats left out the foot of a breath may never be among those that are drawn.
+    b.on ||= (now < 0.03 || slow()) && (b.ready?.() ?? true);
     el.style.setProperty("--breathes", b.on ? now.toFixed(2) : "0");
   });
 };

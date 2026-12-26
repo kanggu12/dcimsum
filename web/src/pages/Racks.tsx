@@ -216,6 +216,16 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const chosen = rows.filter((r) => picked.has(r.id));
   // What changes them is there while all of them are theirs to change.
   const ours = racksFor(me, chosen).length === chosen.length;
+  // The box at the head is of the racks that are drawn, as in the other lists; those of the other pages are picked by a word
+  // for all of them.
+  const here = page.filter((r) => picked.has(r.id)).length;
+  const pickPage = () =>
+    setPicked((s) => {
+      const n = new Set(s);
+      for (const r of page) if (here === page.length) n.delete(r.id);
+      else n.add(r.id);
+      return n;
+    });
   const pick = (id: number) =>
     setPicked((s) => {
       const n = new Set(s);
@@ -344,10 +354,10 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       type="checkbox"
                       className="check"
                       ref={(el) => {
-                        if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length;
+                        if (el) el.indeterminate = here > 0 && here < page.length;
                       }}
-                      checked={rows.length > 0 && chosen.length === rows.length}
-                      onChange={() => setPicked(chosen.length ? new Set() : new Set(rows.map((r) => r.id)))}
+                      checked={page.length > 0 && here === page.length}
+                      onChange={pickPage}
                       aria-label={t("rack.beside.select_all")}
                     />
                   </th>
@@ -541,6 +551,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
         <FootBar>
           <div className="frame flex h-14 items-center gap-2.5">
             <span className="mr-2 font-medium whitespace-nowrap">{t("rack.beside.selected", { n: chosen.length })}</span>
+            {here === page.length && chosen.length < rows.length && (
+              <button className="btn btn-quiet" onClick={() => setPicked(new Set(rows.map((r) => r.id)))}>
+                {t("rack.beside.all", { n: rows.length })}
+              </button>
+            )}
             <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
               <Columns3 size={14} /> {t("rack.beside.these")}
             </button>

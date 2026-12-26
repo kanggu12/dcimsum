@@ -33,12 +33,27 @@ export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement 
     if (!el) return;
     let timer = 0;
     let on: string | null = null;
+    // The last place that is known of the pointer at all.
+    let last = { x: NaN, y: NaN };
     const away = () => {
       window.clearTimeout(timer);
       if (on !== null) setAt(null);
       on = null;
     };
+    // Where the pointer was moved to last, and null once something was pressed, turned or typed: the plan goes on under it then,
+    // and what comes to lie under a pointer that nobody moved is not asked about.
+    let moved: { x: number; y: number } | null = null;
+    const over = (e: PointerEvent) => void (moved?.x === e.clientX && moved.y === e.clientY && move(e));
+    const acts = () => {
+      moved = null;
+      away();
+    };
     const move = (e: PointerEvent) => {
+      // A browser may tell of a move as the plan goes on under a pointer that stands still.
+      if (e.type === "pointermove") {
+        if (moved === null && last.x === e.clientX && last.y === e.clientY) return;
+        moved = last = { x: e.clientX, y: e.clientY };
+      }
       window.clearTimeout(timer);
       // Over a button of the toolbar or while something is dragged there is nothing to tell.
       if (e.pointerType !== "mouse" || e.buttons || !(e.target as Element).closest?.("[data-drawing], svg[role=img]")) return away();
@@ -54,15 +69,19 @@ export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement 
       };
       timer = window.setTimeout(() => look(REST), REST);
     };
+    el.addEventListener("pointermove", move);
     // Uncovered again the plan is told that the pointer is over it, and of no move.
-    for (const come of ["pointermove", "pointerover"] as const) el.addEventListener(come, move);
-    for (const gone of ["pointerleave", "pointerdown", "wheel"]) el.addEventListener(gone, away, { passive: true });
-    window.addEventListener("keydown", away);
+    el.addEventListener("pointerover", over);
+    el.addEventListener("pointerleave", away);
+    for (const act of ["pointerdown", "wheel"]) el.addEventListener(act, acts, { passive: true });
+    window.addEventListener("keydown", acts);
     return () => {
       window.clearTimeout(timer);
-      for (const come of ["pointermove", "pointerover"] as const) el.removeEventListener(come, move);
-      for (const gone of ["pointerleave", "pointerdown", "wheel"]) el.removeEventListener(gone, away);
-      window.removeEventListener("keydown", away);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerover", over);
+      el.removeEventListener("pointerleave", away);
+      for (const act of ["pointerdown", "wheel"]) el.removeEventListener(act, acts);
+      window.removeEventListener("keydown", acts);
     };
   }, [area]);
   const body = at ? about(at.key) : null;

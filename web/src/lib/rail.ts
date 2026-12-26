@@ -41,10 +41,18 @@ export function rail(bar: HTMLElement): () => void {
     bar.setPointerCapture(e.pointerId);
     to(e.clientY);
   };
-  const move = (e: PointerEvent) => void (held !== null && to(e.clientY));
   const drop = () => void (held = null);
+  // Let go outside of the window, it was not told.
+  const move = (e: PointerEvent) => void (held !== null && (e.buttons ? to(e.clientY) : drop()));
+  // The wheel over the bar is of the list, which is beside it and not under it: the page behind went on.
+  const turn = (e: WheelEvent) => {
+    if (e.ctrlKey) return;
+    e.preventDefault();
+    list.scrollTop += e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? list.clientHeight : 1);
+  };
   bar.addEventListener("pointerdown", press);
   bar.addEventListener("pointermove", move);
+  bar.addEventListener("wheel", turn, { passive: false });
   for (const end of ["pointerup", "pointercancel"] as const) bar.addEventListener(end, drop);
   return () => {
     size.disconnect();
@@ -52,6 +60,7 @@ export function rail(bar: HTMLElement): () => void {
     list.removeEventListener("scroll", show);
     bar.removeEventListener("pointerdown", press);
     bar.removeEventListener("pointermove", move);
+    bar.removeEventListener("wheel", turn);
     for (const end of ["pointerup", "pointercancel"] as const) bar.removeEventListener(end, drop);
   };
 }
