@@ -7,6 +7,7 @@ import { onClock } from "../lib/clock";
 export function Ago({ at, say }: { at: string | null | undefined; say?: (ago: string) => string }) {
   const ctx = useT();
   const text = useSyncExternalStore(onClock, () => ago(ctx, at));
-  // The mark is for lists that light up what has changed (lib/alive.ts): the time going on is no change.
-  return <span data-goes="">{say ? say(text) : text}</span>;
+  // The mark is for lists that light up what has changed (lib/alive.ts): the time going on is no change. Nor is it news to
+  // a screen reader, where it stands in what one speaks of as it changes.
+  return <span data-goes="" aria-live="off">{say ? say(text) : text}</span>;
 }

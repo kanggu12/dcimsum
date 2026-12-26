@@ -45,10 +45,10 @@ export function Preview({ f, q }: { f: Form; q: ReturnType<typeof usePreview> })
   const m = p?.preview;
   const shown = p ? (all ? p.issues : p.issues.slice(0, FEW)) : [];
   return (
-    <div className="flex flex-col gap-6" aria-live="polite">
+    <div className="flex flex-col gap-6">
       <section>
         <h2 className="mb-3">{t("alerts.would.title", { n: DAYS })}</h2>
-        <p className={`text-ink-2 ${q.isPlaceholderData ? "opacity-60" : ""}`}>{!isWhole(f) ? t("alerts.would.pick") : p ? (p.total ? t(p.messages === 1 && would === "alerts.would" ? "alerts.would.one" : p.messages === 1 && would === "alerts.would.tickets" ? "alerts.would.ticket" : would, { n: p.total, m: p.messages }) : t("alerts.would.none")) : q.isError ? t("alerts.would.failed") : t("loading")}</p>
+        <p className={`text-ink-2 ${q.isPlaceholderData ? "opacity-60" : ""}`} aria-live="polite">{!isWhole(f) ? t("alerts.would.pick") : p ? (p.total ? t(p.messages === 1 && would === "alerts.would" ? "alerts.would.one" : p.messages === 1 && would === "alerts.would.tickets" ? "alerts.would.ticket" : would, { n: p.total, m: p.messages }) : t("alerts.would.none")) : q.isError ? t("alerts.would.failed") : t("loading")}</p>
         {shown.length > 0 && (
           <ul className={`mt-3 border-t border-line-soft ${q.isPlaceholderData ? "opacity-60" : ""}`}>
             {shown.map((i) => (
