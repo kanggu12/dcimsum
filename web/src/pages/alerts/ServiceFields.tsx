@@ -26,7 +26,9 @@ export function useChoices(f: Form, id: number | undefined, stored: boolean) {
   // n counts how often it was left with something else in it: the secret itself is in no key of what was asked.
   const [left, setLeft] = useState<{ f: Form; n: number }>({ f, n: 0 });
   const [find, setFind] = useState("");
-  const typed = useDebounced(find, 400);
+  const settled = useDebounced(find, 400);
+  // With nothing looked for any more it is all there is again, which is here already.
+  const typed = find.trim() && settled.trim();
   const at = left.f;
   const ready = asks && at.kind === f.kind && (left.n > 0 || stored) && signsIn(at, stored);
   // The project and the type are picked from lists: what they lead to is asked at once.
@@ -57,20 +59,23 @@ export function useChoices(f: Form, id: number | undefined, stored: boolean) {
     asking: ready && q.isFetching && !typed,
     leave: (g: Form) => !same(g) && setLeft((x) => ({ f: g, n: x.n + 1 })),
     find: setFind,
+    // finding is whether what is here is only what the words found: with none of it there is still a list to choose from.
+    finding: typed !== "",
   };
 }
 export type Asked = ReturnType<typeof useChoices>;
 
 // Choose is one of what the service has, or a field to type it in where it did not say. Until it was asked it is locked:
 // what may stand in it is not known yet.
-function Choose({ id, value, onChange, choices, none, label, placeholder, invalid, locked, onFind }: { id: string; value: string; onChange: (value: string, label: string) => void; choices?: Choice[]; none?: string; label?: string; placeholder?: string; invalid?: boolean; locked?: boolean; onFind?: (text: string) => void }) {
+function Choose({ id, value, onChange, choices, none, label, placeholder, invalid, locked, onFind, finding }: { id: string; value: string; onChange: (value: string, label: string) => void; choices?: Choice[]; none?: string; label?: string; placeholder?: string; invalid?: boolean; locked?: boolean; finding?: boolean; onFind?: (text: string) => void }) {
   if (locked) return <input id={id} className="field" disabled value={label || value} readOnly />;
-  if (!choices?.length) return <input id={id} className="field" autoComplete="off" spellCheck={false} placeholder={placeholder ?? none} value={value} onChange={(e) => onChange(e.target.value, "")} aria-invalid={invalid} />;
-  const options: Option<string>[] = choices.map((c) => ({ value: c.value, label: c.label, text: c.label }));
+  if (!choices?.length && !finding) return <input id={id} className="field" autoComplete="off" spellCheck={false} placeholder={placeholder ?? none} value={value} onChange={(e) => onChange(e.target.value, "")} aria-invalid={invalid} />;
+  const offered = choices ?? [];
+  const options: Option<string>[] = offered.map((c) => ({ value: c.value, label: c.label, text: c.label }));
   // What is stored is shown also when it is not among the first of them.
-  if (value && !choices.some((c) => c.value === value)) options.unshift({ value, label: label || value, text: label || value });
+  if (value && !offered.some((c) => c.value === value)) options.unshift({ value, label: label || value, text: label || value });
   if (none !== undefined) options.unshift({ value: "", label: none, text: none });
-  return <Combo id={id} value={value} onChange={(v) => onChange(v, choices.find((c) => c.value === v)?.label ?? "")} options={options} invalid={invalid} placeholder={placeholder} onFind={onFind} />;
+  return <Combo id={id} value={value} onChange={(v) => onChange(v, offered.find((c) => c.value === v)?.label ?? "")} options={options} invalid={invalid} placeholder={placeholder} onFind={onFind} />;
 }
 
 // Signed says who the secret signs in as, or why it does not.
@@ -241,13 +246,13 @@ export function TicketFields({ f, set, fe, asked }: { f: Form; set: Set; fe: Fe;
         </>
       ) : (
         <Field label={t("alerts.field.group")} optional className="col-span-2" error={fe("ticket.group")}>
-          {(id) => <Choose id={id} locked={locked} value={k.group} label={k.group_name} onChange={(group, group_name) => ticket({ group, group_name })} choices={c?.groups} none={t("alerts.group.none")} onFind={asked.find} />}
+          {(id) => <Choose id={id} locked={locked} value={k.group} label={k.group_name} onChange={(group, group_name) => ticket({ group, group_name })} choices={c?.groups} none={t("alerts.group.none")} onFind={asked.find} finding={asked.finding} />}
         </Field>
       )}
       {priority("priority_critical")}
       {priority("priority_warning")}
       <Field label={t("alerts.field.assignee")} optional className="col-span-2" error={fe("ticket.assignee")}>
-        {(id) => <Choose id={id} locked={locked} value={k.assignee} label={k.assignee_name} onChange={(assignee, assignee_name) => ticket({ assignee, assignee_name })} choices={c?.assignees} none={t("alerts.assignee.none")} onFind={asked.find} />}
+        {(id) => <Choose id={id} locked={locked} value={k.assignee} label={k.assignee_name} onChange={(assignee, assignee_name) => ticket({ assignee, assignee_name })} choices={c?.assignees} none={t("alerts.assignee.none")} onFind={asked.find} finding={asked.finding} />}
       </Field>
       {jira && (
         <Field label={t("alerts.field.labels")} optional className="col-span-2" error={fe("ticket.labels")}>

@@ -8,7 +8,7 @@ import { ChevronDown, Ellipsis, LogOut, Menu, Play, Search, UserRound, WifiOff }
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { NavLink, useLocation, useNavigate, useNavigation } from "react-router";
-import { api, call, type S } from "../api/client";
+import { ApiError, api, call, type S } from "../api/client";
 import { forgetAll, queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { inside } from "../lib/base";
@@ -19,7 +19,8 @@ import { project } from "../lib/project";
 import { everywhere } from "../lib/where";
 import { CodeBlock } from "./Code";
 import { useComing } from "./DemoWait";
-import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
+import { useProblemText } from "./Bits";
+import { useEscape, useFocusLayer, useToast, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 import { About, GitHubMark, Out } from "./Project";
@@ -445,6 +446,8 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   const first = useRef<HTMLAnchorElement>(null);
   const last = useRef<HTMLDivElement>(null);
   const setSlot = useToastSlot();
+  const toast = useToast();
+  const problem = useProblemText();
   useLayoutEffect(() => {
     if (bar.current && free.current && first.current && last.current) setSlot({ bar: bar.current, free: free.current, first: first.current, last: last.current });
     return () => setSlot(null);
@@ -455,7 +458,13 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   const signOut = async () => {
     // Work not saved on the page is asked about first, as a link asks.
     if (!(await askLeave())) return;
-    await call(api.POST("/auth/logout")).catch(() => {});
+    // Where the server did not hear of it the session goes on, and whoever read the page again at this screen was in it.
+    // One that had ended before is over all the same.
+    try {
+      await call(api.POST("/auth/logout"));
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) return void toast(`${t("menu.signout.failed")} ${problem(e)}`, "bad");
+    }
     // Nobody is signed in first: the app shows the sign-in page, and the pages go with their
     // queries. Emptying the cache first left the app watching a "me" that was no longer in it,
     // and the signed-out pages stayed until another page was opened.

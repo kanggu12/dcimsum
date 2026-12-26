@@ -46,7 +46,7 @@ function jira() {
         case "GET /project/OPS/statuses":
           return say(200, ["Task", "Incident"].map((name) => ({ id: name, name, statuses: named(...Object.keys(STATES)) })));
         case "GET /user/assignable/search":
-          return say(200, [{ accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Alice Park" }]);
+          return say(200, [{ accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Alice Park" }].filter((p) => p.displayName.toLowerCase().includes((url.searchParams.get("query") ?? "").toLowerCase())));
         case "POST /issue": {
           const f = body.fields;
           if (f.project?.key !== "OPS" || !["Task", "Incident"].includes(f.issuetype?.name) || f.description?.type !== "doc") return say(400, { errorMessages: [], errors: { project: "valid project is required" } });
@@ -160,6 +160,15 @@ export default async function (t) {
     await pick(page, "Project", "Operations (OPS)");
     await pick(page, "Work type", "Incident");
     await pick(page, "Priority of critical issues", "Highest");
+    // Somebody who is not there: the list says so and stays a list, and opened again it has everybody.
+    const who = s.getByRole("button", { name: /^Assignee/ });
+    await who.click();
+    await page.getByRole("listbox").getByRole("textbox").or(page.getByPlaceholder("Filter")).first().fill("nobody");
+    await waitFor(() => fake.requests.filter((r) => r === "GET /user/assignable/search").length > 1, 8000);
+    await sleep(600);
+    const list = (await page.getByText("Nothing matches").isVisible()) && (await who.count()) === 1;
+    await page.keyboard.press("Escape");
+    await t.check("jira: looking for somebody who is not there leaves the field a list", list);
     await pick(page, /^Assignee/, "Alice Park");
     await pick(page, "When all issues are resolved", "Done");
     await t.check("jira: a ticket reads as it will, and the old issue is asked about", (await said(s, question)) && (await said(s, /^OPS, Incident/)));

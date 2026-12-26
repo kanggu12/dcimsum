@@ -115,6 +115,9 @@ export function Combo<V extends string | number | null>({
     if (!open) return;
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setFilter("");
+    // What was looked for goes with the list: the field of another list may ask by the same words, and this one begins with
+    // all there is when it is opened again.
+    return () => onFind?.("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

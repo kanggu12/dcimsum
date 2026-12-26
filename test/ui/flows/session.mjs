@@ -19,6 +19,22 @@ export default async function (t) {
     });
   }
 
+  // Where the server does not hear of it, nobody is signed out: the sign-in page stood there, and whoever read it again was in.
+  await t.step("sign out while the server is away", async () => {
+    const { page, ctx } = await t.open("admin", "/devices");
+    await page.locator("main h1").first().waitFor();
+    await ctx.route("**/api/v1/auth/logout", (r) => r.abort("connectionrefused"));
+    await page.getByRole("button", { name: "Your account" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    const said = await waitFor(async () => (await page.getByText("Could not sign out.").count()) > 0, 3000);
+    await t.check("signing out while the server is away says that it did not", said && (await page.getByRole("heading", { name: "Devices" }).isVisible()));
+    await ctx.unroute("**/api/v1/auth/logout");
+    await page.getByRole("button", { name: "Your account" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    const out = await waitFor(() => page.getByRole("heading", { name: "Sign in" }).isVisible(), 3000);
+    await t.check("and does once it answers", out && !(await ctx.request.get(t.base + "/api/v1/auth/me")).ok());
+  });
+
   // A credential rule that starts to apply to an open device page shows there.
   await t.step("device credentials", async () => {
     const { page } = await t.open("admin", `/devices/${d.id}`);

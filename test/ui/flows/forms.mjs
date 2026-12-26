@@ -281,6 +281,18 @@ export default async function (t) {
     await t.check("device form: both are stored so", JSON.stringify(made) === JSON.stringify([["next-01", "192.0.2.71", 2], ["next-02", null, 1]]), JSON.stringify(made));
   });
 
+  // Each is saved as it is picked, one after another: the second one was refused, as somebody else's change.
+  await t.step("account: two picks in a row", async () => {
+    await user(api, "picker", "viewer");
+    const { page, ctx } = await t.open("picker", "/account");
+    await ctx.route("**/api/v1/auth/prefs", async (r) => (await sleep(400), r.continue()));
+    await page.getByRole("main").getByText("Dark", { exact: true }).click();
+    await page.getByRole("main").getByText("한국어", { exact: true }).click();
+    const me = async () => (await (await ctx.request.get(t.base + "/api/v1/auth/me")).json()).user;
+    const both = await waitFor(async () => (await me()).theme === "dark" && (await me()).locale === "ko", 5000);
+    await t.check("account: both picks are kept", both, JSON.stringify([(await me()).theme, (await me()).locale]));
+  });
+
   // A room whose size is no round number, as one that was read from a drawing: only what was changed is saved.
   await t.step("room form: its name alone", async () => {
     const site = (await api.get("/sites")).items[0];

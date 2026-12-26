@@ -93,15 +93,19 @@ export function useMe() {
 // once, kept by the server for the next sign-in. The saves go one after another, each with the
 // version the one before it left and all that has been picked by then: two picks in a row sent
 // the second at a version the first had moved on from, it was refused, and the page went back
-// to the first pick.
-let prefsQueue: Promise<void> = Promise.resolve();
-export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
-  const me = queryClient.getQueryData<S["Me"] | null>(["me"]);
-  if (!me) return prefsQueue;
-  queryClient.setQueryData<S["Me"]>(["me"], { ...me, user: { ...me.user, ...p } });
+// to the first pick. It gives back what the save was refused for, if it was.
+let prefsQueue: Promise<unknown> = Promise.resolve();
+// Whether the one before was refused, which took what was picked since off the page as well.
+let refused = false;
+export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<unknown> {
+  const picked = () => queryClient.setQueryData<S["Me"] | null>(["me"], (m) => (m ? { ...m, user: { ...m.user, ...p } } : m));
+  if (!queryClient.getQueryData<S["Me"] | null>(["me"])) return prefsQueue;
+  picked();
   if (p.locale) keep("locale", p.locale);
   if (p.theme !== undefined) keep("theme", p.theme);
   prefsQueue = prefsQueue.then(async () => {
+    if (refused) picked();
+    refused = false;
     const cur = queryClient.getQueryData<S["Me"] | null>(["me"]);
     if (!cur) return;
     const u = cur.user;
@@ -111,9 +115,11 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
       // Only the version is taken: a pick made while this save was on its way is shown already,
       // and is the next save's.
       queryClient.setQueryData<S["Me"] | null>(["me"], (m) => (m ? { ...m, user: { ...m.user, version: saved.version } } : m));
-    } catch {
+    } catch (e) {
       // Refused or not sent: the page shows what the server keeps.
       await queryClient.invalidateQueries({ queryKey: ["me"] });
+      refused = true;
+      return e;
     }
   });
   return prefsQueue;

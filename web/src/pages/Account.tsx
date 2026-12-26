@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Navigate, Route, Routes } from "react-router";
-import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { ApiError, api, call, type S } from "../api/client";
+import { savePrefs } from "../api/queries";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, Name, PageHead, ProblemLine } from "../components/Bits";
 import { CodeBlock } from "../components/Code";
@@ -16,7 +17,6 @@ import { Once } from "../components/Once";
 import { Tabs } from "../components/Tabs";
 import { ListBox } from "../components/ListBox";
 import { formatTime, useT, type Locale } from "../i18n";
-import { keep } from "../lib/keep";
 import ApiDocs from "./account/ApiDocs";
 
 export default function Account({ me }: { me: S["Me"] }) {
@@ -58,7 +58,6 @@ function Profile({ me }: { me: S["Me"] }) {
 function Prefs({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const toast = useToast();
-  const qc = useQueryClient();
   const u = me.user;
   const [name, setName] = useState(u.display_name);
   const [busy, setBusy] = useState(false);
@@ -66,20 +65,11 @@ function Prefs({ me }: { me: S["Me"] }) {
   const save = async (p: Partial<S["PrefsInputBody"]>) => {
     setBusy(true);
     setErr(null);
-    const body: S["PrefsInputBody"] = { display_name: u.display_name, locale: (u.locale || "") as "" | Locale, theme: u.theme, ...p };
-    try {
-      const user = await call(api.PUT("/auth/prefs", { body, headers: ifMatch(u.version) }));
-      // The page follows at once; the server keeps it for the next sign-in.
-      qc.setQueryData(["me"], { ...me, user });
-      if (p.locale) keep("locale", p.locale);
-      if (p.theme !== undefined) keep("theme", p.theme);
-      toast(t("account.saved"));
-    } catch (e) {
-      setErr(e);
-      qc.invalidateQueries({ queryKey: ["me"] });
-    } finally {
-      setBusy(false);
-    }
+    // As the account menu saves them: one after another, as two picks in a row are two saves.
+    const e = await savePrefs(p);
+    setBusy(false);
+    if (e) setErr(e);
+    else toast(t("account.saved"));
   };
   return (
     <section className="panel px-4 pt-4 pb-5 sm:px-5">
