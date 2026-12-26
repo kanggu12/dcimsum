@@ -19,10 +19,10 @@ export default async function flow(t) {
   const devices = (await api.get("/devices?limit=500")).items;
   const racks = (await api.get("/racks")).items;
   // Two frames after the window has its new width: what is drawn by it is drawn.
-  // In Safari the scroll bar is no part of the width that the styles ask for.
+  // In Safari the scroll bar is no part of the width that the styles ask for: what comes at a width is there later by that.
   const bar = t.kind === "webkit" ? 12 : 0;
   const size = async (page, width, height = 900) => {
-    await page.setViewportSize({ width: width + bar, height });
+    await page.setViewportSize({ width, height });
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   };
 
@@ -46,12 +46,12 @@ export default async function flow(t) {
           }
         });
       const down = [];
-      for (let w = 1800; w >= 640; w -= 20) {
+      for (let w = 1800; w >= 640 + bar; w -= 20) {
         await size(page, w, 800);
         down.push({ w, ...(await look()) });
       }
       const up = [];
-      for (let w = 640; w <= 1800; w += 20) {
+      for (let w = down.at(-1).w; w <= 1800; w += 20) {
         await size(page, w, 800);
         up.push({ w, ...(await look()) });
       }
@@ -195,7 +195,7 @@ export default async function flow(t) {
   await t.step("no pane flies over another", async () => {
     const id = devices.find((d) => d.name === "gpu05").id;
     for (const [path, from, to] of [["/settings", 1440, 1390], ["/settings", 1100, 1050], ["/", 1030, 1010], ["/", 2460, 2420], ["/monitor/os", 1030, 1010], ["/monitor/bmc", 2230, 2180], [`/devices/${id}`, 1255, 1215], ["/import", 1290, 1270], [`/racks/${racks[0].id}`, 1030, 1010]]) {
-      const { page } = await t.open("admin", path, { ctx: { viewport: { width: from, height: 1200 } } });
+      const { page } = await t.open("admin", path, { ctx: { viewport: { width: from + bar, height: 1200 } } });
       await page.locator("main .panel").first().waitFor();
       await sleep(1500);
       // Held at its first moment as soon as it begins.
@@ -209,6 +209,8 @@ export default async function flow(t) {
         };
       });
       await page.evaluate(() => (window.__tops = new Map([...document.querySelectorAll("main .panel")].map((e) => [e, e.getBoundingClientRect().top]))));
+      // Past what comes at a width of the window, and then of what a pane has.
+      if (bar) await size(page, from, 1200);
       await size(page, to, 1200);
       await sleep(400);
       // One that glides sets out from where it was seen.

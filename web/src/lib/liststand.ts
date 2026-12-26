@@ -38,12 +38,13 @@ export function seenAt(box: HTMLElement): { look: () => void; end: () => void } 
     low = atFootFrom();
     stands();
   };
-  // Looked at again a frame after the last of a movement: told of it, WebKit still says where the pane was before.
-  let later = 0;
+  // Looked at again a moment after the last of a movement: told of it, WebKit still says where the pane was before, and with
+  // much to draw for some frames more.
+  let later: ReturnType<typeof setTimeout> | undefined;
   const scrolled = () => {
     stands();
-    cancelAnimationFrame(later);
-    later = requestAnimationFrame(stands);
+    clearTimeout(later);
+    later = setTimeout(stands, 120);
   };
   const size = new ResizeObserver(measure);
   // What stands over the list moves it, and what is in it makes it longer or wider.
@@ -64,7 +65,7 @@ export function seenAt(box: HTMLElement): { look: () => void; end: () => void } 
     },
     end: () => {
       size.disconnect();
-      cancelAnimationFrame(later);
+      clearTimeout(later);
       window.removeEventListener("scroll", scrolled);
       window.removeEventListener("resize", measure);
     },

@@ -62,7 +62,8 @@ async function flow(t, api, server) {
   const scan = () => api.get("/scan");
 
   await t.step("the way in", async () => {
-    const { page } = await t.open("admin", "/");
+    // Wide enough for all of the columns in Safari as well, which leaves the scroll bar out of the width.
+    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1320, height: 800 } } });
     await page.getByRole("link", { name: "Discover devices" }).click();
     await page.waitForURL("**/devices/find");
     await page.getByText("Devices that respond are listed here.").waitFor();
@@ -83,7 +84,7 @@ async function flow(t, api, server) {
   const elsewhere = await api.post("/credentials", { name: "of another site", kind: "ssh_password", username: "root", secret: "wrong for nodes" });
   await api.post("/credential-rules", { purpose: "ssh", match: "all", value: "", credential_id: elsewhere.id, priority: 0 });
 
-  const { page } = await t.open("admin", "/devices/find");
+  const { page } = await t.open("admin", "/devices/find", { ctx: { viewport: { width: 1320, height: 800 } } });
   const addresses = page.getByLabel("Targets", { exact: true });
 
   await t.step("what is typed", async () => {

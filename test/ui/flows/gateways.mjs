@@ -31,7 +31,8 @@ export default async function (t) {
   const codeOf = (page) => sheet(page).locator(".code-block pre").innerText();
 
   try {
-    const { page } = await t.open("admin", "/access/gateways");
+    // Wide enough for all of the columns in Safari as well, which leaves the scroll bar out of the width.
+    const { page } = await t.open("admin", "/access/gateways", { ctx: { viewport: { width: 1320, height: 800 } } });
     let first;
     await t.step("added and started", async () => {
       await t.check("empty: it says what a gateway is for", await said(page, "The firewall needs no way in."));
