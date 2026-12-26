@@ -25,7 +25,7 @@ and the sheets were put right as well.
 - **Motion** in the account's menu: as the system asks for it, on, or off, for this browser.
 - `GET /monitoring/reads` says how many devices were read in the last minute, `GET /monitoring/activity` how much goes
   through those of a rack and which ports of its switches have a link, and the stream of events says of a device that it
-  was read (`read`).
+  was read (`read`), and where nothing but its readings is another than before (`same`).
 
 ### Changed
 
