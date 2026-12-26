@@ -3,7 +3,7 @@
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, CircleQuestionMark, Diff, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, collectsNothing, type S } from "../api/client";
@@ -40,6 +40,7 @@ import { lastSeen } from "../lib/format";
 import { useMatch } from "../lib/match";
 import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
 import { kinds, type Kind } from "../lib/kinds";
+import { allOf, keptIn, pageToggled, settled, toggled, type Picked } from "../lib/picked";
 import { offsetOf, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
@@ -52,6 +53,12 @@ import { everywhere, noneFor } from "../lib/where";
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
 const PAGE = sizes.devices;
+// The most that one change takes (POST /devices/bulk), that a place is looked for at once, and that an address holds for the
+// labels: a proxy refuses one of more than some 8 KB.
+const MOST = 5000;
+const PLACED = 100;
+const LABELLED = 1000;
+const NONE: ReadonlySet<number> = new Set();
 
 export function Devices({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
@@ -65,7 +72,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(params.get("q") ?? "");
   const typed = useDebounced(text.trim(), 250);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Picked<S["Device"]>>(new Map());
   const [peek, setPeek] = useState<S["Device"] | null>(null);
   const [adding, setAdding] = useState(false);
   useAdding(() => setAdding(true), can(me, "operator"));
@@ -211,12 +218,39 @@ export function Devices({ me }: { me: S["Me"] }) {
   const arrive = useArrive(!!list.data);
   const rows = useRef<HTMLTableSectionElement>(null);
   useAlive(rows, list.data, `${list.isPlaceholderData} ${params}`);
-  // A device that left the page (deleted elsewhere, or filtered out by a change) leaves the
+  // What the filters leave, whatever page of it is in sight and in whatever order.
+  const asked = JSON.stringify({ ...query, sort: undefined, limit: undefined, offset: undefined });
+  // matching is all of it, as many as one change takes.
+  const matching = () => call(api.GET("/devices", { params: { query: { ...query, limit: MOST, offset: undefined } } }));
+  const askedNow = useRef(asked);
+  askedNow.current = asked;
+  const everyOne = useMutation({
+    mutationFn: async () => ({ of: asked, items: (await matching()).items }),
+    // Not when the filters are others by now.
+    onSuccess: (r) => r.of === askedNow.current && setSelected(new Map(r.items.map((d) => [d.id, d]))),
+    onError: (e) => toast(problem(e), "bad"),
+  });
+  // now is what is selected as it is now: what is on other pages is read again, for its versions and for what is gone.
+  const now = async (): Promise<Picked<S["Device"]>> => {
+    if ([...selected.keys()].every((id) => items.some((d) => d.id === id))) return selected;
+    const left = keptIn(selected, (await matching()).items);
+    setSelected(left);
+    return left;
+  };
+  // A device that left the list (deleted elsewhere, or filtered out by a change) leaves the
   // selection too: a bulk action went on to name it, and was refused for a device not shown.
+  const seen = useRef({ asked: "", page: "", total: 0, here: new Set<number>() });
   useEffect(() => {
     if (!list.data || list.isPlaceholderData) return;
-    const shown = new Set(list.data.items.map((d) => d.id));
-    setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
+    const was = seen.current;
+    const inSight = `${sort} ${offset}`;
+    seen.current = { asked, page: inSight, total: list.data.total, here: new Set(list.data.items.map((d) => d.id)) };
+    // Another filter asks for other things: the selection starts again. Another page or order does not.
+    if (was.asked !== asked) return;
+    const { picked, ask } = settled(selected, list.data.items, list.data.total < was.total, was.page === inSight ? was.here : NONE);
+    if (picked !== selected) setSelected(picked);
+    if (ask) void matching().then((r) => setSelected((s) => keptIn(s, r.items)), () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each answer
   }, [list.data, list.isPlaceholderData]);
   const filtered = !!(q || status || kind || room || team || power || health || issue || show || cluster || path || gateway || custom.filters.length);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
@@ -227,16 +261,24 @@ export function Devices({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
 
-  // A selection is of devices on the page being looked at; another page or filter starts again.
-  useEffect(() => setSelected(new Set()), [params]);
-  const allOnPage = items.length > 0 && items.every((d) => selected.has(d.id));
-  const toggle = (id: number) =>
-    setSelected((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
+  useEffect(() => setSelected(new Map()), [asked]);
+  const clear = () => setSelected(new Map());
+  const chosenOnes = useMemo(() => [...selected.values()], [selected]);
+  const allOnPage = allOf(selected, items);
+  // others is whether there are more to select than the page whose box is ticked.
+  const others = allOnPage && selected.size < Math.min(total, MOST);
+  // open asks a question about what is selected once it is known as it is now, which takes a moment for thousands.
+  const [opening, setOpening] = useState(false);
+  const open = async (ask: (v: boolean) => void) => {
+    setOpening(true);
+    try {
+      if ((await now()).size > 0) ask(true);
+    } catch (e) {
+      toast(problem(e), "bad");
+    } finally {
+      setOpening(false);
+    }
+  };
 
   const collect = useMutation({
     mutationFn: (ids: number[]) => call(api.POST("/collect", { body: { device_ids: ids } })),
@@ -249,11 +291,10 @@ export function Devices({ me }: { me: S["Me"] }) {
     onError: (e) => (collectsNothing(e) ? toast(t("devices.collect.off"), "info") : toast(problem(e), "bad")),
   });
   const bulk = useMutation({
-    mutationFn: (set: S["BulkSet"]) =>
-      call(api.POST("/devices/bulk", { body: { items: items.filter((d) => selected.has(d.id)).map((d) => ({ id: d.id, version: d.version })), set } })),
+    mutationFn: async (set: S["BulkSet"]) => call(api.POST("/devices/bulk", { body: { items: [...(await now()).values()].map((d) => ({ id: d.id, version: d.version })), set } })),
     onSuccess: (r) => {
       toast(t("devices.bulk.done", { n: r.items.length }));
-      setSelected(new Set());
+      clear();
       qc.invalidateQueries({ queryKey: ["devices"] });
       qc.invalidateQueries({ queryKey: ["overview"] });
     },
@@ -266,8 +307,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   // The selected devices that wait for an admin to confirm how they are reached: an admin can
   // confirm them from the bar, the others in the selection are left as they are.
   // Those of them that are in no rack.
-  const homeless = items.filter((d) => selected.has(d.id) && !d.rack_id);
-  const waiting = items.filter((d) => selected.has(d.id) && d.reach_unconfirmed);
+  const homeless = chosenOnes.filter((d) => !d.rack_id);
+  const waiting = chosenOnes.filter((d) => d.reach_unconfirmed);
   // high is a reading: the first press puts the highest on top, which is what one looks for.
   const sortBy = (col: string, high?: boolean) => update({ sort: sort === (high ? `-${col}` : col) ? (high ? col : `-${col}`) : high ? `-${col}` : col });
   const Th = ({ col, high, children, className = "" }: { col?: string; high?: boolean; children?: React.ReactNode; className?: string }) => {
@@ -547,10 +588,10 @@ export function Devices({ me }: { me: S["Me"] }) {
                       type="checkbox"
                       className="check"
                       ref={(el) => {
-                        if (el) el.indeterminate = selected.size > 0 && !allOnPage;
+                        if (el) el.indeterminate = !allOnPage && items.some((d) => selected.has(d.id));
                       }}
                       checked={allOnPage}
-                      onChange={() => setSelected(allOnPage ? new Set() : new Set(items.map((d) => d.id)))}
+                      onChange={() => setSelected((s) => pageToggled(s, items))}
                       aria-label={t("devices.select_all")}
                     />
                   </th>
@@ -638,7 +679,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   return (
                     <tr key={d.id} data-row={d.id} aria-selected={selected.has(d.id)} onClick={() => setPeek(d)} className="cursor-default">
                       <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
-                        <input type="checkbox" className="check" checked={selected.has(d.id)} onChange={() => toggle(d.id)} aria-label={t("devices.select", { name: d.name })} />
+                        <input type="checkbox" className="check" checked={selected.has(d.id)} onChange={() => setSelected((s) => toggled(s, d))} aria-label={t("devices.select", { name: d.name })} />
                       </td>
                       <td className="max-md:py-2">
                         <span className="flex items-center gap-2.5">
@@ -824,15 +865,22 @@ export function Devices({ me }: { me: S["Me"] }) {
           two columns, a last one alone taking both. */}
       {selected.size > 0 && (
         <FootBar>
-          <div className="frame flex flex-wrap items-center gap-2.5 py-3 lg:h-14 lg:flex-nowrap lg:py-0">
+          {/* With the word for all of them beside the count, one row takes a window that is wider. */}
+          <div className={`frame flex flex-wrap items-center gap-2.5 py-3 ${others ? "xl:h-14 xl:flex-nowrap xl:py-0" : "lg:h-14 lg:flex-nowrap lg:py-0"}`}>
             <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: selected.size })}</span>
-            <div className="order-2 grid w-full grid-cols-2 gap-2.5 sm:flex sm:items-center lg:order-1 lg:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
+            {/* The box at the head is of the page; the rest of what the filters leave is picked here, as in the racks. */}
+            {others && (
+              <button className="btn btn-quiet" disabled={everyOne.isPending} onClick={() => everyOne.mutate()}>
+                {t(total > MOST ? "devices.select_first" : "devices.select_matching", { n: Math.min(total, MOST) })}
+              </button>
+            )}
+            <div className={`order-2 grid w-full grid-cols-2 gap-2.5 sm:flex sm:items-center ${others ? "xl:order-1 xl:w-auto" : "lg:order-1 lg:w-auto"} [&>:last-child:nth-child(odd)]:col-span-2`}>
               {operator && (
                 <>
-                  <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
+                  <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected.keys()])}>
                     <RefreshCw size={14} /> {t("devices.collect_now")}
                   </button>
-                  {me.can_power && <PowerMenu devices={items.filter((d) => selected.has(d.id))} onDone={() => setSelected(new Set())} />}
+                  {me.can_power && <PowerMenu devices={chosenOnes} onDone={clear} />}
                   <div className="sm:w-[170px]">
                     <Combo<Status | "">
                       value=""
@@ -841,44 +889,46 @@ export function Devices({ me }: { me: S["Me"] }) {
                       options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
                     />
                   </div>
-                  <button className="btn" onClick={() => setChanging(true)}>
+                  <button className="btn" disabled={opening} onClick={() => void open(setChanging)}>
                     <SlidersHorizontal size={14} /> {t("devices.change")}
                   </button>
                 </>
               )}
               {/* A place for those that are in no rack, all together. */}
-              {operator && homeless.length > 0 && (
+              {operator && homeless.length > 0 && homeless.length <= PLACED && (
                 <Link to={`/racks/find?device=${homeless.map((d) => d.id).join(",")}`} className="btn">
                   <MapPinned size={14} /> {t("devices.find_place")}
                 </Link>
               )}
-              <CompareButton ids={items.filter((d) => selected.has(d.id)).map((d) => d.id)} />
+              <CompareButton ids={[...selected.keys()]} />
               {/* The labels of several at once, as each has on its own page. */}
-              <Link to={`/labels?tab=device&device=${[...selected].join(",")}`} className="btn">
-                <Tag size={14} /> {t("labels.make_many")}
-              </Link>
+              {selected.size <= LABELLED && (
+                <Link to={`/labels?tab=device&device=${[...selected.keys()].join(",")}`} className="btn">
+                  <Tag size={14} /> {t("labels.make_many")}
+                </Link>
+              )}
               {operator && (
-                <button className="btn btn-danger" onClick={() => setDeleting(true)}>
+                <button className="btn btn-danger" disabled={opening} onClick={() => void open(setDeleting)}>
                   <Trash2 size={14} /> {t("action.delete")}
                 </button>
               )}
               {/* Only the selected devices that wait are confirmed; the dialog names them. */}
               {admin && waiting.length > 0 && (
-                <button className="btn" onClick={() => setConfirming(true)}>
+                <button className="btn" disabled={opening} onClick={() => void open(setConfirming)}>
                   <ShieldCheck size={14} /> {t("reach.confirm")}
                 </button>
               )}
             </div>
-            <button className="btn btn-quiet btn-icon order-1 ml-auto lg:order-2" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
+            <button className={`btn btn-quiet btn-icon order-1 ml-auto ${others ? "xl:order-2" : "lg:order-2"}`} onClick={clear} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />
             </button>
           </div>
         </FootBar>
       )}
 
-      {deleting && <DeleteDevices devices={items.filter((d) => selected.has(d.id))} onClose={() => setDeleting(false)} onDeleted={() => setSelected(new Set())} />}
-      {changing && <ChangeMany devices={items.filter((d) => selected.has(d.id))} fields={custom.fields} save={(set) => bulk.mutateAsync(set)} onClose={() => setChanging(false)} />}
-      {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
+      {deleting && <DeleteDevices devices={chosenOnes} onClose={() => setDeleting(false)} onDeleted={clear} />}
+      {changing && <ChangeMany devices={chosenOnes} fields={custom.fields} save={(set) => bulk.mutateAsync(set)} onClose={() => setChanging(false)} />}
+      {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={clear} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}
       {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={everywhere(me, "operator")} onClose={() => setTaking(false)} />}
