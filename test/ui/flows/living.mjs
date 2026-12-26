@@ -30,13 +30,13 @@ export default async function (t) {
       window.__most = 0;
       new MutationObserver((list) => {
         for (const { target: n } of list)
-            if (n.hasAttribute("data-lit")) {
-              const b = n.getBoundingClientRect();
-              const near = (e) => ["x", "y", "width", "height"].every((k) => Math.abs(e.getBoundingClientRect()[k] - b[k]) < 1.5);
-              const under = [...n.parentElement.parentElement.querySelectorAll("[data-id], [data-plate]")].find(near);
-              window.__lit.push(under?.dataset.id ?? under?.dataset.plate ?? "?");
-              window.__most = Math.max(window.__most, document.querySelectorAll(".sky > [data-lit]").length);
-            }
+          if (n.hasAttribute("data-lit")) {
+            const b = n.getBoundingClientRect();
+            const near = (e) => ["x", "y", "width", "height"].every((k) => Math.abs(e.getBoundingClientRect()[k] - b[k]) < 1.5);
+            const under = [...n.parentElement.parentElement.querySelectorAll("[data-id], [data-plate]")].find(near);
+            window.__lit.push(under?.dataset.id ?? under?.dataset.plate ?? "?");
+            window.__most = Math.max(window.__most, document.querySelectorAll(".sky > [data-lit]").length);
+          }
       }).observe(document.querySelector("main"), { attributeFilter: ["data-lit"], subtree: true });
     });
   const lit = (page, id) => waitFor(() => page.evaluate((id) => window.__lit.includes(id), String(id)), 8000);

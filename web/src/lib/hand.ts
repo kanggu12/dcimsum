@@ -22,6 +22,7 @@ export function followHand(page: HTMLElement): () => void {
   let frame = 0;
   let row: Element | null = null;
   let rest = 0;
+  let scrolled = false;
 
   const put = (el: HTMLElement, x: number, y: number, w: number, h: number) => {
     el.style.width = `${w}px`;
@@ -30,6 +31,11 @@ export function followHand(page: HTMLElement): () => void {
   };
   const look = () => {
     frame = 0;
+    if (scrolled && last) {
+      const under = document.elementFromPoint(last.x, last.y);
+      last.on = under && page.contains(under) ? under : null;
+    }
+    scrolled = false;
     const on = last?.on?.isConnected && !calm() ? last.on : null;
     const pane = on?.closest(".panel:not(.fixed, .absolute)") ?? null;
     const now = on?.closest(".table tbody tr:not(:has(.skeleton))") ?? null;
@@ -68,9 +74,8 @@ export function followHand(page: HTMLElement): () => void {
   };
   // What is under a pointer that rests is another thing once the page has moved.
   const onScroll = () => {
-    if (!last?.on) return;
-    const on = document.elementFromPoint(last.x, last.y);
-    last.on = on && page.contains(on) ? on : null;
+    if (!last) return;
+    scrolled = true;
     soon();
   };
   const onLeave = () => {

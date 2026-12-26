@@ -2,6 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startLive } from "./live";
 import { noteAnswer } from "./line";
+import { onRead } from "./reads";
 
 // A stand-in for the browser's EventSource: the test sends the server's events through it.
 class FakeSource {
@@ -82,6 +83,17 @@ describe("live updates", () => {
   });
 
   // Over a line that takes 600 ms, an answer the server made in 20 is as cheap as over a quick one.
+  it("tells of the devices that were read, and not of those that were changed otherwise", () => {
+    const read: number[] = [];
+    const off = onRead((id) => read.push(id));
+    const stop = startLive(new QueryClient(), () => {});
+    FakeSource.last!.send({ type: "changed", entity: "device", id: 7, read: true });
+    FakeSource.last!.send({ type: "changed", entity: "device", id: 8 });
+    stop();
+    off();
+    expect(read).toEqual([7]);
+  });
+
   it("does not take a slow line for a dear page", async () => {
     const qc = new QueryClient();
     let fetches = 0;
