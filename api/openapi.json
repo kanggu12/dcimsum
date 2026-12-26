@@ -48844,13 +48844,13 @@
         "operationId": "search",
         "parameters": [
           {
-            "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps, of a reservation what and whom it is for or the name of the first device to come. Racks and devices are found by all of their fields, as in their lists.",
+            "description": "Words that are each in the name: of a cable its label (or # and its number) or, together, a device and a port that it is plugged into, of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps, of a reservation what and whom it is for or the name of the first device to come. Racks and devices are found by all of their fields, as in their lists.",
             "explode": false,
             "in": "query",
             "name": "q",
             "required": true,
             "schema": {
-              "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps, of a reservation what and whom it is for or the name of the first device to come. Racks and devices are found by all of their fields, as in their lists.",
+              "description": "Words that are each in the name: of a cable its label (or # and its number) or, together, a device and a port that it is plugged into, of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps, of a reservation what and whom it is for or the name of the first device to come. Racks and devices are found by all of their fields, as in their lists.",
               "maxLength": 200,
               "minLength": 1,
               "type": "string"

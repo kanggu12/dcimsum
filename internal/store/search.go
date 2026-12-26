@@ -127,8 +127,10 @@ func (s *Store) findDevices(ctx context.Context, q querier, words []string, limi
 	return out, nil
 }
 
-// findCables finds cables by their labels, and one by its number: a cable without a label is shown
-// as #12.
+// findCables finds cables by their labels, one by its number, as a cable without a label is shown as
+// #12, and those in a port: "leaf-a02 Ethernet5", as somebody in front of a switch asks. Of the words
+// for a port one at least is the port's and one the device's, or the name of a device would bring
+// every cable that it has.
 func findCables(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
 	cond, args := wordsIn(words, "c.label")
 	if n, err := strconv.ParseInt(strings.TrimPrefix(words[0], "#"), 10, 64); err == nil && len(words) == 1 && words[0][0] == '#' {
@@ -137,6 +139,17 @@ func findCables(ctx context.Context, q querier, words []string, limit int) ([]mo
 	list, err := queryAll[model.Cable](ctx, q, selectFrom[model.Cable]("cables")+" c WHERE "+cond+" ORDER BY length(c.label), c.label, c.id LIMIT ?", append(args, limit)...)
 	if err != nil {
 		return nil, err
+	}
+	if left := limit - len(list); left > 0 && len(words) > 1 {
+		in, err := cablesInPort(ctx, q, words, limit)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range in {
+			if left > 0 && !slices.ContainsFunc(list, func(x model.Cable) bool { return x.ID == c.ID }) {
+				list, left = append(list, c), left-1
+			}
+		}
 	}
 	if err := fillCables(ctx, q, list); err != nil {
 		return nil, err
@@ -150,6 +163,27 @@ func findCables(ctx context.Context, q querier, words []string, limit int) ([]mo
 		}
 	}
 	return out, nil
+}
+
+// cablesInPort are the cables with an end whose device and port have all of the words between them. The
+// shortest port comes first: Ethernet5 before Ethernet50.
+func cablesInPort(ctx context.Context, q querier, words []string, limit int) ([]model.Cable, error) {
+	cond, args := wordsIn(words, "d.name", "e.port")
+	port, more := anyIn(words, "e.port")
+	args = append(args, more...)
+	name, more := anyIn(words, "d.name")
+	args = append(args, more...)
+	found, err := ids(ctx, q, "SELECT e.cable_id FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE "+cond+" AND "+port+" AND "+name+
+		" ORDER BY length(e.port), length(d.name), d.name, e.port, e.cable_id LIMIT ?", append(args, limit)...)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	cables, err := queryAll[model.Cable](ctx, q, selectFrom[model.Cable]("cables")+" c WHERE c.id IN ("+inList(slices.Clone(found))+")")
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(cables, func(a, b model.Cable) int { return slices.Index(found, a.ID) - slices.Index(found, b.ID) })
+	return cables, nil
 }
 
 func findSources(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {

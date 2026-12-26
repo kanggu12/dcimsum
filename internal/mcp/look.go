@@ -20,7 +20,7 @@ func lookTools() []*tool {
 			"Counts for the whole installation (devices by kind, status and health, open issues, drift, failing collection, power, space) and its sites and rooms.",
 			reads, viewer, getOverview),
 		define("search", "Search",
-			"Looks for a text in devices (names, addresses, serials, tags, hostnames, MACs), racks, rooms, networks, reserved addresses, cable labels, power sources, panels and circuits, work orders (titles, tickets and the devices of their steps) and spare parts at once.",
+			"Looks for a text in devices (names, addresses, serials, tags, hostnames, MACs), racks, rooms, networks, reserved addresses, cables (by their label, or by a device and its port: \"leaf-a02 Ethernet5\"), power sources, panels and circuits, work orders (titles, tickets and the devices of their steps) and spare parts at once.",
 			reads, viewer, search),
 	}
 }

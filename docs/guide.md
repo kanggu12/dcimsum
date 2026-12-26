@@ -237,7 +237,8 @@ dcimsum power-chain fail source UPS-A
 ## Follow a cable
 
 On a device's **Network** tab each port has the way of its cable, through every patch panel to the port at the far end.
-With a label in your hand, type it into the search (`/`): it finds cables, circuits and devices.
+With a label in your hand, type it into the search (`/`): it finds cables, circuits and devices. In front of a switch,
+type the switch and the port: `leaf-a02 Ethernet5` finds the cable in it, and `dcimsum search` does the same.
 
 ```sh
 dcimsum trace cn001 eth0

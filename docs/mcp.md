@@ -117,7 +117,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 |---|---|---|
 | **Looking** | | |
 | `get_overview` | viewer | counts of the whole installation, its sites and rooms |
-| `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cable labels, power circuits and panels, work orders, spare parts, reservations and teams |
+| `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cables by their label or by a device and its port, power circuits and panels, work orders, spare parts, reservations and teams |
 | **Devices** | | |
 | `list_devices` | viewer | devices by place, team, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |

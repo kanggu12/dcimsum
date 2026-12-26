@@ -92,6 +92,7 @@ export default async function (t) {
     const panel = await api.post("/power/panels", { room_id: room.id, name: "PP-S1", volts: 400, amps: 125 });
     const circuit = await api.post("/power/circuits", { panel_id: panel.id, name: "S1-02", volts: 230, amps: 16 });
     const cable = await api.post("/cables", { kind: "fiber", label: "T-A01-N04-1", a: { device_id: a.id, port: "eth0" }, b: { device_id: b.id, port: "eth0" } });
+    const bare = await api.post("/cables", { kind: "dac", a: { device_id: a.id, port: "Ethernet5" }, b: { device_id: b.id, port: "Ethernet51" } });
     const spare = await api.post("/spares", { room_id: room.id, name: "Fan module 40 mm", part_number: "FM-40X", quantity: 2 });
     const order = await api.post("/work-orders", { title: "New machines", state: "planned" });
     await api.post(`/work-orders/${order.id}/steps`, { kind: "install", device: { name: "gpu09", kind: "server" } });
@@ -117,6 +118,8 @@ export default async function (t) {
     await look("pp-s1", "power_panel", new RegExp(`^/power\\?at=panel(:|%3A)${panel.id}$`));
     const ends = await look("t-a01-n04", "cable", new RegExp(`^/cables\\?cable=${cable.id}$`));
     await t.check("search: a cable says what it joins", ends.includes(a.name) && ends.includes(b.name), ends);
+    // In front of a switch: the device and the port, of a cable that has no label.
+    await look(`${a.name} ethernet5`, "cable", new RegExp(`^/cables\\?cable=${bare.id}$`));
     await look("gpu09", "work_order", new RegExp(`^/work/${order.id}$`));
     await look("fm-40x", "spare", /^\/spares$/);
     await t.check("search: a spare part opens over its list", await waitFor(async () => (await page.getByRole("dialog").getByLabel("Name", { exact: true }).inputValue()) === "Fan module 40 mm"), String(spare.id));

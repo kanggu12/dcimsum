@@ -23,6 +23,7 @@ func TestSearch(t *testing.T) {
 		made("/power/circuits", map[string]any{"panel_id": 1, "name": n, "breaker": "CB" + n[len(n)-1:], "volts": 230, "amps": 16})
 	}
 	made("/cables", map[string]any{"kind": "fiber", "label": "T-A01-N04-1", "a": map[string]any{"device_id": 1, "port": "eno2"}, "b": map[string]any{"device_id": 2, "port": "Ethernet2"}})
+	made("/cables", map[string]any{"kind": "copper", "a": map[string]any{"device_id": 1, "port": "eno7"}, "b": map[string]any{"device_id": 2, "port": "Ethernet12"}})
 	made("/spares", map[string]any{"room_id": 1, "name": "Power supply 1600 W", "part_number": "EX-PSU-1600", "quantity": 4})
 	order := made("/work-orders", map[string]any{"title": "New servers", "state": "planned"})
 	plan := func(body map[string]any) { t.Helper(); made("/work-orders/"+order+"/steps", body) }
@@ -57,6 +58,13 @@ func TestSearch(t *testing.T) {
 		{"t-a01-n04", "", "cable T-A01-N04-1 [web1 eno2 - sw1 Ethernet2][]"},
 		// One without a label is known by its number.
 		{"#1", "", "cable #1 [web1 eno1 - sw1 Ethernet1][]"},
+		// One in a port, by the device and the port as somebody in front of it asks, the port that is just so first;
+		// a device alone, or a port alone, is not all of its cables.
+		{"sw1 ethernet1", "", "cable #1 [web1 eno1 - sw1 Ethernet1]; cable #3 [web1 eno7 - sw1 Ethernet12][]"},
+		{"ethernet2 SW1", "", "cable T-A01-N04-1 [web1 eno2 - sw1 Ethernet2][]"},
+		{"ethernet1", "", "[]"},
+		{"sw1", "&kind=cable", "[]"},
+		{"sw1 eno1", "&kind=cable", "[]"},
 		{"ex-psu", "", "spare Power supply 1600 W [EX-PSU-1600] [Hall][]"},
 		{"hall", "&kind=room", "room Hall [Main][]"},
 		// A work order by its title, by the device it puts in, which is on no record yet, and by one that a cable
