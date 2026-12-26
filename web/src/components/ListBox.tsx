@@ -37,7 +37,7 @@ export function ListBox({ children, of: given, className = "" }: { children: Rea
   }, [of, back]);
   return (
     <div ref={box} className={`list-rows ${className}`}>
-      {/* The glass of the head, as high as that. */}
+      {/* The glass of the head. */}
       <div className="list-glass" aria-hidden="true" />
       {children}
     </div>

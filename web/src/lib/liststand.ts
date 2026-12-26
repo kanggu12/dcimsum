@@ -25,13 +25,14 @@ export function seenAt(box: HTMLElement): { look: () => void; end: () => void } 
     if (table) {
       const wide = table.offsetWidth > box.clientWidth + 1;
       mark(box, "data-wide", wide);
-      if (wide) {
+      if (!wide) box.style.removeProperty("--wide");
+      else {
         // By where it is laid out, each box from inside the edge of the one that holds it: a pane that glides to its place is
         // drawn elsewhere for a moment.
         let top = table.offsetTop - BAR;
         for (let e = table.offsetParent as HTMLElement | null; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop + e.clientTop;
         const run = table.offsetHeight - head;
-        for (const [name, v] of [["--from", top], ["--run", run], ["--to", top + run]] as const) box.style.setProperty(name, `${v}px`);
+        for (const [name, v] of [["--from", top], ["--run", run], ["--to", top + run], ["--wide", table.offsetWidth]] as const) box.style.setProperty(name, `${v}px`);
       }
     }
     low = atFootFrom();

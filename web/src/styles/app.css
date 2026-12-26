@@ -2125,8 +2125,7 @@
   /* A list of the page (components/ListBox.tsx): the window scrolls it. Its head stands under the bar while its rows pass
      under that, and its foot at the foot of the window, over what stands there already; each comes to rest with the list.
      Standing, they are of the bar's glass, and at rest of the tone of every head: opaque, so that nothing shows through
-     in the moment before they have the other. The glass of the head is a pane of its own that stands with it and takes no
-     room: each cell would blur what is behind it once more, and what a head of a table holds beside its cells WebKit
+     in the moment before they have the other. The glass of the head is a pane of its own that stands with it: each cell would blur what is behind it once more, and what a head of a table holds beside its cells WebKit
      makes as large as the table. */
   /* The glass of the pane lies under all of it, and is not the pane's own: glass in glass does not blur what is between
      the two, and the rows showed through the words of the head. */
@@ -2146,17 +2145,13 @@
     -webkit-backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
     backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
   }
-  .list-rows thead,
-  .list-glass {
+  .list-rows {
+    position: relative;
+  }
+  .list-rows thead {
     position: sticky;
     top: var(--bar);
     z-index: 3;
-  }
-  .list-glass {
-    z-index: 2;
-    height: var(--head, 0px);
-    margin-bottom: calc(-1 * var(--head, 0px));
-    pointer-events: none;
   }
   .list-rows thead th {
     background: none;
@@ -2164,30 +2159,38 @@
   .list-rows .table thead th {
     position: static;
   }
+  /* As high as the list, for the glass to go down in as far as the head does. */
+  .list-glass {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    width: max(100%, var(--wide, 0px));
+    pointer-events: none;
+  }
+  .list-glass::before {
+    content: "";
+    display: block;
+    position: sticky;
+    top: var(--bar);
+    height: var(--head, 0px);
+  }
   .list-foot {
     position: sticky;
     bottom: max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px));
     z-index: 2;
   }
   /* Down to the window's edge, past what a phone keeps there for its own line. */
-  .list-foot::after {
-    content: "";
-    position: absolute;
-    inset: 100% 0 auto;
-    height: env(safe-area-inset-bottom, 0px);
-    background: inherit;
-  }
   .list-foot::before {
     content: "";
     position: absolute;
-    inset: 0;
+    inset: 0 0 calc(-1 * env(safe-area-inset-bottom, 0px));
     z-index: -1;
   }
-  .list-glass,
+  .list-glass::before,
   .list-foot::before {
     background: var(--table-head);
   }
-  .list-rows[data-stuck] > .list-glass,
+  .list-rows[data-stuck] > .list-glass::before,
   .list-foot[data-stuck]::before {
     background: var(--glass);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
@@ -2198,8 +2201,8 @@
     box-shadow: var(--stuck-up);
   }
   /* In a section of a pane, whose glass is over it, and in a box that fades at its sides: there it would not blur the rows. */
-  :not(.panel) > .list-rows[data-stuck] > .list-glass,
-  .list-rows[data-wide][data-stuck] > .list-glass {
+  :not(.panel) > .list-rows[data-stuck] > .list-glass::before,
+  .list-rows[data-wide][data-stuck] > .list-glass::before {
     background: var(--table-head);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -2223,21 +2226,20 @@
     overflow-y: hidden;
   }
   /* Still sticky, for WebKit to have it over the rows. */
-  .list-rows[data-wide] :is(thead, .list-glass) {
+  .list-rows[data-wide] thead,
+  .list-rows[data-wide] > .list-glass::before {
     top: auto;
   }
-  .list-rows[data-wide] > .list-glass {
-    left: 0;
-  }
   @supports (animation-timeline: scroll()) {
-    .list-rows[data-wide] :is(thead, .list-glass) {
+    .list-rows[data-wide] thead,
+    .list-rows[data-wide] > .list-glass::before {
       animation: list-head linear both;
       animation-timeline: scroll(root);
       animation-range: var(--from) var(--to);
     }
   }
   @supports not (animation-timeline: scroll()) {
-    .list-rows[data-wide][data-stuck] > .list-glass {
+    .list-rows[data-wide][data-stuck] > .list-glass::before {
       box-shadow: none;
     }
   }

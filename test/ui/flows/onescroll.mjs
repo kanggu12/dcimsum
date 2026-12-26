@@ -99,13 +99,14 @@ export default async function flow(t) {
     await to(page, 900);
     const on = await head(page);
     // Made of the head itself, its glass was as large as the table in WebKit: it lay over the rows and took their presses.
+    // It is drawn by the box over the list, which nothing can be pressed on.
     const pressed = await page.evaluate(() => {
       const box = [...document.querySelectorAll("main tbody input[type=checkbox]")].find((e) => e.getBoundingClientRect().top > 300);
       const b = box.getBoundingClientRect();
-      const [glass, head] = [".list-glass", ".list-rows thead"].map((q) => document.querySelector(q).getBoundingClientRect());
-      return { row: document.elementFromPoint(b.left + 5, b.top + 5) === box, glass: [glass.top, glass.bottom], head: [head.top, head.bottom] };
+      const [glass, head] = [getComputedStyle(document.querySelector(".list-glass"), "::before"), document.querySelector(".list-rows thead").getBoundingClientRect()];
+      return { row: document.elementFromPoint(b.left + 5, b.top + 5) === box, glass: parseFloat(glass.height), head: head.height };
     });
-    await t.check("the glass of the head is as high as that, and a press on a row is one on the row", pressed.row && pressed.glass.every((y, i) => Math.abs(y - pressed.head[i]) < 1), JSON.stringify(pressed));
+    await t.check("the glass of the head is as high as that, and a press on a row is one on the row", pressed.row && Math.abs(pressed.glass - pressed.head) < 1, JSON.stringify(pressed));
     await t.check("its head goes along under the bar", start.top > 100 && on.top === 48 && on.seen, JSON.stringify([start, on]));
     await to(page, 100000);
     const end = await pager();

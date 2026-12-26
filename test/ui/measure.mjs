@@ -103,8 +103,17 @@ export function measure() {
   const styles = new Map();
   const cs = (e) => {
     let s = styles.get(e);
-    if (!s) styles.set(e, (s = getComputedStyle(e)));
+    if (!s) styles.set(e, (s = faced(e, getComputedStyle(e))));
     return s;
+  };
+  // The glass of the bar, of a pane with a list and of the list's foot is a sheet of its own under what stands in them: to
+  // the eye it is their own face.
+  const faced = (e, own) => {
+    if (!e.matches(".bar, .panel, .list-foot")) return own;
+    const sheet = getComputedStyle(e, "::before");
+    if (sheet.content === "none" || sheet.position !== "absolute" || sheet.zIndex !== "-1") return own;
+    const get = (s, k) => (k === "backgroundColor" || k === "backdropFilter" ? sheet[k] : typeof s[k] === "function" ? s[k].bind(s) : s[k]);
+    return new Proxy(own, { get });
   };
   const px = (v) => parseFloat(v) || 0;
   // Any CSS colour (oklch, color-mix, color()) as sRGB and alpha, read back from a canvas.
@@ -298,7 +307,8 @@ export function measure() {
       if (area(vis) < 1) continue;
       // A bar runs across the whole window at its top or foot: what scrolls passes under it. One
       // at the foot may be a list of a few rows, under the half of the window.
-      const bar = r.width >= W - 1 && ((r.top <= 0.5 && r.height <= 140) || (r.bottom >= H - 0.5 && r.height <= Math.max(140, H * 0.45)));
+      // So does the foot of a list, from side to side of its pane, for as long as it stands there.
+      const bar = p.matches(".list-foot[data-stuck]") || r.width >= W - 1 && ((r.top <= 0.5 && r.height <= 140) || (r.bottom >= H - 0.5 && r.height <= Math.max(140, H * 0.45)));
       // A scrim shades the window behind a dialog, sheet or menu.
       const scrim = r.width >= W - 1 && r.height >= H * 0.6 && alphaOf(p) > 0.05 && alphaOf(p) < 0.95;
       layers.push({ root: L.el, el: p, kind: L.kind, rect: vis, bar, scrim });
@@ -640,6 +650,8 @@ export function measure() {
       if (dimmed(B)) continue;
       // The layer is over the box where they meet, not under it.
       const m = cut(vr, { l: L.rect.left, r: L.rect.right, t: L.rect.top, b: L.rect.bottom });
+      // The line over the foot of a list laid on the line under its last row: the two are one.
+      if (m.bottom - m.top <= 1.25) continue;
       const top = topAt((m.left + m.right) / 2, (m.top + m.bottom) / 2);
       if (!top || !L.root.contains(top)) continue;
       add("layer", path(L.el), `lies across the edge of ${path(B)} "${said(B)}"`, m.left, m.top);
@@ -722,6 +734,9 @@ export function measure() {
         // A page scrolled under the bar: where its edges stand to the bar's is where the
         // scrolling stopped, not how the page is laid out.
         if (window.scrollY > 0 && !barOf(p.el) !== !barOf(q.el)) continue;
+        // Nor how the rows of a list stand to its head, while that stands under the bar.
+        const headOf = (x) => x.el.closest(".list-rows[data-stuck] thead");
+        if (headOf(p) !== headOf(q)) continue;
         const cp = control(p.el);
         const cq = control(q.el);
         if (cp && cp === cq) continue;
