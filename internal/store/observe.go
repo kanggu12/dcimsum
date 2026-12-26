@@ -258,19 +258,22 @@ func (s *Store) finishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 	if err := noteEvents(ctx, tx, deviceID, source, obs, model.Millis(seen.Int64), now); err != nil {
 		return err
 	}
-	// The issues that are open, before and after: the newest of them and how many.
-	var newest, open [2]int64
-	for i := range newest {
+	// The issues that are open, before and after: the newest of them, how many there are, how many are critical, and how many
+	// somebody has acknowledged, which one that got worse is no more.
+	type issues struct{ newest, open, critical, acked int64 }
+	state := [2]issues{}
+	for i := range state {
 		if i == 1 {
 			if err := recheck(ctx, tx, deviceID); err != nil {
 				return err
 			}
 		}
-		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(id), 0), COUNT(*) FROM issues WHERE device_id = ? AND closed_at IS NULL", deviceID).Scan(&newest[i], &open[i]); err != nil {
+		n := &state[i]
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(id), 0), COUNT(*), COUNT(CASE WHEN level = 'critical' THEN 1 END), COUNT(acked_at) FROM issues WHERE device_id = ? AND closed_at IS NULL", deviceID).Scan(&n.newest, &n.open, &n.critical, &n.acked); err != nil {
 			return err
 		}
 	}
-	obs.News.Else = obs.News.Else || obs.News.Any() || newest[0] != newest[1] || open[0] != open[1]
+	obs.News.Else = obs.News.Else || obs.News.Any() || state[0] != state[1]
 	return nil
 }
 

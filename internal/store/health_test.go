@@ -666,3 +666,50 @@ func TestGPUsGoneInTwoReads(t *testing.T) {
 		t.Fatalf("seen in two: %q", l)
 	}
 }
+
+// What a read brings besides readings is told of it, as the pages that show many devices do not hurry for those: an issue
+// that comes, goes, gets worse or better, or is no longer acknowledged for it, and a fact that is another.
+func TestReadThatBringsMoreThanReadings(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	id, _ := watched(t, s, "node-1")
+	read := func(used int64, kernel string) bool {
+		t.Helper()
+		obs := &Observation{Facts: map[string]any{
+			"os.kernel":           kernel,
+			"storage.filesystems": []any{map[string]any{"mount": "/data", "fstype": "xfs", "used_bytes": used, "available_bytes": 100 - used}},
+		}}
+		write(t, s, func(tx *sql.Tx) error {
+			run, err := s.StartRun(ctx, tx, id, "ssh", "status", nil)
+			if err != nil {
+				return err
+			}
+			return s.FinishRun(ctx, tx, run, id, "ssh", obs, "ok", "", "", 5)
+		})
+		return obs.News.Else
+	}
+	for _, c := range []struct {
+		what   string
+		used   int64
+		kernel string
+		ack    bool
+		more   bool
+	}{
+		{"the first read", 50, "6.8", false, true},
+		{"another load", 51, "6.8", false, false},
+		{"another kernel", 51, "6.9", false, true},
+		{"a disk that fills", 92, "6.9", false, true},
+		{"a disk that is as full", 93, "6.9", false, false},
+		{"one that is nearly out of room", 98, "6.9", false, true},
+		{"one that is not any more", 91, "6.9", false, true},
+		{"one that was acknowledged and is nearly out of room again", 98, "6.9", true, true},
+		{"one with room again", 10, "6.9", false, true},
+	} {
+		if c.ack {
+			write(t, s, func(tx *sql.Tx) error { return s.AckIssue(ctx, tx, get(t, s, id).Issues[0].ID, true, "ops", "") })
+		}
+		if got := read(c.used, c.kernel); got != c.more {
+			t.Errorf("%s: more than readings %v, want %v", c.what, got, c.more)
+		}
+	}
+}
