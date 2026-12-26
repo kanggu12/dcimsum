@@ -532,3 +532,31 @@ func TestTwins(t *testing.T) {
 		return err == nil && len(list) == 2 && list[0].Alive && list[1].Alive && leads(a) != leads(b)
 	})
 }
+
+// The clock that the servers go by is not set forward or back with that of the place the database is in: in the hour that comes
+// twice another one took the lead from one that was at work.
+func TestClockOfTheDatabase(t *testing.T) {
+	s := several(t, 1)[0]
+	if s.kind == Postgres {
+		t.Skip("its clock is that of no place")
+	}
+	c, err := s.w.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.ExecContext(t.Context(), "SET time_zone = 'America/New_York'"); err != nil {
+		t.Skip("this server knows no places:", err)
+	}
+	// 2026-11-01, at half past one before and after the clocks are set back.
+	for _, at := range []int64{1793511000, 1793514600} {
+		var got int64
+		if _, err := c.ExecContext(t.Context(), fmt.Sprintf("SET timestamp = %d", at)); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.QueryRowContext(t.Context(), "SELECT "+s.now()).Scan(&got); err != nil || got != at*1000 {
+			t.Errorf("at %d it is %d, %v", at*1000, got, err)
+		}
+	}
+	c.ExecContext(t.Context(), "SET timestamp = DEFAULT, time_zone = DEFAULT")
+}

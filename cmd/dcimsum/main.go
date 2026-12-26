@@ -389,6 +389,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	var err error
+	// What is printed goes where it may not fit, as into a file on a full disk: then the command failed, whatever it was.
+	out := &printer{Writer: stdout}
+	stdout = out
 	switch args[0] {
 	case "serve":
 		err = serve(args[1:], stdout, stderr)
@@ -597,6 +600,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "dcimsum: there is no command %q\n\n%s", args[0], usage)
 		return 2
 	}
+	if err == nil {
+		err = out.err
+	}
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -605,6 +611,29 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// printer keeps the first error of what was printed.
+type printer struct {
+	io.Writer
+	err error
+}
+
+func (p *printer) Write(b []byte) (int, error) {
+	n, err := p.Writer.Write(b)
+	if p.err == nil {
+		p.err = err
+	}
+	return n, err
+}
+
+// fileOf is the file or the terminal that is printed to, nil when it is neither.
+func fileOf(w io.Writer) *os.File {
+	if p, ok := w.(*printer); ok {
+		w = p.Writer
+	}
+	f, _ := w.(*os.File)
+	return f
 }
 
 // serve runs the server until it gets SIGINT or SIGTERM.

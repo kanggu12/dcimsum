@@ -519,3 +519,18 @@ func TestSaveToIgnoresAPlantedLink(t *testing.T) {
 		t.Errorf("left behind: %v", left)
 	}
 }
+
+// full is a disk without room.
+type full struct{}
+
+func (full) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+// What could not be printed is not done, whatever the command: a script that keeps the output in a file is told.
+func TestNoRoomForTheOutput(t *testing.T) {
+	for _, args := range [][]string{{"version"}, {"help"}, {"licenses"}} {
+		var errs bytes.Buffer
+		if code := run(args, strings.NewReader(""), full{}, &errs); code != 1 || !strings.Contains(errs.String(), "no space left") {
+			t.Errorf("%v: %d %s", args, code, errs.String())
+		}
+	}
+}

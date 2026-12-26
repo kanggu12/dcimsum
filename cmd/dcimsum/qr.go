@@ -123,7 +123,7 @@ func pageAddress(c *apiClient, path string) (address string, nearby bool, err er
 // alone it was not read, as fonts leave lines between them.
 func printCode(code qr.Code, stdout io.Writer) error {
 	// Cut or folded at the edge of the window, it is no code any more.
-	if f, ok := stdout.(*os.File); ok {
+	if f := fileOf(stdout); f != nil {
 		if w, _, err := term.GetSize(int(f.Fd())); err == nil && w > 0 && w < code.Side() {
 			return fmt.Errorf("the code is %d characters wide and the terminal %d: --out writes it to a file", code.Side(), w)
 		}

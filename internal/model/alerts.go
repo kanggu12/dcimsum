@@ -162,9 +162,13 @@ func (a AlertHours) First(from, to time.Time, critical bool) (time.Time, bool) {
 		return from, true
 	}
 	for n := range 9 {
-		at := time.Date(from.Year(), from.Month(), from.Day()+n, begin.Hour(), begin.Minute(), 0, 0, from.Location())
-		if at.After(from) && at.Before(to) && a.On(at) {
-			return at, true
+		// A time that the clocks skip on that day is given as another one near it, at which the hours may not have begun yet, or
+		// have for a while: the first minute round it at which they have.
+		near := time.Date(from.Year(), from.Month(), from.Day()+n, begin.Hour(), begin.Minute(), 0, 0, from.Location())
+		for m := -2 * 60; m <= 2*60; m++ {
+			if at := near.Add(time.Duration(m) * time.Minute); at.After(from) && at.Before(to) && a.On(at) {
+				return at, true
+			}
 		}
 	}
 	return time.Time{}, false
