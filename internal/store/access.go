@@ -306,6 +306,34 @@ func (s *Store) SetDeviceCredential(ctx context.Context, tx *sql.Tx, deviceID in
 	return mapError(err)
 }
 
+// OwnCredentials are the credentials that devices name themselves for a purpose, by device; those that follow the rules are
+// not in it.
+func (s *Store) OwnCredentials(ctx context.Context, q querier, purpose string, deviceIDs []int64) (map[int64]int64, error) {
+	out := make(map[int64]int64, len(deviceIDs))
+	for part := range slices.Chunk(deviceIDs, 500) {
+		args := []any{purpose}
+		for _, id := range part {
+			args = append(args, id)
+		}
+		rows, err := q.QueryContext(ctx, "SELECT device_id, credential_id FROM device_credentials WHERE purpose = ? AND device_id IN ("+marks(len(part))+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var device, credential int64
+			if err := rows.Scan(&device, &credential); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[device] = credential
+		}
+		if err := closeRows(rows); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // ResolvedCredential is the credential a device uses for a purpose, and where that came from.
 type ResolvedCredential struct {
 	Purpose      string `json:"purpose" enum:"ssh,bmc,snmp,snmp_write"`

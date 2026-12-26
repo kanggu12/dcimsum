@@ -41,6 +41,10 @@ func credentialsCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) er
 		switch what {
 		case "uses":
 			return credentialUses(newLook("credentials uses", stdout, stderr), args[1:])
+		case "use":
+			fs := flag.NewFlagSet("dcimsum credentials use", flag.ContinueOnError)
+			fs.SetOutput(stderr)
+			return credentialUse(fs, args[1:], stdout)
 		case "try", "replace":
 			fs := flag.NewFlagSet("dcimsum credentials "+what, flag.ContinueOnError)
 			fs.SetOutput(stderr)

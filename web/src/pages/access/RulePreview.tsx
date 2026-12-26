@@ -1,9 +1,11 @@
 // What the rule in the form would do with the devices there are: which it matches, and which of
 // them would really get its credential, since a device's own choice and a stronger rule come
 // first. A pattern with a slip in it shows here, before it hands a password to the wrong hosts.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { api, call, type S } from "../../api/client";
+import { useProblemText } from "../../components/Bits";
 import { FormSection } from "../../components/EditSheet";
+import { useSaveCredentials } from "../../components/OwnCredentials";
 import { useDebounced } from "../../components/Fields";
 import { Sk } from "../../components/Skeleton";
 import { useT } from "../../i18n";
@@ -26,6 +28,15 @@ export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRule
     retry: false,
   });
   const p = ready && !q.isError ? q.data : undefined;
+  // Those that have a credential of their own are asked for by name when they are to follow the rules.
+  const problem = useProblemText();
+  const save = useSaveCredentials();
+  const follow = useMutation({
+    mutationFn: async () => {
+      const all = await call(api.POST("/credential-rules/preview", { params: { query: { limit: 1000 } }, body: JSON.parse(ask) as S["RuleTry"] }));
+      await save(all.devices.filter((d) => d.via === "device"), { [rule.purpose]: 0 });
+    },
+  });
   // The numbers of the rule as it was a moment ago stay, dimmed, until those of now are here.
   const old = typed !== ask || q.isPlaceholderData;
   const line = (label: string, n: number, strong = false) => (
@@ -49,6 +60,14 @@ export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRule
               {line(t("access.preview.matched"), p.matched)}
               {line(t("access.preview.used"), p.used, true)}
               {p.own > 0 && line(t("access.preview.own"), p.own)}
+              {id !== undefined && p.own > 0 && (
+                <dd className="col-span-2 -mt-1">
+                  <button type="button" className="text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]" disabled={old || follow.isPending} onClick={() => follow.mutate()}>
+                    {t("access.preview.follow")}
+                  </button>
+                  {follow.error && <span className="ml-3 text-bad">{problem(follow.error)}</span>}
+                </dd>
+              )}
               {p.beaten.map((b) => line(t("access.preview.beaten", { name: b.rule.credential_name, priority: b.rule.priority ?? 0 }), b.devices))}
               {p.no_address > 0 && line(t(`access.preview.no_address.${rule.purpose === "ssh" ? "host" : rule.purpose}`), p.no_address)}
             </dl>

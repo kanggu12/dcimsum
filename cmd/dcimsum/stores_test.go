@@ -77,6 +77,13 @@ func TestStoresAndCredentials(t *testing.T) {
 	col.refuse = true
 	fails("Nothing was stored.", "credentials", "replace", "wide", "--secret-file", wrong, "--device", "cn001")
 	says("WHAT", "credentials", "uses", "wide")
+	says("wide is used for ssh on 1 device that had another.", "credentials", "use", "wide", "--device", "cn001")
+	says("wide is used for ssh on 0 devices that had another.", "credentials", "use", "wide", "--device", "cn001")
+	says("The rules give a credential for ssh again to 1 device.", "credentials", "use", "--rules", "--for", "ssh", "--device", "cn001")
+	fails("is a credential for ssh, and not for bmc", "credentials", "use", "wide", "--for", "bmc", "--device", "cn001")
+	fails("goes with --for", "credentials", "use", "--rules", "--device", "cn001")
+	fails("name the devices", "credentials", "use", "wide")
+	fails("there is no device", "credentials", "use", "wide", "--device", "nowhere")
 	fails("there is no credential", "credentials", "uses", "nobody's")
 }
 

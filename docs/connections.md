@@ -292,6 +292,11 @@ saved for all of them, and lists the devices, rules and access paths that use it
 last changed; one that was not changed for longer than the setting `health.secret_days`, a year without another, stands
 out. On the command line that is `dcimsum credentials try`, `uses` and `replace`.
 
+A device has the credential that a rule gives it, or one of its own, which goes before every rule: a search of a network
+gives a new device the one that got in. An admin changes it on the device's page, or for many devices at once with
+**Change** in their list, and `Rules` there has them follow the rules again. On the command line it is `dcimsum
+credentials use NAME --device cn001,cn002`, and `--rules --for ssh` in place of the name.
+
 ## Clusters
 
 A Kubernetes, a Slurm or a Prometheus says how its nodes are, and dcimsum puts that beside the devices that the nodes

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -298,6 +299,62 @@ func (s *Server) registerAccess(api huma.API) {
 		})
 		return nil, err
 	})
+
+	// The same for many: a search of a network gives each device that it adds the credential that got in, and when some of
+	// them get another, or are to follow the rules after all, that is one change.
+	type SetCredsInput struct {
+		Body struct {
+			DeviceIDs    []int64 `json:"device_ids" minItems:"1" maxItems:"5000" nullable:"false"`
+			Purpose      string  `json:"purpose" enum:"ssh,bmc,snmp,snmp_write"`
+			CredentialID int64   `json:"credential_id" minimum:"0" doc:"0 goes back to the rules."`
+		}
+	}
+	type SetCredsOutput struct {
+		Body struct {
+			Changed int `json:"changed" doc:"On how many of the devices it was another before."`
+		}
+	}
+	huma.Register(api, op("setDeviceCredentials", http.MethodPost, "/devices/credentials", admin, "Choose the own credential of many devices for a way of collecting", "Access"),
+		func(ctx context.Context, in *SetCredsInput) (*SetCredsOutput, error) {
+			out := &SetCredsOutput{}
+			ids := slices.Compact(slices.Sorted(slices.Values(in.Body.DeviceIDs)))
+			err := s.store.Write(ctx, func(tx *sql.Tx) error {
+				devices, err := s.store.GetDevices(ctx, store.Seen(tx), ids)
+				if err != nil {
+					return err
+				}
+				had, err := s.store.OwnCredentials(ctx, tx, in.Body.Purpose, ids)
+				if err != nil {
+					return err
+				}
+				var changed []model.Device
+				var before, after []any
+				for _, d := range devices {
+					if had[d.ID] == in.Body.CredentialID {
+						continue
+					}
+					if err := s.store.SetDeviceCredential(ctx, tx, d.ID, in.Body.Purpose, in.Body.CredentialID); err != nil {
+						return err
+					}
+					changed = append(changed, d)
+					before = append(before, map[string]any{"id": d.ID, "name": d.Name, in.Body.Purpose: had[d.ID]})
+					after = append(after, map[string]any{"id": d.ID, "name": d.Name, in.Body.Purpose: in.Body.CredentialID})
+				}
+				out.Body.Changed = len(changed)
+				if len(changed) == 0 {
+					return nil
+				}
+				return s.audit(ctx, tx, &edit{Action: "credential", Entity: "device", ID: soleDevice(changed), Summary: deviceNames(changed) + " " + in.Body.Purpose, Before: before, After: after})
+			})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			if out.Body.Changed > 0 {
+				s.events.ChangedAll("device", ids)
+				s.audited()
+			}
+			return out, nil
+		})
 
 	// Host keys and TLS pins: the first key or certificate seen is trusted; a different one
 	// stops collection from that address until an admin accepts it here.

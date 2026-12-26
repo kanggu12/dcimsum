@@ -320,6 +320,9 @@ Access and changes:
                                         list the credentials; --paused where the schedule stopped
                                         using one after refused sign-ins, --release uses it again
   dcimsum credentials uses NAME         the devices, rules and access paths that use one
+  dcimsum credentials use NAME | --rules --for ssh|bmc|snmp|snmp_write --device D,D
+                                        give devices a credential of their own, or have them follow
+                                        the rules again
   dcimsum credentials try NAME --device D [--secret-file FILE]
                                         sign in to one device with it, or with another secret for it
   dcimsum credentials replace NAME --secret-file FILE [--device D]

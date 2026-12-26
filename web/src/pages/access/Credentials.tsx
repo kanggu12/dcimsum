@@ -13,7 +13,6 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
-import { ways } from "../../lib/ways";
 import { PlaceCheck, TryOn, Uses, useUses } from "./CredentialMore";
 
 export type ListQ<T> = { data?: { items: T[] }; error: Error | null; refetch: () => unknown };
@@ -29,14 +28,6 @@ const algorithms: Record<string, string> = {
   des: "DES", aes: "AES-128", aes192: "AES-192", aes256: "AES-256", aes192c: "AES-192 (Cisco)", aes256c: "AES-256 (Cisco)",
 };
 type Kind = (typeof credKinds)[number];
-
-// What a credential is for: each way of collecting, and switching a PDU's outlets, which takes an
-// SNMP credential that may set, apart from the one that reads.
-export const purposes = [...ways, "snmp_write"] as const;
-export type Purpose = (typeof purposes)[number];
-
-// Which kinds of credential serve each purpose.
-export const kindsFor: Record<Purpose, string[]> = { ssh: ["ssh_password", "ssh_key"], bmc: ["bmc"], snmp: ["snmp_v2c", "snmp_v3"], snmp_write: ["snmp_v2c", "snmp_v3"] };
 
 export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list: ListQ<S["Credential"]>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
   const { t } = useT();

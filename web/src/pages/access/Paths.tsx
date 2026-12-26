@@ -13,7 +13,8 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
-import { kindsFor, type ListQ } from "./Credentials";
+import { kindsFor } from "../../lib/creds";
+import { type ListQ } from "./Credentials";
 import { Devices, InUse } from "./Gateways";
 
 type Path = S["AccessPath"];

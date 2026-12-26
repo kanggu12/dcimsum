@@ -308,6 +308,71 @@ func (c *apiClient) credentialNamed(name string) (*credential, error) {
 	return nil, fmt.Errorf("there is no credential %q (dcimsum credentials lists them)", name)
 }
 
+// purposeOf is what a credential is for, by its kind.
+func purposeOf(kind string) string {
+	purpose, _, _ := strings.Cut(kind, "_")
+	return purpose
+}
+
+// credentialUse gives devices a credential of their own, or has them follow the rules again.
+func credentialUse(fs *flag.FlagSet, args []string, stdout io.Writer) error {
+	devices := fs.String("device", "", "the devices, with commas between")
+	rules := fs.Bool("rules", false, "in place of a credential: have them follow the rules again")
+	purpose := fs.String("for", "", "ssh, bmc, snmp or snmp_write; what the credential is for when left out")
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *rules && len(names) > 0:
+		return errors.New("credentials use takes the name of a credential, or --rules, and not both")
+	case !*rules && len(names) != 1:
+		return errors.New("credentials use takes the name of one credential, or --rules for those that the rules give")
+	case *rules && *purpose == "":
+		return errors.New("--rules goes with --for: ssh, bmc, snmp or snmp_write")
+	case strings.TrimSpace(*devices) == "":
+		return errors.New("name the devices: --device NAME, with commas between several")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	body := struct {
+		Devices    []int64 `json:"device_ids"`
+		Purpose    string  `json:"purpose"`
+		Credential int64   `json:"credential_id"`
+	}{Purpose: *purpose}
+	said := "The rules give a credential for %[2]s again to %[1]s.\n"
+	if !*rules {
+		one, err := c.credentialNamed(names[0])
+		if err != nil {
+			return err
+		}
+		body.Credential, said = one.ID, visible(one.Name)+" is used for %[2]s on %[1]s that had another.\n"
+		if body.Purpose == "" {
+			body.Purpose = purposeOf(one.Kind)
+		}
+		if purposeOf(body.Purpose) != purposeOf(one.Kind) {
+			return fmt.Errorf("%s is a credential for %s, and not for %s", visible(one.Name), purposeOf(one.Kind), body.Purpose)
+		}
+	}
+	for _, name := range strings.Split(*devices, ",") {
+		id, err := findDevice(c, name)
+		if err != nil {
+			return err
+		}
+		body.Devices = append(body.Devices, id)
+	}
+	var got struct {
+		Changed int64 `json:"changed"`
+	}
+	if _, err := c.do(http.MethodPost, "/devices/credentials", body, &got); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, said, count(got.Changed, "device"), body.Purpose)
+	return nil
+}
+
 // credentialUses says what a credential is used for.
 func credentialUses(l *look, args []string) error {
 	names, err := parseFlags(l.FlagSet, args)

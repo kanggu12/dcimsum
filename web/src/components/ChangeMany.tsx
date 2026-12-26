@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api, call, type S } from "../api/client";
+import { can } from "./Header";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
 import { bad, type CustomField, type Values } from "../lib/custom";
@@ -14,6 +15,7 @@ import { ManyFields, valuesOf } from "./CustomMany";
 import { useFieldText } from "./EditSheet";
 import { Combo, Field, TagInput } from "./Fields";
 import { Dialog } from "./Layer";
+import { CredentialPicks, useSaveCredentials, type Picks } from "./OwnCredentials";
 import { useTeams } from "./Teams";
 
 // AS_IS is the choice that changes nothing.
@@ -50,7 +52,18 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
     ...(remove.length ? { tags_remove: remove } : {}),
     ...(Object.keys(given).length ? { fields: given } : {}),
   };
-  const go = useMutation({ mutationFn: () => save(set), onSuccess: onClose });
+  // Which secret goes to an address is for an admin to say.
+  const [creds, setCreds] = useState<Picks>({});
+  const saveCreds = useSaveCredentials();
+  const others = Object.values(creds).some((c) => c !== AS_IS);
+  const go = useMutation({
+    mutationFn: async () => {
+      // These first: said again they change nothing, where the rest is refused and tried once more.
+      await saveCreds(devices, creds);
+      if (Object.keys(set).length) await save(set);
+    },
+    onSuccess: onClose,
+  });
   const err = go.error instanceof ApiError ? go.error : null;
   const { fe } = useFieldText(err, (field, code) => customWords(t, fields, field, code) ?? (field === "warranty_ends" ? t("life.error.day") : undefined));
   const day = !warranty || /^\d{4}-\d{2}-\d{2}$/.test(warranty);
@@ -65,7 +78,7 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
           <button className="btn" onClick={onClose} disabled={go.isPending}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={go.isPending || !Object.keys(set).length || !day || mine.some((f) => bad(f, values[f.key]))} onClick={() => go.mutate()}>
+          <button className="btn btn-primary" disabled={go.isPending || (!Object.keys(set).length && !others) || !day || mine.some((f) => bad(f, values[f.key]))} onClick={() => go.mutate()}>
             {go.isPending ? t("action.saving") : t("action.apply")}
           </button>
         </>
@@ -92,6 +105,11 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={t("device.access_path")}>{(id) => <Combo<number> id={id} value={path} onChange={setPath} options={pathOptions} />}</Field>
             {devices.some((d) => d.bmc_address) && <Field label={t("device.bmc_access_path")}>{(id) => <Combo<number> id={id} value={bmcPath} onChange={setBmcPath} options={pathOptions} />}</Field>}
+          </div>
+        )}
+        {can(me, "admin") && (
+          <div className="grid grid-cols-1 gap-4 empty:hidden sm:grid-cols-2">
+            <CredentialPicks devices={devices} picks={creds} onPicks={setCreds} />
           </div>
         )}
         <div className={`grid grid-cols-1 gap-4 ${has.length ? "sm:grid-cols-2" : ""}`}>

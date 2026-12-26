@@ -22827,6 +22827,55 @@
         ],
         "type": "object"
       },
+      "SetCredsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credential_id": {
+            "description": "0 goes back to the rules.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "ssh",
+              "bmc",
+              "snmp",
+              "snmp_write"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_ids",
+          "purpose",
+          "credential_id"
+        ],
+        "type": "object"
+      },
+      "SetCredsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "On how many of the devices it was another before.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "SetLimitsInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -33543,6 +33592,56 @@
         "summary": "Two to eight devices beside each other",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/devices/credentials": {
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "setDeviceCredentials",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCredsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetCredsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Choose the own credential of many devices for a way of collecting",
+        "tags": [
+          "Access"
         ]
       }
     },

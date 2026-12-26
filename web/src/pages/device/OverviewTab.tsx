@@ -21,6 +21,7 @@ import { kgText } from "../../lib/weight";
 import { bySNMP, hasWay, isPassive, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
 import { CheckFinding } from "../rack/Checked";
 import { BmcPage } from "../../components/BmcPage";
+import { OwnCredentials } from "../../components/OwnCredentials";
 import { behindHosts } from "../../lib/bmc";
 import { Knock } from "./Knock";
 import { PanelPairs } from "./NetworkTab";
@@ -300,6 +301,7 @@ function Collection({ wide = false }: { wide?: boolean }) {
     queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: d.id } } })),
     enabled: operator,
   });
+  const [choosing, setChoosing] = useState(false);
   const o = d.observed;
   // How often everything is read: a switch nobody signs in to goes by the interval of SNMP.
   const key = systemWay(d) === "snmp" ? "collect.snmp_full_interval_min" : "collect.ssh_interval_min";
@@ -402,6 +404,12 @@ function Collection({ wide = false }: { wide?: boolean }) {
                       {cred(w)}
                     </Fragment>
                   ))}
+                {/* What a search of a network gave it is its own, and goes before every rule. */}
+                {can(me, "admin") && creds.data && shown.some((w) => hasWay(d, w)) && (
+                  <button className="col-start-2 w-fit text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]" onClick={() => setChoosing(true)}>
+                    {t("creds.own.change")}
+                  </button>
+                )}
               </dd>
               {shown.some((w) => hasWay(d, w)) && (
                 <>
@@ -426,6 +434,7 @@ function Collection({ wide = false }: { wide?: boolean }) {
         ))}
       {/* Said once: beside the table when that says why the seen side is empty, else here. */}
       {collectOff && !emptyWhy(d) && <p className="border-t border-line px-4 py-4 text-ink-2 sm:px-5">{t("detail.state.server_off")}</p>}
+      {choosing && creds.data && <OwnCredentials device={d} now={creds.data.items} onClose={() => setChoosing(false)} />}
     </section>
   );
 }

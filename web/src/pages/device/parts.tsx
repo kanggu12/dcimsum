@@ -11,7 +11,7 @@ import { can } from "../../components/Header";
 import type { Album } from "../../components/photos/album";
 import { formatTime, useT } from "../../i18n";
 import { hasWay, lastTry, systemWay, wayOf, ways, type Way } from "../../lib/ways";
-import { kindsFor } from "../access/Credentials";
+import { kindsFor } from "../../lib/creds";
 
 // What every tab of the page may need: the device, who is looking, and the page's actions.
 export type DeviceCtx = {

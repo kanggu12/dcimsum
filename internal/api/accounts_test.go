@@ -281,6 +281,39 @@ func TestAuditOfSignInsAndCredentials(t *testing.T) {
 	if b, _ := full.body["before"].(map[string]any); b == nil || b["ssh"] != cr.body["id"] {
 		t.Fatalf("the change does not say what was before: %s", full.raw)
 	}
+
+	// Many at once: only those that change are told of, and 0 has them follow the rules again.
+	d2 := a.do("POST", "/devices", map[string]any{"name": "web2", "kind": "server"}).want(t, 201)
+	both := []any{d.body["id"], d2.body["id"], d.body["id"]}
+	many := func(credential any, changed float64) {
+		t.Helper()
+		if r := a.do("POST", "/devices/credentials", map[string]any{"device_ids": both, "purpose": "ssh", "credential_id": credential}).want(t, 200); r.body["changed"] != changed {
+			t.Fatalf("%v changed, not %v", r.body["changed"], changed)
+		}
+	}
+	via := func(id any) string {
+		for _, it := range a.do("GET", fmt.Sprintf("/devices/%v/credentials", id), nil).want(t, 200).body["items"].([]any) {
+			if m := it.(map[string]any); m["purpose"] == "ssh" {
+				return fmt.Sprint(m["via"], " ", m["name"])
+			}
+		}
+		return "none"
+	}
+	many(cr2.body["id"], 1)
+	if got := via(d2.body["id"]); got != "device two" {
+		t.Errorf("the second device has %s", got)
+	}
+	many(0, 2)
+	if got := via(d.body["id"]); got != "none" {
+		t.Errorf("following the rules, of which there is none, it has %s", got)
+	}
+	many(0, 0)
+	last := a.do("GET", "/audit?limit=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
+	if last["action"] != "device.credential" || last["summary"] != "2 devices: web1, web2 ssh" {
+		t.Errorf("the log has %v", last)
+	}
+	a.do("POST", "/devices/credentials", map[string]any{"device_ids": both, "purpose": "ssh", "credential_id": 999}).want(t, 422)
+	a.do("POST", "/devices/credentials", map[string]any{"device_ids": []any{999}, "purpose": "ssh", "credential_id": 0}).want(t, 404)
 }
 
 // Stopping a job is in the audit log; a job that is not running is not stopped and leaves no

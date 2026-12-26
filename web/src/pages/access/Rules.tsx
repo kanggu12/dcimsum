@@ -13,7 +13,8 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
-import { kindsFor, purposes, type ListQ, type Purpose } from "./Credentials";
+import { kindsFor, purposes, type Purpose } from "../../lib/creds";
+import { type ListQ } from "./Credentials";
 import { RulePreview } from "./RulePreview";
 
 const matches = ["all", "role", "tag", "room", "name_glob", "cidr"] as const;
