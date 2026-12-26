@@ -1,11 +1,8 @@
 // How the lights on the front of a machine blink: as those of a real one do, by the work that it has now. A disk's is lit
 // for a moment again and again, often in a machine that is busy and now and then in one that is not; a port's as much as
 // goes through. Each machine has a beat of its own, and in it runs of work and breaks, so that a rack is never seen to
-// blink as one. What a light does at a moment follows from its place and the time alone: nothing is kept.
+// blink as one. What a light does at a beat (beat.ts) follows from its place and the time alone: nothing is kept.
 import type { S } from "../api/client";
-
-// So many times a second they are looked at again, as an eye takes for lights that work by themselves.
-export const BEATS = 8;
 
 // Work is what a front is lit by: how much there is to do, 0 to 1, and for a switch its ports with a link. Null is a
 // machine that is off, or says nothing: it is dark.

@@ -2,6 +2,7 @@
 // a page at the most, shared out among the drawings and lists that have any, in the order they stand in: more than that
 // is a field of lights, and says nothing any more.
 import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
+import { BEATS, onBeat } from "./beat";
 
 const MOST = 5;
 type Claim = { want: number; rank: number };
@@ -20,6 +21,29 @@ export function shared(all: ReadonlyMap<string, Claim>, most = MOST): Map<string
         return [id, n];
       }),
   );
+}
+
+// How long a breath is, in seconds.
+const BREATH = 2.8;
+const breathing = new Set<HTMLElement>();
+let off: (() => void) | undefined;
+const breathe = (beat: number | null) => {
+  // How far out it is, 0 to 1, for all of them alike. --breathes is what the styles go by.
+  const now = beat === null ? "0" : (0.5 - 0.5 * Math.cos((2 * Math.PI * beat) / BEATS / BREATH)).toFixed(2);
+  breathing.forEach((el) => el.style.setProperty("--breathes", now));
+};
+// breathes is for the ref of an element that does.
+export function breathes(el: HTMLElement | null) {
+  if (!el) return;
+  breathing.add(el);
+  off ??= onBeat(breathe);
+  return () => {
+    breathing.delete(el);
+    el.style.removeProperty("--breathes");
+    if (breathing.size) return;
+    off?.();
+    off = undefined;
+  };
 }
 
 const listen = (f: () => void) => {

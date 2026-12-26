@@ -1884,15 +1884,15 @@
     inset: 0;
     background: linear-gradient(90deg, transparent, var(--ray-tail) 45%, var(--ray) 85%, transparent);
   }
-  /* The edge of what is critical and nobody has said they know of (lib/breath.ts): brighter and dim again. In steps, a
-     frame each: drawn with every frame of the screen it took the graphics process half of a core, all day long. */
+  /* The edge of what is critical and nobody has said they know of (lib/breath.ts): brighter and dim again, by the beat of the
+     page (lib/beat.ts). */
   .breath {
     position: absolute;
     outline: 1.5px solid var(--breath);
     /* Inside: at the edge of a drawing it was cut. */
     outline-offset: -1.5px;
-    opacity: 0;
-    animation: breathe 2.8s steps(12) infinite;
+    opacity: var(--breathes, 0);
+    will-change: opacity;
   }
   .dot.breathes {
     position: relative;
@@ -1903,8 +1903,8 @@
     inset: -3.5px;
     border: 1.5px solid var(--breath);
     border-radius: 1px;
-    opacity: 0;
-    animation: breathe 2.8s steps(12) infinite;
+    opacity: var(--breathes, 0);
+    will-change: opacity;
   }
   /* The light that follows the hand (lib/hand.ts): on the edge of the pane under it and nowhere else, and the line at the
      row under it. Over what lies on the page, and under what floats over that. */
@@ -2632,15 +2632,6 @@
 @keyframes nudge {
   from {
     background: var(--accent-soft);
-  }
-}
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
   }
 }
 @keyframes flash {

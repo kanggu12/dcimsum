@@ -2,12 +2,10 @@
 // those that breathe does (lib/breath.ts). It fills what it is in, takes no press, and is nothing to a screen reader. The
 // devices are found in the drawing by an attribute with their id, or by find, for a drawing that has no element for each.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useBreath } from "../lib/breath";
+import { breathes, useBreath } from "../lib/breath";
 import { place, type Cell } from "../lib/lights";
 
 const none: number[] = [];
-// together has all that breathe do it at once, whenever each began.
-export const together = (el: Element | null) => el?.getAnimations({ subtree: true }).forEach((a) => void (a.startTime = 0));
 
 export function Sky({ by = "data-id", find, urgent = none, rank, className = "" }: { by?: string; find?: (id: number) => Cell | null; urgent?: number[]; rank?: number; className?: string }) {
   const sky = useRef<HTMLDivElement>(null);
@@ -46,7 +44,7 @@ export function Sky({ by = "data-id", find, urgent = none, rank, className = "" 
   return (
     <div ref={sky} data-drawing aria-hidden="true" className={`sky ${className}`}>
       {rings.map(({ id, cell: c }) => (
-        <b key={id} data-breathes={id} className="breath" style={{ left: c.x, top: c.y, width: c.w, height: c.h, transform: c.turn ? `rotate(${c.turn}deg)` : undefined }} ref={together} />
+        <b key={id} data-breathes={id} className="breath" style={{ left: c.x, top: c.y, width: c.w, height: c.h, transform: c.turn ? `rotate(${c.turn}deg)` : undefined }} ref={breathes} />
       ))}
     </div>
   );
