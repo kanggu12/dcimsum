@@ -39,6 +39,9 @@ type News struct {
 	// counted errors of its own.
 	Bad     int
 	Counted bool
+	// Else is whether more than its readings is another than before: a fact, an entry of its log, or an issue that came
+	// or went.
+	Else bool
 }
 
 // Any tells whether there is something the other side of the machine may know more of.

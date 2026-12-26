@@ -129,7 +129,7 @@ func next(t *testing.T, page <-chan events.Event) events.Event {
 func TestRelay(t *testing.T) {
 	b, _, ev, pages := relays(t)
 	// That it was read stays with it, whatever comes after.
-	ev[0].ReadDevice(7)
+	ev[0].ReadDevice(7, true)
 	ev[0].Changed("device", 7)
 	ev[0].Publish(events.Event{Type: "job", ID: 3, Job: map[string]any{"id": 3, "state": "queued"}})
 	ev[0].Publish(events.Event{Type: "job", ID: 3, Job: map[string]any{"id": 3, "state": "running"}})

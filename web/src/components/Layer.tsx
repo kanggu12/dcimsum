@@ -442,7 +442,7 @@ export function Confirm({
 
 // Toasts: short notes that something happened. They show in the header bar, where no part of
 // the page lies under them: in the bar's free room on a wide window. Where that is too narrow they hang
-// from the bar's foot as its menus do, before the account button, on more lines if they are many: over the
+// under the bar as its menus do, before the account button, on more lines if they are many: over the
 // bar they took the menu and the search away for as long as they stood, after each thing that was saved.
 // They are drawn over every shade, so an open confirmation or sheet does not hide them. Before there
 // is a bar (the first run, the sign-in) they take a band of their own across the top of the window.
@@ -492,8 +492,10 @@ function beside(note: HTMLElement, want: number, width: number, from: number, to
   return want;
 }
 
-// hangsFrom is how far down the window a note hangs: from the bar's foot, or from the head of a list that stands there.
-const hangsFrom = (bar: HTMLElement) => Math.max(bar.getBoundingClientRect().bottom, document.querySelector(".list-rows[data-stuck] thead")?.getBoundingClientRect().bottom ?? 0);
+// hangsFrom is how far down the window a note hangs: clear of the bar's foot, as its menus are, or of the head of a list
+// that stands there.
+const CLEAR = 10;
+const hangsFrom = (bar: HTMLElement) => CLEAR + Math.max(bar.getBoundingClientRect().bottom, document.querySelector(".list-rows[data-stuck] thead")?.getBoundingClientRect().bottom ?? 0);
 
 // How long a note stays: a failure is the one that needs reading, and one with a button gives
 // time to press it.
@@ -564,7 +566,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setPlace({ left: free.right - need, width: need });
       return;
     }
-    // No room between what the bar has: it hangs from the bar's foot, and the menu and the search stay in reach. About in
+    // No room between what the bar has: it hangs under the bar, and the menu and the search stay in reach. About in
     // the middle, between a page's title and its buttons; on a phone, whose buttons are under the title, before the account
     // button.
     const row = bar.firstElementChild ?? bar;

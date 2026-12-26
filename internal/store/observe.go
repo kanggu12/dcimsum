@@ -249,15 +249,29 @@ func (s *Store) finishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 	if err := s.noteSeen(ctx, tx, deviceID, source, outcome != "failed" && obs != nil, obs, now); err != nil {
 		return err
 	}
-	if obs != nil {
-		if err := notePower(ctx, tx, runID, deviceID, obs, now); err != nil {
-			return err
+	if obs == nil {
+		return recheck(ctx, tx, deviceID)
+	}
+	if err := notePower(ctx, tx, runID, deviceID, obs, now); err != nil {
+		return err
+	}
+	if err := noteEvents(ctx, tx, deviceID, source, obs, model.Millis(seen.Int64), now); err != nil {
+		return err
+	}
+	// The issues that are open, before and after: the newest of them and how many.
+	var newest, open [2]int64
+	for i := range newest {
+		if i == 1 {
+			if err := recheck(ctx, tx, deviceID); err != nil {
+				return err
+			}
 		}
-		if err := noteEvents(ctx, tx, deviceID, source, obs, model.Millis(seen.Int64), now); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(id), 0), COUNT(*) FROM issues WHERE device_id = ? AND closed_at IS NULL", deviceID).Scan(&newest[i], &open[i]); err != nil {
 			return err
 		}
 	}
-	return recheck(ctx, tx, deviceID)
+	obs.News.Else = obs.News.Else || obs.News.Any() || newest[0] != newest[1] || open[0] != open[1]
+	return nil
 }
 
 // What a device may have stored, whatever it answers. The largest facts of real machines, the
@@ -348,6 +362,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			continue
 		}
 		var oldV any
+		obs.News.Else = true
 		if had {
 			oldV = prev
 			if k == "bmc.power_state" {
@@ -399,6 +414,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 				return err
 			}
 			gone = append(gone, k)
+			obs.News.Else = true
 		}
 		if err := history.write(ctx); err != nil {
 			return err
