@@ -12,6 +12,8 @@ gateway:
   persistence:
     enabled: true
     storageClass: fast
+networkPolicy:
+  enabled: true
 extraEnv:
   - name: DCIMSUM_LOG_FORMAT
     value: json

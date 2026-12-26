@@ -133,6 +133,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
   "serviceMonitor.enabled" $v.serviceMonitor.enabled
   "prometheusRule.enabled" $v.prometheusRule.enabled
   "grafanaDashboard.enabled" $v.grafanaDashboard.enabled
+  "networkPolicy.from" $v.networkPolicy.from
 -}}
 {{- range $name, $set := $server -}}
 {{- if $set -}}

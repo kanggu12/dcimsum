@@ -79,7 +79,7 @@ for helm in $helms; do
       if grep -qE "(liveness|startup)Probe:|containerPort" /tmp/gateway; then echo "a gateway has the probes of a server" >&2; exit 1; fi
       for one in publicUrl=https://dcim.example.com "trustedProxies={10.0.0.1}" secretKey.existingSecret=k secretKey.value=k database.existingSecret=d \
         database.value=postgres://db/dcimsum database.cloudnativepg.enabled=true service.type=NodePort ingress.enabled=true httpRoute.enabled=true \
-        serviceMonitor.enabled=true prometheusRule.enabled=true grafanaDashboard.enabled=true; do
+        serviceMonitor.enabled=true prometheusRule.enabled=true grafanaDashboard.enabled=true "networkPolicy.from[0].ipBlock.cidr=10.0.0.0/8"; do
         name=${one%%=*}
         # shellcheck disable=SC2086
         refused "and ${name%%\[*} is for the server" $gateway --set "$one"
@@ -148,6 +148,8 @@ for f in "$work/${helms%% *}"/*.yaml; do
   [ "$(grep -c 'automountServiceAccountToken: true' "$f")" = 0 ]
   if grep -q 'path: /api/v1/health' "$f"; then echo "chart: a probe asks /api/v1/health in $f" >&2; exit 1; fi
 done
+# Servers that a NetworkPolicy keeps others from come to each other all the same.
+sed -n '/^kind: NetworkPolicy/,/^---/p' "$work/${helms%% *}/several.yaml" | grep -A3 '^        - podSelector:' | grep -q 'app.kubernetes.io/instance: dcimsum'
 
 for version in $kubernetes; do
   echo "chart: Kubernetes $version" >&2

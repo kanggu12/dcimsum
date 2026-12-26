@@ -39,6 +39,11 @@ ingress:
   tls:
     - secretName: dcim-example-com-tls
       hosts: [dcim.example.com, racks.example.com]
+networkPolicy:
+  enabled: true
+  from:
+    - ipBlock:
+        cidr: 10.244.0.0/16
 serviceMonitor:
   enabled: true
   tokenSecret:

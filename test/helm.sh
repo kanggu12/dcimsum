@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run the Helm chart on a cluster the way docs/kubernetes.md says to, with the image given: install it,
-# set dcimsum up with the link in the log, replace its pod, start a gateway beside it, upgrade it,
+# set dcimsum up with the link in the log, replace its pod, start a gateway beside it, let only some connect to it, upgrade it,
 # put a backup back, and remove it, and look each time that the data is there. Then its data goes into a database with two servers,
 # of which the one that leads is ended. It makes, changes and deletes things, so it takes only a cluster made by
 # kind, which CI makes for it with the image already loaded.
@@ -125,7 +125,7 @@ k create secret generic dcimsum-gateway --from-file=token="$work/gateway.token"
 # The server is this one, and without TLS here.
 h install dcimsum-gateway "$chart" --set "image.repository=${image%:*},image.tag=${image##*:},image.pullPolicy=Never" \
   --set gateway.enabled=true,gateway.server=http://dcimsum:8740,gateway.insecure=true --set 'gateway.allow={10.40.0.0/16}' \
-  --set gateway.token.existingSecret=dcimsum-gateway
+  --set gateway.token.existingSecret=dcimsum-gateway,networkPolicy.enabled=true
 # programs are the names of those that are connected as the gateway.
 programs() { get "/gateways" | jq -r --argjson id "$gateway" '[.items[] | select(.id == $id and .linked) | .programs[].host] | join(",")'; }
 connected() {
@@ -160,6 +160,19 @@ k delete -f "$work/gateway.yaml"
 k delete secret dcimsum-gateway
 version=$(get /gateways | jq --argjson id "$gateway" '.items[] | select(.id == $id) | .version')
 send -X DELETE -H "If-Match: \"$version\"" "$url/api/v1/gateways/$gateway" >/dev/null || fail "deleting the gateway"
+
+step "a NetworkPolicy that lets one pod come to it and no other"
+h upgrade dcimsum "$chart" --values "$work/values.yaml" --set 'networkPolicy.enabled=true,networkPolicy.from[0].podSelector.matchLabels.who=friend'
+up
+# asks NAME PHASE WAS: a pod with that label asks the server, and ends in the phase given: Succeeded when it was
+# answered. WAS is what is wrong when it does not.
+asks() {
+  k run "$1" --image=busybox --labels="who=$1" --restart=Never --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"ask","image":"busybox","command":["sh","-c","for i in 1 2 3 4 5; do wget -q -T 3 -O /dev/null http://dcimsum:8740/api/v1/info && exit 0; sleep 1; done; exit 1"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' >&2
+  k wait --for=jsonpath="{.status.phase}=$2" "pod/$1" --timeout=2m || fail "$1 was $3"
+  k delete pod "$1"
+}
+asks friend Succeeded "not let in"
+asks stranger Failed "let in"
 
 step "an upgrade with a mistyped setting, and the one that corrects it"
 h upgrade dcimsum "$chart" --values "$work/values.yaml" --set 'extraEnv[0].name=DCIMSUM_NO_SUCH_SETTING' --set-string 'extraEnv[0].value=1'

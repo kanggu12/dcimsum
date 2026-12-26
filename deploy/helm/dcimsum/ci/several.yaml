@@ -5,6 +5,16 @@ database:
 secretKey:
   # A key of the checks: 32 bytes of nought.
   value: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+# Only the Ingress controller and Prometheus come to them, and they to each other.
+networkPolicy:
+  enabled: true
+  from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
 # With all that watches them.
 serviceMonitor:
   enabled: true

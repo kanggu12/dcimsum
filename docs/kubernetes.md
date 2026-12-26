@@ -70,7 +70,7 @@ For a cluster of the operator that you have already, name its Secret instead: `e
 
 The Service leads to all pods that are ready. The Settings page shows them and which one leads, and so does
 `dcimsum servers` on a machine that is [signed in](sign-in.md). The pods talk to each other at port 8740, which a
-NetworkPolicy of yours has to let through.
+NetworkPolicy of yours has to let through; that of the chart does.
 
 ## The values that matter
 
@@ -109,6 +109,9 @@ helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z -f va
   and newer; an older one does not know the timeout in the route, which `httpRoute.requestTimeout: ""` leaves out.
 - **The database.** `database.existingSecret` names a Secret with the address under the key `database-url`, and
   `database.cloudnativepg` has one made. The volume then has the backups.
+- **Who may connect.** `networkPolicy.enabled` lets others come to port 8740 of the pods alone, and `networkPolicy.from`
+  only those that it names: the Ingress controller or the Gateway, and Prometheus when it reads the metrics. Where the
+  pods go stays open, as the devices are in networks of their own.
 - **Any other setting** goes in `extraEnv`, as `DCIMSUM_LOG_FORMAT`, `HTTPS_PROXY` or `SSL_CERT_FILE`.
 
 [The chart's README](../deploy/helm/dcimsum/README.md) lists every value. The probes ask `/api/v1/info`, which answers

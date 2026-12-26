@@ -138,6 +138,19 @@ httpRoute:
   # end a request after 15 seconds. Empty leaves it to the Gateway, for one that does not know it.
   requestTimeout: 0s
 
+# A NetworkPolicy that lets others come to port 8740 of the pods and to nothing else, and to a gateway,
+# below, not at all. Where the pods go stays open, as the devices are in networks of their own. The
+# network of the cluster has to be one that keeps such policies.
+networkPolicy:
+  enabled: false
+  # Who may come there, as in a NetworkPolicy; empty is everyone. The controller of the Ingress or the
+  # pods of the Gateway have to be among them, and Prometheus with the ServiceMonitor. Several replicas
+  # always reach each other.
+  from: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: ingress-nginx
+
 # Needs the Prometheus Operator. /metrics takes an API token with the role viewer, made on dcimsum's
 # Account page once it is set up, and Prometheus gets it from a Secret in this namespace:
 #

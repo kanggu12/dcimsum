@@ -60,6 +60,22 @@ The release is the gateway alone, without a server, a Service or a database, and
 [A gateway in a cluster](https://github.com/kanggu12/dcimsum/blob/main/docs/kubernetes.md#a-gateway-in-a-cluster) goes on
 from here.
 
+## Who may connect
+
+`networkPolicy.enabled` lets others come to port 8740 of the pods and to nothing else, in a cluster whose network keeps
+such policies. `networkPolicy.from` says who, and has to name the Ingress controller or the Gateway in front:
+
+```yaml
+networkPolicy:
+  enabled: true
+  from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+```
+
+With the ServiceMonitor, `from` has to name the namespace of Prometheus as well.
+
 ## Values
 
 | Value | Default | What it sets |
@@ -110,6 +126,8 @@ from here.
 | `httpRoute.hostnames` | `[]` | All the names it answers to, when that of `publicUrl` is not the only one. |
 | `httpRoute.annotations` | `{}` | Annotations of the route. |
 | `httpRoute.requestTimeout` | `0s` | How long the Gateway lets a request take. `0s` is without end, for the events an open page listens to; empty leaves it to the Gateway. |
+| `networkPolicy.enabled` | `false` | Make a NetworkPolicy that lets others come to port 8740 of the pods alone, and to a gateway not at all. Where the pods go stays open. |
+| `networkPolicy.from` | `[]` | Who may come there, as in a NetworkPolicy; empty is everyone. |
 | `serviceMonitor.enabled` | `false` | Make a ServiceMonitor for the Prometheus Operator. |
 | `serviceMonitor.tokenSecret.name` | | The Secret with an API token of the role viewer. |
 | `serviceMonitor.tokenSecret.key` | `token` | The key in that Secret. |

@@ -1,0 +1,33 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dcimsum.selectorLabels" . | nindent 6 }}
+  # What goes out is not named, and so stays open: the devices are in networks that the chart does not know.
+  policyTypes: [Ingress]
+  {{- if .Values.gateway.enabled }}
+  # Nothing connects to a gateway.
+  ingress: []
+  {{- else }}
+  ingress:
+    - ports:
+        - port: 8740
+          protocol: TCP
+      {{- with .Values.networkPolicy.from }}
+      from:
+        {{- toYaml . | nindent 8 }}
+        {{- if include "dcimsum.several" $ }}
+        # The servers pass on to each other what only the one that leads can do.
+        - podSelector:
+            matchLabels:
+              {{- include "dcimsum.selectorLabels" $ | nindent 14 }}
+        {{- end }}
+      {{- end }}
+  {{- end }}
+{{- end }}

@@ -140,6 +140,22 @@
         "requestTimeout": { "type": "string", "pattern": "^(([0-9]{1,5}(h|m|s|ms)){1,4})?$" }
       }
     },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": { "ipBlock": { "type": "object" }, "namespaceSelector": { "type": "object" }, "podSelector": { "type": "object" } }
+          }
+        }
+      }
+    },
     "serviceMonitor": {
       "type": "object",
       "additionalProperties": false,
