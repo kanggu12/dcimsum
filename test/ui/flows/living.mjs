@@ -29,16 +29,15 @@ export default async function (t) {
       window.__lit = [];
       window.__most = 0;
       new MutationObserver((list) => {
-        for (const m of list)
-          for (const n of m.addedNodes)
-            if (n instanceof HTMLElement && n.parentElement?.matches(".sky")) {
+        for (const { target: n } of list)
+            if (n.hasAttribute("data-lit")) {
               const b = n.getBoundingClientRect();
               const near = (e) => ["x", "y", "width", "height"].every((k) => Math.abs(e.getBoundingClientRect()[k] - b[k]) < 1.5);
               const under = [...n.parentElement.parentElement.querySelectorAll("[data-id], [data-plate]")].find(near);
               window.__lit.push(under?.dataset.id ?? under?.dataset.plate ?? "?");
-              window.__most = Math.max(window.__most, document.querySelectorAll(".sky > div").length);
+              window.__most = Math.max(window.__most, document.querySelectorAll(".sky > [data-lit]").length);
             }
-      }).observe(document.querySelector("main"), { childList: true, subtree: true });
+      }).observe(document.querySelector("main"), { attributeFilter: ["data-lit"], subtree: true });
     });
   const lit = (page, id) => waitFor(() => page.evaluate((id) => window.__lit.includes(id), String(id)), 8000);
 
@@ -52,7 +51,7 @@ export default async function (t) {
     const pulse = page.locator("main [data-pulse]");
     await t.check("is counted in the head of the page", await waitFor(async () => /^[1-9]\d* devices? read in the last minute$/.test((await pulse.getAttribute("aria-label")) ?? ""), 3000), await pulse.getAttribute("aria-label"));
     await t.check("and named there", await waitFor(() => page.locator("main a", { hasText: `${one.name}read` }).isVisible(), 3000));
-    await t.check("nothing of the light is left", await waitFor(() => page.evaluate(() => !document.querySelector(".sky > div")), 3000));
+    await t.check("nothing of the light is left", await waitFor(() => page.evaluate(() => !document.querySelector(".sky > [data-lit]")), 3000));
     // An edit is no read.
     const d = await api.get(`/devices/${one.id}`);
     await page.evaluate(() => (window.__lit.length = 0));
@@ -89,7 +88,7 @@ export default async function (t) {
     // Its light lies within its rack.
     await page.evaluate(() => {
       window.__at = [];
-      new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => n instanceof HTMLElement && n.parentElement?.matches(".sky") && window.__at.push(n.getBoundingClientRect().toJSON())))).observe(document.querySelector("main"), { childList: true, subtree: true });
+      new MutationObserver((list) => list.forEach(({ target: n }) => n.hasAttribute("data-lit") && window.__at.push(n.getBoundingClientRect().toJSON()))).observe(document.querySelector("main"), { attributeFilter: ["data-lit"], subtree: true });
     });
     await read([one.id]);
     const at = await waitFor(() => page.evaluate(() => window.__at[0]), 8000);

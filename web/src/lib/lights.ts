@@ -6,7 +6,8 @@ import { onRead } from "./reads";
 
 // Cell is where a device is drawn, in pixels of the layer; turn is by how many degrees, about its middle.
 export type Cell = { x: number; y: number; w: number; h: number; turn?: number };
-type Place = { sky: HTMLElement; find: (id: number) => Cell | null };
+// look gives what finds a device in the drawing as it is now: asked for once for all that are lit together.
+type Place = { sky: HTMLElement; look: () => (id: number) => Cell | null };
 const places = new Set<Place>();
 
 // So many at a time: of more, a part from all over.
@@ -35,7 +36,10 @@ function light() {
   if (free <= 0) return;
   // Only what is in sight, and of thousands not each is looked for.
   const found: { sky: HTMLElement; cell: Cell }[] = [];
-  const views = [...places].map((p) => ({ ...p, box: p.sky.getBoundingClientRect() })).filter(({ box }) => box.bottom > 48 && box.top < window.innerHeight && box.width > 0);
+  const views = [...places]
+    .map((p) => ({ sky: p.sky, look: p.look, box: p.sky.getBoundingClientRect() }))
+    .filter(({ box }) => box.bottom > 48 && box.top < window.innerHeight && box.width > 0)
+    .map(({ sky, look, box }) => ({ sky, box, find: look() }));
   for (const id of sampled(ids, free * 4))
     for (const { sky, find, box } of views) {
       const cell = find(id);
@@ -44,21 +48,30 @@ function light() {
   sampled(found, free).forEach(({ sky, cell }, i) => pass(sky, cell, i * APART));
 }
 
+// The lights of a layer that are out, to be lit again: put in and taken out each time, they had the browser look through
+// the styles of all of the page for each (a rule with :has asks whether anything was put into it), a tenth of a second in
+// a hall of a thousand machines.
+const out = new WeakMap<HTMLElement, HTMLElement[]>();
+
 function pass(sky: HTMLElement, cell: Cell, delay: number) {
-  const box = document.createElement("div");
+  const box = out.get(sky)?.pop() ?? sky.appendChild(document.createElement("div"));
+  const ray = (box.firstElementChild as HTMLElement | null) ?? box.appendChild(document.createElement("i"));
   box.style.cssText = `left:${cell.x}px;top:${cell.y}px;width:${cell.w}px;height:${cell.h}px;${cell.turn ? `transform:rotate(${cell.turn}deg);` : ""}`;
-  const ray = box.appendChild(document.createElement("i"));
-  sky.append(box);
+  box.dataset.lit = "";
   lit++;
-  ray.animate([{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: LASTS, delay, easing: "cubic-bezier(0.4, 0, 0.3, 1)", fill: "both" });
+  ray.animate([{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: LASTS, delay, easing: "cubic-bezier(0.4, 0, 0.3, 1)", fill: "backwards" });
   // By a clock and not by the end of the motion: a drawing can go away under it.
-  window.setTimeout(() => (lit--, box.remove()), delay + LASTS + 30);
+  window.setTimeout(() => {
+    lit--;
+    delete box.dataset.lit;
+    out.set(sky, [...(out.get(sky) ?? []), box]);
+  }, delay + LASTS);
 }
 
 let off: (() => void) | undefined;
 // place has the devices of a drawing lit in a layer over it, until the function that it gives is called.
-export function place(sky: HTMLElement, find: Place["find"]): () => void {
-  const p = { sky, find };
+export function place(sky: HTMLElement, look: Place["look"]): () => void {
+  const p = { sky, look };
   places.add(p);
   off ??= onRead((id) => {
     if (!places.size) return;

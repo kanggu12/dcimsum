@@ -81,11 +81,13 @@ export function Pulse() {
       {!up && <span className="hidden min-[1100px]:inline">{t("pulse.lost")}</span>}
       <span data-pulse={up ? "on" : "off"} role="img" aria-label={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} title={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} className="relative block h-5 flex-none overflow-hidden" style={{ width: minute.length * (BAR + GAP) - GAP }}>
         <span ref={row} data-drawing className={`flex h-full items-end ${up ? "" : "opacity-40"}`} style={{ gap: GAP }}>
-          {minute.map((n, i) => (
+          {/* The same bars as long as it stands there, each in its turn the newest: the one that was the oldest. One put
+              in and one taken out each time had the styles of the whole page looked through (lib/lights.ts). */}
+          {minute.map((_, k) => (step - k) % minute.length).map((back, k) => ({ k, i: minute.length - 1 - back, n: minute[minute.length - 1 - back]! })).map(({ k, i, n }) => (
             <span
-              key={step - minute.length + 1 + i}
+              key={k}
               className="block h-full flex-none origin-bottom transition-transform duration-300 ease-[var(--glide)]"
-              style={{ width: BAR, transform: `scaleY(${n ? Math.max(0.2, n / most) : 0.1})`, background: !n ? "var(--track)" : i === minute.length - 1 && up ? "var(--accent)" : "var(--load)" }}
+              style={{ order: i, width: BAR, transform: `scaleY(${n ? Math.max(0.2, n / most) : 0.1})`, background: !n ? "var(--track)" : i === minute.length - 1 && up ? "var(--accent)" : "var(--load)" }}
             />
           ))}
         </span>

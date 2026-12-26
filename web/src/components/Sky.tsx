@@ -11,23 +11,28 @@ export const together = (el: Element | null) => el?.getAnimations({ subtree: tru
 
 export function Sky({ by = "data-id", find, urgent = none, rank, className = "" }: { by?: string; find?: (id: number) => Cell | null; urgent?: number[]; rank?: number; className?: string }) {
   const sky = useRef<HTMLDivElement>(null);
-  const at = useRef<(id: number) => Cell | null>(() => null);
-  at.current = (id) => {
-    if (find) return find(id);
-    const el = sky.current;
-    const cell = el?.parentElement?.querySelector(`[${by}="${id}"]`);
-    if (!el || !cell) return null;
-    const [a, b] = [cell.getBoundingClientRect(), el.getBoundingClientRect()];
-    return a.width ? { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height } : null;
+  const look = useRef<() => (id: number) => Cell | null>(() => () => null);
+  look.current = () => {
+    if (find) return find;
+    const el = sky.current!;
+    const b = el.getBoundingClientRect();
+    // All of them in one go: looked for one at a time, those that are not in a hall of a thousand took a scan of it each.
+    const of = new Map([...(el.parentElement?.querySelectorAll(`[${by}]`) ?? [])].map((c) => [c.getAttribute(by), c]));
+    return (id) => {
+      const a = of.get(String(id))?.getBoundingClientRect();
+      return a?.width ? { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height } : null;
+    };
   };
-  useEffect(() => place(sky.current!, (id) => at.current(id)), []);
+  useEffect(() => place(sky.current!, () => look.current()), []);
   const breathing = useBreath(urgent, rank);
   // Where those are, once the drawing is laid out, and again as it changes.
   const [rings, setRings] = useState<{ id: number; cell: Cell }[]>([]);
   const ring = useRef(() => {});
   ring.current = () => {
+    if (!breathing.size && !rings.length) return;
+    const at = look.current();
     const now = [...breathing].flatMap((id) => {
-      const cell = at.current(id);
+      const cell = at(id);
       return cell ? [{ id, cell }] : [];
     });
     setRings((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now));

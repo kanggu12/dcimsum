@@ -1874,6 +1874,10 @@
   .sky > div {
     position: absolute;
     overflow: hidden;
+    visibility: hidden;
+  }
+  .sky > div[data-lit] {
+    visibility: visible;
   }
   .sky > div > i {
     position: absolute;
