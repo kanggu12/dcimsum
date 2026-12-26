@@ -88,7 +88,7 @@ export function SerialLog() {
   return (
     <Section title={t("serial.title")}>
       {/* Without the field its buttons are the highest of the row, and its words stand on the title's line. */}
-      <div className={`flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2.5 ${any ? "" : "lg:-mt-[3px]"}`} data-filters={any ? "" : undefined}>
+      <div className={`flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2.5 ${any ? "" : "side:-mt-[3px]"}`} data-filters={any ? "" : undefined}>
         {any && <SearchField label={t("serial.search")} text={text} setText={setText} className="flex-1 max-sm:basis-full" />}
         <span className="inline-flex items-center gap-2" title={record?.error || undefined}>
           <span className={`dot ${record?.on ? "dot-ok" : d.serial_log && record?.error_class ? "dot-warn" : ""}`} />

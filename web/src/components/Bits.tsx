@@ -2,7 +2,7 @@
 import { withCode } from "./Code";
 import { Logo } from "./Logo";
 import { ChevronLeft, ChevronRight, Power } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { formatTime, useT } from "../i18n";
@@ -156,20 +156,35 @@ export function Name({ children, title, beside, className = "" }: { children: Re
 // Pager is "13-24 of 181" and the previous and next buttons around "2 / 16", in one group.
 export function Pager({ offset, limit, total, onChange }: { offset: number; limit: number; total: number; onChange: (offset: number) => void }) {
   const { t } = useT();
-  if (total <= limit) return null;
   const page = Math.floor(offset / limit) + 1;
   const pages = Math.ceil(total / limit);
+  const buttons = useRef<HTMLDivElement>(null);
+  // At the first and the last page the button that led there is off, and a button that is off lets go of the keyboard: the
+  // other one has it then, and the next key was one of the whole page.
+  const held = useRef(false);
+  const turn = (e: MouseEvent<HTMLButtonElement>, to: number) => {
+    held.current = document.activeElement === e.currentTarget;
+    onChange(to);
+  };
+  useLayoutEffect(() => {
+    if (!held.current) return;
+    held.current = false;
+    const [prev, next] = [...(buttons.current?.querySelectorAll("button") ?? [])];
+    const gone = document.activeElement;
+    if (gone === document.body || gone === prev || gone === next) (next?.disabled ? prev : prev?.disabled ? next : undefined)?.focus({ preventScroll: true });
+  }, [page]);
+  if (total <= limit) return null;
   return (
     <div className="flex items-center gap-3 text-ink-2">
       <span>{t("pager.range", { from: offset + 1, to: Math.min(total, offset + limit), total })}</span>
-      <div className="flex items-center">
-        <button className="btn btn-sm btn-icon" disabled={page <= 1} onClick={() => onChange(offset - limit)} aria-label={t("pager.prev")} title={t("pager.prev")}>
+      <div ref={buttons} className="flex items-center">
+        <button className="btn btn-sm btn-icon" disabled={page <= 1} onClick={(e) => turn(e, offset - limit)} aria-label={t("pager.prev")} title={t("pager.prev")}>
           <ChevronLeft size={14} />
         </button>
         <span className="mono px-2" title={t("pager.page", { page, pages })}>
           {page} / {pages}
         </span>
-        <button className="btn btn-sm btn-icon" disabled={page >= pages} onClick={() => onChange(offset + limit)} aria-label={t("pager.next")} title={t("pager.next")}>
+        <button className="btn btn-sm btn-icon" disabled={page >= pages} onClick={(e) => turn(e, offset + limit)} aria-label={t("pager.next")} title={t("pager.next")}>
           <ChevronRight size={14} />
         </button>
       </div>

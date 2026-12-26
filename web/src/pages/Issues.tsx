@@ -250,12 +250,12 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   {ended && <th className="hidden sm:table-cell">{t("issues.col.ended")}</th>}
                   {/* Both as wide as their longest words: an issue acknowledged changed the words in
                       them, and every column moved. */}
-                  <th className="hidden w-[190px] lg:table-cell 2xl:w-[240px]">{t("issues.col.ack")}</th>
+                  <th className="hidden w-[190px] min-[1100px]:table-cell 2xl:w-[240px]">{t("issues.col.ack")}</th>
                   {operator && <th className="sm:w-[136px]" />}
                 </tr>
               </thead>
               <tbody ref={rows} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
+                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden min-[1100px]:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const mine = operator && mayNear(me, "operator", i.room_id);
                   const can = mine && !i.closed_at && !i.acked_at;
@@ -320,7 +320,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                           {i.closed_at ? <Ago at={i.closed_at} /> : "-"}
                         </td>
                       )}
-                      <td className="hidden max-w-[190px] truncate lg:table-cell 2xl:max-w-[240px]">
+                      <td className="hidden max-w-[190px] truncate min-[1100px]:table-cell 2xl:max-w-[240px]">
                         <AckedBy issue={i} />
                       </td>
                       {operator && <td className="text-right">{mine && !i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>}

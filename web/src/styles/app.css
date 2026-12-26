@@ -102,6 +102,9 @@
   --glass-panel: rgb(255 255 255 / 0.62);
   --glass-lift: 1.02;
   --glass: rgb(252 252 253 / 0.76);
+  /* The head and the foot of a list, with its rows right under their words: they are read also where no blur is drawn, as on
+     a remote desktop. */
+  --glass-stuck: rgb(252 252 253 / 0.9);
   --glass-thin: rgb(255 255 255 / 0.42);
   --glass-toast: rgb(255 255 255 / 0.84);
   --glass-strong: rgb(255 255 255 / 0.84);
@@ -278,6 +281,7 @@
   --glass-panel: rgb(23 23 24 / 0.62);
   --glass-lift: 1.3;
   --glass: rgb(18 18 19 / 0.66);
+  --glass-stuck: rgb(18 18 19 / 0.9);
   --glass-thin: rgb(30 30 31 / 0.4);
   --glass-toast: rgb(30 30 31 / 0.8);
   --glass-strong: rgb(32 32 33 / 0.8);
@@ -475,6 +479,8 @@
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
+  /* From here on the parts of a device's tabs have their titles beside them: with less, their widest tables had not. */
+  --breakpoint-side: 1232px;
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
   --breakpoint-3xl: 2200px;
@@ -1467,6 +1473,37 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* A list with its scroll bar over it (components/Railed.tsx). A screen that is touched has its own, which lies over what is
+     there and shows as it is pushed. */
+  .railed {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 0 1 auto;
+    flex-direction: column;
+  }
+  .rail {
+    display: none;
+  }
+  @media (pointer: fine) {
+    .railed > :first-child {
+      scrollbar-width: none;
+    }
+    .railed[data-scrolls] > .rail {
+      position: absolute;
+      inset: 0 0 0 auto;
+      display: block;
+      /* The bar and a pixel beside it: what is long in it is nothing to scroll without a width. */
+      width: 13px;
+      overflow: hidden scroll;
+      overscroll-behavior: contain;
+      outline: none;
+    }
+    /* What stands at the end of a row keeps clear of the bar. */
+    .railed[data-scrolls] .drop-row {
+      padding-right: 18px;
+    }
+  }
   /* The line under the first row takes 1 px of it. */
   .drop-rows:has(> .drop-line) {
     max-height: calc(var(--drop-row) * 8.6 + 1px);
@@ -1493,6 +1530,11 @@
     flex: none;
     color: var(--ink-3);
     transition: color 120ms;
+  }
+  /* As wide as its field, it has what is too long for one line on two. */
+  .drop[data-even] .drop-row {
+    padding-block: 6px;
+    white-space: normal;
   }
   .drop-row[data-active],
   button.drop-row:hover,
@@ -2395,7 +2437,7 @@
   }
   .list-rows[data-stuck] > .list-glass::before,
   .list-foot[data-stuck]::before {
-    background: var(--glass);
+    background: var(--glass-stuck);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
     box-shadow: var(--stuck);

@@ -50,7 +50,7 @@ export function useRuns(id: number) {
   return useQuery({ queryKey: ["device", id, "runs"], queryFn: () => call(api.GET("/devices/{id}/runs", { params: { path: { id }, query: { last: true } } })) });
 }
 
-// Section is one part of a tab: its title on the left on a wide screen, above on a narrow one.
+// Section is one part of a tab: its title on the left on a wide screen (side in app.css), above on a narrower one.
 // Sections follow each other in one panel, a hairline between them. One that ends in a table
 // (in its scroller, or in a fact table's frame around that) ends on the table's last rule, so it
 // has 20 px under it: the title's capitals stand about as far from the top, and the words of any
@@ -59,9 +59,9 @@ export function Section({ title, extra, children, id }: { title: ReactNode; extr
   return (
     <section
       id={id}
-      className="group/section border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>div:last-child>table:last-child]:pb-5 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6"
+      className="group/section border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>div:last-child>table:last-child]:pb-5 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 side:grid side:grid-cols-[200px_minmax(0,1fr)] side:gap-6"
     >
-      <div className="mb-3 lg:mb-0 lg:group-has-[[data-filters]]/section:mt-2">
+      <div className="mb-3 side:mb-0 side:group-has-[[data-filters]]/section:mt-2">
         <h2>{title}</h2>
         {extra && <div className="mt-0.5 text-ink-3">{extra}</div>}
       </div>
@@ -69,7 +69,7 @@ export function Section({ title, extra, children, id }: { title: ReactNode; extr
           down. A table that comes first starts 20 px down, as far as its last rule is from the foot: its
           head is a band one can see, not only words. So do fields over one, and the title goes down to
           their line. */}
-      <div className="min-w-0 lg:mt-px lg:has-[>[data-filters]:first-child]:mt-1 lg:has-[>div:first-child>div:first-child>table]:mt-1 lg:has-[>div:first-child>table]:mt-1">{children}</div>
+      <div className="min-w-0 side:mt-px side:has-[>[data-filters]:first-child]:mt-1 side:has-[>div:first-child>div:first-child>table]:mt-1 side:has-[>div:first-child>table]:mt-1">{children}</div>
     </section>
   );
 }

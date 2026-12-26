@@ -23,7 +23,7 @@ import { useAskedDevices, WishForm } from "./space/WishForm";
 // How many racks are drawn at first, and how many more with each press.
 const PAGE = 12;
 // In a number of columns that twelve divide into, so that a page of them has no hole at its end.
-const columns = "@min-[660px]:grid-cols-2 @min-[1000px]:grid-cols-3 @min-[1320px]:grid-cols-4 @min-[2000px]:grid-cols-6";
+const columns = "@min-[640px]:grid-cols-2 @min-[1000px]:grid-cols-3 @min-[1320px]:grid-cols-4 @min-[2000px]:grid-cols-6";
 
 // useAsked is what was asked, as the fields have it, and settled a moment later as the server is asked
 // and the address has it. A link to another question, or the back button, sets the fields.

@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { ask } from "../../api/ask";
-import { api, call, type S } from "../../api/client";
+import type { S } from "../../api/client";
 import { ErrorNote, ProblemLine } from "../../components/Bits";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
@@ -221,7 +221,7 @@ export function Feeds({ device }: { device: S["Device"] }) {
   const { hash } = useLocation();
   const box = useRef<HTMLElement>(null);
   const feeder = (["pdu", "ups"] as string[]).includes(device.kind);
-  const q = useQuery({ queryKey: ["feeds", device.id], queryFn: () => call(api.GET("/devices/{id}/feeds", { params: { path: { id: device.id } } })) });
+  const q = useQuery(ask.feeds(device.id));
   const chain = useChain(0, device.rack_id ?? 0, feeder);
   const ready = !!q.data && (!feeder || !!chain.data);
   // What could not be read of the two, the cords first: either stops the pane.
@@ -231,8 +231,9 @@ export function Feeds({ device }: { device: S["Device"] }) {
   }, [ready, hash]);
   const cords = q.data?.cords ?? [];
   const me = feeder ? chain.data?.nodes.find((n) => n.level === "pdu" && n.id === device.id) : undefined;
-  // A device with no cord on record that feeds nothing has no pane, unless a fault points here.
-  if (q.data && cords.length === 0 && !feeder && hash !== "#feeds") return null;
+  // A device with no cord on record that feeds nothing has no pane, unless a fault points here; and none until that is
+  // known: its blocks went away with it, and what is under it came up.
+  if (!failed && cords.length === 0 && !feeder && hash !== "#feeds") return null;
   return (
     <section ref={box} id="feeds" className="panel mb-4 scroll-mt-16 overflow-hidden">
       <div className="pane-head">

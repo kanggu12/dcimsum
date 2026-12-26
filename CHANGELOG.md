@@ -52,7 +52,7 @@ and the sheets were put right as well.
 
 ### Fixed
 
-- The tables of what a machine is made of fit a window of 1280 pixels: their words take a second line before the table is
+- The tables of what a machine is made of fit a window of 1024 pixels: their words take a second line before the table is
   pushed sideways.
 - On Windows the line of tabs over a list had a small scroll bar of its own at its end.
 - A list that hangs from a field closes as the field goes under the bar, the head of a list or the foot of a sheet, where

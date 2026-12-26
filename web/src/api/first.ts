@@ -17,12 +17,13 @@ const more = <T, E, D, K extends QueryKey, P>(o: FetchInfiniteQueryOptions<T, E,
 type Asks = (Promise<void> | undefined)[];
 
 // The pages by the first part of their address, each without a filter, as the menu opens it.
-const pages: Record<string, (me: S["Me"], id: number, part: string) => Asks> = {
+const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string) => Asks> = {
   "": () => [get(ask.overview()), get(ask.rooms()), get(ask.racksCounted()), get(ask.wall()), get(ask.reads())],
   plan: (_, id) => (id ? [get(ask.room(id)), get(ask.racksIn(id)), get(ask.objectsIn(id)), get(ask.devicesIn(id)), get(ask.roles())] : [get(ask.sites()), get(ask.rooms()), get(ask.racks()), get(ask.objects())]),
   racks: (me, id) => (id ? [get(ask.rack(id)), get(ask.devicesOf(id)), get(ask.roles())] : [get(ask.racksCounted()), get(ask.racksChecked()), get(ask.teams()), get(ask.fields()), get(ask.settings()), can(me, "operator") ? get(ask.rooms()) : undefined]),
   power: () => [get(ask.chain()), get(ask.rooms())],
-  devices: (_, id) => (id ? [get(ask.device(id)), get(ask.rooms())] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
+  // The first pane of a device's hardware is there or not by the answer about its power cords.
+  devices: (_, id, _part, tab) => (id ? [get(ask.device(id)), get(ask.rooms()), tab === "hardware" ? get(ask.feeds(id)) : undefined] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
   monitor: (_, _id, side) => {
     const what = { source: side === "bmc" ? ("bmc" as const) : ("os" as const), bad: true };
     return [get(ask.rooms()), get(ask.settings()), get(ask.reads()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", side === "bmc" ? 8 : 12))];
@@ -62,11 +63,11 @@ const drifts = { limit: sizes.drift, offset: 0 };
 // is opened with a filter asks for itself: what it has without one was waited for, and was of no use.
 export function first(path: string, search = ""): Promise<unknown> {
   const me = queryClient.getQueryData<S["Me"] | null>(["me"]);
-  const [, section = "", part = ""] = path.split("/");
+  const [, section = "", part = "", tab = ""] = path.split("/");
   // What is no number under a part of the app is a page of its own, or one of its tabs.
   const id = idOf(part);
   if (search && !id) return Promise.resolve();
-  const asks = me && (!part || id || ["monitor", "ip", "cables", "drift"].includes(section)) ? pages[section]?.(me, id, part) : undefined;
+  const asks = me && (!part || id || ["monitor", "ip", "cables", "drift"].includes(section)) ? pages[section]?.(me, id, part, tab) : undefined;
   const waits = asks?.filter((p) => p !== undefined);
   return waits?.length ? Promise.all(waits.map((p) => p.catch(() => {}))) : Promise.resolve();
 }

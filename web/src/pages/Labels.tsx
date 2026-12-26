@@ -199,7 +199,7 @@ export default function Labels() {
         }
       />
       {/* What to print and how, in one pane; the labels as they will be, in the other. */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="grid gap-4 lg:grid-cols-2 min-[1100px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section className="panel min-w-0 overflow-clip">
           {/* Its words' capitals stand 20 px under the pane's edge, as the boxes stand from its sides. */}
           <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-line px-4 pt-[15px] pb-5 sm:px-5">

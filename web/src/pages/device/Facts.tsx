@@ -479,13 +479,23 @@ function Cell({ row, col, rowUnit, numeric, lit }: { row: Row; col: S["CatalogCo
   const text = isTime(v) ? formatTime(ctx, v, "long") : cellText(row, col, rowUnit, locale, t);
   // Long text (a message, a command line) wraps instead of making the table a mile wide.
   const long = typeof v === "string" && v.length > 60;
-  // An address of many parts, as the UUID of a GPU, may take two lines between them.
+  // An address of many parts, as the UUID of a GPU, may take two lines between them. Where, is told: Firefox breaks none at a
+  // hyphen between figures.
   const parted = typeof v === "string" && v.length > 30;
   const tone = toneOf(col.key, v);
   return (
     <td className={`${numeric ? "num tabular-nums" : ""} ${long ? "min-w-[280px] !whitespace-normal py-1.5" : ""}`}>
       <Toned tone={tone}>
-        <span className={`${isData(v) || (Array.isArray(v) && v.every(isData)) ? `mono ${parted ? "!whitespace-normal" : ""}` : ""} ${lit && !tone ? "pl-3.5" : ""}`}>{text || <span className="text-ink-3">-</span>}</span>
+        <span className={`${isData(v) || (Array.isArray(v) && v.every(isData)) ? `mono ${parted ? "!whitespace-normal" : ""}` : ""} ${lit && !tone ? "pl-3.5" : ""}`}>
+          {parted && isData(v)
+            ? text.split(/(?<=[-:])/).map((part, i) => (
+                <Fragment key={i}>
+                  {i > 0 && <wbr />}
+                  {part}
+                </Fragment>
+              ))
+            : text || <span className="text-ink-3">-</span>}
+        </span>
       </Toned>
     </td>
   );

@@ -43,8 +43,8 @@ export default async function flow(t) {
         const px = (...of) => of.reduce((n, k) => n + parseFloat(s[k]), 0);
         const down = e.offsetWidth - e.clientWidth - px("borderLeftWidth", "borderRightWidth") > 2;
         const side = e.offsetHeight - e.clientHeight - px("borderTopWidth", "borderBottomWidth") > 2;
-        // Pushed sideways in a small window: a table with its columns, and code as it is written.
-        const may = innerWidth < 1280 && !down && e.matches(".list-rows[data-wide], pre");
+        // Pushed sideways in a small window: devices beside each other, code as it is written, and any table on a phone.
+        const may = !down && innerWidth < 1280 && (e.matches("pre") || (e.matches(".list-rows[data-wide]") && (innerWidth < 1024 || e.querySelector(".compare"))));
         return (down || side) && !may ? [`${down ? "a bar down" : ""}${side ? "a bar along the foot of" : ""} ${e.tagName}.${String(e.className).slice(0, 50)}, ${e.scrollWidth} in ${e.clientWidth}`] : [];
       });
       const foot = document.querySelector(".shell > footer").getBoundingClientRect();

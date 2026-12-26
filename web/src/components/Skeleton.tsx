@@ -542,13 +542,13 @@ export function SkeletonSections({ n = 3, lines = 4 }: { n?: number; lines?: num
     <div className="panel">
       {Array.from({ length: n }, (_, s) => (
         // Section's own frame: 16 px round, a hairline between sections, the title's column 200 px.
-        <section key={s} className="border-t border-line px-4 pt-4 pb-4 first:border-t-0 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6">
+        <section key={s} className="border-t border-line px-4 pt-4 pb-4 first:border-t-0 sm:px-5 side:grid side:grid-cols-[200px_minmax(0,1fr)] side:gap-6">
           {/* The title, in a line as tall as h2's. */}
-          <div className="mb-3 flex h-[22px] items-center lg:mb-0">
+          <div className="mb-3 flex h-[22px] items-center side:mb-0">
             <Sk w={110} h={12} />
           </div>
           {/* The lines, 10 px apart. */}
-          <div className="flex min-w-0 flex-col gap-2.5 lg:mt-px">
+          <div className="flex min-w-0 flex-col gap-2.5 side:mt-px">
             {Array.from({ length: lines }, (_, i) => (
               <SkText key={i} w={width(i, s)} />
             ))}

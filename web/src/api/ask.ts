@@ -47,6 +47,8 @@ export const ask = {
   // The devices of a rack, under the one key every page asks for them with.
   devicesOf: (rack: number | null) => queryOptions({ queryKey: ["devices", { rack, limit: 5000 }], queryFn: () => call(api.GET("/devices", { params: { query: { rack: rack!, limit: 5000, sort: "name" } } })) }),
   device: (id: number) => queryOptions({ queryKey: ["device", id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id } } })) }),
+  // Where the power cords of a device come from.
+  feeds: (id: number) => queryOptions({ queryKey: ["feeds", id], queryFn: () => call(api.GET("/devices/{id}/feeds", { params: { path: { id } } })) }),
   // The mounted devices of a room, or of all.
   wall: (room?: number) => queryOptions({ queryKey: ["devices", "wall", room ?? 0], queryFn: () => call(api.GET("/wall", { params: { query: { room } } })) }),
   warranties: () => queryOptions({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) }),

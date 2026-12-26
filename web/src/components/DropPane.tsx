@@ -4,6 +4,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Place } from "./listPlace";
+import { Railed } from "./Railed";
 
 // Sides nearer than this to the field's read as two lines that almost meet: the pane is as wide as
 // its field, or wider by at least so much.
@@ -24,6 +25,9 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, "role"> & {
   // hug keeps to the width of what is in it under a field that is wider, as a calendar has one width. With one that is
   // nearly as wide it takes the width of that, so that both edges are one line.
   hug?: boolean;
+  // even keeps to the width of the field, whatever is in it: the list of a field is one shape with it, and what is too
+  // long for it takes a second line.
+  even?: boolean;
   // side is the field's side the pane keeps to when it is wider.
   side?: "left" | "right";
   // by is the field or the button it hangs from, which gets the keyboard back when a pane that held
@@ -35,7 +39,7 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, "role"> & {
   lit?: number;
 };
 
-export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by, filter, lit, role, className = "", style, children, ...rest }: Props) {
+export function DropPane({ ref, at, min = 0, fixed, hug, even, many, side = "left", by, filter, lit, role, className = "", style, children, ...rest }: Props) {
   const id = useId();
   const listing = role === "listbox";
   // The keyboard is in the filter, or in the field the list is of, or else in the list itself: there
@@ -80,7 +84,7 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
     const within = by.current?.closest("[role=dialog], [role=alertdialog]")?.getBoundingClientRect();
     const [lo, hi] = [Math.max(EDGE, within?.left ?? 0), Math.min(vw - EDGE, within?.right ?? vw)];
     if (!natural.current) natural.current = fixed ? min : Math.max(min, Math.ceil(ref.current?.getBoundingClientRect().width ?? 0));
-    const want = hug && Math.abs(natural.current - at.width) < 48 ? at.width : hug && natural.current < at.width ? natural.current : natural.current <= at.width ? at.width : Math.max(natural.current, at.width + WIDER);
+    const want = even ? at.width : hug && Math.abs(natural.current - at.width) < 48 ? at.width : hug && natural.current < at.width ? natural.current : natural.current <= at.width ? at.width : Math.max(natural.current, at.width + WIDER);
     // Cut by the window to nearly the field's own width it is as wide as the field: their edges almost met.
     const cut = Math.min(want, vw - 2 * EDGE);
     const width = cut > at.width && cut - at.width < WIDER ? at.width : cut;
@@ -93,7 +97,7 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
     if (left + width > vw - EDGE) left = right - width;
     if (left < EDGE) left = Math.min(Math.max(EDGE, at.left), vw - EDGE - width);
     setBox((was) => (was?.left === left && was.width === width ? was : { left, width }));
-  }, [at.left, at.width, min, fixed, hug, side, ref, by]);
+  }, [at.left, at.width, min, fixed, hug, even, side, ref, by]);
   const place: CSSProperties = {
     left: box?.left ?? at.left,
     // Until it is measured it is as wide as its words.
@@ -105,18 +109,26 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
   };
   // The list is the rows, and without a field over them the whole pane.
   const own = { role, id, "aria-multiselectable": many || undefined, "aria-label": rest["aria-label"] ?? (listing ? nameOf(by.current) : undefined) };
-  const about = { ref, "data-up": at.up || undefined, "data-apart": at.apart || undefined, className: `drop ${className}`, style: { ...place, ...style } };
+  const about = { ref, "data-up": at.up || undefined, "data-apart": at.apart || undefined, "data-even": even || undefined, className: `drop ${className}`, style: { ...place, ...style } };
   return createPortal(
     filter ? (
       <div {...rest} {...about} aria-label={undefined}>
         {filter}
-        <div {...own} className="drop-rows">
-          {children}
-        </div>
+        <Railed>
+          <div {...own} className="drop-rows">
+            {children}
+          </div>
+        </Railed>
       </div>
     ) : (
       <div {...rest} {...about} {...own} tabIndex={listing ? -1 : rest.tabIndex}>
-        {listing ? <div className="drop-rows">{children}</div> : children}
+        {listing ? (
+          <Railed>
+            <div className="drop-rows">{children}</div>
+          </Railed>
+        ) : (
+          children
+        )}
       </div>
     ),
     document.body,
