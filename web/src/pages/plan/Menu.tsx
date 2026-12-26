@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useEscape, useFocusLayer } from "../../components/Layer";
+import { BAR } from "../../lib/bar";
 
 // A line of the menu; null is the rule between two groups of them.
 export type MenuItem = { label: string; keys?: string; icon?: ReactNode; danger?: boolean; off?: boolean; onPick: () => void } | null;
@@ -18,7 +19,7 @@ export function PlanMenu({ at, title, items, onClose }: { at: { x: number; y: nu
     const { width, height } = card.current!.getBoundingClientRect();
     setPlace({
       left: at.x + width > window.innerWidth - 8 ? Math.max(8, at.x - width) : at.x,
-      top: at.y + height > window.innerHeight - 8 ? Math.max(8, at.y - height) : at.y,
+      top: at.y + height > window.innerHeight - 8 ? Math.max(BAR + 8, at.y - height) : at.y,
     });
   }, [at]);
   const rows = () => [...card.current!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];

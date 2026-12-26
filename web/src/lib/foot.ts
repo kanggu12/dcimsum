@@ -8,6 +8,12 @@ const tell = () => {
   else document.documentElement.style.removeProperty("--foot");
 };
 
+// atFootFrom is how far down the window what lies over its foot begins.
+export function atFootFrom(): number {
+  const dock = document.querySelector(".dock")?.getBoundingClientRect().top ?? window.innerHeight;
+  return Math.min(dock, ...[...bars.keys()].map((b) => b.getBoundingClientRect().top));
+}
+
 // atFoot is the ref of such a bar. A button that comes or a word that breaks makes it higher: on a phone it is three rows.
 export function atFoot(bar: HTMLElement): () => void {
   const measure = () => {

@@ -1,11 +1,12 @@
 // The addresses of a network as pictures: a strip that says where in it they lie, for the list of
 // networks, and for a small network a map with a cell for every address, to see who has it and to
 // take a free one.
-import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { S } from "../api/client";
 import { useT } from "../i18n";
 import { cellsOf, dhcpPart, type Cell, type CellKind } from "../lib/addressmap";
+import { BAR } from "../lib/bar";
 
 // AddressStrip is a network from its first address to its last, in runs: the more of a run is
 // taken, the fuller its slat. The line under it is the range the DHCP server hands out.
@@ -59,6 +60,17 @@ export function AddressMap({ prefix, used, onTake, onOpen }: Props) {
   const [only, setOnly] = useState<CellKind | null>(null);
   const [focus, setFocus] = useState(-1);
   const grid = useRef<HTMLDivElement>(null);
+  // The card goes with its cell as the page is scrolled, and not under the bar.
+  const on = over?.cell.address;
+  useEffect(() => {
+    if (!on) return;
+    const follow = () => {
+      const at = grid.current?.querySelector(`[data-address="${on}"]`)?.getBoundingClientRect();
+      setOver((o) => (o && at && at.bottom > BAR ? { ...o, at } : null));
+    };
+    window.addEventListener("scroll", follow, { passive: true });
+    return () => window.removeEventListener("scroll", follow);
+  }, [on]);
   if (!cells) return null;
   const count = new Map<CellKind, number>();
   for (const c of cells) count.set(c.kind, (count.get(c.kind) ?? 0) + 1);

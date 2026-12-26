@@ -492,6 +492,9 @@ function beside(note: HTMLElement, want: number, width: number, from: number, to
   return want;
 }
 
+// hangsFrom is how far down the window a note hangs: from the bar's foot, or from the head of a list that stands there.
+const hangsFrom = (bar: HTMLElement) => Math.max(bar.getBoundingClientRect().bottom, document.querySelector(".list-rows[data-stuck] thead")?.getBoundingClientRect().bottom ?? 0);
+
 // How long a note stays: a failure is the one that needs reading, and one with a button gives
 // time to press it.
 const heavy = (tone: Toast["tone"] | undefined) => tone === "bad" || tone === "warn";
@@ -569,7 +572,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const end = slot.last.getBoundingClientRect().left - 16;
     const width = Math.min(need, ONE_LINE, Math.max(0, end - inner));
     const want = Math.max(inner, Math.min(end - width, window.innerWidth >= 768 ? (window.innerWidth - width) / 2 : end - width));
-    const top = bar.getBoundingClientRect().bottom;
+    const top = hangsFrom(bar);
     // 44 px of one line, and 20 for each that it goes on.
     const high = 24 + 20 * Math.ceil(need / Math.max(1, width));
     setPlace({ left: el ? beside(el, want, width, inner, end, top, high) : want, width, top });
@@ -585,6 +588,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       ro.disconnect();
     };
   }, [fit, slot]);
+  // One that hangs goes with what it hangs from.
+  const hung = place?.top;
+  useEffect(() => {
+    if (hung === undefined || !slot) return;
+    const follow = () => {
+      const top = hangsFrom(slot.bar);
+      if (top !== hung) setPlace((p) => p && { ...p, top });
+    };
+    window.addEventListener("scroll", follow, { passive: true });
+    return () => window.removeEventListener("scroll", follow);
+  }, [hung, slot]);
 
   const body = (t: Toast) => (
     <>

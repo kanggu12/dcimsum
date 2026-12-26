@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Status } from "../../components/Bits";
 import { useT } from "../../i18n";
 import { kwText } from "../../lib/facts";
+import { BAR } from "../../lib/bar";
 import type { Item } from "../../lib/draft";
 import { inkOf, toneOf, useHeat } from "../../lib/heat";
 import { tooHeavy, weightText } from "../../lib/weight";
@@ -65,7 +66,7 @@ export function HoverCard({ area, keyAt, about }: { area: RefObject<HTMLElement 
     const { width, height } = card.current.getBoundingClientRect();
     setPlace({
       left: at.x + 16 + width > window.innerWidth - 8 ? at.x - 12 - width : at.x + 16,
-      top: at.y + 16 + height > window.innerHeight - 8 ? at.y - 12 - height : at.y + 16,
+      top: at.y + 16 + height > window.innerHeight - 8 ? Math.max(BAR + 8, at.y - 12 - height) : at.y + 16,
     });
   }, [at, shown]);
   if (!at || !body) return null;
