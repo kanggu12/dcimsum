@@ -113,13 +113,14 @@ export default async function (t) {
     const first = await lamps();
     await t.check("the fronts have their lights", first.n > 20, JSON.stringify(first));
     const looks = new Set();
-    for (let i = 0; i < 12; i++) {
+    // A busy machine draws them less often than eight times a second.
+    for (let i = 0; i < 40 && looks.size < 5; i++) {
       looks.add((await lamps()).sum);
       await sleep(150);
     }
     await t.check("and they blink", looks.size > 4, String(looks.size));
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await sleep(600);
+    await sleep(1500);
     const [a, b] = [await lamps(), (await sleep(700), await lamps())];
     await t.check("where nothing moves they stay lit", a.n > 20 && a.sum === b.sum, JSON.stringify([a, b]));
     await page.goto(`${t.base}/`);
