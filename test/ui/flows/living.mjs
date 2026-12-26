@@ -75,27 +75,71 @@ export default async function (t) {
     const { page } = await t.open("admin", "/", wide);
     const pulse = page.locator("main [data-pulse]");
     const link = pulse.locator("xpath=..").locator("a");
-    const names = (d) => waitFor(async () => (await link.count()) === 1 && (await link.getAttribute("href")).endsWith(`/devices/${d.id}`), 5000);
+    // The others are read as well, each at a time of its own: the one that was asked for may be named for a moment only.
+    const names = async (d) => {
+      for (let i = 0; i < 5; i++) {
+        await read([d.id]);
+        if (await waitFor(async () => (await link.count()) === 1 && (await link.getAttribute("href")).endsWith(`/devices/${d.id}`), 4000)) return true;
+      }
+      return false;
+    };
     await pulse.waitFor();
-    await read([a.id]);
     await t.check("is there to go to", await names(a));
     await link.focus();
-    await read([b.id]);
-    await sleep(2000);
-    await t.check("it stays the same while the keyboard is on it", await names(a), await link.getAttribute("href"));
+    const held = await link.getAttribute("href");
+    await read([b.id, c.id]);
+    await sleep(3000);
+    await t.check("it stays the same while the keyboard is on it", held === (await link.getAttribute("href")), `${held}, then ${await link.getAttribute("href")}`);
     await link.blur();
-    await read([b.id]);
     await t.check("and goes on after that", await names(b), await link.getAttribute("href"));
     // The server goes while the pointer is on it, and the pointer leaves meanwhile.
     await link.hover();
     await t.server.stop();
     await t.check("without the server there is none", await waitFor(async () => (await pulse.getAttribute("data-pulse")) === "off" && !(await link.count()), 20000));
     await page.mouse.move(700, 700);
+    await page.setViewportSize({ width: 800, height: 900 });
+    await t.check("which is said in a narrow window as well", await pulse.locator("xpath=..").getByText("Live updates have stopped").isVisible(), await pulse.locator("xpath=..").innerText());
+    await page.setViewportSize(wide.ctx.viewport);
     await t.server.start({ collect: true });
     await waitFor(async () => (await pulse.getAttribute("data-pulse")) === "on", 45000);
-    await read([c.id]);
     await t.check("and once it is back the name goes on", await names(c), await link.getAttribute("href").catch(() => "none"));
     await page.context().close();
+  });
+
+  await t.step("the bars of the minute stand on the line of their words", async () => {
+    const speaks = async (locale) => {
+      const { user } = await api.get("/auth/me");
+      await api.put("/auth/prefs", { display_name: user.display_name, theme: user.theme, locale }, user.version);
+    };
+    for (const locale of ["ko", "en"]) {
+      await speaks(locale);
+      for (const width of [768, 1024, 1100, 1536, 1920]) {
+        const { page } = await t.open("admin", "/", { ctx: { viewport: { width, height: 900 } } });
+        for (const path of ["/", "/monitor/os"]) {
+          await page.goto(t.base + path);
+          const strip = page.locator("main [data-pulse]");
+          await strip.waitFor();
+          await sleep(400);
+          const at = await strip.evaluate((e) => {
+            const line = e.parentElement;
+            const words = [...line.children].filter((c) => c !== e && c.offsetWidth && c.textContent.trim());
+            // Where the line of the words is: at the foot of a box without height in it.
+            const feet = words.map((w) => {
+              const mark = document.createElement("i");
+              mark.style.cssText = "display:inline-block;width:0;height:0";
+              (w.tagName === "A" ? w.lastChild.parentElement : w).append(mark);
+              const y = mark.getBoundingClientRect().bottom;
+              mark.remove();
+              return Math.round((y - e.getBoundingClientRect().bottom) * 10) / 10;
+            });
+            const head = line.closest("div.flex-wrap") ?? line.parentElement.parentElement;
+            return { feet, high: line.getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth, title: Math.round(head.querySelector("h1").getBoundingClientRect().top - line.getBoundingClientRect().top) };
+          });
+          await t.check(`${path} at ${width} in ${locale}: with words, and on their line`, at.feet.length > 0 && at.feet.every((d) => Math.abs(d) <= 1) && at.high <= 21 && at.over <= 0 && Math.abs(at.title) < 12, JSON.stringify(at));
+        }
+        await page.context().close();
+      }
+    }
   });
 
   await t.step("one who signs in after another", async () => {
@@ -207,6 +251,68 @@ export default async function (t) {
     await page.context().close();
   });
 
+  await t.step("the order of what comes in, and coming back", async () => {
+    const { page } = await t.open("admin", "/account", wide);
+    // watched is what is wrong in any frame from now on: an edge that breathes where its rack is not there yet, and a point or
+    // a unit where its number is not.
+    const watch = () => {
+      window.__wrong = [];
+      window.__shown = 0;
+      const clear = (e) => Number(getComputedStyle(e).opacity);
+      const look = () => {
+        for (const b of document.querySelectorAll("main .breath")) {
+          if (clear(b) < 0.02) continue;
+          window.__shown++;
+          const rack = document.querySelector(`main svg [data-id="${b.dataset.breathes}"]`)?.closest(".in-stand");
+          if (rack && (rack.hasAttribute("data-held") || rack.getAnimations().length)) window.__wrong.push(`edge ${b.dataset.breathes}`);
+        }
+        for (const f of document.querySelectorAll("main .figure")) {
+          const [first, ...rest] = [...f.children, f.nextElementSibling].filter(Boolean);
+          const held = f.hasAttribute("data-held");
+          for (const e of rest) if (!e.classList.contains("digit") && (held ? (f.contains(e) ? 0 : clear(e)) : clear(e)) > 0.05 && (held || clear(first) < 0.05)) window.__wrong.push(`${e.dataset.sign ?? e.textContent} without its number`);
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    };
+    await page.addInitScript(watch);
+    await page.goto(`${t.base}/`);
+    await page.locator("main [data-id]").first().waitFor();
+    await waitFor(() => page.evaluate(() => window.__shown > 0), 8000);
+    const [wrong, shown] = await page.evaluate(() => [[...new Set(window.__wrong)], window.__shown]);
+    await t.check("an edge breathes once its rack stands, and no point or unit comes before its number", shown > 0 && !wrong.length, JSON.stringify([shown, wrong]));
+    // Back on the page: what it has of figures is there from its first frame, and its pictures come together and at once.
+    await page.locator("header nav a", { hasText: "Devices" }).first().click();
+    await page.locator("main tbody tr[data-row]").first().waitFor();
+    await sleep(500);
+    await page.evaluate(() => {
+      window.__late = [];
+      window.__runs = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, how) {
+        const run = animate.call(this, frames, how);
+        const kind = [...this.classList].find((c) => /^in-(wipe|stand|grow)$/.test(c));
+        // Of the list that is left, one may still come into sight.
+        if (kind && document.querySelector("main .figure")) window.__runs.push(run.effect.getComputedTiming().endTime);
+        return run;
+      };
+      const look = () => {
+        for (const e of document.querySelectorAll("main .figure, main .figure > *, main .figure + *")) if (e.closest("[data-held]") || Number(getComputedStyle(e).opacity) < 0.99) window.__late.push(e.className);
+        // Those of the list that was left may still wait to be scrolled to.
+        if (document.querySelector("main .figure") && document.querySelector("main [data-held]")) window.__late.push("a picture waits");
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.locator("header nav a", { hasText: "Overview" }).first().click();
+    await page.locator("main [data-id]").first().waitFor();
+    await sleep(900);
+    const [late, runs, figures] = await page.evaluate(() => [[...new Set(window.__late)], window.__runs, document.querySelectorAll("main .figure").length]);
+    await t.check("on coming back the figures can be read at once", figures > 3 && !late.length, JSON.stringify([figures, late]));
+    await t.check("and the pictures come together, in a quarter of a second", runs.length > 5 && Math.max(...runs) <= 250, `${runs.length}, ${Math.max(...runs)} ms`);
+    await page.context().close();
+  });
+
   // moves has the page note what is moved by a script, from its first moment: the row it is of, and how.
   const moves = (page) =>
     page.addInitScript(() => {
@@ -250,6 +356,10 @@ export default async function (t) {
     const breathing = () => page.locator("main .breathes").evaluateAll((l) => l.map((e) => e.closest("[data-row]")?.dataset.row));
     const some = await waitFor(async () => ((await breathing()).length ? breathing() : null), 3000);
     await t.check("some of the critical ones do, and five at the most", some?.length > 0 && some.length <= 5, JSON.stringify(some));
+    // A picture of the list has one kind of mark for all of them.
+    const marks = await page.locator("main tbody .hp-critical").evaluateAll((l) => l.map((e) => [e.classList.contains("breathes"), e.offsetWidth, getComputedStyle(e).backgroundColor, getComputedStyle(e, "::after").borderTopWidth, getComputedStyle(e, "::after").width].join()));
+    const kinds = [...new Set(marks.map((m) => m.split(",").slice(1, -2).join()))];
+    await t.check("their mark is that of the others, without an edge", marks.length > some.length && kinds.length === 1 && marks.filter((m) => m.startsWith("true")).every((m) => m.endsWith(",0px,7px")), JSON.stringify([...new Set(marks)]));
     await api.post(`/issues/${some[0]}/ack`, { acked: true, note: "" });
     await t.check("one that somebody knows of does no more", await waitFor(async () => !(await breathing()).includes(some[0]), 8000));
     await api.post(`/issues/${some[0]}/ack`, { acked: false, note: "" });
