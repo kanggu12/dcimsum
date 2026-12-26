@@ -18,6 +18,10 @@ test("the minute before the page was opened lies under what was heard since", ()
   add(counts, new Map(), 7, 500);
   before(counts, [...Array(STEPS - 2).fill(0), 3, 1], at);
   expect(minuteOf(counts, 500).slice(-3)).toEqual([0, 3, 1]);
+  // Asked again, it is the server's again: one that was heard here in the step beside the one that it has there is one.
+  add(counts, new Map(), 8, 499);
+  before(counts, [...Array(STEPS - 2).fill(0), 3, 1], at);
+  expect(minuteOf(counts, 500).slice(-3)).toEqual([0, 3, 1]);
   // It goes on as the time does.
   expect(minuteOf(counts, 502).slice(-4)).toEqual([3, 1, 0, 0]);
 });

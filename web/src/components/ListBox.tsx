@@ -8,7 +8,7 @@ import { BAR } from "../lib/bar";
 import { seenAt } from "../lib/liststand";
 
 // What an address says beside which rows a list has: its columns, and what of it is open in a sheet or marked.
-const BESIDE = ["cols", "ack", "at", "cable", "fail", "fill", "ids", "model", "month", "part", "photo", "provider", "reservation", "try"];
+const BESIDE = ["cols", "ack", "add", "at", "cable", "edit", "fail", "fill", "ids", "model", "month", "new", "op", "part", "photo", "provider", "reservation", "try", "view"];
 
 // given is what the rows are by, where the address says something else as well, or nothing of them.
 export function ListBox({ children, of: given, className = "" }: { children: ReactNode; of?: string; className?: string }) {

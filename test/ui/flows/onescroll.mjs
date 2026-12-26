@@ -1,6 +1,7 @@
 // The window is all that scrolls. No page has a box in it that scrolls by itself or shows a scroll bar, whatever the
-// window's size, but for a table that is too wide for a small one, and all of them end alike. The head of a list goes along under the bar and its foot at the foot of the window; another order, filter
-// or page begins at the head, and back is where the window was. What hangs from a field goes with it, and not under the bar.
+// window's size, but for a table that is too wide for a small one, and all of them end alike. The head of a list goes
+// along under the bar and its foot at the foot of the window; another order, filter or page begins at the head, and back
+// is where the window was. What hangs from a field goes with it, and not under the bar.
 import { Api, password, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
@@ -186,6 +187,28 @@ export default async function flow(t) {
     await to(page, 100000);
     const last = await page.evaluate(() => Math.round(document.querySelector(".shell > footer").getBoundingClientRect().bottom));
     await t.check("and the page ends above it", last === bar, `${last} and ${bar}`);
+    await page.close();
+  });
+
+  // What a row opens beside its list is in the address, and is no other list.
+  await t.step("a row that opens a sheet", async () => {
+    const { page } = await t.open("admin", "/account/api", { ctx: { viewport: { width: 1280, height: 700 } } });
+    for (const path of ["/account/api", "/cables"]) {
+      await page.goto(t.base + path);
+      const rows = page.locator("main tbody tr").filter({ visible: true });
+      await rows.nth(20).waitFor();
+      await sleep(400);
+      await to(page, 420);
+      const at = path === "/cables" ? page.locator("main tbody tr button").filter({ visible: true }).nth(20) : rows.nth(20).locator("td").nth(1);
+      await at.click();
+      await page.locator("[role=dialog]").first().waitFor();
+      await sleep(400);
+      const open = await page.evaluate(() => scrollY);
+      await page.keyboard.press("Escape");
+      await sleep(500);
+      const shut = await page.evaluate(() => scrollY);
+      await t.check(`${path}: the list stays where it is as a row opens and closes`, open === 420 && shut === 420, `${open}, then ${shut}`);
+    }
     await page.close();
   });
 
