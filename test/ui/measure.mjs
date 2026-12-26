@@ -734,8 +734,8 @@ export function measure() {
         // A page scrolled under the bar: where its edges stand to the bar's is where the
         // scrolling stopped, not how the page is laid out.
         if (window.scrollY > 0 && !barOf(p.el) !== !barOf(q.el)) continue;
-        // Nor how the rows of a list stand to its head, while that stands under the bar.
-        const headOf = (x) => x.el.closest(".list-rows[data-stuck] thead");
+        // Nor how the rows of a list stand to its head and its foot, while those stand at the window's edges.
+        const headOf = (x) => x.el.closest(".list-rows[data-stuck] thead, .list-foot[data-stuck]");
         if (headOf(p) !== headOf(q)) continue;
         const cp = control(p.el);
         const cq = control(q.el);
@@ -1024,7 +1024,7 @@ export function measure() {
     // (What is under a band: the pane's parts but the band, looking through a frame around both.)
     let rest = [...p.children].filter(shown);
     while (band && rest.length === 1 && rest[0] !== band && rest[0].contains(band)) rest = [...rest[0].children].filter(shown);
-    rest = rest.filter((c) => !(band && c.contains(band)));
+    rest = rest.filter((c) => !(band && c.contains(band)) && !c.matches(".list-glass"));
     const centred = mid(p) || (rest.length === 1 && mid(rest[0]));
     const foot = box.bottom - ext.bottom;
     const pads = {
