@@ -16,13 +16,16 @@ and the sheets were put right as well.
 - A device lights up where it is drawn the moment it is read: on the wall of racks of the overview, in its rack, on the
   plan and in monitoring. The heads of the overview and of monitoring say which one was read last and how many were in
   the last minute.
+- The lights on the front of a server blink in the drawings of its rack, faster under load, and those of a switch at the
+  ports with a link. A machine that is off or does not answer is dark.
 - What is critical and nobody has acknowledged breathes, on the overview, in the racks, on the plan and in the list of
   issues.
 - A foot on every page with the version, the license, the documentation, where to report a bug and the repository. The
   account's menu ends in the same, with what is new in the version.
 - **Motion** in the account's menu: as the system asks for it, on, or off, for this browser.
-- `GET /monitoring/reads` says how many devices were read in the last minute, and the stream of events says of a device
-  that it was read (`read`).
+- `GET /monitoring/reads` says how many devices were read in the last minute, `GET /monitoring/activity` how much goes
+  through those of a rack and which ports of its switches have a link, and the stream of events says of a device that it
+  was read (`read`).
 
 ### Changed
 
