@@ -31,6 +31,8 @@ export function Tabs({ items, label, pairs }: { items: Tab[]; label: string; pai
               {i.badge}
             </NavLink>
           ))}
+          {/* The line goes on under the place that the last of an odd number leaves. */}
+          {items.length % 2 === 1 && <span className="border-b border-line sm:hidden" aria-hidden="true" />}
         </div>
       </nav>
     );

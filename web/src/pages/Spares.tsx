@@ -196,14 +196,14 @@ export default function Spares({ me }: { me: S["Me"] }) {
                         <td className="mono hidden text-ink-2 md:table-cell">{p.part_number}</td>
                         <td className="num max-sm:py-2">
                           {/* Fewer than the fewest to keep: amber, with its word. */}
-                          <span className={`mono inline-flex items-center gap-2 ${p.low ? "text-warn" : ""}`}>
+                          <span className={`inline-flex items-center gap-2 ${p.low ? "text-warn" : ""}`}>
                             {p.low && <span className="dot dot-warn" />}
                             {p.quantity}
                           </span>
                           {/* On one line: the name's column gives way instead (whitespace-normal there). */}
                           {p.low && <span className="block text-xs text-warn sm:hidden">{t("spares.low", { n: p.minimum ?? 0 })}</span>}
                         </td>
-                        <td className="num mono hidden text-ink-2 sm:table-cell">{p.minimum || <span className="text-ink-3">-</span>}</td>
+                        <td className="num hidden text-ink-2 sm:table-cell">{p.minimum || <span className="text-ink-3">-</span>}</td>
                         <td className="hidden break-words text-ink-2 lg:table-cell">{p.location}</td>
                         {operator && !may && <td />}
                         {may && (

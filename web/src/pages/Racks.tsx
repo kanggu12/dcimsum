@@ -385,7 +385,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="devices" className="num hidden lg:table-cell">
                     {t("racks.col.devices")}
                   </Th>
-                  <Th col="power" className="num">
+                  {/* As over the units: at the bar where there is one, and at the figures where they stand alone. */}
+                  <Th col="power" className="text-right xl:text-left">
                     {t("racks.col.power")}
                   </Th>
                   <Th col="weight" className={`num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`}>
@@ -481,13 +482,16 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="num hidden lg:table-cell">{r.devices}</td>
                       <td className={`num ${over ? "text-bad" : ""}`}>
-                       <span className="flex items-center justify-end gap-2.5">
+                       <span className="flex items-center justify-end gap-2.5 xl:justify-start">
                         {/* What it draws of what it is allowed; with no limit there is no share to draw. Under 1280 px
                             the numbers say it alone: with the bar the list went past its pane in English. */}
-                        {watts != null && !!r.power_budget_w && (
+                        {watts != null && !!r.power_budget_w ? (
                           <span data-drawing className="track hidden h-2.5 w-20 flex-none text-left xl:block 2xl:w-[clamp(112px,9vw,280px)]" aria-hidden="true">
                             <span className="in-grow block h-full" style={{ width: `${Math.min(100, (100 * watts) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
                           </span>
+                        ) : (
+                          // Its room is left, so that the figures stand under each other.
+                          <span className="hidden w-20 flex-none xl:block 2xl:w-[clamp(112px,9vw,280px)]" />
                         )}
                         <span className="xl:min-w-[92px]">
                         {watts != null && r.power_budget_w ? (

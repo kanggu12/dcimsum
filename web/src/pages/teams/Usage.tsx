@@ -94,7 +94,7 @@ export function UsageOf({ id }: { id: number }) {
             {rows.map(([label, value, unit]) => (
               <div key={label} className="flex min-h-9 items-center justify-between gap-3 border-b border-line-soft last:border-b-0">
                 <dt className="text-ink-2">{label}</dt>
-                <dd className="mono">
+                <dd>
                   {value ?? <span className="text-ink-3">-</span>}
                   {value && unit && <span className="ml-1.5 text-ink-3">{unit}</span>}
                 </dd>
@@ -156,14 +156,14 @@ export function Usage({ teams }: { teams: S["Team"][] }) {
                       <span data-drawing className="hidden h-2.5 min-w-0 flex-1 sm:block" aria-hidden="true">
                         <span className="block h-full rounded-xs bg-[var(--watt)]" style={{ width: `${(100 * x.kwh) / most}%`, minWidth: x.kwh > 0 ? 2 : 0 }} />
                       </span>
-                      <span className="mono w-[76px] flex-none text-right max-sm:ml-auto">{x.hours > 0 ? numberText(locale, x.kwh, x.kwh < 100 ? 1 : 0) : dash}</span>
-                      <span className="mono hidden w-9 flex-none text-right text-ink-3 lg:inline">{all > 0 && x.hours > 0 && items.length > 1 ? `${Math.round((100 * x.kwh) / all)}%` : ""}</span>
+                      <span className="w-[76px] flex-none text-right max-sm:ml-auto">{x.hours > 0 ? numberText(locale, x.kwh, x.kwh < 100 ? 1 : 0) : dash}</span>
+                      <span className="hidden w-9 flex-none text-right text-ink-3 lg:inline">{all > 0 && x.hours > 0 && items.length > 1 ? `${Math.round((100 * x.kwh) / all)}%` : ""}</span>
                     </span>
                   </td>
-                  <td className="num mono hidden sm:table-cell">{x.average_w != null ? kwTenths(locale, x.average_w) : dash}</td>
-                  <td className="num mono hidden sm:table-cell">{x.peak_w != null ? kwTenths(locale, x.peak_w) : dash}</td>
-                  <td className="num mono max-md:!pr-5">{x.units_average != null ? numberText(locale, x.units_average, 1) : dash}</td>
-                  <td className="num mono hidden md:table-cell">{x.devices_average != null ? numberText(locale, x.devices_average, 1) : dash}</td>
+                  <td className="num hidden sm:table-cell">{x.average_w != null ? kwTenths(locale, x.average_w) : dash}</td>
+                  <td className="num hidden sm:table-cell">{x.peak_w != null ? kwTenths(locale, x.peak_w) : dash}</td>
+                  <td className="num max-md:!pr-5">{x.units_average != null ? numberText(locale, x.units_average, 1) : dash}</td>
+                  <td className="num hidden md:table-cell">{x.devices_average != null ? numberText(locale, x.devices_average, 1) : dash}</td>
                 </tr>
               ))}
             </tbody>

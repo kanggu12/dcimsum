@@ -90,13 +90,13 @@ function List({ me }: { me: S["Me"] }) {
                           {x.mark && <span className="tag max-sm:hidden">{x.mark}</span>}
                         </span>
                       </td>
-                      <td className="num mono hidden sm:table-cell">{x.members.length}</td>
-                      <td className="num mono">{x.racks}</td>
-                      <td className="num mono">{x.devices}</td>
+                      <td className="num hidden sm:table-cell">{x.members.length}</td>
+                      <td className="num">{x.racks}</td>
+                      <td className="num">{x.devices}</td>
                       <td className="hidden md:table-cell">
                         <Units team={x} />
                       </td>
-                      <td className="num mono hidden sm:table-cell">{x.power_w != null ? kwTenths(locale, x.power_w) : <span className="text-ink-3">-</span>}</td>
+                      <td className="num hidden sm:table-cell">{x.power_w != null ? kwTenths(locale, x.power_w) : <span className="text-ink-3">-</span>}</td>
                       <td>
                         <Health team={x} />
                       </td>
@@ -130,13 +130,13 @@ function List({ me }: { me: S["Me"] }) {
 // others.
 export function Units({ team: x }: { team: Pick<S["Team"], "units_used" | "units_own"> }) {
   const { t } = useT();
-  if (!x.units_own) return <span className="mono block text-right text-ink-2">{x.units_used > 0 ? `${x.units_used} U` : <span className="text-ink-3">-</span>}</span>;
+  if (!x.units_own) return <span className="block text-right text-ink-2">{x.units_used > 0 ? `${x.units_used} U` : <span className="text-ink-3">-</span>}</span>;
   return (
     <span className="flex items-center gap-3" title={t("teams.units.title", { used: x.units_used, own: x.units_own })}>
       <span data-drawing className="track h-2.5 min-w-[60px] flex-1" aria-hidden="true">
         <Level pct={Math.min(100, (100 * x.units_used) / x.units_own)} />
       </span>
-      <span className="mono w-[86px] flex-none text-right text-ink-2">
+      <span className="w-[86px] flex-none text-right text-ink-2">
         {x.units_used} / {x.units_own} U
       </span>
     </span>
@@ -151,12 +151,12 @@ export function Health({ team: x }: { team: Pick<S["Team"], "critical" | "warnin
     <span className="flex flex-wrap items-center gap-x-3">
       {x.critical > 0 && (
         <span className="flex items-center gap-1.5" title={t("health.critical")}>
-          <span className="dot dot-bad" /> <span className="mono">{x.critical}</span>
+          <span className="dot dot-bad" /> <span>{x.critical}</span>
         </span>
       )}
       {x.warning > 0 && (
         <span className="flex items-center gap-1.5" title={t("health.warning")}>
-          <span className="dot dot-warn" /> <span className="mono">{x.warning}</span>
+          <span className="dot dot-warn" /> <span>{x.warning}</span>
         </span>
       )}
     </span>

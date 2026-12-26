@@ -121,7 +121,7 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
                   <td className={`mono ${last}`}>
                     <Devices n={g.devices} by={`gateway=${g.id}`} />
                   </td>
-                  <td className="num mono hidden min-[1400px]:table-cell">{g.connections || <span className="text-ink-3">0</span>}</td>
+                  <td className="num hidden min-[1400px]:table-cell">{g.connections || <span className="text-ink-3">0</span>}</td>
                 </tr>
               ))}
             </tbody>

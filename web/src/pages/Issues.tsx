@@ -237,12 +237,13 @@ export default function Issues({ me }: { me: S["Me"] }) {
                     </th>
                   )}
                   <th className="hidden sm:table-cell">{t("issues.col.device")}</th>
-                  <th>{t("issues.col.what")}</th>
+                  {/* The widest: its words went to five lines beside an empty column. */}
+                  <th className="lg:w-[30%] min-[1800px]:w-auto">{t("issues.col.what")}</th>
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
                   {ticketed && <th className="hidden lg:table-cell">{t("issues.col.ticket")}</th>}
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
                   {/* With the tickets beside them, the words of an issue need its room on a small window. */}
-                  <th className={`hidden w-[17%] 2xl:w-[24%] ${ticketed ? "min-[1440px]:table-cell" : "xl:table-cell"}`}>
+                  <th className={`hidden w-[14%] min-[1800px]:w-[22%] ${ticketed ? "min-[1440px]:table-cell" : "xl:table-cell"}`}>
                     <span className="flex justify-between font-normal text-ink-3">
                       <span>{t("issues.axis.ago", { span: duration(locale, axis / 1000) })}</span>
                       <span>{t("issues.axis.now")}</span>
@@ -251,7 +252,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   {ended && <th className="hidden sm:table-cell">{t("issues.col.ended")}</th>}
                   {/* Both as wide as their longest words: an issue acknowledged changed the words in
                       them, and every column moved. */}
-                  <th className="hidden w-[190px] min-[1100px]:table-cell 2xl:w-[240px]">{t("issues.col.ack")}</th>
+                  <th className="hidden w-[150px] min-[1100px]:table-cell min-[1800px]:w-[240px]">{t("issues.col.ack")}</th>
                   {operator && <th className="sm:w-[136px]" />}
                 </tr>
               </thead>
@@ -321,7 +322,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                           {i.closed_at ? <Ago at={i.closed_at} /> : "-"}
                         </td>
                       )}
-                      <td className="hidden max-w-[190px] truncate min-[1100px]:table-cell 2xl:max-w-[240px]">
+                      <td className="hidden max-w-[150px] truncate min-[1100px]:table-cell min-[1800px]:max-w-[240px]">
                         <AckedBy issue={i} />
                       </td>
                       {operator && <td className="text-right">{mine && !i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>}

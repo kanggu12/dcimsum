@@ -188,7 +188,8 @@ export default function Models({ me }: { me: S["Me"] }) {
                   <Th col="max" className="num hidden xl:table-cell">
                     {t("models.col.max")}
                   </Th>
-                  <Th col="watts" className="num hidden lg:table-cell">
+                  {/* At the bar, where there is one. */}
+                  <Th col="watts" className="hidden text-right lg:table-cell 2xl:text-left">
                     {t("models.col.watts")}
                   </Th>
                   <Th col="support" className="hidden md:table-cell">
@@ -226,12 +227,14 @@ export default function Models({ me }: { me: S["Me"] }) {
                       <td className="num hidden sm:table-cell">{m.weight_kg != null ? `${kgText(locale, m.weight_kg, 2)} kg` : dash}</td>
                       <td className="num hidden xl:table-cell">{wattText(locale, most) || dash}</td>
                       <td className="num hidden lg:table-cell">
-                        <span className="flex items-center justify-end gap-2.5" title={seen != null && most != null ? t("models.watts.title", { seen: numberText(locale, seen, 0), max: numberText(locale, most, 0) }) : undefined}>
+                        <span className="flex items-center justify-end gap-2.5 2xl:justify-start" title={seen != null && most != null ? t("models.watts.title", { seen: numberText(locale, seen, 0), max: numberText(locale, most, 0) }) : undefined}>
                           {/* What one drew of what one may: with one of them alone there is no share to draw. */}
-                          {seen != null && most != null && (
+                          {seen != null && most != null ? (
                             <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left 2xl:block" aria-hidden="true">
                               <span className="in-grow block h-full" style={{ width: `${Math.min(100, (100 * seen) / most)}%`, background: seen > most ? "var(--bad-dot)" : "var(--watt)" }} />
                             </span>
+                          ) : (
+                            <span className="hidden w-28 flex-none 2xl:block" />
                           )}
                           <span className="2xl:min-w-[60px]">{wattText(locale, seen) || dash}</span>
                         </span>

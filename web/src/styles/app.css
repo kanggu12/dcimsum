@@ -2207,11 +2207,24 @@
     background: var(--ok-dot);
     box-shadow: var(--lit) color-mix(in oklab, var(--ok-dot), transparent var(--lit-fade));
   }
-  .dot-warn {
+  /* A warning is a triangle and what failed a diamond wherever they are, as for how a device is doing: the same amber stood
+     as a triangle in one row of a list and as a circle in the next. */
+  .dot-warn,
+  .hp-warning {
+    width: 10px;
+    height: 9px;
+    margin-inline: -1px;
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
     background: var(--warn-dot);
-    box-shadow: var(--lit) color-mix(in oklab, var(--warn-dot), transparent var(--lit-fade));
   }
-  .dot-bad {
+  .dot-bad,
+  .hp-critical {
+    width: 7px;
+    height: 7px;
+    margin-inline: 0.5px;
+    border-radius: 1px;
+    transform: rotate(45deg);
     background: var(--bad-dot);
     box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
   }
@@ -2310,23 +2323,6 @@
   .hp-ok {
     background: var(--ok-dot);
     box-shadow: var(--lit) color-mix(in oklab, var(--ok-dot), transparent var(--lit-fade));
-  }
-  .hp-warning {
-    width: 10px;
-    height: 9px;
-    margin: 0 -1px;
-    border-radius: 0;
-    clip-path: polygon(50% 0, 100% 100%, 0 100%);
-    background: var(--warn-dot);
-  }
-  .hp-critical {
-    width: 7px;
-    height: 7px;
-    margin: 0.5px;
-    border-radius: 1px;
-    transform: rotate(45deg);
-    background: var(--bad-dot);
-    box-shadow: var(--lit) color-mix(in oklab, var(--bad-dot), transparent var(--lit-fade));
   }
   .hp-unknown {
     background: transparent;

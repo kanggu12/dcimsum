@@ -92,7 +92,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
                     <td>
                       <Result send={s} />
                     </td>
-                    <td className="num mono hidden text-ink-2 lg:table-cell">{s.attempts}</td>
+                    <td className="num hidden text-ink-2 lg:table-cell">{s.attempts}</td>
                   </tr>
                 ))}
               </tbody>

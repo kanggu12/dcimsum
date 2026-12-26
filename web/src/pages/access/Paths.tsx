@@ -73,7 +73,7 @@ export function Paths({
                   <td className="py-1.5 !whitespace-normal">
                     <Chain gateway={p.gateway_name} hops={p.hops} />
                   </td>
-                  <td className="num mono">
+                  <td className="num">
                     <Devices n={p.devices} by={`access_path=${p.id}`} />
                   </td>
                 </tr>

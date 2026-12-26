@@ -342,7 +342,8 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
           not fit, and a row that scrolls hides tabs without saying so. */}
       <nav className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-6" aria-label={t("detail.tabs")}>
         {tabs
-          .filter((x) => (x !== "raw" || raw) && !(passive && collected.has(x)))
+          // What is read over SNMP and has no BMC, as a switch, has its parts and sensors with the hardware: the tab only said so.
+          .filter((x) => (x !== "raw" || raw) && !(passive && collected.has(x)) && !(x === "bmc" && tab !== x && hasWay(d, "snmp") && !hasBMC(d)))
           .map((x) => (
             <NavLink
               key={x}

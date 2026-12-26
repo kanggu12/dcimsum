@@ -201,7 +201,7 @@ function CableList({ me }: { me: S["Me"] }) {
                     <td>
                       {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t(c.elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>}
                       {/* On a phone the state goes under the second end, and the way stays in sight. */}
-                      <span className="mt-0.5 flex sm:hidden">
+                      <span className="-mt-1 flex pb-1.5 sm:hidden">
                         <CableStatus status={c.status} />
                       </span>
                     </td>

@@ -118,12 +118,12 @@ export function TeamPage({ me }: { me: S["Me"] }) {
                             <span data-drawing className="track hidden h-2.5 min-w-0 flex-1 sm:block" aria-hidden="true">
                               <Level pct={Math.round((100 * r.used_u) / r.height_u)} />
                             </span>
-                            <span className="mono w-[66px] flex-none text-right">
+                            <span className="w-[66px] flex-none text-right">
                               {r.used_u} / {r.height_u}
                             </span>
                           </span>
                         </td>
-                        <td className="num mono hidden sm:table-cell">{r.stats?.power_w != null ? `${kwText(locale, r.stats.power_w)} kW` : <span className="text-ink-3">-</span>}</td>
+                        <td className="num hidden sm:table-cell">{r.stats?.power_w != null ? `${kwText(locale, r.stats.power_w)} kW` : <span className="text-ink-3">-</span>}</td>
                       </tr>
                     ))}
                   </tbody>

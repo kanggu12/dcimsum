@@ -123,7 +123,7 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
                       </span>
                     )}
                   </td>
-                  <td className="num mono hidden sm:table-cell">{s.used_by || <span className="text-ink-3">0</span>}</td>
+                  <td className="num hidden sm:table-cell">{s.used_by || <span className="text-ink-3">0</span>}</td>
                   <td>
                     <button
                       className="btn btn-sm btn-icon"
