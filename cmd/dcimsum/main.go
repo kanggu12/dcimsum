@@ -47,6 +47,8 @@ Usage:
   dcimsum gateway --server URL --token-file FILE | install | remove
                                         run in another site or a management network, and let the
                                         server reach the devices there (dcimsum gateway -h)
+  dcimsum status                        whether the server and the gateway that run here are well; it
+                                        fails when one is not, or when there is none
   dcimsum setup [--name NAME] [--timezone ZONE] [--admin USER] [--example]
                                         the first run in a terminal, for a server that nobody opened
                                         in a browser yet (dcimsum setup -h says how in a script)
@@ -391,6 +393,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = serviceCmd(args[1:], stdout, stderr)
 	case "gateway":
 		err = gatewayCmd(args[1:], stdout, stderr)
+	case "status":
+		err = statusCmd(args[1:], stdout, stderr)
 	case "setup":
 		err = setupCmd(args[1:], stdin, stdout, stderr)
 	case "backup":

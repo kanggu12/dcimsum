@@ -74,5 +74,10 @@ ENV DCIMSUM_DATA=/data
 USER 65532:65532
 EXPOSE 8740
 VOLUME ["/data"]
+# Whether the server answers, or a gateway is connected, for `docker ps`, `docker compose up --wait` and
+# what waits for this container. The first start of a new release brings the database up to date before
+# it answers, which takes a while on a large one.
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=10m --start-interval=2s \
+  CMD ["/usr/local/bin/dcimsum", "status"]
 ENTRYPOINT ["/usr/local/bin/dcimsum"]
 CMD ["serve"]

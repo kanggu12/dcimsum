@@ -40,6 +40,8 @@ type Options struct {
 	Token func() (string, error)
 	// Accepted is told of a token once the server took it, nil for nobody.
 	Accepted func(token string)
+	// Linked is told of the server when there is a connection to it, and of "" when that ended, nil for nobody.
+	Linked func(server string)
 	// Allow are the networks that it goes to, none for the private ones.
 	Allow []netip.Prefix
 	// CA is the certificate of the authority that the server's was signed by, in PEM, beside those that the system has.
@@ -282,6 +284,10 @@ func (s *site) link(ctx context.Context, server string) (bool, error) {
 	}
 	s.keep.linked(true)
 	defer s.keep.linked(false)
+	if s.o.Linked != nil {
+		s.o.Linked(server)
+		defer s.o.Linked("")
+	}
 	s.o.Log.Info("connected to "+server+" as "+w.Gateway+", and goes to "+strings.Join(s.policy.Networks(), ", "), "server_version", w.Version)
 	// Told to stop, it says so: the server need not wait to find out.
 	defer context.AfterFunc(ctx, func() {

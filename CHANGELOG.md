@@ -5,10 +5,19 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.11.1] - 2026-12-26
+## [0.12.0] - 2026-12-27
 
-What was left of 0.11.0: a list of many racks by pages, pages that are light also without a graphics card, and what went
-wrong in Safari as its window was made narrower.
+What dcimsum is delivered in: Docker is told whether the server in a container is well, and the Helm chart runs gateways
+too. With it comes what was left of 0.11.0: a list of many racks by pages, pages that are light also without a graphics
+card, and what went wrong in Safari as its window was made narrower.
+
+### Added
+
+- `dcimsum status` says whether the server or the gateway that runs on a machine or in a container is well, and fails when it
+  is not. The image has Docker ask it, so that `docker ps` says `healthy`, and `docker compose up --wait` comes back once
+  the server answers.
+- The tag `X.Y` of the image, as `0.12`: the newest fix of that release.
+- The page of the image in the registry says what it is.
 
 ### Changed
 
@@ -16,6 +25,8 @@ wrong in Safari as its window was made narrower.
 - What moves by itself does so less often where a frame takes long to draw, as on a machine without a graphics card or over
   a remote desktop.
 - What is lit in the list of a field and in the search goes to its edge, under the scroll bar.
+- The box at the head of the list of racks picks those of the page, as in the other lists, and a button beside their number
+  picks all.
 - In the demo the next pages of a list are there from the first moment.
 
 ### Fixed

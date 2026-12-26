@@ -74,6 +74,34 @@ sh -e "$work/start" >/dev/null || fail "the command that starts it"
 linked "$private" "not connected"
 echo "ok   the command of the guide starts one"
 
+# health waits until Docker says of a container what it should.
+health() {
+  n=0
+  until [ "$(docker inspect -f '{{.State.Health.Status}}' "$1")" = "$2" ]; do
+    n=$((n + 1))
+    [ "$n" -lt 60 ] || fail "$1 is not $2: $(docker inspect -f '{{json .State.Health}}' "$1")"
+    sleep 1
+  done
+}
+health "$p-server" healthy
+health "$p-gateway" healthy
+# The one asks for the address of its server, and the other says to which it is connected.
+docker exec "$p-server" /usr/local/bin/dcimsum status | grep -qx 'The server answers at http://127.0.0.1:8740.' || fail "the status of the server"
+docker exec "$p-gateway" /usr/local/bin/dcimsum status | grep -qx "The gateway is connected to http://$p-server:8740." || fail "the status of the gateway"
+# With the server away the gateway runs on and says that it is not connected.
+docker stop "$p-server" >/dev/null
+n=0
+while docker exec "$p-gateway" /usr/local/bin/dcimsum status >"$work/status" 2>&1; do
+  n=$((n + 1))
+  [ "$n" -lt 60 ] || fail "it says that it is connected to a server that is gone"
+  sleep 1
+done
+grep -q 'the gateway is not connected to a server' "$work/status" || fail "the status without a server: $(cat "$work/status")"
+docker start "$p-server" >/dev/null
+health "$p-server" healthy
+linked "$private" "not connected again"
+echo "ok   Docker is told how the two are"
+
 # Held to a network, and then from a newer image, by a command that does not say so again.
 gone
 docker rm "$p-gateway" >/dev/null

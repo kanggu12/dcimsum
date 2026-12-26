@@ -257,11 +257,13 @@ func TestTokenIsAccepted(t *testing.T) {
 		io.WriteString(w, `{"code":"unauthorized","detail":"no"}`)
 	}))
 	defer refused.Close()
-	s := f.site(func(s *site) { s.o.Accepted = accepted })
-	if _, err := s.link(t.Context(), refused.URL); !errors.Is(err, errRefused) || took.Load() != nil {
-		t.Errorf("%v %v", err, took.Load())
+	var at atomic.Pointer[string]
+	s := f.site(func(s *site) { s.o.Accepted, s.o.Linked = accepted, func(server string) { at.Store(&server) } })
+	if _, err := s.link(t.Context(), refused.URL); !errors.Is(err, errRefused) || took.Load() != nil || at.Load() != nil {
+		t.Errorf("%v %v %v", err, took.Load(), at.Load())
 	}
 	f.run(s)
 	until(t, "it is connected", f.linked)
 	until(t, "whoever keeps it hears of it", func() bool { return took.Load() != nil && *took.Load() == "token of hash" })
+	until(t, "and where it is connected to", func() bool { return at.Load() != nil && strings.HasPrefix(*at.Load(), "http") })
 }

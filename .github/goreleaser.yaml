@@ -90,6 +90,8 @@ dockers_v2:
       - "{{ .Version }}"
       # A tag with a suffix that is released by hand does not become what people get without naming a version.
       - "{{ if not .Prerelease }}latest{{ end }}"
+      # The newest fix of a minor release, for who takes those and no more.
+      - "{{ if not .Prerelease }}{{ .Major }}.{{ .Minor }}{{ end }}"
     platforms:
       - linux/amd64
       - linux/arm64
@@ -99,6 +101,17 @@ dockers_v2:
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.created: "{{ .CommitDate }}"
+      org.opencontainers.image.source: https://github.com/kanggu12/dcimsum
+      org.opencontainers.image.licenses: MIT
+    # On the list of the two images, which is what a registry shows a page of.
+    annotations:
+      org.opencontainers.image.title: dcimsum
+      org.opencontainers.image.description: A console for server rooms, with the floor plan, the racks and what every device in them is and does
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .CommitDate }}"
+      org.opencontainers.image.url: https://github.com/kanggu12/dcimsum
+      org.opencontainers.image.documentation: https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#container
       org.opencontainers.image.source: https://github.com/kanggu12/dcimsum
       org.opencontainers.image.licenses: MIT
 

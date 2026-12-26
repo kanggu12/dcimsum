@@ -67,7 +67,8 @@ its own is asked at that from the gateway too.
 ## When it does not connect
 
 The gateway says why in its log: `docker logs dcimsum-gateway`, or `sudo journalctl -u dcimsum-gateway` for the service.
-It goes on trying, so what is put right on the server's side needs no new start.
+It goes on trying, so what is put right on the server's side needs no new start. `dcimsum status` beside it says whether it
+is connected, and `docker ps` says `healthy` when it is.
 
 | It says | What to do |
 | --- | --- |

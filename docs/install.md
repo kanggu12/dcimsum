@@ -82,9 +82,18 @@ docker logs dcimsum
 
 The image is for x64 and arm64. The server runs as user 65532, not root, with its data in the volume at `/data`; a new
 volume gets that owner and mode 0700 from the image. A folder of the host used in its place is given to that user first,
-with `sudo chown 65532:65532 FOLDER`. `latest` is the newest release. The [settings](running.md#settings) go in as `-e
-DCIMSUM_...` variables. With `--read-only` the container also needs `--tmpfs /tmp`, for the temporary files of the
-database.
+with `sudo chown 65532:65532 FOLDER`. The [settings](running.md#settings) go in as `-e DCIMSUM_...` variables. With
+`--read-only` the container also needs `--tmpfs /tmp`, for the temporary files of the database.
+
+| Tag | What it is |
+|:---|:---|
+| `X.Y.Z` | one release, which stays as it is |
+| `X.Y` | the newest fix of that release, from 0.12 on |
+| `latest` | the newest release |
+
+`docker ps` says `healthy` once the server answers. The image has Docker ask `dcimsum status` every 30 seconds, which finds
+the server in the container and its address, whatever flags it was started with; for a [gateway](gateways.md) it is whether
+that is connected.
 
 The commands of the binary run in the container too, on a stopped server's volume as well:
 
@@ -109,11 +118,12 @@ The file alone is enough:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/kanggu12/dcimsum/vX.Y.Z/compose.yaml
-docker compose up -d
+docker compose up -d --wait
 docker compose logs dcimsum
 ```
 
-What it passes on to dcimsum it takes from the shell or from a file named `.env` beside it:
+`--wait` comes back once the server answers. What the file passes on to dcimsum it takes from the shell or from a file
+named `.env` beside it:
 
 ```sh
 DCIMSUM_VERSION=X.Y.Z
@@ -141,7 +151,7 @@ passwords from `.env`, and the key is one of them, so keep a copy of that file:
 curl -fsSLO https://raw.githubusercontent.com/kanggu12/dcimsum/vX.Y.Z/deploy/compose/postgres.yaml
 echo "DATABASE_PASSWORD=$(openssl rand -hex 24)" >> .env
 echo "DCIMSUM_SECRET_KEY=$(openssl rand -base64 32)" >> .env
-docker compose -f postgres.yaml up -d
+docker compose -f postgres.yaml up -d --wait
 docker compose -f postgres.yaml logs dcimsum
 ```
 

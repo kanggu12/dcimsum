@@ -307,8 +307,8 @@ jobs:
         env:
           DCIMSUM_VERSION: ci
         run: |
-          docker compose up -d
-          for _ in $(seq 50); do curl -fsS http://127.0.0.1:8740/api/v1/health >/dev/null 2>&1 && break; sleep 0.2; done
+          # Until the server answers, as the image has Docker ask it.
+          docker compose up -d --wait --wait-timeout 60
           docker compose logs dcimsum | tee log.txt
           grep -q '/setup?code=' log.txt
           curl -fsS http://127.0.0.1:8740/api/v1/info | jq -e '.version == "v0.0.0-ci"'
@@ -325,8 +325,7 @@ jobs:
         run: |
           DCIMSUM_SECRET_KEY=$(openssl rand -base64 32)
           export DCIMSUM_SECRET_KEY
-          docker compose up -d
-          for _ in $(seq 50); do curl -fsS http://127.0.0.1:8740/api/v1/health >/dev/null 2>&1 && break; sleep 0.2; done
+          docker compose up -d --wait --wait-timeout 90
           docker compose logs dcimsum | tee log.txt
           grep -q '/setup?code=' log.txt
           docker compose exec -T database psql -U dcimsum -tAc 'SELECT count(*) FROM settings' | grep -q '^[0-9]'

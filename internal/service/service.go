@@ -112,9 +112,9 @@ func free(addr string) error {
 // ErrStandby is the answer of a server that waits for another one on the same database to be gone.
 var ErrWaiting = errors.New("the server waits: a command is at work on its database")
 
-// answers asks a server for its health.
-func answers(url string) error {
-	client := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{
+// here is a client for a server on this machine.
+func here(within time.Duration) *http.Client {
+	return &http.Client{Timeout: within, Transport: &http.Transport{
 		// Straight to this machine, whatever proxy the environment names.
 		Proxy: nil,
 		// The certificate is for the name people use, and here the server is at 127.0.0.1. Nothing
@@ -123,7 +123,11 @@ func answers(url string) error {
 		// One look, one connection: none is left open to a server that is about to be used.
 		DisableKeepAlives: true,
 	}}
-	res, err := client.Get(url + "/api/v1/health")
+}
+
+// answers asks a server for its health.
+func answers(url string) error {
+	res, err := here(2 * time.Second).Get(url + "/api/v1/health")
 	if err != nil {
 		return err
 	}
@@ -527,10 +531,7 @@ func (s *System) running(pid string) (*config.Config, error) {
 	if n, err := strconv.Atoi(pid); err != nil || n <= 0 {
 		return nil, errors.New("the service has no process")
 	}
-	list := func(file string) ([]string, error) {
-		b, err := os.ReadFile(s.path("/proc/" + pid + "/" + file))
-		return strings.Split(strings.TrimRight(string(b), "\x00"), "\x00"), err
-	}
+	list := func(file string) ([]string, error) { return nulls(s.path("/proc/" + pid + "/" + file)) }
 	args, err := list("cmdline")
 	if err != nil {
 		return nil, err

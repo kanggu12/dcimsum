@@ -203,6 +203,23 @@ func (g *gatewayFlags) keep(name, text string) error {
 	return err
 }
 
+// connectedFile has the address of the server for as long as the gateway is connected to it.
+const connectedFile = "connected"
+
+// connected writes that file, or takes it away for no server.
+func (g *gatewayFlags) connected(server string) error {
+	if g.data == "" {
+		return nil
+	}
+	if server != "" {
+		return g.keep(connectedFile, server)
+	}
+	if err := os.Remove(g.kept(connectedFile)); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // options checks the settings together.
 func (g *gatewayFlags) options() (*site.Options, error) {
 	if len(g.servers) == 0 {
@@ -237,6 +254,12 @@ func (g *gatewayFlags) options() (*site.Options, error) {
 				said = true
 				o.Log.Warn("the token and the networks could not be kept, and have to be given at the next start too", "error", err)
 			}
+		}
+	}
+	o.Linked = func(server string) {
+		// It is for `dcimsum status` alone, and its absence says no more than that.
+		if err := g.connected(server); err != nil {
+			o.Log.Warn("whether this gateway is connected could not be written down", "error", err)
 		}
 	}
 	if g.ca != "" {
@@ -297,6 +320,8 @@ func gatewayCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	o.Log = app.Logger(&config.Config{LogFormat: g.format, LogLevel: g.level}, stderr)
 	slog.SetDefault(o.Log)
+	// One that was cut off left its word behind.
+	o.Linked("")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	o.Log.Info("dcimsum gateway started", "version", o.Version, "servers", strings.Join(o.Servers, ", "), "networks", strings.Join(site.NewPolicy(o.Allow).Networks(), ", "), "data", g.data)

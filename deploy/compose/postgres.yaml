@@ -3,7 +3,7 @@
 #
 #   echo "DATABASE_PASSWORD=$(openssl rand -hex 24)" >> .env
 #   echo "DCIMSUM_SECRET_KEY=$(openssl rand -base64 32)" >> .env
-#   docker compose -f postgres.yaml up -d
+#   docker compose -f postgres.yaml up -d --wait
 #   docker compose -f postgres.yaml logs dcimsum        the link that sets it up
 #
 # Keep a copy of DCIMSUM_SECRET_KEY: the stored passwords of the devices open with nothing else, and
