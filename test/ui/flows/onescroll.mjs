@@ -71,7 +71,8 @@ export default async function flow(t) {
         const s = await look(page);
         if (s.inner.length) wrong.push(`${w}x${h}: ${s.inner.join("; ")}`);
         if (s.wide > 0) wrong.push(`${w}x${h}: ${s.wide} px wider than the window`);
-        if (s.end !== 0) wrong.push(`${w}x${h}: the foot is ${s.end} px over the end`);
+        // A pixel for a page whose height is no whole number of them.
+        if (s.end < 0 || s.end > 1) wrong.push(`${w}x${h}: the foot is ${s.end} px over the end`);
         // One that is shorter than the window has the rest of it over its foot.
         if (s.high > 0) gaps.set(s.gap, [...(gaps.get(s.gap) ?? []), `${path} ${w}`]);
         else if (s.gap < 32) wrong.push(`${w}x${h}: ${s.gap} px over the foot`);
@@ -97,6 +98,14 @@ export default async function flow(t) {
     await t.check("what turns its pages is at the foot of the window from the first", foot.bottom === 620 && foot.seen && foot.stands, JSON.stringify(foot));
     await to(page, 900);
     const on = await head(page);
+    // Made of the head itself, its glass was as large as the table in WebKit: it lay over the rows and took their presses.
+    const pressed = await page.evaluate(() => {
+      const box = [...document.querySelectorAll("main tbody input[type=checkbox]")].find((e) => e.getBoundingClientRect().top > 300);
+      const b = box.getBoundingClientRect();
+      const [glass, head] = [".list-glass", ".list-rows thead"].map((q) => document.querySelector(q).getBoundingClientRect());
+      return { row: document.elementFromPoint(b.left + 5, b.top + 5) === box, glass: [glass.top, glass.bottom], head: [head.top, head.bottom] };
+    });
+    await t.check("the glass of the head is as high as that, and a press on a row is one on the row", pressed.row && pressed.glass.every((y, i) => Math.abs(y - pressed.head[i]) < 1), JSON.stringify(pressed));
     await t.check("its head goes along under the bar", start.top > 100 && on.top === 48 && on.seen, JSON.stringify([start, on]));
     await to(page, 100000);
     const end = await pager();
@@ -192,9 +201,9 @@ export default async function flow(t) {
   await t.step("a long list among others", async () => {
     const { page } = await t.open("admin", "/power", { ctx: { viewport: { width: 1280, height: 800 } } });
     const rows = page.locator("main section", { has: page.getByRole("heading", { name: /^Racks/ }) }).locator("tbody tr");
-    await rows.first().waitFor();
-    const few = await rows.count();
     const all = page.getByRole("button", { name: /^Show all \d+$/ });
+    await all.waitFor();
+    const few = await rows.count();
     const n = Number((await all.innerText()).match(/\d+/)[0]);
     await all.click();
     await sleep(200);
