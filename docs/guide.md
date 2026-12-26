@@ -75,6 +75,10 @@ dcimsum import servers.csv --room "Hall A" --dry-run
 dcimsum import servers.csv --room "Hall A"
 ```
 
+What many of them have in common, a tag, a role or a team, they are given together: narrow the list of devices with its
+filters, tick the box at its head and choose **Select all**. A selection holds over the pages of the list, and one change
+takes up to 5,000 devices.
+
 What your list has and dcimsum has no field for, such as a cost center, goes into [a field of your
 own](#fields-of-your-own): define it first, and a column of its name is taken for it.
 
@@ -207,7 +211,11 @@ dcimsum work step 1 install cn101 A05 1 --count 10
 In the same rack, drag it, or press the arrow keys. To another rack, plan it: a move step shows which cables hang on the
 device and offers steps that disconnect them before and connect them after, a power cable to a free outlet of the new
 rack's PDUs, or left open where there is none: marked done, that step asks which outlet it went into. A move made
-straight on the page leaves the cables where they were on record.
+straight on the page (**Move**) leaves the cables where they were on record.
+
+Which rack has room for it, the same sheet says: with a rack chosen it has the units, the power and the weight there
+with the device in it, and what each circuit carries when the other side fails. **Find a rack that takes them** lists the
+racks that have enough of all of it, the best first.
 
 ## Turn a server off for work on it
 
