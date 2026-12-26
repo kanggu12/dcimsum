@@ -462,6 +462,16 @@ export function Elevation({
     return { p: to ?? far ?? p, from: p, onMove: !!m, away: !!moving?.away?.has(p.id) };
   });
 
+  // How much room the words of a plate take where there is not the usual for them, as in a row of racks: the longest among
+  // those as high, so that their fronts still begin on one line. Of one unit both are on the first line.
+  const wordy = (tall: boolean) =>
+    Math.max(0, ...plates.filter((p) => p.mounted && p.w > 0.9 && !isOthers(p.id) && p.top > p.bottom === tall).map((p) => {
+      const d = devices.get(p.id);
+      const [name, more] = [(d?.name.length ?? 0) * 7.2, ((d && say?.(d)?.text?.length) ?? 0) * 7];
+      return 48 + (tall ? Math.max(name, more) : name + (more && more + 8)) + APART;
+    }));
+  const takes = { tall: Math.min(NAME, wordy(true)), flat: Math.min(NAME, wordy(false)) };
+
   const urgent = plates.flatMap((p) => (p.mounted && devices.get(p.id)?.health === "critical" && devices.get(p.id)?.status !== "failed" ? [p.id] : []));
 
   // data-drawing: the rack drawn to scale; each device stands where its units put it, so the
@@ -661,7 +671,7 @@ export function Elevation({
             // The device's front at the right of its plate, every one from the same line, where the
             // name has its room first. A measure has a column beside it, and its meter in its place.
             const end = compact ? 5 : behind ? 10 : (p.w > 0.9 ? END : END - 32) + (value?.measure ? SAID : 0);
-            const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 + APART : behind ? NAME - 60 : NAME)));
+            const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 + APART : behind ? NAME - 60 : value?.measure || px - end - NAME >= 48 ? NAME : tall ? takes.tall : takes.flat)));
             const front = field >= 48 && r.h >= 13 ? field : 0;
             const metered = !!value?.measure && value.share != null && !bad;
             // Of a machine that is off the view of the power says what the mark of its power says beside it.
