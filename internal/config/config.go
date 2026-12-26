@@ -78,6 +78,20 @@ func DefaultData() string {
 	return defaultData(os.Geteuid() == 0, os.Getenv, home)
 }
 
+// DataFor is where a dcimsum that somebody else started keeps its data when nothing says: whether that was root, and
+// its environment.
+func DataFor(root bool, env []string) string {
+	get := func(name string) string {
+		for _, kv := range env {
+			if k, v, _ := strings.Cut(kv, "="); k == name {
+				return v
+			}
+		}
+		return ""
+	}
+	return defaultData(root, get, get("HOME"))
+}
+
 // DataOf is where the data of a person with that home is kept when nothing says.
 func DataOf(home string) string { return filepath.Join(home, ".local", "share", "dcimsum") }
 

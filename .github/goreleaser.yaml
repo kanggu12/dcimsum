@@ -88,10 +88,7 @@ dockers_v2:
       - ghcr.io/kanggu12/dcimsum
     tags:
       - "{{ .Version }}"
-      # A tag with a suffix that is released by hand does not become what people get without naming a version.
-      - "{{ if not .Prerelease }}latest{{ end }}"
-      # The newest fix of a minor release, for who takes those and no more.
-      - "{{ if not .Prerelease }}{{ .Major }}.{{ .Minor }}{{ end }}"
+      # X.Y and latest lead to it afterwards, where it is the newest: scripts/imagetags.sh.
     platforms:
       - linux/amd64
       - linux/arm64
@@ -125,6 +122,8 @@ release:
   # released by hand is a pre-release and not "Latest", which the install script and the installer
   # workflow take when no release is named.
   prerelease: auto
+  # Nor does a fix of an older release that is made after a newer one: the release workflow says whether it is the newest.
+  make_latest: '{{ if .Prerelease }}false{{ else }}{{ envOrDefault "NEWEST" "true" }}{{ end }}'
   # The installer travels with the release, with the release written in, so that its address
   # names the release it installs.
   extra_files:

@@ -8,6 +8,10 @@ metadata:
     {{- include "dcimsum.labels" . | nindent 4 }}
 spec:
   maxUnavailable: 1
+  {{- if and (.Values.gateway).enabled (semverCompare ">=1.27-0" .Capabilities.KubeVersion.Version) }}
+  # While the server is not to be reached none of the gateways is ready, and that is no reason to keep a node.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  {{- end }}
   selector:
     matchLabels:
       {{- include "dcimsum.selectorLabels" . | nindent 6 }}

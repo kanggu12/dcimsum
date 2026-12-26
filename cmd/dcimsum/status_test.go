@@ -72,6 +72,41 @@ func TestStatus(t *testing.T) {
 	}
 	is(1, "the gateway is not connected to a server")
 
+	// Its folder may be named from where it was started, or not at all.
+	if err := g.connected("https://dcim.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	proc(m, "2", "dcimsum gateway --server https://dcim.example.com --data "+filepath.Base(data))
+	if err := os.Symlink(filepath.Dir(data), m.Path("/proc/2/cwd")); err != nil {
+		t.Fatal(err)
+	}
+	is(0, "The gateway is connected to https://dcim.example.com.")
+	home := t.TempDir()
+	proc(m, "2", "dcimsum gateway --server https://dcim.example.com", "XDG_DATA_HOME="+home)
+	g.data = filepath.Join(home, "dcimsum")
+	if err := g.connected("https://plant.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() == 0 {
+		// The process is that of whoever its folder belongs to.
+		if err := os.Chown(m.Path("/proc/2"), 65532, 65532); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is(0, "The gateway is connected to https://plant.example.com.")
+
+	// Under another name it is the file that says what it is.
+	proc(m, "1", "/opt/dcimsum-new serve --listen "+address)
+	if err := os.MkdirAll(m.Path("/proc/self"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []string{"1", "self"} {
+		if err := os.Symlink("/proc/self/exe", m.Path("/proc/"+pid+"/exe")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is(0, "The server answers at "+srv.URL+".")
+
 	// One in a container is not of this machine.
 	for pid, ns := range map[string]string{"self": "pid:[1]", "1": "pid:[1]", "2": "pid:[2]"} {
 		if err := os.MkdirAll(m.Path("/proc/"+pid+"/ns"), 0o755); err != nil {

@@ -141,6 +141,10 @@ jobs:
           elif ! grep -qi 'release not found' "$RUNNER_TEMP/release"; then
             cat "$RUNNER_TEMP/release"; exit 1
           fi
+          # A fix of an older release does not become what people get without naming one.
+          newest=false
+          if sh scripts/imagetags.sh "$GITHUB_REF_NAME" | grep -qx latest; then newest=true; fi
+          echo "newest=$newest" >>"$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -156,6 +160,10 @@ jobs:
           args: release --clean --skip=${{ steps.out.outputs.skip }} --config .github/goreleaser.yaml --release-notes ${{ runner.temp }}/notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEWEST: ${{ steps.out.outputs.newest }}
+      # Also when the image was out before: a run that ended between the two is made good by the next.
+      - name: the tags of the image that lead to the newest
+        run: sh scripts/imagetags.sh "$GITHUB_REF_NAME" "ghcr.io/$GITHUB_REPOSITORY"
       # The files' names have the version without its v. The digest is that of the manifest for both processors, and there
       # is none when the image was out before.
       - name: what was built

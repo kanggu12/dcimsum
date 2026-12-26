@@ -89,7 +89,7 @@ with `sudo chown 65532:65532 FOLDER`. The [settings](running.md#settings) go in 
 |:---|:---|
 | `X.Y.Z` | one release, which stays as it is |
 | `X.Y` | the newest fix of that release, from 0.12 on |
-| `latest` | the newest release |
+| `latest` | the newest release, which a fix of an older one does not become |
 
 `docker ps` says `healthy` once the server answers. The image has Docker ask `dcimsum status` every 30 seconds, which finds
 the server in the container and its address, whatever flags it was started with; for a [gateway](gateways.md) it is whether
@@ -118,12 +118,12 @@ The file alone is enough:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/kanggu12/dcimsum/vX.Y.Z/compose.yaml
-docker compose up -d --wait
+docker compose up -d --wait --wait-timeout 120
 docker compose logs dcimsum
 ```
 
-`--wait` comes back once the server answers. What the file passes on to dcimsum it takes from the shell or from a file
-named `.env` beside it:
+`--wait` comes back once the server answers, or after two minutes when it does not: the log then says why. What the file
+passes on to dcimsum it takes from the shell or from a file named `.env` beside it:
 
 ```sh
 DCIMSUM_VERSION=X.Y.Z
@@ -151,7 +151,7 @@ passwords from `.env`, and the key is one of them, so keep a copy of that file:
 curl -fsSLO https://raw.githubusercontent.com/kanggu12/dcimsum/vX.Y.Z/deploy/compose/postgres.yaml
 echo "DATABASE_PASSWORD=$(openssl rand -hex 24)" >> .env
 echo "DCIMSUM_SECRET_KEY=$(openssl rand -base64 32)" >> .env
-docker compose -f postgres.yaml up -d --wait
+docker compose -f postgres.yaml up -d --wait --wait-timeout 120
 docker compose -f postgres.yaml logs dcimsum
 ```
 

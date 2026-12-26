@@ -22,6 +22,9 @@ type Program struct {
 	Args []string
 	// Env is its environment, which has settings as well.
 	Env []string
+	// Dir is the folder it was started in, and Root whether root did.
+	Dir  string
+	Root bool
 }
 
 // Programs are the servers and gateways that run here. The settings of one are those it was started
@@ -38,7 +41,7 @@ func (s *System) Programs() ([]Program, error) {
 	for _, file := range files {
 		// One that ended meanwhile is none.
 		args, err := nulls(file)
-		if err != nil || len(args) < 2 || filepath.Base(args[0]) != "dcimsum" || args[1] != "serve" && args[1] != "gateway" {
+		if err != nil || len(args) < 2 || args[1] != "serve" && args[1] != "gateway" {
 			continue
 		}
 		// The commands that put a gateway in place are not one.
@@ -46,6 +49,9 @@ func (s *System) Programs() ([]Program, error) {
 			continue
 		}
 		dir := filepath.Dir(file)
+		if filepath.Base(args[0]) != "dcimsum" && !s.same(dir) {
+			continue
+		}
 		// Seen from the machine around it, one in a container has another address and other folders.
 		if its, err := os.Readlink(filepath.Join(dir, "ns/pid")); err == nil && its != mine {
 			continue
@@ -58,12 +64,27 @@ func (s *System) Programs() ([]Program, error) {
 		} else if err != nil {
 			continue
 		}
-		out = append(out, Program{PID: pid, Kind: args[1], Args: args[2:], Env: env})
+		p := Program{PID: pid, Kind: args[1], Args: args[2:], Env: env}
+		p.Dir, _ = os.Readlink(filepath.Join(dir, "cwd"))
+		if info, err := os.Stat(dir); err == nil {
+			p.Root = ownedBy(info, 0)
+		}
+		out = append(out, p)
 	}
 	if len(out) == 0 {
 		return nil, closed
 	}
 	return out, nil
+}
+
+// same is whether a process runs the file that this one does, whatever that is called.
+func (s *System) same(dir string) bool {
+	its, err := os.Stat(filepath.Join(dir, "exe"))
+	if err != nil {
+		return false
+	}
+	mine, err := os.Stat(s.path("/proc/self/exe"))
+	return err == nil && os.SameFile(its, mine)
 }
 
 // nulls reads a list as the kernel gives it, with a zero byte after each.

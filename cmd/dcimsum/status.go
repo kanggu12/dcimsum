@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -74,6 +75,15 @@ func gatewayStatus(p service.Program) (string, error) {
 	}
 	if err != nil {
 		return "", fmt.Errorf("the settings of the gateway: %w", err)
+	}
+	given := false
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "data" })
+	if !given {
+		g.data = config.DataFor(p.Root, p.Env)
+	}
+	// As the gateway reads it, from the folder that it was started in.
+	if g.data != "" && !filepath.IsAbs(g.data) {
+		g.data = filepath.Join(p.Dir, g.data)
 	}
 	if g.data == "" {
 		return "The gateway runs. Without a data folder it does not say here whether it is connected.", nil

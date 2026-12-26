@@ -310,7 +310,9 @@ nodeSelector:
   same name each time, by which the gateway's page knows it.
 - **The way to the devices.** `nodeSelector` keeps it on the nodes that have one, and the devices see the node's address.
 - **While the line is cut**, what it reads is in `/data`. That outlives a restart of the container, and with
-  `gateway.persistence.enabled` a new pod as well, as after an update or on another node.
+  `gateway.persistence.enabled` a new pod as well, as after an update or on another node. For one that is there already,
+  `kubectl delete statefulset dcimsum-gateway --cascade=orphan` goes before the upgrade that sets it: Kubernetes adds no
+  volume to a StatefulSet.
 - **A CA of the company** goes in a ConfigMap: `kubectl create configmap company-ca --from-file=ca.crt=company-ca.pem`. A
   proxy on the way out goes in `extraEnv`, as `HTTPS_PROXY`.
 - **Another token** is read at the start: `kubectl rollout restart statefulset/dcimsum-gateway` after a change of the

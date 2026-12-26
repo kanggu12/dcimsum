@@ -48,7 +48,7 @@ spec:
         {{- end }}
         {{- if $ownToken }}
         # A gateway reads its token at the start too.
-        checksum/token: {{ ((.Values.gateway).token).value | sha256sum }}
+        checksum/token: {{ include "dcimsum.tokenValue" . | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}

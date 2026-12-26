@@ -93,6 +93,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- ((.Values.gateway).token).existingSecret | default (include "dcimsum.fullname" .) -}}
 {{- end -}}
 
+{{/* The token as it is in the values, without the end of the line that --set-file has from a file. */}}
+{{- define "dcimsum.tokenValue" -}}
+{{- (((.Values.gateway).token).value | default "") | trim -}}
+{{- end -}}
+
 {{/* Whether there are several servers, or several programs of one gateway. */}}
 {{- define "dcimsum.several" -}}
 {{- if gt (int .Values.replicas) 1 }}true{{ end -}}
@@ -156,7 +161,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- fail "gateway.enabled needs the token that dcimsum made for the gateway: name its Secret in gateway.token.existingSecret, or give it in gateway.token.value" -}}
 {{- end -}}
 {{- /* The gateway would refuse it at its start. Without the text, which may be the token with a letter missing. */ -}}
-{{- if and $v.gateway.token.value (not $v.gateway.token.existingSecret) (not (regexMatch "^dcg_[^_]{10}_.{43}$" $v.gateway.token.value)) -}}
+{{- if and $v.gateway.token.value (not $v.gateway.token.existingSecret) (not (regexMatch "^dcg_[^_]{10}_.{43}$" (include "dcimsum.tokenValue" .))) -}}
 {{- fail "gateway.token.value is not the whole token of a gateway, which begins with dcg_" -}}
 {{- end -}}
 {{- if gt (int $v.replicas) 8 -}}

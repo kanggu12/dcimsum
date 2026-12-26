@@ -25,13 +25,13 @@ for helm in $helms; do
     --security-opt no-new-privileges --entrypoint sh "alpine/helm:$helm" -c '
       set -eu
       mkdir /src /out && cd /src && tar -x
-      chart=deploy/helm/dcimsum
+      chart=deploy/helm/dcimsum oldest='"${kubernetes%% *}"'
       # Every run says that the dashboard is a link, which it is on purpose.
       quiet() { "$@" 2>/tmp/err || { cat /tmp/err >&2; return 1; }; }
       for values in "" "$chart"/ci/*.yaml; do
         name=$(basename "${values:-defaults}" .yaml)
         quiet helm lint --strict "$chart" ${values:+--values "$values"} >/tmp/lint || { cat /tmp/lint >&2; exit 1; }
-        quiet helm template dcimsum "$chart" --namespace dcim ${values:+--values "$values"} >"/out/$name.yaml"
+        quiet helm template dcimsum "$chart" --namespace dcim --kube-version "$oldest" ${values:+--values "$values"} >"/out/$name.yaml"
       done
       # refused WORDS OPTIONS...: the chart does not render with the options, and says WORDS.
       refused() {
@@ -41,7 +41,7 @@ for helm in $helms; do
         grep -q "$words" /tmp/err || { echo "refused in other words: $*" >&2; cat /tmp/err >&2; exit 1; }
       }
       # What helm upgrade --reuse-values has of a release before there were gateways and policies.
-      helm template dcimsum "$chart" --namespace dcim --set gateway=null,networkPolicy=null >/tmp/reused 2>/tmp/err || { cat /tmp/err >&2; exit 1; }
+      helm template dcimsum "$chart" --namespace dcim --kube-version "$oldest" --set gateway=null,networkPolicy=null >/tmp/reused 2>/tmp/err || { cat /tmp/err >&2; exit 1; }
       cmp /out/defaults.yaml /tmp/reused || { echo "the values of an older release make another one" >&2; exit 1; }
       refused replicaCount --set replicaCount=2
       refused publicUrl --set "publicUrl=https://example.com/dcim?x=1"
@@ -101,6 +101,12 @@ for helm in $helms; do
       # A token with a letter missing may be one that is in use, and is not repeated.
       if grep -q "${token%0}" /tmp/err; then echo "a token is in what helm says" >&2; exit 1; fi
       refused "gateway.enabled is false" --set gateway.server=https://dcim.example.com
+      # The token of a file, with the end of its line, is the token.
+      echo "$token" >/tmp/token
+      helm template dcimsum-gateway "$chart" --set gateway.enabled=true,gateway.server=https://dcim.example.com --set-file gateway.token.value=/tmp/token 2>/dev/null | grep -qx "  token: \"$token\""
+      # Gateways that are not connected do not keep a node from being emptied, where Kubernetes knows how to say so.
+      # shellcheck disable=SC2086
+      helm template dcimsum-gateway "$chart" $gateway --set replicas=2 --kube-version 1.27.0 2>/dev/null | grep -q "^  unhealthyPodEvictionPolicy: AlwaysAllow"
       # Another token in the values is another pod.
       for t in "$token" "${token%0}1"; do
         helm template dcimsum-gateway "$chart" --set "gateway.enabled=true,gateway.server=https://dcim.example.com,gateway.token.value=$t" 2>/dev/null | grep checksum/token

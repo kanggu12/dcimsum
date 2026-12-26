@@ -560,6 +560,10 @@ func url(c *config.Config) string {
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "127.0.0.1"
 	}
+	// A port may be named, as in :http-alt, which no address has.
+	if n := port(c.Listen); n != 0 {
+		p = strconv.Itoa(n)
+	}
 	return scheme + "://" + net.JoinHostPort(host, p)
 }
 

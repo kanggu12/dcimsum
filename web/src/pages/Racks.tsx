@@ -549,24 +549,26 @@ export default function Racks({ me }: { me: S["Me"] }) {
       )}
       {chosen.length > 0 && (
         <FootBar>
-          <div className="frame flex h-14 items-center gap-2.5">
+          <div className="frame flex flex-wrap items-center gap-2.5 py-3 lg:h-14 lg:flex-nowrap lg:py-0">
             <span className="mr-2 font-medium whitespace-nowrap">{t("rack.beside.selected", { n: chosen.length })}</span>
             {here === page.length && chosen.length < rows.length && (
               <button className="btn btn-quiet" onClick={() => setPicked(new Set(rows.map((r) => r.id)))}>
                 {t("rack.beside.all", { n: rows.length })}
               </button>
             )}
-            <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
-              <Columns3 size={14} /> {t("rack.beside.these")}
-            </button>
-            {operator && ours && teamed && <AssignTeam racks={chosen.map((r) => r.id)} onDone={() => setPicked(new Set())} />}
-            {operator && ours && custom.fields.length > 0 && (
-              <button className="btn" onClick={() => setFielding(true)}>
-                <TextCursorInput size={14} /> {t("custom.bulk")}
+            <div className="order-2 grid w-full grid-cols-2 gap-2.5 sm:flex sm:items-center lg:order-1 lg:w-auto lg:min-w-0 [&>:last-child:nth-child(odd)]:col-span-2">
+              <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
+                <Columns3 size={14} /> {t("rack.beside.these")}
               </button>
-            )}
-            {chosen.length > MOST && <span className="truncate text-ink-3">{t("rack.beside.most", { n: MOST })}</span>}
-            <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
+              {operator && ours && teamed && <AssignTeam racks={chosen.map((r) => r.id)} onDone={() => setPicked(new Set())} />}
+              {operator && ours && custom.fields.length > 0 && (
+                <button className="btn" onClick={() => setFielding(true)}>
+                  <TextCursorInput size={14} /> {t("custom.bulk")}
+                </button>
+              )}
+              {chosen.length > MOST && <span className="truncate text-ink-3">{t("rack.beside.most", { n: MOST })}</span>}
+            </div>
+            <button className="btn btn-quiet btn-icon order-1 ml-auto lg:order-2" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />
             </button>
           </div>

@@ -1,6 +1,6 @@
 # dcimsum with Docker Compose. This file is all it needs:
 #
-#   docker compose up -d --wait
+#   docker compose up -d --wait --wait-timeout 120
 #   docker compose logs dcimsum        the link that sets it up
 #
 # The variables below come from the shell or from a file named .env beside this one. One that is
