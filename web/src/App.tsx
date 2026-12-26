@@ -241,6 +241,8 @@ function Shell({ me }: { me: S["Me"] }) {
   const { pathname } = useLocation();
   const section = pathname.split("/")[1] ?? "";
   const onPlan = section === "plan";
+  // A room's plan takes the window whole, and is no page with a foot.
+  const whole = onPlan && pathname.split("/").length > 2;
   const onConnection = useCallback(
     (up: boolean) =>
       setOnline((was) => {
@@ -322,8 +324,9 @@ function Shell({ me }: { me: S["Me"] }) {
         {t("nav.skip")}
       </a>
       <p id={SAID} className="sr-only" aria-live="polite" />
+      <div className="shell">
       <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
-      <main ref={page} id="main" tabIndex={-1} className="frame overflow-x-clip pb-[calc(64px+var(--dock))] outline-none">
+      <main ref={page} id="main" tabIndex={-1} className={`frame overflow-x-clip outline-none ${whole ? "" : "pb-8"}`}>
         <div key={section} className="page-in">
           <Broken at={pathname}>
             <Routes>
@@ -377,6 +380,8 @@ function Shell({ me }: { me: S["Me"] }) {
           </Broken>
         </div>
       </main>
+      {/* The foot of every page but a plan's: {!whole && <Footer />}. */}
+      </div>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
       {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path, onPlan) => (setSearch(false), nav(path, onPlan ? { state: { show: true } } : undefined))} />}
      </ConsolesProvider>

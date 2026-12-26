@@ -219,7 +219,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden lg:-mb-14">
+        <div className="panel overflow-hidden">
           <ListBox>
             <table className="table">
               <thead>

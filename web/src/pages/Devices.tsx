@@ -531,9 +531,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        // The list scrolls in itself, and the page ends 8 px under it: with the room every page
-        // leaves at its foot, the window had a second scrollbar for 56 px of nothing.
-        <div className="panel overflow-hidden lg:-mb-14">
+        <div className="panel overflow-hidden">
           <ListBox>
             <table className="table">
               <thead>

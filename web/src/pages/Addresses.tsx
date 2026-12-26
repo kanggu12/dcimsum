@@ -362,7 +362,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
         />
         {/* The search field's place, so the table stands where it will. */}
         <Sk h={34} className="mb-3 w-full sm:w-[300px]" />
-        <div className="panel overflow-hidden lg:-mb-14">
+        <div className="panel overflow-hidden">
           <ListBox>
             <table className="table">
               <AddressHead operator={operator} />
@@ -460,7 +460,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )}
         </div>
       )}
-      <div className="panel overflow-hidden lg:-mb-14">
+      <div className="panel overflow-hidden">
         <ListBox>
           {/* One table for all columns: a row that is higher, as of an address two things claim, is so in all of
               them, and the columns are alike. */}

@@ -60,6 +60,8 @@
   /* What the consoles take of the window's foot (components/console/Dock.tsx); bars at the foot of
      a page stand on it. */
   --dock: 0px;
+  /* What a bar at the foot of a page takes of it, over the consoles (lib/foot.ts). */
+  --foot: 0px;
   /* What a phone keeps at the foot of the window for its own line: under a bar that stands there, unless the consoles do. */
   --sill: env(safe-area-inset-bottom, 0px);
   /* How far the keys on the screen of a phone lie over the window's foot (lib/screenkeys.ts tells it). */
@@ -673,6 +675,18 @@
     .frame {
       --side: 32px;
     }
+  }
+  /* A page from the top of the window to its foot: the bar, what the page is of, and the line at its foot, which stands
+     on the window's own where the page is shorter than that. What lies over the window's foot, the consoles or a bar,
+     has as much room under all of it. */
+  .shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-bottom: calc(var(--dock) + var(--foot));
+  }
+  .shell > main {
+    flex: 1 0 auto;
   }
   /* A column nobody gave a width is as narrow as the grid is and not as what it holds is now: a drawing takes its width
      from its column, so that in a window made narrower each held the other as wide as they had been. */

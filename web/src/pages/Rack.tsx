@@ -14,6 +14,7 @@ import { ErrorNote, Level, PageHead, PowerMark, lost, useProblemText } from "../
 import { DeviceForm } from "../components/DeviceForm";
 import { Elevation, HATCH, KEPT_LINE, Light, type Spot } from "../components/Elevation";
 import { Segmented } from "../components/Fields";
+import { FootBar } from "../components/FootBar";
 import { RackDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
@@ -683,10 +684,6 @@ function RackView({ me }: { me: S["Me"] }) {
         </div>
       )}
 
-      {/* The note over the foot of the window must not hide the page's last rows; the bar of what is
-          picked has room of its own. */}
-      {refused && chosen.length === 0 && <div className="h-28 sm:h-12" aria-hidden="true" />}
-
       {chosen.length > 0 && (
         <SelectBar devices={chosen} operator={operator} power={me.can_power} onMove={() => setSending(chosen)} onCollect={() => collect.mutate(chosen.map((d) => d.id))} collecting={collect.isPending} onClear={() => setPicked(new Set())} />
       )}
@@ -694,7 +691,7 @@ function RackView({ me }: { me: S["Me"] }) {
         // What was asked and why it was not done; where only devices are in the way, the same
         // again over them. At the foot of the window, over the bar of what is picked: over the
         // drawings it was out of sight for a device put down low in a tall rack.
-        <div role="alert" className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-[31] border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <FootBar role="alert" className="z-[31]">
           <div className="frame flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 sm:min-h-14">
             {/* The light on the first line of the words, where they take two on a phone. */}
             <span className="flex min-w-0 flex-[1_1_240px] items-start gap-3">
@@ -720,7 +717,7 @@ function RackView({ me }: { me: S["Me"] }) {
               )}
             </span>
           </div>
-        </div>
+        </FootBar>
       )}
       {layers}
       {addForm}

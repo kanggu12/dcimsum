@@ -212,7 +212,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
       {log.error && !log.data ? (
         <ErrorNote error={log.error} retry={() => log.refetch()} />
       ) : (
-        <div className="panel overflow-hidden lg:-mb-14">
+        <div className="panel overflow-hidden">
           <ListBox>
             <table className="table">
               <thead>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { FootBar } from "../../components/FootBar";
 import { can } from "../../components/Header";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
 import { useT } from "../../i18n";
@@ -142,7 +143,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const noRack = t("device.no_rack");
   const placed = step && (step.kind === "move" || step.kind === "install" || step.kind === "remove");
   return (
-    <div className="mx-auto flex max-w-[560px] flex-col gap-4 pt-4 pb-[72px]">
+    <div className="mx-auto flex max-w-[560px] flex-col gap-4 pt-4">
       {back}
       {/* How far: a bar across, a mark per step, the one in view outlined. */}
       <div>
@@ -185,7 +186,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
       {/* The thumb's bar: fixed at the foot, the main button in the middle taking what the two
           beside it leave; on a phone those two are their arrows alone, square as every such
           button. */}
-      <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-30 border-x-0 border-b-0">
+      <FootBar still>
         <div className="mx-auto grid max-w-[592px] grid-cols-[auto_minmax(0,1fr)_auto] gap-2.5 px-4 py-3">
           <button className="btn btn-icon-phone justify-center" disabled={at <= 0} onClick={() => goTo(at - 1)} aria-label={t("work.through.prev")}>
             <ChevronLeft size={14} /> {!phone && t("work.through.prev")}
@@ -205,7 +206,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
             {!phone && t("work.through.next")} <ChevronRight size={14} />
           </button>
         </div>
-      </div>
+      </FootBar>
       {doing.dialogs}
     </div>
   );

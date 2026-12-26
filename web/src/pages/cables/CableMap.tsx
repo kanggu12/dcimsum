@@ -13,6 +13,7 @@ import { CableForm, CableStatus, WireKind, cableKinds, wireOf, type CableKind } 
 import { LinksButton } from "../../components/CableLinks";
 import { DevicePicker } from "../../components/DevicePicker";
 import { Combo } from "../../components/Fields";
+import { FootBar } from "../../components/FootBar";
 import { can } from "../../components/Header";
 import { useEscape } from "../../components/Layer";
 import { Sk, SkText, useArrive } from "../../components/Skeleton";
@@ -446,7 +447,7 @@ function Cabling({ drawing, cables, devices, picked, may, me, alone, followed, o
       <span className="text-ink-3">{t(elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>
     );
   return (
-    <div ref={bar} role="region" aria-label={t("cables.title")} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+    <FootBar on={bar} role="region" aria-label={t("cables.title")}>
       <div className="frame">
         <div className="flex h-14 items-center gap-2">
           <span className="min-w-0 truncate font-medium">{line ? `${title(line.a)} - ${title(line.b)}` : title(picked)}</span>
@@ -490,6 +491,6 @@ function Cabling({ drawing, cables, devices, picked, may, me, alone, followed, o
         </div>
       </div>
       {editing > 0 && whole.data && mayCable(me, whole.data) && <CableForm cable={whole.data} onClose={() => setEditing(0)} />}
-    </div>
+    </FootBar>
   );
 }
