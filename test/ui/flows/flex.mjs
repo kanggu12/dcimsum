@@ -139,8 +139,16 @@ export default async function flow(t) {
           return was.call(this, frames, how);
         };
       });
-      await size(page, 1090);
-      const still = await page.evaluate(() => window.__glides);
+      // Ten pixels less, three times: at one of them a line of words or of racks may be one more, by the letters of the
+      // browser, and what is under it goes down.
+      const steps = [];
+      for (const w of [1090, 1080, 1070]) {
+        const had = await page.evaluate(() => window.__glides);
+        await size(page, w);
+        steps.push((await page.evaluate(() => window.__glides)) - had);
+      }
+      const still = steps.filter((n) => n > 0).length;
+      await page.evaluate(() => (window.__glides = 0));
       await size(page, 1010);
       const moved = await page.evaluate(() => window.__glides);
       return { still, moved };
@@ -149,7 +157,7 @@ export default async function flow(t) {
     await page.locator("main ol li").first().waitFor();
     await sleep(900);
     const a = await glides(page);
-    await t.check("it glides there, and one that only gets narrower does not", a.still === 0 && a.moved > 0, JSON.stringify(a));
+    await t.check("it glides there, and one that only gets narrower does not", a.still <= 1 && a.moved > 0, JSON.stringify(a));
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     await sleep(500);
     const left = await page.evaluate(() => [...document.querySelectorAll("main .panel, main [data-flow] > *")].map((e) => getComputedStyle(e).transform).filter((x) => x !== "none").length);

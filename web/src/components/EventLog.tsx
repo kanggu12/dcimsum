@@ -15,6 +15,7 @@ import { usePointer } from "./Chart";
 import { Counts, type Part } from "./Counts";
 import { Combo, Segmented } from "./Fields";
 import { HealthDot } from "./Health";
+import { MoreRow } from "./Pager";
 import { Sk } from "./Skeleton";
 
 type Source = "bmc" | "os";
@@ -142,10 +143,10 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
         ))}
       </ul>
       {list.hasNextPage && (
-        <div className="border-t border-line-soft px-4 py-3 sm:px-5">
-          <button className="btn btn-sm" onClick={() => (list.fetchNextPage(), onOlder?.())} disabled={list.isFetchingNextPage}>
+        <div className="border-t border-line-soft">
+          <MoreRow busy={list.isFetchingNextPage} onClick={() => (list.fetchNextPage(), onOlder?.())}>
             {t("event.older")}
-          </button>
+          </MoreRow>
         </div>
       )}
     </section>

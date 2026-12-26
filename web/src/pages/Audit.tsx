@@ -11,6 +11,7 @@ import { useFieldNames } from "../components/Custom";
 import { Empty, ErrorNote, Moment, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox, ListFoot } from "../components/ListBox";
+import { MoreRow } from "../components/Pager";
 import { Combo, SearchField, Toggle, useDebounced, withGone } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { ViewActions, ViewRow } from "../components/Views";
@@ -251,9 +252,9 @@ export default function Audit({ me }: { me: S["Me"] }) {
           </ListBox>
           {log.hasNextPage && (
             <ListFoot middle>
-              <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
-                {log.isFetchingNextPage ? t("loading") : t("audit.older")}
-              </button>
+              <MoreRow busy={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
+                {t("audit.older")}
+              </MoreRow>
             </ListFoot>
           )}
         </div>

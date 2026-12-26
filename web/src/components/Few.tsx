@@ -2,6 +2,7 @@
 // scrolls, and what stands under the list is not pushed away by it.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
+import { MoreRow } from "./Pager";
 
 // One that is longer by no more than so many is shown whole: a press for two more is not worth it.
 const NEAR = 3;
@@ -34,10 +35,10 @@ export function MoreRows({ all, left, onMore, onFewer }: { all: number; left: nu
     onFewer!();
   };
   return (
-    <div ref={line} className="-mt-px flex justify-center border-t border-line py-2.5">
-      <button className="btn btn-quiet btn-sm" onClick={left > 0 ? onMore : fold}>
+    <div ref={line} className="-mt-px border-t border-line">
+      <MoreRow up={left <= 0} onClick={left > 0 ? onMore : fold}>
         {left <= 0 ? t("detail.rows.fewer") : left <= STEP ? t("detail.rows.all", { n: all }) : t("chain.more_rows", { n: STEP })}
-      </button>
+      </MoreRow>
     </div>
   );
 }

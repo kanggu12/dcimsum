@@ -46,5 +46,5 @@ export function ListBox({ children, of: given, className = "" }: { children: Rea
 
 // ListFoot is what turns the pages of a list, or brings more of it, right under its ListBox in the same pane.
 export function ListFoot({ children, middle }: { children: ReactNode; middle?: boolean }) {
-  return <div className={`list-foot -mt-px flex border-t border-line px-4 py-2 sm:px-5 ${middle ? "justify-center" : "justify-end"}`}>{children}</div>;
+  return <div className={`list-foot -mt-px flex border-t border-line ${middle ? "" : "px-4 py-2 sm:px-5"}`}>{children}</div>;
 }

@@ -33,6 +33,8 @@ and the sheets were put right as well.
   itself are as long as they are, and a long list in a pane among others shows its first few until all of it is asked
   for. The head of a list goes along under the bar, and what turns its pages stands at the foot of the window until the
   list ends. A page shorter than the window ends at its foot.
+- The pages of a list are named by their numbers, with a field to type any other one into, and a line over them says how
+  far down the list the open one is. What brings more of a list is its last row, and all of that can be pressed.
 - Another filter, order or page of a list goes to its head, and back goes to where the window was, also after the page was
   read again.
 - The devices are read one after another over the round, each at a time of its own. They were all read in the same minute

@@ -170,10 +170,8 @@ func TestGoneWithoutAWord(t *testing.T) {
 	if err := addSite(Leading(ctx, now), s[1], "East"); err != nil {
 		t.Errorf("the leader: %v", err)
 	}
-	a.round(ctx, true)
-	if leads(a) {
-		t.Error("it still leads")
-	}
+	// The first look may be on a connection that was ended and says so once.
+	until(t, "it no longer leads", func() bool { a.round(ctx, true); return !leads(a) })
 	var n int
 	if err := s[1].r.QueryRowContext(ctx, "SELECT count(*) FROM sites WHERE name IN ('Half', 'Late')").Scan(&n); err != nil || n != 0 {
 		t.Errorf("%d, %v", n, err)

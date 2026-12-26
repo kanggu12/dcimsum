@@ -8,6 +8,7 @@ import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { olderThan, shownOf } from "../lib/pages";
 import { FormSection } from "./EditSheet";
+import { MoreRow } from "./Pager";
 
 type Move = S["SpareMoved"];
 
@@ -35,9 +36,9 @@ export function Older({ moves }: { moves: { more: boolean; loading: boolean; nex
   const { t } = useT();
   if (!moves.more) return null;
   return (
-    <button type="button" className="btn btn-sm mt-3" disabled={moves.loading} onClick={moves.next}>
+    <MoreRow className="more-row-section" busy={moves.loading} onClick={moves.next}>
       {t("detail.history.older")}
-    </button>
+    </MoreRow>
   );
 }
 

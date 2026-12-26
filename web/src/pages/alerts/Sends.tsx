@@ -11,6 +11,7 @@ import { Combo } from "../../components/Fields";
 import { FaultText, HealthDot } from "../../components/Health";
 import { Sheet, useToast } from "../../components/Layer";
 import { ListBox, ListFoot } from "../../components/ListBox";
+import { MoreRow } from "../../components/Pager";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { TicketLink } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
@@ -100,9 +101,9 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
           </ListBox>
           {log.hasNextPage && (
             <ListFoot middle>
-              <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
-                {log.isFetchingNextPage ? t("loading") : t("audit.older")}
-              </button>
+              <MoreRow busy={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
+                {t("audit.older")}
+              </MoreRow>
             </ListFoot>
           )}
         </div>

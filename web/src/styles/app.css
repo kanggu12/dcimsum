@@ -2423,6 +2423,158 @@
   .list-foot[data-stuck]::before {
     box-shadow: var(--stuck-up);
   }
+  /* What turns the pages (components/Pager.tsx): which rows these are, and the pages by their numbers, the open one a block of
+     ink as in the menu of the bar. */
+  .pager {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: var(--ink-3);
+  }
+  .pager-range {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .pager-range b {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .pager-pages {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .pager-page,
+  .pager-step {
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 6px;
+    border-radius: var(--r-sm);
+    color: var(--ink-2);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    transition:
+      background-color 160ms,
+      color 160ms;
+  }
+  .pager-step {
+    padding: 0;
+  }
+  .pager-page:hover,
+  .pager-step:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .pager-step:disabled {
+    color: var(--ink-3);
+    opacity: 0.45;
+  }
+  .pager-page[aria-current] {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .pager-gap {
+    color: var(--ink-3);
+  }
+  .pager-field {
+    width: 44px;
+    height: 28px;
+    min-height: 0;
+    margin-inline: 6px;
+    padding: 0 4px;
+    text-align: center;
+  }
+  @media (pointer: coarse) {
+    .pager-page,
+    .pager-step,
+    .pager-field {
+      min-width: 32px;
+      height: 40px;
+    }
+  }
+  /* At the foot of a list the two stand at its sides, and the line over them has as long a part lit as the page is of the
+     list, as far along as that is down it. */
+  .list-foot .pager {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .pager-line {
+    display: none;
+  }
+  .list-foot .pager-line {
+    --part: max(28px, 100% / var(--of));
+    position: absolute;
+    inset: -1px 0 auto;
+    display: block;
+    height: 2px;
+    overflow: hidden;
+  }
+  .list-foot .pager-line::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: calc((100% - var(--part)) * var(--at));
+    width: var(--part);
+    background: var(--accent);
+    transition:
+      left 420ms var(--glide),
+      width 420ms var(--glide);
+  }
+  /* What brings more of a list is its last row, and all of that is pressed. */
+  .more-row {
+    display: flex;
+    width: 100%;
+    height: 42px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: var(--ink-2);
+    font-weight: 500;
+    transition:
+      background-color 160ms,
+      color 160ms;
+  }
+  .more-row svg {
+    color: var(--ink-3);
+    transition: transform 200ms var(--glide);
+  }
+  .more-row:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  .more-row:hover:not(:disabled) svg {
+    transform: translateY(2px);
+  }
+  .more-row[data-up]:hover svg {
+    transform: translateY(-2px);
+  }
+  .more-row[data-busy] {
+    color: var(--ink-3);
+  }
+  .more-row[data-busy] svg {
+    animation: more-busy 900ms ease-in-out infinite alternate;
+  }
+  @keyframes more-busy {
+    from {
+      transform: translateY(-2px);
+    }
+    to {
+      transform: translateY(3px);
+    }
+  }
+  @media (pointer: coarse) {
+    .more-row {
+      height: 48px;
+    }
+  }
+  /* In a part of a tab it is as wide as the table over it, which goes 10 px past the words at both sides. */
+  .more-row-section {
+    width: calc(100% + 20px);
+    margin-inline: -10px;
+  }
   /* In a section of a pane, whose glass is over it, and in a box that fades at its sides: there it would not blur the rows. */
   :not(.panel) > .list-rows[data-stuck] > .list-glass::before,
   .list-rows[data-wide][data-stuck] > .list-glass::before {

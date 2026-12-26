@@ -10,6 +10,7 @@ import { ErrorNote, Moment } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { FaultText } from "../../components/Health";
 import { ListBox } from "../../components/ListBox";
+import { MoreRow } from "../../components/Pager";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { Older, useMoveWords, useSpareMoves } from "../../components/SpareMoves";
 import { Tickets } from "../../components/Tickets";
@@ -82,9 +83,9 @@ function Issues() {
         </table>
       </ListBox>
       {!all && (q.data?.total ?? 0) > items.length && (
-        <button className="btn btn-sm mt-3" onClick={() => setAll(true)}>
+        <MoreRow className="more-row-section" onClick={() => setAll(true)}>
           {t("detail.history.older")}
-        </button>
+        </MoreRow>
       )}
     </Section>
   );
@@ -207,9 +208,9 @@ function Changes() {
         </ListBox>
       )}
       {q.hasNextPage && (
-        <button className="btn btn-sm mt-3" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+        <MoreRow className="more-row-section" busy={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
           {t("detail.history.older")}
-        </button>
+        </MoreRow>
       )}
     </Section>
   );
@@ -426,9 +427,9 @@ function Runs() {
         </ListBox>
       )}
       {runs.hasNextPage && (
-        <button className="btn btn-sm mt-3" disabled={runs.isFetchingNextPage} onClick={() => runs.fetchNextPage()}>
+        <MoreRow className="more-row-section" busy={runs.isFetchingNextPage} onClick={() => runs.fetchNextPage()}>
           {t("detail.history.older")}
-        </button>
+        </MoreRow>
       )}
     </Section>
   );
@@ -626,9 +627,9 @@ function Edits() {
         </ListBox>
       )}
       {q.hasNextPage && (
-        <button className="btn btn-sm mt-3" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+        <MoreRow className="more-row-section" busy={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
           {t("detail.history.older")}
-        </button>
+        </MoreRow>
       )}
     </Section>
   );

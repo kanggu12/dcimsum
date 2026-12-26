@@ -7,7 +7,8 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead, Pager, lost, useProblemText, Under } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, lost, useProblemText, Under } from "../components/Bits";
+import { MoreRow, Pager } from "../components/Pager";
 import { SkText, SkeletonRows, SkeletonSections, useArrive } from "../components/Skeleton";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
@@ -202,9 +203,9 @@ function JobList({ me }: { me: S["Me"] }) {
           )}
           {jobs.hasNextPage && (
             <ListFoot middle>
-              <button className="btn" disabled={jobs.isFetchingNextPage} onClick={() => jobs.fetchNextPage()}>
-                {jobs.isFetchingNextPage ? t("loading") : t("jobs.older")}
-              </button>
+              <MoreRow busy={jobs.isFetchingNextPage} onClick={() => jobs.fetchNextPage()}>
+                {t("jobs.older")}
+              </MoreRow>
             </ListFoot>
           )}
           {jobs.data && items.length === 0 && (

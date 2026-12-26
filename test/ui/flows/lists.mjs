@@ -120,6 +120,56 @@ export default async function flow(t) {
     await page.context().close();
   });
 
+  // The pages of a long list by their numbers: as many cables as the example has, said to be 812.
+  await t.step("the pages of a long list", async () => {
+    for (const width of [1280, 390]) {
+      const { page } = await t.open("admin", "/", { ctx: { viewport: { width, height: 800 }, ...(width < 640 ? { hasTouch: true, isMobile: true } : {}) } });
+      await page.route(/\/api\/v1\/cables\?/, async (r) => {
+        const res = await r.fetch({ url: r.request().url().replace(/offset=\d+/, "offset=0") });
+        await r.fulfill({ response: res, json: { ...(await res.json()), total: 812 } });
+      });
+      await page.goto(`${t.base}/cables?offset=300`);
+      const nav = page.getByRole("navigation", { name: "Pages" });
+      await nav.waitFor();
+      await sleep(400);
+      const said = () => nav.locator("button").evaluateAll((all) => all.map((b) => b.textContent.trim()).filter(Boolean).join(" "));
+      const now = () => nav.locator("[aria-current=page]").innerText();
+      // What the line over them has lit, as parts of the list.
+      const lit = () => page.evaluate(() => {
+        const l = document.querySelector(".pager-line");
+        const s = getComputedStyle(l, "::before");
+        return [parseFloat(s.left) / l.clientWidth, (parseFloat(s.left) + parseFloat(s.width)) / l.clientWidth];
+      });
+      const whole = () => nav.evaluate((e) => {
+        const [n, f] = [e.getBoundingClientRect(), e.closest(".list-foot").getBoundingClientRect()];
+        const range = e.parentElement.querySelector(".pager-range").getBoundingClientRect();
+        return n.right <= f.right - 8 && range.right <= n.left - 4 && document.documentElement.scrollWidth <= innerWidth;
+      });
+      await t.check(`at ${width}: the first, the last and those around the open one`, (await said()) === (width < 640 ? "1 … 7 … 17" : "1 … 6 7 8 … 17") && (await now()) === "7" && (await whole()), `${await said()}, on ${await now()}`);
+      const [from, to] = await lit();
+      await t.check(`at ${width}: the line over them says how far down the list that is`, from > 0.3 && to < 0.5 && to > from, `${from.toFixed(2)} to ${to.toFixed(2)}`);
+      // A gap is a field to type one into.
+      await nav.getByRole("button", { name: "Go to a page" }).first().click();
+      await page.keyboard.type("12x");
+      const typed = await nav.getByRole("textbox").inputValue();
+      await page.keyboard.press("Enter");
+      await waitFor(() => page.url().includes("offset=550"), 3000);
+      await sleep(600);
+      await t.check(`at ${width}: a page is typed into a gap, and has the keyboard then`, typed === "12" && (await now()) === "12" && page.url().includes("offset=550") && (await page.evaluate(() => document.activeElement.getAttribute("aria-current"))) === "page", `${typed}, ${page.url()}`);
+      await nav.getByRole("button", { name: "Go to a page" }).first().click();
+      await page.keyboard.type("400");
+      await page.keyboard.press("Enter");
+      await waitFor(() => page.url().includes("offset=800"), 3000);
+      await sleep(600);
+      const end = await lit();
+      await t.check(`at ${width}: past the last it is the last, and the line ends there`, (await now()) === "17" && Math.abs(end[1] - 1) < 0.01 && (await whole()), `${await now()}, ${end[1].toFixed(3)}`);
+      await nav.getByRole("button", { name: "Page 1", exact: true }).click();
+      await waitFor(async () => (await now()) === "1", 3000);
+      await t.check(`at ${width}: a number leads to its page`, (await now()) === "1" && !(await nav.getByRole("button", { name: "Previous page" }).isEnabled()), page.url());
+      await page.context().close();
+    }
+  });
+
   await t.step("where a device can go, on a tablet", async () => {
     const { page } = await t.open("admin", "/racks/find", { ctx: { viewport: { width: 1024, height: 800 } } });
     await page.locator("main [data-found]").nth(3).waitFor();
