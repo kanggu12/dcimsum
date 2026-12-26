@@ -96,7 +96,7 @@ export function Backups() {
         <ul className={`border border-line ${arrive}`}>
           {d.items.map((f) => (
             <li key={`${f.server ?? ""}/${f.name}`} className="flex items-center gap-3 border-b border-line py-2 pr-2 pl-4 last:border-b-0">
-              <span className="min-w-0 flex-1" title={f.name}>
+              <span className="min-w-0 flex-1">
                 <span className="block">{formatTime(ctx, f.at, "long")}</span>
                 <span className="block text-ink-2">
                   {t(f.automatic ? "backup.daily" : "backup.by_hand")}
@@ -104,6 +104,9 @@ export function Backups() {
                   <span className="mono ml-3">{bytes(f.bytes)}</span>
                   {f.server && <span className="mono ml-3 [overflow-wrap:anywhere]">{f.server}</span>}
                 </span>
+                {/* The file as it is in the folder. Its name has the time in UTC, which is another day than the one above for
+                    half of the world. */}
+                <span className="mono block text-ink-3 [overflow-wrap:anywhere]">{f.name}</span>
               </span>
               <a className="btn btn-quiet btn-icon flex-none" href={`${base}/api/v1/backups/${f.name}${f.server ? `?server=${encodeURIComponent(f.server)}` : ""}`} download aria-label={t("backup.get", { name: f.name })} title={t("backup.get", { name: f.name })}>
                 <Download size={16} />

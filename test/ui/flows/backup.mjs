@@ -17,7 +17,7 @@ export default async function (t) {
     const row = sheet.getByRole("listitem");
     await row.waitFor();
     const { items } = await api.get("/backups");
-    await t.check("backup: one made by hand is listed", items.length === 1 && !items[0].automatic && (await row.innerText()).includes("Manual"), await row.innerText());
+    await t.check("backup: one made by hand is listed", items.length === 1 && !items[0].automatic && (await row.innerText()).includes("Manual") && (await row.innerText()).includes(items[0].name), await row.innerText());
     await t.check("backup: the way back names the file", (await sheet.innerText()).includes(`dcimsum restore ${items[0].name} --data ${t.server?.data ?? "/w/data"}`));
 
     const [d] = await Promise.all([page.waitForEvent("download"), row.getByRole("link", { name: `Download ${items[0].name}` }).click()]);
