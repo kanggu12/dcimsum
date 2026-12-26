@@ -192,7 +192,6 @@ export function Combo<V extends string | number | null>({
           role="listbox"
           lit={active}
           aria-label={label}
-          even
           many={!!picked}
           onKeyDown={searchable ? undefined : onKey}
           filter={
@@ -224,7 +223,7 @@ export function Combo<V extends string | number | null>({
               >
                 {picked && <span className="check" data-on={picked.includes(o.value) || undefined} aria-hidden="true" />}
                 {o.icon}
-                <span className="min-w-0 flex-1">{o.label}</span>
+                <span className="drop-name min-w-0 flex-1 truncate">{o.label}</span>
                 {o.hint !== undefined && <span className="drop-hint">{o.hint}</span>}
                 {!picked && <Check size={14} className="drop-check" />}
               </div>

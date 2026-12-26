@@ -60,54 +60,43 @@ export default async function flow(t) {
     }
   });
 
-  await t.step("the list of a field", async () => {
-    // Four fields in a row of a small tablet, each narrower than the longest of its kinds.
-    const { page } = await t.open("admin", "/issues", { ctx: { viewport: { width: 800, height: 800 } } });
-    await page.locator("main tbody tr").first().waitFor();
-    await sleep(400);
-    const field = page.locator("main button.field", { hasText: "Any type" });
-    await field.click();
-    await page.locator(".drop [role=option]").first().waitFor();
-    await sleep(350);
-    const at = await page.evaluate(() => {
-      const [f, d] = [document.querySelector("main button.field[aria-expanded=true]"), document.querySelector(".drop")].map((e) => e.getBoundingClientRect());
-      const cut = [...document.querySelectorAll(".drop [role=option] > span")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
-      return { field: [f.left, f.right], list: [d.left, d.right], cut };
-    });
-    await t.check("it is as wide as the field, and no row of it is cut", at.field.every((x, i) => Math.abs(x - at.list[i]) < 0.6) && at.cut.length === 0, JSON.stringify(at));
-    // Its rows go to the edge, with the bar over them, which moves them still.
-    const lit = async (pane, row) => page.evaluate(([pane, row]) => {
-      const p = document.querySelector(pane);
-      const s = getComputedStyle(p);
-      const [box, r] = [p.getBoundingClientRect(), p.querySelector(row).getBoundingClientRect()];
-      const list = p.querySelector("[role=listbox]") ?? p;
-      return { short: Math.round(box.right - parseFloat(s.borderRightWidth) - r.right), long: list.scrollHeight > list.clientHeight + 20 };
-    }, [pane, row]);
-    const row = await lit(".drop", "[data-active]");
-    await t.check("the row that is lit goes to its edge", row.long && Math.abs(row.short) <= 1, JSON.stringify(row));
-    const moved = await page.evaluate(async () => {
-      const bar = document.querySelector(".drop .rail");
-      const list = bar?.previousElementSibling;
-      if (!list) return null;
-      bar.scrollTop = 120;
-      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-      const down = list.scrollTop;
-      list.scrollTop = 40;
-      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-      return [down, bar.scrollTop, bar.scrollHeight - list.scrollHeight];
-    });
-    await t.check("its scroll bar and the list go together", moved && Math.abs(moved[0] - 120) <= 1 && Math.abs(moved[1] - 40) <= 1 && Math.abs(moved[2]) <= 1, JSON.stringify(moved));
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-    // The search has the same, where what it found is more than the window has room for.
-    await page.setViewportSize({ width: 1280, height: 420 });
-    await page.keyboard.press("Control+k");
-    await page.keyboard.type("cn0");
-    await waitFor(() => page.locator("[data-found=device]").count().then((n) => n > 5), 5000);
-    await sleep(400);
-    const found = await lit(".glass-sheet:has([role=listbox])", "[role=option][aria-selected=true]");
-    await t.check("and the search has the same", found.long && Math.abs(found.short) <= 1, JSON.stringify(found));
-    await page.context().close();
+  // One shape with its field, or wider by enough to be seen as wider; and every word of it is whole.
+  await t.step("the lists of the fields", async () => {
+    for (const locale of ["en", "ko"]) {
+      const { page } = await t.open(`lists-${locale}`, "/devices");
+      for (const width of [1536, 1280, 800, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const path of ["/devices", "/issues"]) {
+          await page.goto(t.base + path);
+          await page.locator("main tbody tr").first().waitFor();
+          // On a phone the devices have theirs behind a button.
+          if (width < 640 && path === "/devices") await page.getByRole("button", { name: locale === "ko" ? "필터" : "Filters", exact: true }).click();
+          await sleep(300);
+          const wrong = [];
+          const fields = page.locator(width < 640 && path === "/devices" ? "[role=dialog] button.field[aria-haspopup=listbox]" : "main button.field[aria-haspopup=listbox]").filter({ visible: true });
+          const n = await fields.count();
+          for (let k = 0; k < n; k++) {
+            await fields.nth(k).click();
+            await page.locator(".drop [role=option]").first().waitFor();
+            await sleep(120);
+            wrong.push(...(await page.evaluate(() => {
+              const [f, d] = [document.querySelector("button.field[aria-expanded=true]"), document.querySelector(".drop")].map((e) => e.getBoundingClientRect());
+              const bad = [];
+              const more = d.width - f.width;
+              if (Math.abs(more) > 0.6 && more < 11.4) bad.push(`${Math.round(more)} px wider than its field`);
+              for (const e of document.querySelectorAll(".drop .drop-name")) {
+                if (e.scrollWidth > e.clientWidth + 1) bad.push(`"${e.textContent}" is cut`);
+              }
+              return bad.slice(0, 3).map((b) => `${document.querySelector("button.field[aria-expanded=true]").textContent}: ${b}`);
+            })));
+            await page.keyboard.press("Escape");
+            await sleep(180);
+          }
+          await t.check(`${path} at ${width} in ${locale}: the lists of its ${n} fields are as wide as they are or clearly wider, with whole words`, n > 2 && !wrong.length, wrong.join("; "));
+        }
+      }
+      await page.context().close();
+    }
   });
 
   await t.step("turning pages with the keyboard", async () => {

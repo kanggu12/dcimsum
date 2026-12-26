@@ -1483,37 +1483,6 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  /* A list with its scroll bar over it (components/Railed.tsx). A screen that is touched has its own, which lies over what is
-     there and shows as it is pushed. */
-  .railed {
-    position: relative;
-    display: flex;
-    min-height: 0;
-    flex: 0 1 auto;
-    flex-direction: column;
-  }
-  .rail {
-    display: none;
-  }
-  @media (pointer: fine) {
-    .railed > :first-child {
-      scrollbar-width: none;
-    }
-    .railed[data-scrolls] > .rail {
-      position: absolute;
-      inset: 0 0 0 auto;
-      display: block;
-      /* The bar and a pixel beside it: what is long in it is nothing to scroll without a width. */
-      width: 13px;
-      overflow: hidden scroll;
-      overscroll-behavior: contain;
-      outline: none;
-    }
-    /* What stands at the end of a row keeps clear of the bar. */
-    .railed[data-scrolls] .drop-row {
-      padding-right: 18px;
-    }
-  }
   /* The line under the first row takes 1 px of it. */
   .drop-rows:has(> .drop-line) {
     max-height: calc(var(--drop-row) * 8.6 + 1px);
@@ -1540,11 +1509,6 @@
     flex: none;
     color: var(--ink-3);
     transition: color 120ms;
-  }
-  /* As wide as its field, it has what is too long for one line on two. */
-  .drop[data-even] .drop-row {
-    padding-block: 6px;
-    white-space: normal;
   }
   .drop-row[data-active],
   button.drop-row:hover,

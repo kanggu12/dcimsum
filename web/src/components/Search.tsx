@@ -17,7 +17,6 @@ import { useDebounced } from "./Fields";
 import { can, main, mayGo, more } from "./Header";
 import { HealthDot } from "./Health";
 import { useEscape } from "./Layer";
-import { Railed } from "./Railed";
 import { composing, usePointed } from "./listKeys";
 import { viewPath } from "../lib/views";
 import { useViews } from "./Views";
@@ -307,32 +306,30 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
         {items.length > 0 && (
           // The first row begins at the rule, and the last ends at the foot: lit a few px from either,
           // it drew two lines close together.
-          <Railed>
-            <ul ref={box} id={id} className="max-h-[min(70vh,560px)] scroll-py-2 overflow-y-auto border-t border-line" role="listbox" aria-label={t("nav.search")}>
-              {items.map((e, i) => (
-                <Fragment key={e.to}>
-                  {e.group && e.group !== items[i - 1]?.group && (
-                    <li role="presentation" className={`px-4 pb-1 text-ink-3 ${i ? "mt-2 border-t border-line pt-3" : "pt-3"}`}>
-                      {e.group}
-                    </li>
-                  )}
-                  <li
-                    id={`${id}${i}`}
-                    data-found={"found" in e ? (e.found.rack ? "rack" : "device") : "hit" in e ? e.hit.entity : "seen" in e ? "seen" : "page"}
-                    role="option"
-                    aria-selected={i === active}
-                    // One line on a wide window; on a phone the name has a line of its own, over the
-                    // address and the rack: beside them it was cut to its first letter.
-                    className={`flex min-h-9 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-1.5 max-sm:last:pb-2.5 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
-                    onMouseMove={pointed(i)}
-                    onClick={(p) => open(e, p.ctrlKey || p.metaKey)}
-                  >
-                    {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "hit" in e ? <HitRow hit={e.hit} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} of={e.of} />}
+          <ul ref={box} id={id} className="max-h-[min(70vh,560px)] scroll-py-2 overflow-y-auto border-t border-line" role="listbox" aria-label={t("nav.search")}>
+            {items.map((e, i) => (
+              <Fragment key={e.to}>
+                {e.group && e.group !== items[i - 1]?.group && (
+                  <li role="presentation" className={`px-4 pb-1 text-ink-3 ${i ? "mt-2 border-t border-line pt-3" : "pt-3"}`}>
+                    {e.group}
                   </li>
-                </Fragment>
-              ))}
-            </ul>
-          </Railed>
+                )}
+                <li
+                  id={`${id}${i}`}
+                  data-found={"found" in e ? (e.found.rack ? "rack" : "device") : "hit" in e ? e.hit.entity : "seen" in e ? "seen" : "page"}
+                  role="option"
+                  aria-selected={i === active}
+                  // One line on a wide window; on a phone the name has a line of its own, over the
+                  // address and the rack: beside them it was cut to its first letter.
+                  className={`flex min-h-9 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-1.5 max-sm:last:pb-2.5 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                  onMouseMove={pointed(i)}
+                  onClick={(p) => open(e, p.ctrlKey || p.metaKey)}
+                >
+                  {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "hit" in e ? <HitRow hit={e.hit} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} of={e.of} />}
+                </li>
+              </Fragment>
+            ))}
+          </ul>
         )}
         {items.some((e) => e.plan) && (
           // Two ways to one thing: which key goes where. A finger goes to the plan, whose panel opens
