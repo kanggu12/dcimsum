@@ -138,12 +138,12 @@ export default async function (t) {
     await t.check("to sign in as someone else asks before the form goes", await waitFor(() => box.getByRole("button", { name: /Leave/ }).isVisible(), 4000));
     await box.getByRole("button", { name: /Keep|Stay/ }).click();
     await t.check("and it stays when that is wanted", (await sheet.getByLabel("Asset tag").inputValue()) === "A-200");
-    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    // The way to the sign-in is there again.
     await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
-    await again.getByLabel("Password").fill("not this one");
+    await again.getByLabel("Password", { exact: true }).fill("not this one");
     await page.keyboard.press("Enter");
     await t.check("a wrong password is said at its field", await waitFor(() => again.getByText("Wrong user name or password.").isVisible(), 4000));
-    await again.getByLabel("Password").fill(t.password);
+    await again.getByLabel("Password", { exact: true }).fill(t.password);
     await page.keyboard.press("Enter");
     await again.waitFor({ state: "detached", timeout: 6000 }).catch(() => {});
     await t.check("signed in again, what was typed is there", (await sheet.getByLabel("Asset tag").inputValue()) === "A-200");

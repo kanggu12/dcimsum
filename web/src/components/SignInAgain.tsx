@@ -10,7 +10,7 @@ import { useProblemText } from "./Bits";
 import { Field, PasswordField } from "./Fields";
 import { Dialog } from "./Layer";
 
-export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: () => void; onClose: () => void }) {
+export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: () => void; onClose: (done?: boolean) => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
@@ -21,7 +21,7 @@ export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: ()
   // Everything that was refused meanwhile is asked for again.
   const back = async () => {
     await qc.invalidateQueries();
-    onClose();
+    onClose(true);
   };
   const go = async () => {
     if (busy || !password) return;
@@ -57,14 +57,14 @@ export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: ()
   return (
     <Dialog
       title={t("session.again")}
-      onClose={onClose}
+      onClose={() => onClose()}
       hold={() => busy}
       actions={
         <>
           <button className="btn btn-quiet mr-auto -ml-[13px]" onClick={onOther} disabled={busy}>
             {t("session.again.other")}
           </button>
-          <button className="btn" onClick={onClose} disabled={busy}>
+          <button className="btn" onClick={() => onClose()} disabled={busy}>
             {t("action.cancel")}
           </button>
           {way ? (

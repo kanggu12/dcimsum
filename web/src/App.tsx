@@ -239,6 +239,8 @@ function Shell({ me }: { me: S["Me"] }) {
   const [keys, setKeys] = useState(false);
   // The sign-in over a form that is open, when its session ended.
   const [again, setAgain] = useState(false);
+  // sayAgain has the notice of an ended session back, when the sign-in was not made after all: with it went the way to it.
+  const sayAgain = useRef(() => {});
   const nav = useNavigate();
   const page = useRef<HTMLElement>(null);
   useFlow(page);
@@ -271,6 +273,10 @@ function Shell({ me }: { me: S["Me"] }) {
       if (performance.now() - at < 8000) return;
       at = performance.now();
       gone = toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => (hasWork() ? setAgain(true) : leave()) } });
+    };
+    sayAgain.current = () => {
+      at = -Infinity;
+      told();
     };
     window.addEventListener(signedOut, told);
     return () => {
@@ -393,7 +399,19 @@ function Shell({ me }: { me: S["Me"] }) {
       {!whole && <Footer />}
       </div>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
-      {again && <SignInAgain me={me} onOther={() => (setAgain(false), void askLeave().then((go) => go && qc.setQueryData(["me"], null)))} onClose={() => setAgain(false)} />}
+      {again && (
+        <SignInAgain
+          me={me}
+          onOther={() => {
+            setAgain(false);
+            void askLeave().then((go) => (go ? qc.setQueryData(["me"], null) : sayAgain.current()));
+          }}
+          onClose={(done) => {
+            setAgain(false);
+            if (!done) sayAgain.current();
+          }}
+        />
+      )}
       {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path, onPlan) => (setSearch(false), nav(path, onPlan ? { state: { show: true } } : undefined))} />}
      </ConsolesProvider>
     </JobWatch>
