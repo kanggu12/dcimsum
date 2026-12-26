@@ -1,6 +1,7 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
 import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { Link } from "react-router";
 import { useT } from "../i18n";
 import { ServerWords } from "./Bits";
 import { withCode } from "./Code";
@@ -10,11 +11,13 @@ import { useListPlace } from "./listPlace";
 
 // Field is a label, the control, and a hint or an error under it. said is the server's own
 // sentence for the error, which the page has words of its own for: it opens under them on demand.
+// by is the device that has the value already, which opens beside the form and not in its place.
 export function Field({
   label,
   hint,
   error,
   said,
+  by,
   optional,
   children,
   className = "",
@@ -23,6 +26,7 @@ export function Field({
   hint?: ReactNode;
   error?: string;
   said?: string;
+  by?: { id: number; name: string };
   optional?: boolean;
   children: (id: string) => ReactNode;
   className?: string;
@@ -36,7 +40,19 @@ export function Field({
         {optional && <span className="ml-1.5 font-normal text-ink-3">{t("optional")}</span>}
       </label>
       {children(id)}
-      {error ? <div className="error-text">{withCode(error)}</div> : hint ? <div className="hint">{withCode(hint)}</div> : null}
+      {error ? (
+        <div className="error-text">
+          {withCode(error)}
+          {by && (
+            <>
+              {" "}
+              <Link to={`/devices/${by.id}`} target="_blank" className="text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                {by.name}
+              </Link>
+            </>
+          )}
+        </div>
+      ) : hint ? <div className="hint">{withCode(hint)}</div> : null}
       {error && said && <ServerWords text={said} />}
     </div>
   );

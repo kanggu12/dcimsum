@@ -260,7 +260,7 @@ export function DeviceForm({
   const usual = (k: "ssh_port" | "height_u") => (e: React.ChangeEvent<HTMLInputElement>) =>
     set(k, (e.target.value === "" ? undefined : Number(e.target.value)) as unknown as In[typeof k]);
   const { fields } = useCustomFields("device");
-  const { fe, stray } = useFieldText(err, (field, code) => customWords(t, fields, field, code) ?? deviceWords(t)(field, code));
+  const { fe, by, stray } = useFieldText(err, (field, code) => customWords(t, fields, field, code) ?? deviceWords(t)(field, code));
   // An address once typed keeps its fields in sight, also while it is cleared.
   const reached = useRef(false);
   if (f.host_ip || f.bmc_address || f.snmp_enabled) reached.current = true;
@@ -437,7 +437,8 @@ export function DeviceForm({
   const others = err && err.problem.fields?.length ? stray() : [];
   // What is in the way (the devices in those units) is named at the top, as links: under the
   // field there is room for its words only, and the names were not shown at all.
-  const named = !!err?.problem.fields?.length && !!err.problem.blockers?.length;
+  // The device that has an address already is named under the address.
+  const named = !!err?.problem.fields?.length && !!err.problem.blockers?.length && err.code !== "taken";
 
   // The weight stands beside the face, and alone where the device is in no unit. A rack that would
   // hold more than it may is said when this changes what it holds.
@@ -499,7 +500,7 @@ export function DeviceForm({
       {err && (others.length > 0 || named) && <FieldsNote error={err} stray={others} />}
       {head?.(swap)}
       <Section title={t("device.section.identity")}>
-        <Field label={t("device.name")} error={fe("name")} className="col-span-2">
+        <Field label={t("device.name")} error={fe("name")} by={by("name")} className="col-span-2">
           {(id) => <input id={id} ref={nameField} className="field" autoFocus={!device} value={f.name} onChange={text("name")} aria-invalid={!!fe("name")} />}
         </Field>
         <Field label={t("device.kind")}>
@@ -715,7 +716,7 @@ export function DeviceForm({
           <Field label={t("device.collect_enabled")} className="col-span-2">
             {(id) => <Toggle id={id} checked={f.collect_enabled ?? true} onChange={(v) => set("collect_enabled", v)} />}
           </Field>
-          <Field label={t("device.host_ip")} hint={t("device.host_ip.hint")} error={fe("host_ip")}>
+          <Field label={t("device.host_ip")} hint={t("device.host_ip.hint")} error={fe("host_ip")} by={by("host_ip")}>
             {(id) => <input id={id} ref={hostField} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}
           </Field>
           <Field label={t("device.ssh_port")} error={fe("ssh_port")}>
@@ -724,7 +725,7 @@ export function DeviceForm({
           <Field label={t("device.access_path")} error={fe("access_path_id")} className="col-span-2">
             {(id) => <Combo id={id} value={f.access_path_id ?? null} onChange={(v) => set("access_path_id", v)} options={pathOptions} invalid={!!fe("access_path_id")} />}
           </Field>
-          <Field label={t("device.bmc_address")} error={fe("bmc_address")}>
+          <Field label={t("device.bmc_address")} error={fe("bmc_address")} by={by("bmc_address")}>
             {(id) => <input id={id} className="field mono" spellCheck={false} value={f.bmc_address ?? ""} onChange={nullable("bmc_address")} aria-invalid={!!fe("bmc_address")} />}
           </Field>
           <Field label={t("device.bmc_protocol")}>

@@ -37,6 +37,20 @@ export default async function (t) {
     await page.context().close();
   });
 
+  // An address in use is said with the device that has it, which opens beside the form.
+  await t.step("device form: an address in use", async () => {
+    const has = await api.post("/devices", device("has-it", { host_ip: "192.0.2.77" }));
+    const d = await api.post("/devices", device("wants-it"));
+    const { page } = await t.open("admin", `/devices/${d.id}`);
+    await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
+    await sheetOf(page).getByLabel("Host address").fill("192.0.2.77");
+    await sheetOf(page).getByRole("button", { name: "Save" }).click();
+    const link = sheetOf(page).locator(".error-text a");
+    const told = await waitFor(() => link.isVisible());
+    await t.check("device form: an address in use names the device that has it", told && (await link.innerText()) === "has-it" && (await link.getAttribute("href")) === `/devices/${has.id}` && (await link.getAttribute("target")) === "_blank", told ? await sheetOf(page).locator(".error-text").first().innerText() : "no link");
+    await t.check("device form: it is said once", (await sheetOf(page).getByText("has-it").count()) === 1, String(await sheetOf(page).getByText("has-it").count()));
+  });
+
   await t.step("user form: two people at two fields", async () => {
     await user(api, "olive", "operator");
     const olive = (await api.get("/users")).items.find((u) => u.username === "olive");

@@ -915,6 +915,9 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err := checkPlacement(ctx, tx, 0, in, force); err != nil {
 		return 0, err
 	}
+	if err := checkTaken(ctx, tx, 0, in, "", reach{}); err != nil {
+		return 0, err
+	}
 	id, err := insertRow(ctx, tx, "devices", in)
 	if err != nil {
 		return 0, err
@@ -931,6 +934,41 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 		return 0, err
 	}
 	return id, recheck(ctx, tx, id)
+}
+
+// checkTaken refuses the name and the addresses of another device, and says which one has them: the
+// database refuses them as well, and names the column alone. name and before are what the device has
+// now. Only what a write changes is looked up, so that one of thousands of devices asks for nothing.
+func checkTaken(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInput, name string, before reach) error {
+	after := reachOf(in)
+	for _, c := range []struct {
+		field, what, cond string
+		args              []any
+		same              bool
+	}{
+		{"name", "name", "name = ?", []any{strings.TrimSpace(in.Name)}, strings.TrimSpace(in.Name) == name},
+		{"host_ip", "address", "host_ip = ? AND ifnull(access_path_id, 0) = ?", []any{after.host, after.path}, after.host == before.host && after.path == before.path},
+		{"bmc_address", "address of its BMC", "bmc_address = ? AND ifnull(bmc_access_path_id, 0) = ?", []any{after.bmc, after.bmcPath}, after.bmc == before.bmc && after.bmcPath == before.bmcPath},
+	} {
+		if c.same || c.args[0] == "" {
+			continue
+		}
+		by := Ref{Entity: "device"}
+		err := tx.QueryRowContext(ctx, "SELECT id, name FROM devices WHERE "+c.cond+" AND id <> ?", append(c.args, id)...).Scan(&by.ID, &by.Name)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		// Of one that they do not see they are told no more than that it is taken.
+		way, err := unseen(ctx, tx, []Ref{by})
+		if err != nil {
+			return err
+		}
+		return &FieldError{Code: "taken", Field: c.field, Detail: "another device has this " + c.what, Blockers: way}
+	}
+	return nil
 }
 
 // UpdateDevice replaces a device's fields if it is still at version.
@@ -990,6 +1028,11 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 			if before = was.reach; creds != nil {
 				creds = was.credentials
 			}
+		}
+	}
+	if before != nil {
+		if err := checkTaken(ctx, tx, id, in, name, *before); err != nil {
+			return err
 		}
 	}
 	// A panel whose ports become paired, or stop being so, holds its cables to its ports, and

@@ -50,8 +50,10 @@ export function useFieldText(err: ApiError | null, words?: (field: string, code:
     const p = err?.field(field);
     return p ? text(p) : undefined;
   };
+  // by is the device that has what was typed, when the server names one: an address or a name in use is looked at there.
+  const by = (field: string) => (err?.code === "taken" && err.field(field) ? err.problem.blockers?.find((b) => b.entity === "device" && !b.unseen && b.id > 0) : undefined);
   const stray = () => (err?.problem.fields ?? []).filter((p) => !asked.current.has(p.field)).map((p) => ({ field: p.field, text: text(p) }));
-  return { fe, stray };
+  return { fe, by, stray };
 }
 
 // FieldsNote says a refusal at the top of a form: the problem, and under it the fields the form
