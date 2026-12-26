@@ -38,13 +38,20 @@ export function seenAt(box: HTMLElement): { look: () => void; end: () => void } 
     low = atFootFrom();
     stands();
   };
+  // Looked at again a frame after the last of a movement: told of it, WebKit still says where the pane was before.
+  let later = 0;
+  const scrolled = () => {
+    stands();
+    cancelAnimationFrame(later);
+    later = requestAnimationFrame(stands);
+  };
   const size = new ResizeObserver(measure);
   // What stands over the list moves it, and what is in it makes it longer or wider.
   size.observe(document.body);
   size.observe(box);
   const page = box.closest(".page-in");
   if (page) size.observe(page);
-  window.addEventListener("scroll", stands, { passive: true });
+  window.addEventListener("scroll", scrolled, { passive: true });
   window.addEventListener("resize", measure);
   return {
     look: () => {
@@ -57,7 +64,8 @@ export function seenAt(box: HTMLElement): { look: () => void; end: () => void } 
     },
     end: () => {
       size.disconnect();
-      window.removeEventListener("scroll", stands);
+      cancelAnimationFrame(later);
+      window.removeEventListener("scroll", scrolled);
       window.removeEventListener("resize", measure);
     },
   };

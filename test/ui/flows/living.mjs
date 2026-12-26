@@ -113,7 +113,8 @@ export default async function (t) {
     };
     for (const locale of ["ko", "en"]) {
       await speaks(locale);
-      for (const width of [768, 1024, 1100, 1536, 1920]) {
+      // 768 and the room of a scroll bar, which is no part of the width in Safari.
+      for (const width of [784, 1024, 1100, 1536, 1920]) {
         const { page } = await t.open("admin", "/", { ctx: { viewport: { width, height: 900 } } });
         for (const path of ["/", "/monitor/os"]) {
           await page.goto(t.base + path);

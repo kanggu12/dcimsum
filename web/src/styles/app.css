@@ -535,11 +535,21 @@
   /* The scroll bars are the app's own: a bar with corners as everything has them, no arrows and no track. */
   /* Not on a screen that is touched, where the bars lie over what is there and take no room: with these they took some. */
   @media screen and (pointer: fine) {
-    @supports selector(::-webkit-scrollbar) {
+    @supports selector(::-webkit-scrollbar) and (not (hanging-punctuation: first)) {
       html {
         --scroll: 12px;
         scrollbar-gutter: auto;
       }
+    }
+    /* In Safari, which alone hangs punctuation, a scroll bar is no part of the window's width in a media query: a page that
+       came to have one was laid out as in a narrower window, its filters on another line. There its place is always kept,
+       and by this, as it knows of no gutter beside bars that are drawn here. */
+    @supports selector(::-webkit-scrollbar) and (hanging-punctuation: first) {
+      html {
+        overflow-y: scroll;
+      }
+    }
+    @supports selector(::-webkit-scrollbar) {
       ::-webkit-scrollbar {
         width: 12px;
         height: 12px;

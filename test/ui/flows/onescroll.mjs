@@ -196,10 +196,10 @@ export default async function flow(t) {
     for (const path of ["/account/api", "/cables"]) {
       await page.goto(t.base + path);
       const rows = page.locator("main tbody tr").filter({ visible: true });
-      await rows.nth(20).waitFor();
+      await rows.nth(12).waitFor();
       await sleep(400);
       await to(page, 420);
-      const at = path === "/cables" ? page.locator("main tbody tr button").filter({ visible: true }).nth(20) : rows.nth(20).locator("td").nth(1);
+      const at = path === "/cables" ? page.locator("main tbody tr button").filter({ visible: true }).nth(12) : rows.nth(12).locator("td").nth(1);
       await at.click();
       await page.locator("[role=dialog]").first().waitFor();
       await sleep(400);
@@ -344,7 +344,7 @@ export default async function flow(t) {
     }
     const [long, short, plan] = seen;
     await t.check("room: the bar ends at one place on all of them, and none is pushed sideways", long.right === short.right && long.right === plan.right && seen.every((x) => x.over <= 0), JSON.stringify(seen));
-    if (t.kind !== "firefox") await t.check("room: a page that does not scroll goes to the edge of the window", long.long && !short.long && !plan.long && short.strip === 0 && plan.strip === 0, JSON.stringify(seen));
+    if (t.kind === "chromium") await t.check("room: a page that does not scroll goes to the edge of the window", long.long && !short.long && !plan.long && short.strip === 0 && plan.strip === 0, JSON.stringify(seen));
     await page.context().close();
   });
 }
