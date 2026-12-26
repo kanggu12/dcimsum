@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from "react-dom";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
+import { useGiveWay } from "../lib/giveway";
 import { ProblemLine } from "./Bits";
 import { withCode } from "./Code";
 import { composing } from "./listKeys";
@@ -53,7 +54,8 @@ function toPage() {
 // Without it Tab walked out to the page under the shade, and Escape left the keyboard on <body>.
 // leaving is set while the layer plays its way out: the keyboard goes back as that starts, as a
 // shortcut pressed right after Escape went to a field of the sheet on its way out and was lost.
-export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leaving = false) {
+// gave is set by a layer that goes for something that came to the front: that has the keyboard, and keeps it.
+export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leaving = false, gave?: React.RefObject<boolean>) {
   // What had the keyboard is read while rendering: by the time an effect runs, a field of the
   // layer with autoFocus has taken it already.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -66,6 +68,7 @@ export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leavin
   useEffect(() => {
     if (!leaving || given.current) return;
     given.current = true;
+    if (gave?.current) return;
     const to = opener?.isConnected ? opener : behind;
     if (to?.isConnected) to.focus({ preventScroll: true });
     // With no opener left on the page the field in the layer still lets go of it.
@@ -73,7 +76,7 @@ export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leavin
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       toPage();
     }
-  }, [leaving, opener, behind]);
+  }, [leaving, opener, behind, gave]);
   useEffect(() => {
     // Only when nothing inside has it: taking it always moved it off the field a form had just
     // focused, so the first keys typed went nowhere.
@@ -195,8 +198,14 @@ export function Sheet({
     if (!holdRef.current?.()) glide();
   }, [glide]);
   useEscape(leave);
+  const gave = useRef(false);
+  useGiveWay(() => {
+    if (holdRef.current?.()) return;
+    gave.current = true;
+    glide();
+  });
   const panel = useRef<HTMLElement>(null);
-  const onKeyDown = useFocusLayer(panel, leaving);
+  const onKeyDown = useFocusLayer(panel, leaving, gave);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!problem) return;

@@ -11,6 +11,7 @@ import { ErrorNote } from "./components/Bits";
 import { ConsolesProvider } from "./components/console/Dock";
 import { Desk } from "./components/Desk";
 import { Header, can } from "./components/Header";
+import { Footer } from "./components/Project";
 import { useToast } from "./components/Layer";
 import { JobWatch } from "./components/Watch";
 import { SearchPalette } from "./components/Search";
@@ -380,7 +381,7 @@ function Shell({ me }: { me: S["Me"] }) {
           </Broken>
         </div>
       </main>
-      {/* The foot of every page but a plan's: {!whole && <Footer />}. */}
+      {!whole && <Footer />}
       </div>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
       {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path, onPlan) => (setSearch(false), nav(path, onPlan ? { state: { show: true } } : undefined))} />}
