@@ -173,7 +173,8 @@ export default async function (t) {
           const nav = header.querySelector("nav");
           const last = nav?.lastElementChild?.getBoundingClientRect();
           return {
-            over: header.scrollWidth - header.clientWidth,
+            // What stands in it: its glass goes on under the place of the scroll bar.
+            over: Math.round(Math.max(...inside.map((r) => r.right)) - header.clientWidth),
             // The least room between two neighbours; under 0 one lies over the other.
             gap: Math.round(Math.min(...inside.slice(1).map((r, i) => r.left - inside[i].right))),
             spill: last && last.width ? Math.round(last.right - nav.getBoundingClientRect().right) : 0,

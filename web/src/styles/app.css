@@ -951,7 +951,8 @@
   }
   /* With a menu open the bar is over the consoles too, which the menu's veil covers. */
   .bar:has([data-menu-veil]) {
-    z-index: 45;
+    /* Over a sheet that is open (50) as well, and under a question (60). The bar has its own (30) from a class. */
+    z-index: 52 !important;
   }
 
   /* What is typed as it stands, or read by a machine: in a line of words it has a shade round it. */
