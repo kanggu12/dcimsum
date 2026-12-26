@@ -418,3 +418,51 @@ func plainFact(v sql.NullString) string {
 	}
 	return s
 }
+
+// Reads is how many devices were read lately: in each step of the last minute those that were read last in it.
+type Reads struct {
+	Step    int64        `json:"step" doc:"How long a step is, in milliseconds."`
+	Counts  []int64      `json:"counts" nullable:"false" doc:"How many devices were read in each step, the last of which ends now. One that was read twice counts where it was read last."`
+	Devices int64        `json:"devices" doc:"How many devices were read in that minute."`
+	Last    []ReadDevice `json:"last" nullable:"false" doc:"The devices that were read last, the newest first."`
+}
+
+// ReadDevice is a device and when it was read.
+type ReadDevice struct {
+	ID   int64        `json:"id"`
+	Name string       `json:"name"`
+	At   model.Millis `json:"at"`
+}
+
+const (
+	readStep  = 2500
+	readSteps = 24
+	// readNames is how many of them are named.
+	readNames = 8
+)
+
+// LastReads is the minute until now.
+func (s *Store) LastReads(ctx context.Context, q querier, now model.Millis) (*Reads, error) {
+	from := now - readStep*readSteps
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0)) AS seen
+		FROM device_now n JOIN devices d ON d.id = n.device_id
+		WHERE n.ssh_seen_at > ? OR n.bmc_seen_at > ? OR n.snmp_seen_at > ? ORDER BY seen DESC, d.id`, from, from, from)
+	if err != nil {
+		return nil, err
+	}
+	r := &Reads{Step: readStep, Counts: make([]int64, readSteps), Last: []ReadDevice{}}
+	for rows.Next() {
+		var d ReadDevice
+		if err := rows.Scan(&d.ID, &d.Name, &d.At); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		// One of a server whose clock is ahead was read now.
+		r.Counts[max(0, min(readSteps-1, int((d.At-from)/readStep)))]++
+		r.Devices++
+		if len(r.Last) < readNames {
+			r.Last = append(r.Last, d)
+		}
+	}
+	return r, closeRows(rows)
+}

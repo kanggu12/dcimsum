@@ -52,7 +52,7 @@ var placed = map[string]string{
 	"openConsole": "devices", "listConsoles": "", "closeConsole": "", "streamConsole": "", "openKVM": "devices", "listKVM": "", "closeKVM": "", "streamKVM": "",
 
 	"listIssues": "", "getIssuesGraph": "", "ackIssue": "issues", "ackIssues": "", "listEvents": "", "getEventsGraph": "",
-	"listSystems": "", "listBMCs": "", "listDrift": "", "listDuplicates": "", "listOutliers": "", "acceptDrift": "",
+	"listSystems": "", "listBMCs": "", "getReads": "", "listDrift": "", "listDuplicates": "", "listOutliers": "", "acceptDrift": "",
 	"listJobs": "", "getJob": "jobs", "listJobRuns": "jobs", "cancelJob": "jobs",
 	"listAudit": "", "listAuditActors": "", "getAudit": "",
 

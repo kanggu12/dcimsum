@@ -167,6 +167,7 @@ var rolesNeeded = map[string]string{
 	"GET /issues/graph":                          viewer,
 	"GET /monitoring/systems":                    viewer,
 	"GET /monitoring/bmcs":                       viewer,
+	"GET /monitoring/reads":                      viewer,
 	"GET /device-events":                         viewer,
 	"GET /device-events/graph":                   viewer,
 	"GET /devices/{id}/timeline":                 viewer,

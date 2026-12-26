@@ -128,14 +128,15 @@ func next(t *testing.T, page <-chan events.Event) events.Event {
 // What happens at one server is told to the pages at the other, once and with all that is in it.
 func TestRelay(t *testing.T) {
 	b, _, ev, pages := relays(t)
-	ev[0].Changed("device", 7)
+	// That it was read stays with it, whatever comes after.
+	ev[0].ReadDevice(7)
 	ev[0].Changed("device", 7)
 	ev[0].Publish(events.Event{Type: "job", ID: 3, Job: map[string]any{"id": 3, "state": "queued"}})
 	ev[0].Publish(events.Event{Type: "job", ID: 3, Job: map[string]any{"id": 3, "state": "running"}})
 	for range 4 {
 		next(t, pages[0])
 	}
-	if e := next(t, pages[1]); e != (events.Event{Type: "changed", Entity: "device", ID: 7}) {
+	if e := next(t, pages[1]); e != (events.Event{Type: "changed", Entity: "device", ID: 7, Read: true}) {
 		t.Errorf("%+v", e)
 	}
 	e := next(t, pages[1])

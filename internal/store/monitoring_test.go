@@ -61,6 +61,44 @@ func TestSystemsAndBMCs(t *testing.T) {
 	_ = a
 }
 
+// TestLastReads: a device counts in the step in which it was read last, by whichever way, and one that did not answer or
+// was read before in none.
+func TestLastReads(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	a, readA := watched(t, s, "n1")
+	b, readB := watched(t, s, "n2")
+	_, readC := watched(t, s, "n3")
+	readA("ssh", "status", "ok", "", map[string]any{"cpu.busy_percent": 40.0})
+	readA("redfish", "status", "ok", "", map[string]any{"bmc.power_state": "on"})
+	readB("ssh", "status", "ok", "", map[string]any{"cpu.busy_percent": 10.0})
+	readC("ssh", "status", "failed", "unreachable", nil)
+	now := model.Now()
+	set := func(id int64, column string, ago model.Millis) {
+		write(t, s, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "UPDATE device_now SET "+column+" = ? WHERE device_id = ?", now-ago, id)
+			return err
+		})
+	}
+	set(a, "ssh_seen_at", 50_000)
+	set(a, "bmc_seen_at", 1_000)
+	set(b, "ssh_seen_at", 6_000)
+	r, err := s.LastReads(ctx, s.Read(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Devices != 2 || len(r.Counts) != 24 || r.Counts[23] != 1 || r.Counts[21] != 1 || r.Counts[4] != 0 {
+		t.Errorf("%+v", r)
+	}
+	if len(r.Last) != 2 || r.Last[0].Name != "n1" || r.Last[0].At != now-1_000 || r.Last[1].ID != b {
+		t.Errorf("the last: %+v", r.Last)
+	}
+	set(b, "ssh_seen_at", 60_000)
+	if r, err = s.LastReads(ctx, s.Read(), now); err != nil || r.Devices != 1 {
+		t.Errorf("a minute ago: %+v %v", r, err)
+	}
+}
+
 // TestEventsGraph counts what logs tell by the step, and only of what is asked for.
 func TestEventsGraph(t *testing.T) {
 	s := open(t)

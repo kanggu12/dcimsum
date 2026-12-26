@@ -1003,7 +1003,12 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 	m.ended[[2]string{source, outcome}]++
 	m.mu.Unlock()
 	if m.events != nil {
-		m.events.Changed("device", device)
+		if outcome == OutcomeFailed {
+			// It did not answer, or what it said is lost: that is what changed of it.
+			m.events.Changed("device", device)
+		} else {
+			m.events.ReadDevice(device)
+		}
 	}
 	if werr == nil && class != GatewayOffline {
 		m.wake(ctx, device, source, obs, outcome, class)

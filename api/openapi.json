@@ -7085,6 +7085,10 @@
             "type": "integer"
           },
           "job": {},
+          "read": {
+            "description": "The device was read: it answered, and what it said is stored.",
+            "type": "boolean"
+          },
           "type": {
             "enum": [
               "changed",
@@ -19988,6 +19992,28 @@
         ],
         "type": "object"
       },
+      "ReadDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "at"
+        ],
+        "type": "object"
+      },
       "ReadInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -20006,6 +20032,43 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Reads": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "description": "How many devices were read in each step, the last of which ends now. One that was read twice counts where it was read last.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "description": "How many devices were read in that minute.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "description": "The devices that were read last, the newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ReadDevice"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "How long a step is, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "counts",
+          "devices",
+          "last"
+        ],
         "type": "object"
       },
       "Record": {
@@ -40348,6 +40411,53 @@
           }
         ],
         "summary": "How the hardware of each machine is, as its BMC says: power, power supplies, fans, the sensor nearest to its limit, and firmware",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/monitoring/reads": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getReads",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reads"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How many devices were read in the last minute, step by step, and which came last",
         "tags": [
           "Health"
         ]

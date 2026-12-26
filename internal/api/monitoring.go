@@ -47,6 +47,15 @@ func (s *Server) registerMonitoring(api huma.API) {
 			return out, nil
 		})
 
+	huma.Register(api, op("getReads", http.MethodGet, "/monitoring/reads", viewer, "How many devices were read in the last minute, step by step, and which came last", "Health"),
+		func(ctx context.Context, _ *struct{}) (*One[store.Reads], error) {
+			r, err := s.store.LastReads(ctx, s.store.Read(), model.Now())
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[store.Reads]{Body: r}, nil
+		})
+
 	type EventsQuery struct {
 		Q      string `query:"q" maxLength:"200" doc:"Text found in the device's name, the part or the words of the entry."`
 		Source string `query:"source" enum:",bmc,os" doc:"The log of the BMC, or what the operating system tells: errors of its kernel and that it started."`

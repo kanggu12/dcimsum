@@ -110,7 +110,8 @@ func (r *Relay) add(e events.Event) {
 	}
 	k := thing{e.Type, e.Entity, e.ID}
 	if i, ok := r.at[k]; ok {
-		// A job as it is now takes the place of what it was.
+		// A job as it is now takes the place of what it was. A device that was read and then changed was read.
+		e.Read = e.Read || r.out[i].Read
 		r.out[i] = e
 		return
 	}

@@ -316,6 +316,9 @@ func TestResolveAndStore(t *testing.T) {
 		select {
 		case ev := <-sub:
 			changed = ev.Type == "changed" && ev.Entity == "device" && ev.ID == dev
+			if changed && !ev.Read {
+				t.Error("the event does not say that the device was read")
+			}
 		case <-time.After(2 * time.Second):
 			t.Fatal("no change event for the device")
 		}
@@ -381,10 +384,17 @@ func TestAuthStrikes(t *testing.T) {
 	c := e.cred("ops", "ssh_password", "ops", "none", vault.Secret{Secret: "pw"})
 	dev := e.device("node", func(d *model.DeviceInput) { d.HostIP = ptr("192.0.2.10") })
 	e.give(dev, "ssh", c)
+	sub, stop := e.ev.Subscribe()
+	defer stop()
 	fail := func(class string) {
 		e.ssh.set(func(context.Context, SSHTarget) (*Result, error) { return nil, Errorf(class, "x") })
 		if out := e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, false, false); out != OutcomeFailed {
 			t.Fatalf("outcome %s", out)
+		}
+		for len(sub) > 0 {
+			if ev := <-sub; ev.Read {
+				t.Error("a device that did not answer was told as read")
+			}
 		}
 	}
 	fail(AuthFailed)

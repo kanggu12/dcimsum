@@ -18,6 +18,8 @@ type Event struct {
 	Entity string `json:"entity,omitempty"`
 	// ID is left out when many things of the kind changed at once (ChangedAll).
 	ID int64 `json:"id,omitempty"`
+	// Read is whether a device changed by being read: it answered, and what it said is stored.
+	Read bool `json:"read,omitempty" doc:"The device was read: it answered, and what it said is stored."`
 	// Job is the job's state for type "job".
 	Job any `json:"job,omitempty"`
 }
@@ -95,6 +97,11 @@ func (b *Broker) Changed(entity string, id int64) {
 
 // many is how many things of one kind are told one by one.
 const many = 50
+
+// ReadDevice tells that a device was read.
+func (b *Broker) ReadDevice(id int64) {
+	b.Publish(Event{Type: "changed", Entity: "device", ID: id, Read: true})
+}
 
 // ChangedAll tells that some things of one kind changed: each of them, or with many (a bulk edit,
 // a hall of racks drawn at once) once for all of them, without an id. Thousands of events filled
