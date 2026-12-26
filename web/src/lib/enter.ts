@@ -3,6 +3,10 @@
 // is further down waits for the page to be scrolled to it. The page itself comes first (cross.ts): until it is there its
 // pictures wait, so that there is one motion at a time.
 //
+// That is for a page that is opened for the first time here. Who comes back to one has work to do on it: its figures stand
+// there at once, to be read (what became another meanwhile turns, as ever), and its pictures come all together with the
+// page, in a quarter of a second.
+//
 // What comes in is found by its class as it is put on the page (kinds, below), and stands as the first moment of its
 // motion has it (data-held in app.css) from before it is drawn until its turn. Where nothing is to move (motion.ts) and in
 // a window nobody sees, everything stands there whole from the start.
@@ -20,6 +24,8 @@ const kinds: Record<string, Kind> = {
 const SOME = Object.keys(kinds).map((k) => `.in-${k}`).join();
 // What comes in by itself has this and is told when (turns).
 const SELF = "[data-comes]";
+// How long a picture takes on a page that somebody comes back to.
+const SHORT = 240;
 // A list of hundreds of bars is there at once: they are looked down and not at.
 const MOST = 150;
 // How far apart the panes of a page begin, and how long the last of them waits at the most.
@@ -75,13 +81,23 @@ function begin(boxes: Iterable<Element>) {
   }
 }
 
-function play(el: Element, late: number) {
+// Those that are on their way.
+const going = new Set<Element>();
+// stands is whether the picture that an element is in is there, whole.
+export function stands(el: Element) {
+  const all = el.closest(SOME);
+  return !all || !(all.hasAttribute("data-held") || going.has(all));
+}
+function play(el: Element, late: number, short?: boolean) {
   el.removeAttribute("data-held");
   const own = turns.get(el);
   if (own) return own(late);
   for (const [name, { frames, ms }] of Object.entries(kinds)) {
+    if (!el.classList.contains(`in-${name}`)) continue;
     // Several of a kind in one drawing come one after the other (data-late, in ms).
-    if (el.classList.contains(`in-${name}`)) el.animate(frames, { duration: ms, easing: GLIDE, delay: late + (Number((el as HTMLElement | SVGElement).dataset.late) || 0), fill: "backwards" });
+    const run = el.animate(frames, { duration: short ? SHORT : ms, easing: GLIDE, delay: short ? 0 : late + (Number((el as HTMLElement | SVGElement).dataset.late) || 0), fill: "backwards" });
+    going.add(el);
+    run.onfinish = run.oncancel = () => going.delete(el);
   }
 }
 
@@ -142,18 +158,31 @@ function rise(panes: HTMLElement[]) {
     .forEach(({ el }, i) => el.animate([{ opacity: 0, transform: el.querySelector(".skeleton") ? "none" : `translateY(${UP}px)` }, { opacity: 1, transform: "none" }], { duration: 420, easing: GLIDE, delay: Math.min(LAST, i * APART), fill: "backwards" }));
 }
 
+// The pages whose pictures came in before, by their address: a tab that is opened for the first time has none of them yet.
+const seen = new Set<string>();
+let visit = { path: "", again: false };
+// comesBack is whether somebody comes back to the page at this address, for as long as they are on it.
+export function comesBack(path: string) {
+  if (visit.path !== path) visit = { path, again: seen.has(path) };
+  return visit.again;
+}
+
 // watchEntrances follows what is put on a page, until the function that it gives is called. pageNow names the page.
 export function watchEntrances(root: Element, pageNow: () => string): () => void {
   if (!("IntersectionObserver" in window)) return () => {};
-  sight = new IntersectionObserver((seen) => {
-    const now = seen.filter((e) => e.isIntersecting).map((e) => e.target);
+  sight = new IntersectionObserver((list) => {
+    const now = list.filter((e) => e.isIntersecting).map((e) => e.target);
     for (const b of now) sight!.unobserve(b);
     if (coming) now.forEach((b) => ready.add(b));
     else begin(now);
   });
   const of = (from: Element, what: string) => [...(from.matches(what) ? [from] : []), ...from.querySelectorAll(what)];
   const come = (els: Element[]) => {
-    if (els.length > 0 && els.length <= MOST) hold(els);
+    const again = comesBack(window.location.pathname);
+    if (!els.length || els.length > MOST) return;
+    seen.add(window.location.pathname);
+    if (again) els.forEach((el) => el.matches(SOME) && play(el, 0, true));
+    else hold(els);
   };
   const look = (added: Element[]) => {
     if (calm() || document.hidden) return;

@@ -25,17 +25,21 @@ export function shared(all: ReadonlyMap<string, Claim>, most = MOST): Map<string
 
 // How long a breath is, in seconds.
 const BREATH = 2.8;
-const breathing = new Set<HTMLElement>();
+// Each begins from nothing: at the foot of a breath, once what it is on is there.
+const breathing = new Map<HTMLElement, { on: boolean; ready?: () => boolean }>();
 let off: (() => void) | undefined;
 const breathe = (beat: number | null) => {
   // How far out it is, 0 to 1, for all of them alike. --breathes is what the styles go by.
-  const now = beat === null ? "0" : (0.5 - 0.5 * Math.cos((2 * Math.PI * beat) / BEATS / BREATH)).toFixed(2);
-  breathing.forEach((el) => el.style.setProperty("--breathes", now));
+  const now = beat === null ? 0 : 0.5 - 0.5 * Math.cos((2 * Math.PI * beat) / BEATS / BREATH);
+  breathing.forEach((b, el) => {
+    b.on ||= now < 0.03 && (b.ready?.() ?? true);
+    el.style.setProperty("--breathes", b.on ? now.toFixed(2) : "0");
+  });
 };
-// breathes is for the ref of an element that does.
-export function breathes(el: HTMLElement | null) {
+// breathes is for the ref of an element that does. ready is whether what it is on is there yet.
+export function breathes(el: HTMLElement | null, ready?: () => boolean) {
   if (!el) return;
-  breathing.add(el);
+  breathing.set(el, { on: false, ready });
   off ??= onBeat(breathe);
   return () => {
     breathing.delete(el);
