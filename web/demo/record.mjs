@@ -9,8 +9,8 @@ const AT_ONCE = 6;
 // Firefox it takes several times as long as here.
 const SLOW = 1000;
 
-// record gives the answers by path, the pages with what each asked first, when that was, what takes long, and
-// what is sent. header is the source of the header, whose menu has the pages (components/Header.tsx).
+// record gives the answers by path, the pages with what each asked first, when that was, what takes long, what is
+// sent, and the devices that were read. header is the source of the header, whose menu has the pages (components/Header.tsx).
 export async function record(address, header) {
   const started = Date.now();
   const browser = await chromium.launch();
@@ -18,6 +18,8 @@ export async function record(address, header) {
   await context.addInitScript(() => {
     window.heardHere = [];
     window.waitsHere = 0;
+    window.readsHere = [];
+    let since = 0;
     window.dcimsumRecorder = {
       asked: (sent) => {
         window.waitsHere++;
@@ -31,6 +33,13 @@ export async function record(address, header) {
         for (let i = 0; i < b.length; i += 0x8000) text += String.fromCharCode(...b.subarray(i, i + 0x8000));
         window.heardHere.push({ path, status, type, body: btoa(text) });
         window.waitsHere--;
+      },
+      // The first page alone keeps them, from the moment it hears of the server.
+      told: (data) => {
+        const e = JSON.parse(data);
+        since ||= performance.now();
+        const ms = Math.round(performance.now() - since);
+        if (e.read && ms < 30_000) window.readsHere.push([ms, e.id]);
       },
     };
   });
@@ -91,8 +100,10 @@ export async function record(address, header) {
     if (took > SLOW) slow.push(path);
   }
   console.log(`record: the server takes long for ${slow.join(" ") || "nothing"}`);
+  const reads = await first.evaluate(() => window.readsHere);
+  console.log(`record: ${reads.length} devices read in the first half minute`);
   const sent = await first.evaluate(() => [...(window.sentHere ?? [])].sort());
   console.log(`record: ${visited.size} pages in ${Math.round((at - started) / 1000)} s`);
   await browser.close();
-  return { answers, visited, at, slow, sent };
+  return { answers, visited, at, slow, sent, reads };
 }

@@ -124,14 +124,21 @@ func (s *Store) MoveTimes(ctx context.Context, texts []TimedText, by time.Durati
 
 // SpreadReads has the devices have been read one after the other over a time until now, as they are where the schedule
 // has gone on for a while, and not all in the moment that the example was loaded: they would all be due at once again.
+// The BMC of a device was read half of that time after its operating system, and so is each from then on.
 func (s *Store) SpreadReads(ctx context.Context, over time.Duration) error {
-	earlier := fmt.Sprintf("(device_id * 37 %% 100) * %d", over.Milliseconds()/100)
+	// i is 50 for a BMC, by hundredths of the time.
+	earlier := func(i string) string {
+		return fmt.Sprintf("((device_id * 37 + %s) %% 100) * %d", i, over.Milliseconds()/100)
+	}
+	system, bmc := earlier("0"), earlier("50")
+	run := earlier("CASE WHEN source IN ('ssh', 'snmp') THEN 0 ELSE 50 END")
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		for _, q := range []string{
-			"UPDATE runs SET started_at = started_at - {e}, finished_at = finished_at - {e}",
-			"UPDATE device_now SET ssh_seen_at = ssh_seen_at - {e}, bmc_seen_at = bmc_seen_at - {e}, snmp_seen_at = snmp_seen_at - {e}, power_seen_at = power_seen_at - {e}",
+			"UPDATE runs SET started_at = started_at - " + run + ", finished_at = finished_at - " + run,
+			"UPDATE device_now SET ssh_seen_at = ssh_seen_at - " + system + ", snmp_seen_at = snmp_seen_at - " + system + ", bmc_seen_at = bmc_seen_at - " + bmc +
+				", power_seen_at = power_seen_at - (CASE WHEN power_from = 'bmc' THEN " + bmc + " ELSE " + system + " END)",
 		} {
-			if _, err := tx.ExecContext(ctx, strings.ReplaceAll(q, "{e}", earlier)); err != nil {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
 				return err
 			}
 		}

@@ -51,10 +51,10 @@ const html = (folder, answers = []) =>
     );
 
 // First without any answers, to record them.
-writeFileSync(join(work, "page.js"), script({ at: 0, asked: [], slow: [], sent: [] }));
+writeFileSync(join(work, "page.js"), script({ at: 0, asked: [], slow: [], sent: [], reads: [] }));
 for (const f of ["index.html", "404.html"]) writeFileSync(join(out, f), html("demo"));
 const pages = await serve(out, base);
-const { answers, visited, at, slow, sent } = await record(pages.address, readFileSync(join(web, "src/components/Header.tsx"), "utf8"));
+const { answers, visited, at, slow, sent, reads } = await record(pages.address, readFileSync(join(web, "src/components/Header.tsx"), "utf8"));
 pages.close();
 
 const files = new Map();
@@ -66,7 +66,7 @@ const asked = order.map((path, i) => {
   writeFileSync(join(work, "answers", files.get(path)), body);
   return json ? path : [path, type];
 });
-writeFileSync(join(work, "page.js"), script({ at, asked, slow: slow.map((path) => order.indexOf(path)), sent }));
+writeFileSync(join(work, "page.js"), script({ at, asked, slow: slow.map((path) => order.indexOf(path)), sent, reads }));
 // All of it is under a name of its own for each build: what a browser kept of an earlier one goes with nothing here.
 const hash = createHash("sha256");
 for (const f of readdirSync(work, { recursive: true }).sort()) if (!["answers"].includes(f)) hash.update(f).update(readFileSync(join(work, f)));
