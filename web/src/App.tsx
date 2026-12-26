@@ -11,6 +11,7 @@ import { ErrorNote } from "./components/Bits";
 import { ConsolesProvider } from "./components/console/Dock";
 import { Desk } from "./components/Desk";
 import { Header, can } from "./components/Header";
+import { Nowhere } from "./components/Nowhere";
 import { Footer } from "./components/Project";
 import { useToast } from "./components/Layer";
 import { JobWatch } from "./components/Watch";
@@ -359,7 +360,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/devices" element={<Devices me={me} />} />
               {/* Before a device's page, which would take "find" and "compare" for a device. */}
               <Route path="/devices/compare" element={<Compare me={me} />} />
-              <Route path="/devices/find" element={everywhere(me, "operator") ? <Find me={me} /> : <Navigate to="/devices" replace />} />
+              <Route path="/devices/find" element={everywhere(me, "operator") ? <Find me={me} /> : <Nowhere me={me} page="find.title" />} />
               <Route path="/devices/:id" element={<DevicePage me={me} />} />
               <Route path="/devices/:id/:tab" element={<DevicePage me={me} />} />
               <Route path="/photos" element={<Photos me={me} />} />
@@ -391,7 +392,9 @@ function Shell({ me }: { me: S["Me"] }) {
               {can(me, "admin") && <Route path="/users/*" element={<Users me={me} />} />}
               {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
               <Route path="/account/*" element={<Account me={me} />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              {/* The link of the first run, opened once more when that is done. */}
+              <Route path="/setup" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Nowhere me={me} />} />
             </Routes>
           </Broken>
         </div>

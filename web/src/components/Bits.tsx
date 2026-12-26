@@ -6,7 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { formatTime, useT } from "../i18n";
+import { useMe } from "../api/queries";
 import { useTitled } from "../lib/title";
+import { narrow } from "../lib/where";
 import { Sk } from "./Skeleton";
 
 // The light each device status shows, like the LED on a front panel.
@@ -167,8 +169,12 @@ export function useInSight<T extends HTMLElement>(answer: unknown) {
 // with what is in the way when the server named it.
 export function useProblemText() {
   const { t } = useT();
+  const me = useMe().data;
   return (err: unknown): string => {
     if (!(err instanceof ApiError)) return t("error.internal");
+    // To somebody of some places the server says the same of what is of others as of what is not there: so does this, or a
+    // device in good order was taken for a deleted one.
+    if (err.code === "not_found" && me && narrow(me)) return t("error.not_found.places");
     const key = `error.${err.code}`;
     const text = t(key, err.problem.server);
     // A code without words of its own falls back to the server's English detail.

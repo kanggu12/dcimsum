@@ -101,6 +101,44 @@ export default async function (t) {
     });
   }
 
+  // A page that is not theirs, and an address that there is nothing at, say so where they are: the overview in their place
+  // told nobody that the link did not work.
+  await t.step("addresses that are no page for them", async () => {
+    const { page } = await t.open("omar", "/settings");
+    const main = page.locator("main");
+    const at = async (path) => {
+      await page.goto(t.base + path);
+      await page.locator("main h1").waitFor();
+      await sleep(400);
+      return `${await page.locator("main h1").innerText()}: ${(await main.innerText()).replace(/\n+/g, " | ")} @ ${page.url().slice(t.base.length)}`;
+    };
+    for (const [path, title] of [["/settings", "Settings"], ["/users", "Users"], ["/alerts", "Alerts"], ["/import", ""], ["/devices/find", "Discover devices"]]) {
+      const said = await at(path);
+      await t.check(`teams: ${path} is said to be closed to them, and stays in the address`, said.includes("Your account does not have access to this page.") && said.startsWith(title) && said.endsWith(`@ ${path}`), said);
+    }
+    const none = await at("/no/such-page");
+    await t.check("teams: an address of nothing is said to be one", none.includes("There is no page at this address.") && none.includes("/no/such-page") && none.endsWith("@ /no/such-page"), none);
+    // One of others and one that never was read the same, and neither is said to be deleted.
+    const known = new Set((await (await login(t.base, "omar")).get("/devices?limit=1000")).items.map((x) => x.id));
+    const theirs = await at(`/devices/${all.devices.find((x) => !known.has(x.id)).id}`);
+    const never = await at("/devices/999999");
+    const words = "it is not in a place you can see";
+    await t.check("teams: a device of others and one that never was are told alike", theirs.includes(words) && theirs.replace(/@.*/, "") === never.replace(/@.*/, ""), `${theirs}; ${never}`);
+    // Their racks have a budget, and no chain of power is theirs to see.
+    await page.goto(t.base + "/power");
+    const mine = (await (await login(t.base, "omar")).get("/power")).racks.filter((x) => x.budget_w != null);
+    await t.check("teams: what their racks draw is on the page of power, also without a chain", mine.length > 0 && (await waitFor(() => main.getByRole("link", { name: mine[0].rack_name, exact: true }).isVisible())), mine.map((x) => x.rack_name).join(", "));
+  });
+
+  // A work order is given to a person by their name, and made by the same one.
+  await t.step("who did something, by their name", async () => {
+    const made = await api.post("/work-orders", { title: "By name", state: "planned" });
+    await whole.goto(`${t.base}/work/${made.id}`);
+    const by = whole.getByText(/^Made by /);
+    await by.waitFor();
+    await t.check("teams: who made a work order is said by their name, with the user name to point at", (await waitFor(async () => (await by.innerText()).includes("Avery Admin"))) && (await by.getAttribute("title")) === "admin", await by.innerText());
+  });
+
   // What a person of a team adds is theirs from the start, and what is of others is offered to nobody.
   await t.step("somebody of a team adds a device, and puts nothing into the racks of others", async () => {
     const mine = await login(t.base, "omar");
