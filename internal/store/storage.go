@@ -45,9 +45,11 @@ func (s *Store) tableSizes(ctx context.Context) (map[string][2]int64, error) {
 		if sqliteVFS != "" {
 			return s.contentSizes(ctx)
 		}
-		// Every page is looked at, which takes about a second for each gigabyte and holds up nobody.
-		q = `SELECT coalesce(m.tbl_name, d.name), sum(d.pgsize), sum(CASE WHEN d.pagetype = 'leaf' AND d.name = m.tbl_name THEN d.ncell ELSE 0 END)
-			FROM dbstat d LEFT JOIN sqlite_schema m ON m.name = d.name GROUP BY 1`
+		// Every page is looked at, which takes about half a second for each gigabyte and holds up nobody. Added up by
+		// dbstat itself: a line for each page, added up here, had one core busy for a minute with six gigabytes, at
+		// every start and once a day.
+		q = `SELECT coalesce(m.tbl_name, d.name), sum(d.pgsize), sum(iif(d.name = m.tbl_name, d.ncell, 0))
+			FROM dbstat d LEFT JOIN sqlite_schema m ON m.name = d.name WHERE d.aggregate = TRUE GROUP BY 1`
 	case Postgres:
 		q = `SELECT c.relname, pg_total_relation_size(c.oid), CAST(greatest(c.reltuples, 0) AS bigint)
 			FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relkind = 'r'`
@@ -69,7 +71,38 @@ func (s *Store) tableSizes(ctx context.Context) (map[string][2]int64, error) {
 		}
 		out[name] = [2]int64{bytes, n}
 	}
-	return out, closeRows(rows)
+	if err := closeRows(rows); err != nil || s.kind != SQLite {
+		return out, err
+	}
+	// The cells of all pages are the rows of a table that is kept by its key. In the others those of the inner pages are no
+	// rows, and what they have is counted: by the smallest index, all of them together take less than a tenth of a second.
+	rows, err = s.Read().QueryContext(ctx, "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND wr = 0 AND name <> 'sqlite_schema'")
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		v, ok := out[name]
+		if !ok {
+			continue
+		}
+		if err := s.Read().QueryRowContext(ctx, `SELECT count(*) FROM "`+name+`"`).Scan(&v[1]); err != nil {
+			return nil, err
+		}
+		out[name] = v
+	}
+	return out, nil
 }
 
 // contentSizes is tableSizes for an SQLite that cannot look at its pages, as the one in a browser: what the values

@@ -61,6 +61,68 @@ func TestPruneInPieces(t *testing.T) {
 	}
 }
 
+// A table of many pages is as large as its pages are one by one, and has the rows that it has, whether it is kept by its
+// key or by a number of its own.
+func TestTableSizes(t *testing.T) {
+	s := open(t)
+	if s.kind != SQLite {
+		t.Skip("a database on a server is asked for its own sizes")
+	}
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		for _, q := range []string{
+			"INSERT INTO devices (id, name, kind, status, created_at, updated_at) VALUES (1, 'n1', 'server', 'active', 0, 0)",
+			`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30000)
+				INSERT INTO samples (device_id, source, at, data) SELECT 1, 'bmc', i, randomblob(150) FROM n`,
+			// Some with more than fits into a page.
+			`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30000)
+				INSERT INTO audit (at, action, entity, actor, summary) SELECT i, 'update', 'room', 'ops', printf('%.*c', iif(i % 500, 60, 9000), 'x') FROM n`,
+			"DELETE FROM samples WHERE at BETWEEN 5000 AND 9000",
+			"DELETE FROM audit WHERE at % 3 = 0",
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	sizes, err := s.tableSizes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.r.QueryContext(ctx, `SELECT coalesce(m.tbl_name, d.name), sum(d.pgsize), count(DISTINCT d.pagetype)
+		FROM dbstat d LEFT JOIN sqlite_schema m ON m.name = d.name GROUP BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, inner := map[string]int64{}, map[string]bool{}
+	for rows.Next() {
+		var name string
+		var bytes, kinds int64
+		if err := rows.Scan(&name, &bytes, &kinds); err != nil {
+			t.Fatal(err)
+		}
+		pages[name], inner[name] = bytes, kinds > 1
+	}
+	if err := closeRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(sizes) != len(pages) || !inner["samples"] || !inner["audit"] {
+		t.Fatalf("%d tables by the sizes and %d by the pages, with inner pages in %v", len(sizes), len(pages), inner)
+	}
+	for name, bytes := range pages {
+		var n int64
+		if name != "sqlite_schema" {
+			if err := s.r.QueryRowContext(ctx, `SELECT count(*) FROM "`+name+`"`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if sizes[name] != [2]int64{bytes, n} {
+			t.Errorf("%s: %v, and by its pages %d bytes with %d rows", name, sizes[name], bytes, n)
+		}
+	}
+}
+
 // What the data takes is told by kind, with how it grew since the days before.
 func TestStorage(t *testing.T) {
 	s := open(t)
