@@ -763,7 +763,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         ) : seen.failed ? (
                           // The reason in words beside it, smaller: a list of failures that
                           // all say "Failed" sends someone into each to learn which is which.
-                          <span className="block max-w-[110px] truncate text-bad" title={seen.error ? `${t("devices.failed")}: ${errorText(seen.error)}` : undefined}>
+                          <span className="block max-w-[106px] truncate text-bad min-[1664px]:max-w-[110px]" title={seen.error ? `${t("devices.failed")}: ${errorText(seen.error)}` : undefined}>
                             {t("devices.failed")}
                             {seen.error && <span className="text-[12px]">: {errorText(seen.error)}</span>}
                           </span>

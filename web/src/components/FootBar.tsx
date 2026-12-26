@@ -14,7 +14,8 @@ export function FootBar({ children, still, on, className = "z-30", ...rest }: HT
   );
   return (
     <div ref={bar} {...rest} className={`glass-strong fixed inset-x-0 bottom-[var(--dock)] border-x-0 border-b-0 pb-[var(--sill)] ${still ? "" : "[animation:fade-in_150ms_ease-out]"} ${className}`}>
-      {children}
+      {/* As wide as the page, whether that has a scroll bar or not. */}
+      <div className="w-[calc(100vw-var(--scroll,0px))] max-w-full">{children}</div>
     </div>
   );
 }

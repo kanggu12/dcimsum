@@ -302,4 +302,26 @@ export default async function flow(t) {
     await t.check("where there is little room it does not lie over the bar", box.y >= 48 && box.y + box.height <= 420, JSON.stringify(box));
     await page.close();
   });
+
+  // A page with a scroll bar and one without are as wide, and the one without has no strip at its edge where the bar would be.
+  await t.step("the room of the scroll bar", async () => {
+    const { page } = await t.open("admin", "/devices", { ctx: { viewport: { width: 1440, height: 700 } } });
+    const seen = [];
+    for (const path of ["/devices", "/teams", "/plan/1"]) {
+      await page.goto(t.base + path);
+      await page.locator(path === "/plan/1" ? "[data-paper]" : "main h1").first().waitFor();
+      await sleep(400);
+      seen.push(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          const [bar] = document.querySelectorAll("header.bar");
+          return { long: root.scrollHeight > innerHeight, strip: innerWidth - root.clientWidth, over: root.scrollWidth - root.clientWidth, right: Math.round([...bar.querySelectorAll("button")].filter((b) => b.offsetWidth).at(-1).getBoundingClientRect().right) };
+        }),
+      );
+    }
+    const [long, short, plan] = seen;
+    await t.check("room: the bar ends at one place on all of them, and none is pushed sideways", long.right === short.right && long.right === plan.right && seen.every((x) => x.over <= 0), JSON.stringify(seen));
+    if (t.kind !== "firefox") await t.check("room: a page that does not scroll goes to the edge of the window", long.long && !short.long && !plan.long && short.strip === 0 && plan.strip === 0, JSON.stringify(seen));
+    await page.context().close();
+  });
 }

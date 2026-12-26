@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -148,10 +149,10 @@ type Manager struct {
 	started map[runKey]time.Time
 	// startedFull is the same for full reads.
 	startedFull map[runKey]time.Time
-	// apart is the time over which the runs of one look at the schedule are started, zero for all at once. paced are the
-	// devices whose second read since the start has come, which is where each finds its own time in a round.
+	// apart is the time over which the runs of one look at the schedule are started, zero for all at once and for no turns
+	// of their own (hadTurn). first is the first look, from which those are counted.
 	apart time.Duration
-	paced map[runKey]bool
+	first time.Time
 	// counters are each device's as the last run by SSH or SNMP read them, for the rates of the
 	// next. After a start there are none: the first run over SSH works with the second it takes
 	// itself, and the first over SNMP has no rates.
@@ -203,7 +204,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now, stopWait: StopWait, powerTimes: defaultPowerTimes,
-		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, paced: map[runKey]bool{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, took: map[runKey]time.Duration{}, silent: map[runKey]int{}, queued: map[runKey]context.CancelFunc{}, woken: map[int64]time.Time{}, ended: map[[2]string]int64{},
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, took: map[runKey]time.Duration{}, silent: map[runKey]int{}, queued: map[runKey]context.CancelFunc{}, woken: map[int64]time.Time{}, ended: map[[2]string]int64{},
 	}
 }
 
@@ -247,7 +248,7 @@ func (m *Manager) Start(ctx context.Context) {
 	ctx, m.cancel = context.WithCancel(ctx)
 	m.mu.Lock()
 	m.base = ctx
-	m.apart = m.tick * 3 / 4
+	m.apart, m.first = m.tick*3/4, m.now()
 	m.mu.Unlock()
 	m.wg.Add(1)
 	go func() {
@@ -472,12 +473,6 @@ func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration
 	if _, busy := m.running[k]; busy {
 		return false
 	}
-	if m.apart > 0 && !m.started[k].IsZero() && !m.paced[k] {
-		// Everything is read as the server starts, and would be at the same minute ever after: a burst every five
-		// minutes and nothing in between. The second read comes early, by a time that is the device's own.
-		interval -= Side{k.device, k.source}.Turn(interval - m.tick)
-	}
-	interval = max(interval, spared(m.took[k]))
 	// A time still to come is from before the clock was set back, and says nothing about when the
 	// last run was: waiting for it, a server whose clock had been a month ahead collected nothing
 	// for that month.
@@ -493,9 +488,28 @@ func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration
 			last = at
 		}
 	}
+	if last.IsZero() {
+		return true
+	}
 	// Half a look early is on time: a look that came a moment sooner than the last one put the run
 	// off by a whole one.
-	return last.IsZero() || now.Sub(last) >= interval-m.tick/2
+	return (now.Sub(last) >= interval-m.tick/2 || m.hadTurn(k, "", last, interval, now)) && now.Sub(last) >= spared(m.took[k])-m.tick/2
+}
+
+// hadTurn tells whether a device's turn in the round of such an interval came since its last run. Everything is read as the
+// server starts, and what was read together stayed so: all of it at the same minute, and nothing in the four after. A turn
+// is a look at the schedule and always the same one of so many, so that a run comes sooner than an interval after one that
+// was out of turn, and an interval after the last otherwise. The full reads have others than the short ones.
+func (m *Manager) hadTurn(k runKey, full string, last time.Time, interval time.Duration, now time.Time) bool {
+	looks := int64((interval + m.tick/2) / m.tick)
+	if m.apart <= 0 || looks < 2 {
+		return false
+	}
+	// The looks are counted to the nearest one: none comes to the moment.
+	nth := func(at time.Time) int64 { return int64(math.Round(float64(at.Sub(m.first)) / float64(m.tick))) }
+	round := func(n int64) int64 { return int64(math.Floor(float64(n) / float64(looks))) }
+	turn := int64(Side{k.device, k.source + full}.Turn(time.Duration(looks)))
+	return round(nth(now)-turn) > round(nth(last)-turn)
 }
 
 // spared is the least time between two short reads of a device that took so long the last time: a read is a tenth of
@@ -532,26 +546,26 @@ func (m *Manager) fullDue(k runKey, outcome string, at *model.Millis, class stri
 			last = t
 		}
 	}
-	return last.IsZero() || now.Sub(last) >= interval
+	// What is waited for less than fullRetry is wanted soon, and has no turns.
+	return last.IsZero() || now.Sub(last) >= interval || interval >= fullRetry && m.hadTurn(k, "full", last, interval, now)
 }
 
 // wait is how long a run that comes round every so often waits after the look at the schedule that found it due: always
 // the same for a device, so that its reads stay as far apart as they are to be. The first one waits for nothing, and
-// neither does one that is due at every look.
+// neither does one that is due at every look and would not be done by the next.
 func (m *Manager) wait(k runKey, every time.Duration) time.Duration {
-	if m.apart <= 0 || m.started[k].IsZero() || every <= m.tick {
+	if m.apart <= 0 || every <= 0 || m.started[k].IsZero() || every <= m.tick && m.took[k] >= m.tick-m.apart {
 		return 0
 	}
 	return Side{k.device, k.source}.Turn(m.apart)
 }
 
 // launch starts a scheduled run in the background, one of those that come round every so often. With zero it is one out
-// of turn, which starts at once and after which the device finds its time again.
+// of turn, which starts at once.
 func (m *Manager) launch(ctx context.Context, id int64, source string, scope Scope, every time.Duration, now time.Time) {
 	k := runKey{id, source}
 	m.mu.Lock()
 	wait := m.wait(k, every)
-	m.paced[k] = every > 0 && !m.started[k].IsZero()
 	m.started[k] = now
 	if scope == Full {
 		m.startedFull[k] = now

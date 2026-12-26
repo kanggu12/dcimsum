@@ -123,24 +123,35 @@ func TestAStartingMachineIsAskedSooner(t *testing.T) {
 	}
 }
 
-// All are read as the server starts. From then on each has its own time in the round, and none waits longer than that.
+// All are read as the server starts. From then on each has its own turn in the round, and none waits longer than that; so
+// it stays after the full reads, which have turns as well.
 func TestReadsAreSpreadOverTheRound(t *testing.T) {
 	e := newEnv(t)
 	e.m.tick = time.Minute
-	// What Start has, but short enough to be waited for here.
-	e.m.apart = time.Millisecond
 	start := time.Now()
 	now := start
 	e.m.now = func() time.Time { return now }
-	const devices, minutes = 50, 40
+	// What Start has, but short enough to be waited for here.
+	e.m.apart, e.m.first = time.Millisecond, start
+	e.m.setting = func(key string, def int) int {
+		if key == SettingSSHInterval {
+			return 60
+		}
+		return def
+	}
+	const devices, minutes = 50, 200
 	c := e.cred("ops", "ssh_password", "ops", "none", vault.Secret{Secret: "pw"})
 	at := map[string][]int{}
+	full := make([]int, minutes)
 	var mu sync.Mutex
 	minute := 0
 	e.ssh.set(func(_ context.Context, to SSHTarget) (*Result, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		at[to.Name] = append(at[to.Name], minute)
+		if to.Scope == Full {
+			full[minute]++
+		}
 		return &Result{Facts: map[string]any{}, Missing: map[string]string{}}, nil
 	})
 	for i := range devices {
@@ -148,27 +159,71 @@ func TestReadsAreSpreadOverTheRound(t *testing.T) {
 		e.give(dev, "ssh", c)
 	}
 	for ; minute < minutes; minute++ {
-		now = start.Add(time.Duration(minute) * time.Minute)
+		// No look comes to the moment.
+		now = start.Add(time.Duration(minute)*time.Minute + time.Duration(minute%3-1)*20*time.Millisecond)
 		e.m.schedule(e.ctx)
 		e.m.wg.Wait()
 	}
 	per := make([]int, minutes)
-	for host, all := range at {
+	for name, all := range at {
 		for i, m := range all {
 			per[m]++
-			if i > 0 && m-all[i-1] > 5 || i > 1 && m-all[i-1] < 5 {
-				t.Errorf("%s was read in the minutes %v", host, all)
+			if i > 0 && m-all[i-1] > 5 {
+				t.Errorf("%s was read in the minutes %v", name, all)
 				break
 			}
 		}
 	}
-	if len(at) != devices || per[0] != devices {
-		t.Fatalf("%d devices read, %d of them at once", len(at), per[0])
+	if len(at) != devices || per[0] != devices || full[0] != devices {
+		t.Fatalf("%d devices read, %d of them at once and %d in full", len(at), per[0], full[0])
 	}
-	// Ten a minute if they were spread to the second.
-	for m, n := range per[6:] {
-		if n < 3 || n > 20 {
-			t.Fatalf("%d of %d were read in minute %d: %v", n, devices, m+6, per)
+	// Ten a minute if they were spread to the second, and one in full.
+	for m := 6; m < minutes; m++ {
+		if n := per[m]; n < 3 || n > 22 || full[m] > 6 {
+			t.Fatalf("%d of %d were read in minute %d, %d in full: %v", n, devices, m, full[m], per)
+		}
+	}
+	sum := 0
+	for _, n := range full[60:] {
+		sum += n
+	}
+	if want := devices * (minutes - 60) / 60; sum < want*9/10 || sum > want*12/10 {
+		t.Fatalf("%d full reads in %d minutes, want about %d", sum, minutes-60, want)
+	}
+}
+
+// Whatever was read together out of turn, as many machines that were turned on at once, is not from then on.
+func TestReadTogetherFindTheirTurns(t *testing.T) {
+	m := New(nil, nil, nil, nil, nil, nil, nil)
+	start := time.Now()
+	m.apart, m.first = 45*time.Second, start
+	const devices = 200
+	last := start.Add(17 * time.Minute)
+	for i := range int64(devices) {
+		m.started[runKey{i, SourceBMC}] = last
+	}
+	var per [5]int
+	for look := range 5 {
+		now := last.Add(time.Duration(look+1) * time.Minute)
+		for i := range int64(devices) {
+			k := runKey{i, SourceBMC}
+			if m.started[k] == last && m.due(k, nil, 5*time.Minute, now) {
+				m.started[k] = now
+				per[look]++
+			}
+		}
+	}
+	for _, n := range per {
+		if n < devices/10 || n > devices*3/10 {
+			t.Fatalf("read in the five minutes after: %v", per)
+		}
+	}
+	// One that is slow to answer is not asked sooner for it.
+	k := runKey{devices, SourceBMC}
+	m.started[k], m.took[k] = last, time.Minute
+	for look := range 9 {
+		if m.due(k, nil, 5*time.Minute, last.Add(time.Duration(look+1)*time.Minute)) {
+			t.Fatalf("a device that needs a minute to answer is due after %d", look+1)
 		}
 	}
 }
@@ -193,8 +248,12 @@ func TestRunsOfOneLookStartApart(t *testing.T) {
 			t.Fatalf("device %d waits %s", i, w)
 		}
 		seen[w/(5*time.Second)] = true
+		if w := m.wait(k, 0); w != 0 {
+			t.Fatalf("one out of turn waits %s", w)
+		}
+		m.took[k] = 20 * time.Second
 		if w := m.wait(k, m.tick); w != 0 {
-			t.Fatalf("one due at every look waits %s", w)
+			t.Fatalf("one due at every look that would not be done by the next waits %s", w)
 		}
 	}
 	if len(seen) != 9 {

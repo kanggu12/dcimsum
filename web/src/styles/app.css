@@ -522,13 +522,18 @@
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "tnum" 1;
     /* The room of the scroll bar is kept on a page that has none: going from one to the other, everything at the right
-       stood a bar's width elsewhere. */
+       stood a bar's width elsewhere. Kept so, it is a strip that nothing can be drawn in, and where the width of the bar
+       is known the page leaves it out by itself (--scroll). */
     scrollbar-gutter: stable;
   }
   /* The scroll bars are the app's own: a bar with corners as everything has them, no arrows and no track. */
   /* Not on a screen that is touched, where the bars lie over what is there and take no room: with these they took some. */
-  @media (pointer: fine) {
+  @media screen and (pointer: fine) {
     @supports selector(::-webkit-scrollbar) {
+      html {
+        --scroll: 12px;
+        scrollbar-gutter: auto;
+      }
       ::-webkit-scrollbar {
         width: 12px;
         height: 12px;
@@ -613,6 +618,10 @@
     min-height: 100dvh;
     font-size: 13px;
     line-height: 20px;
+  }
+  /* The glass of the bar goes on under the scroll bar's place (.bar::before), and is no width of the page. */
+  #root {
+    overflow-x: clip;
   }
   /* Korean wraps between words, as it is read: by default a browser breaks it between any two
      syllables, which splits a word across lines. A word longer than its line still breaks rather
@@ -735,6 +744,9 @@
   .shell {
     display: flex;
     flex-direction: column;
+    /* As wide on a page with a scroll bar as on one without. */
+    width: calc(100vw - var(--scroll, 0px));
+    max-width: 100%;
     min-height: 100dvh;
     padding-bottom: calc(var(--dock) + var(--foot));
   }
@@ -853,7 +865,8 @@
      itself it had nothing behind it to blur. */
   .bar::before {
     position: absolute;
-    inset: 0;
+    /* To the edge of the window where no scroll bar stands there. */
+    inset: 0 calc(-1 * var(--scroll, 0px)) 0 0;
     z-index: -1;
     content: "";
     background: var(--glass);

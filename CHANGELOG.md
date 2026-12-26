@@ -7,6 +7,10 @@ date when the release is tagged.
 
 ## [0.11.0] - 2026-12-26
 
+The pages show that the room is at work: machines light up as they are read, their lights blink by the load they have,
+figures and graphs go on by themselves. Every page has one scroll, the window's, and a foot. The menus, the scroll bars
+and the sheets were put right as well.
+
 ### Added
 
 - A device lights up where it is drawn the moment it is read: on the wall of racks of the overview, in its rack, on the
@@ -14,6 +18,8 @@ date when the release is tagged.
   the last minute.
 - What is critical and nobody has acknowledged breathes, on the overview, in the racks, on the plan and in the list of
   issues.
+- A foot on every page with the version, the license, the documentation, where to report a bug and the repository. The
+  account's menu ends in the same, with what is new in the version.
 - **Motion** in the account's menu: as the system asks for it, on, or off, for this browser.
 - `GET /monitoring/reads` says how many devices were read in the last minute, and the stream of events says of a device
   that it was read (`read`).
@@ -34,12 +40,18 @@ date when the release is tagged.
 - A list of issues, jobs, consoles, devices or racks makes room for a row that comes, closes up where one goes, and
   lights up a cell that changed.
 - How long ago something was goes on by itself.
+- A sheet gives way to the console that is opened from it, which has the keyboard at once.
+- The menus of the bar and of buttons stand clear of what opens them, and one is open at a time.
+- Scroll bars are drawn as the rest of the app is.
+- The mark of the demo says that it is one, how far its server is, and how to install dcimsum.
+- An issue is called 이슈 in Korean.
 - The edge of a pane is brighter near the pointer, and a line goes along with the row under it.
 
 ### Fixed
 
 - The tables of what a machine is made of fit a window of 1280 pixels: their words take a second line before the table is
   pushed sideways.
+- On Windows the line of tabs over a list had a small scroll bar of its own at its end.
 - A list that hangs from a field closes as the field goes under the bar, the head of a list or the foot of a sheet, where
   it hung from nothing.
 
