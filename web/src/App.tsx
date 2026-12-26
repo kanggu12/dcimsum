@@ -378,7 +378,8 @@ function Shell({ me }: { me: S["Me"] }) {
           </Broken>
         </div>
       </main>
-      {!onPlan && <Footer />}
+      {/* A plan has the whole of the window. */}
+      {!/^\/plan\/./.test(pathname) && <Footer />}
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
       {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path, onPlan) => (setSearch(false), nav(path, onPlan ? { state: { show: true } } : undefined))} />}
      </ConsolesProvider>

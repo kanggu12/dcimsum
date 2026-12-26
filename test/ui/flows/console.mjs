@@ -395,6 +395,25 @@ export default async function (t) {
     await drop(page);
   });
 
+  // Opened from a device's sheet over a list: the sheet gives way, and the keyboard is in the console.
+  await t.step("from the sheet of a device", async () => {
+    for (const c of await list()) await api.del(`/consoles/${c.id}`);
+    for (const [name, ctx] of [["a window", {}], ["a phone", { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }]]) {
+      const { page } = await t.open("admin", "/devices?q=cn010", { ctx });
+      const row = page.locator("main tbody tr", { hasText: "cn010" }).first();
+      await row.waitFor();
+      await row.click({ position: { x: 200, y: 8 } });
+      const sheet = page.locator("aside[role=dialog]");
+      if (!(await sheet.isVisible().catch(() => false))) await sheet.waitFor();
+      await sheet.getByRole("button", { name: "SSH console", exact: true }).click();
+      await t.check(`sheet: it gives way to the console, in ${name}`, (await says(page, "admin@cn010")) && (await waitFor(async () => (await sheet.count()) === 0, 1000)), `${await sheet.count()} open: ${await shown(page)}`);
+      await page.keyboard.type("hostname\n");
+      await t.check(`sheet: and what is typed goes there, in ${name}`, await says(page, /hostname\s+cn010/), await shown(page));
+      for (const c of await list()) await api.del(`/consoles/${c.id}`);
+      await page.context().close();
+    }
+  });
+
   await t.step("what is typed while it opens", async () => {
     for (const c of await list()) await api.del(`/consoles/${c.id}`);
     const { page } = await t.open("admin", `/devices/${id("cn008")}`);
