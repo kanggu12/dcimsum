@@ -59,7 +59,6 @@ The recorded answers some tests read are under licenses of their own, kept besid
 |:---|:---:|:---:|:---|
 | `@fontsource/jetbrains-mono` | 5.3.1 | OFL-1.1 | https://www.npmjs.com/package/@fontsource/jetbrains-mono |
 | `@novnc/novnc` | 1.7.0 | MPL-2.0 | https://www.npmjs.com/package/@novnc/novnc |
-| `@number-flow/react` | 0.6.2 | MIT | https://www.npmjs.com/package/@number-flow/react |
 | `@remix-run/route-pattern` | 0.22.1 | MIT | https://www.npmjs.com/package/@remix-run/route-pattern |
 | `@tanstack/query-core` | 5.108.8 | MIT | https://www.npmjs.com/package/@tanstack/query-core |
 | `@tanstack/react-query` | 5.108.8 | MIT | https://www.npmjs.com/package/@tanstack/react-query |
@@ -71,9 +70,7 @@ The recorded answers some tests read are under licenses of their own, kept besid
 | `cookie-es` | 3.1.1 | MIT | https://www.npmjs.com/package/cookie-es |
 | `d3-path` | 3.1.1 | ISC | https://www.npmjs.com/package/d3-path |
 | `d3-shape` | 3.2.1 | ISC | https://www.npmjs.com/package/d3-shape |
-| `esm-env` | 1.2.2 | MIT | https://www.npmjs.com/package/esm-env |
 | `lucide-react` | 1.94.0 | ISC | https://www.npmjs.com/package/lucide-react |
-| `number-flow` | 0.6.2 | MIT | https://www.npmjs.com/package/number-flow |
 | `openapi-fetch` | 0.17.0 | MIT | https://www.npmjs.com/package/openapi-fetch |
 | `openapi-typescript-helpers` | 0.1.0 | MIT | https://www.npmjs.com/package/openapi-typescript-helpers |
 | `pretendard` | 1.3.9 | OFL-1.1 | https://www.npmjs.com/package/pretendard |
@@ -4809,32 +4806,6 @@ Or alternatively the license texts may be found here:
     https://opensource.org/licenses/MIT
 ```
 
-### @number-flow/react 0.6.2
-
-```text
-MIT License
-
-Copyright (c) 2024 Maxwell Barvian
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### @remix-run/route-pattern 0.22.1
 
 ```text
@@ -5104,18 +5075,6 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### esm-env 1.2.2
-
-```text
-Copyright 2022 Benjamin McCann
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
 ### lucide-react 1.94.0
 
 ```text
@@ -5144,32 +5103,6 @@ airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circl
 The MIT License (MIT) (for the icons listed above)
 
 Copyright (c) 2013-present Cole Bemis
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### number-flow 0.6.2
-
-```text
-MIT License
-
-Copyright (c) 2024 Maxwell Barvian
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
