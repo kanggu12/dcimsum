@@ -8,7 +8,8 @@ import { Router, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
-import { ago, useT } from "../i18n";
+import { Ago } from "./Ago";
+import { useT } from "../i18n";
 import { awayOf } from "../lib/gateway";
 import { everywhere } from "../lib/where";
 import { ProblemLine } from "./Bits";
@@ -60,7 +61,7 @@ export function GatewayNote({ device: d, me }: { device: S["Device"]; me: S["Me"
         {away.map((g) => (
           <p key={g.id} className="flex items-start gap-2.5">
             <Router size={14} className="mt-[3px] flex-none text-bad" aria-hidden />
-            <span className="min-w-0">{g.lost_at ? t(`gateway.note.lost.${g.of}`, { name: g.name, at: ago(ctx, g.lost_at) }) : t(`gateway.note.never.${g.of}`, { name: g.name })}</span>
+            <span className="min-w-0">{g.lost_at ? <Ago at={g.lost_at} say={(at) => t(`gateway.note.lost.${g.of}`, { name: g.name, at })} /> : t(`gateway.note.never.${g.of}`, { name: g.name })}</span>
           </p>
         ))}
       </div>

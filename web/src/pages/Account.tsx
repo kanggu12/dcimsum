@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, Name, PageHead, ProblemLine } from "../components/Bits";
 import { CodeBlock } from "../components/Code";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -13,7 +14,7 @@ import { Combo, Field, PasswordField, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Once } from "../components/Once";
 import { Tabs } from "../components/Tabs";
-import { ago, formatTime, useT, type Locale } from "../i18n";
+import { formatTime, useT, type Locale } from "../i18n";
 import { keep } from "../lib/keep";
 import ApiDocs from "./account/ApiDocs";
 
@@ -264,7 +265,7 @@ function Tokens({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="mono hidden sm:table-cell">{k.prefix}</td>
                       <td className={off ? "" : "text-ink-2"}>{t(`role.${k.scope}`)}</td>
-                      <td className="hidden md:table-cell">{k.last_used_at ? ago(ctx, k.last_used_at) : <span className="text-ink-3">{t("access.never_used")}</span>}</td>
+                      <td className="hidden md:table-cell">{k.last_used_at ? <Ago at={k.last_used_at} /> : <span className="text-ink-3">{t("access.never_used")}</span>}</td>
                       <td className="hidden md:table-cell">{k.expires_at ? formatTime(ctx, k.expires_at) : <span className="text-ink-3">{t("account.no_end")}</span>}</td>
                       <td className="text-right">
                         {!k.revoked_at && (

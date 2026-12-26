@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
 import { can } from "../../components/Header";
@@ -13,7 +14,7 @@ import { useLimit } from "../../components/Limits";
 import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Two, Warm } from "../../components/Mini";
 import { NodeDot, NodeReason } from "../../components/NodeState";
 import { Tickets } from "../../components/Tickets";
-import { ago, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { faultLine, issuePath } from "../../lib/health";
 import { lastOf, type Values } from "../../lib/chart";
 import { kwText, withUnit } from "../../lib/facts";
@@ -139,7 +140,7 @@ function Nodes() {
             <span className={`ml-2 ${n.stale ? "text-ink-2" : n.state === "down" ? "text-bad" : n.state === "firing" ? "text-warn" : ""}`}>{t(`node.state.${n.state}`)}</span>
             <NodeReason node={n} className="ml-2 text-ink-2 max-sm:ml-0 max-sm:block" />
           </span>
-          <span className="flex-none text-ink-3">{n.stale ? <span className="text-warn">{t("detail.node.stale", { at: ago(ctx, n.answered_at) })}</span> : <Since at={n.since} />}</span>
+          <span className="flex-none text-ink-3">{n.stale ? <span className="text-warn"><Ago at={n.answered_at} say={(at) => t("detail.node.stale", { at })} /></span> : <Since at={n.since} />}</span>
         </li>
       ))}
     </ul>
@@ -444,7 +445,7 @@ export function Now() {
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
         <h2>{t("now.title")}</h2>
         <span className="flex flex-wrap gap-x-4 text-ink-3">
-          {ways.map((w) => seen[w] && <span key={w}>{t(`now.read.${w}`, { at: ago(ctx, seen[w]) })}</span>)}
+          {ways.map((w) => seen[w] && <span key={w}><Ago at={seen[w]} say={(at) => t(`now.read.${w}`, { at })} /></span>)}
           {silent && <span className="text-warn">{t("now.stale", { way: silent })}</span>}
           {off && (o.reading_stale || o.snmp_stale) && <span>{t("now.stale.off")}</span>}
         </span>

@@ -19,7 +19,9 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { formatTime, useT } from "../i18n";
 import { between, extent, piled, scale, smooth, tickText, timeTicks, zoneOffset, type Values } from "../lib/chart";
 import { heatStops, type Hue, type Warmth } from "../lib/hues";
+import { calm } from "../lib/motion";
 import { wallOf } from "../lib/quiet";
+import { useSlide } from "../lib/slide";
 
 // Line is one line of a graph, its points the steps of the graph's time.
 export type Line = {
@@ -389,6 +391,10 @@ export function Chart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [before, plotW, s, from, step, count, form, height]);
 
+  // It goes on as its next readings come.
+  const [plot, axis] = [useRef<SVGGElement>(null), useRef<SVGGElement>(null)];
+  useSlide({ from, step, count, slot, min: s.min, max: s.max, tall: plotH }, HEAD, plot, axis);
+
   const { sweep, handlers } = useSweep({ frame, slot, at, onAt, onSpan, onBack, onHere: setHere });
   const time = (ms: number) => formatTime(ctx, new Date(ms).toISOString());
   const paint = (tone: Line["tone"]) => paintOf(hue, form, tone);
@@ -414,6 +420,10 @@ export function Chart({
   const told = mark === null || !main ? null : whole ? (whole[whole.length - 1]!.high[mark] ?? null) : (main.avg[mark] ?? null);
   const lasts = (whole ? lines : main ? [main] : []).map((l) => l.last);
   const said = shown === null && lasts.every((v) => v != null) ? lasts.reduce<number>((a, v) => a + v!, 0) : told;
+
+  // The end of the line, for the ring that goes out from it when another reading has come. A time of another length is no
+  // reading that came.
+  const end = `${step}/${count} ${from + (newest ?? 0) * step} ${said}`;
 
   // Where the middle of the tab stands: at its value, but inside the plot.
   const tabAt = (py: number) => Math.max(HEAD + 5, Math.min(height - FOOT - 1, py));
@@ -462,9 +472,12 @@ export function Chart({
                 )}
               </g>
             ))}
-            <TimeAxis frame={frame} width={plotW} y={height - FOOT} at={shown} sweep={sweep} />
+            <g ref={axis}>
+              <TimeAxis frame={frame} width={plotW} y={height - FOOT} at={shown} sweep={sweep} />
+            </g>
             {bands?.map((b) => <rect key={b.from} x={b.from * slot} y={HEAD - 6} width={(b.to - b.from) * slot} height={plotH + 6} style={{ fill: "var(--warn-dot)" }} opacity={0.2} />)}
             <g mask={`url(#${id}-m)`}>
+             <g ref={plot}>
               <g className="in-wipe">
                 {"bars" in drawn &&
                   drawn.bars!.map(
@@ -508,6 +521,7 @@ export function Chart({
                     </g>
                   ))}
               </g>
+             </g>
             </g>
             {ghost.map((d, i) => (
               <path key={i} d={d} fill="none" stroke="var(--ink-3)" strokeWidth={1.5} strokeLinejoin="round" opacity={0.65} />
@@ -532,9 +546,9 @@ export function Chart({
             {shown !== null && <line x1={x(shown)} x2={x(shown)} y1={HEAD - 6} y2={height - FOOT} stroke="var(--ink-2)" strokeWidth={1} />}
             {mark !== null && told !== null && (
               <>
-                {form !== "columns" && <Head x={x(mark)} y={y(told)} colour={hue === "heat" && form === "line" ? "var(--ink)" : paint("main")} live={shown === null} />}
-                {form === "mirror" && side?.avg[mark] != null && <Head x={x(mark)} y={y(-side.avg[mark]!)} colour="var(--outof)" live={shown === null} />}
-                {form === "pair" && side?.avg[mark] != null && <Head x={x(mark)} y={y(side.avg[mark]!)} colour="var(--outof)" live={shown === null} />}
+                {form !== "columns" && <Head x={x(mark)} y={y(told)} colour={hue === "heat" && form === "line" ? "var(--ink)" : paint("main")} live={shown === null} end={end} />}
+                {form === "mirror" && side?.avg[mark] != null && <Head x={x(mark)} y={y(-side.avg[mark]!)} colour="var(--outof)" live={shown === null} end={end} />}
+                {form === "pair" && side?.avg[mark] != null && <Head x={x(mark)} y={y(side.avg[mark]!)} colour="var(--outof)" live={shown === null} end={end} />}
                 {form !== "mirror" && <Tab right={width} y={tabAt(y(told))} least={gutter - 4} text={format(said!, true)} colour={hue === "heat" ? "var(--ink)" : `var(--${hue}-hi)`} />}
               </>
             )}
@@ -632,13 +646,24 @@ function Later({ id, at, slot, width, height }: { id: string; at: number | null;
   );
 }
 
-// Head is the end of a line, where the newest reading is: a point with a ring that beats once in
-// a while, as the graph goes on by itself.
-function Head({ x, y, colour, live }: { x: number; y: number; colour: string; live: boolean }) {
+// Head is the end of a line, where the newest reading is. When the next one comes it goes there, and a ring goes out from
+// it once: end says which reading it is, after the time that is looked at.
+function Head({ x, y, colour, live, end }: { x: number; y: number; colour: string; live: boolean; end: string }) {
+  const [ring, point] = [useRef<SVGCircleElement>(null), useRef<SVGGElement>(null)];
+  const was = useRef({ end, x, y });
+  const at = (x: number, y: number) => `translate(${x}px, ${y}px)`;
+  useLayoutEffect(() => {
+    if (!live) return;
+    const old = was.current;
+    was.current = { end, x, y };
+    if (old.end === end || old.end.split(" ")[0] !== end.split(" ")[0] || calm() || document.hidden) return;
+    point.current?.animate([{ transform: at(old.x, old.y) }, { transform: at(x, y) }], { duration: 700, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    ring.current?.animate([{ transform: "scale(0.8)", opacity: 0.6 }, { transform: "scale(3.4)", opacity: 0 }], { duration: 1000, easing: "ease-out" });
+  }, [end, x, y, live]);
   return (
-    <g>
-      {live && <circle cx={x} cy={y} r={5} className="beat" style={{ fill: colour, transformOrigin: `${x}px ${y}px` }} />}
-      <circle cx={x} cy={y} r={4} style={{ fill: colour, stroke: "var(--panel)" }} strokeWidth={2} />
+    <g ref={point} style={{ transform: at(x, y) }}>
+      <circle ref={ring} r={5} opacity={0} style={{ fill: colour }} />
+      <circle r={4} style={{ fill: colour, stroke: "var(--panel)" }} strokeWidth={2} />
     </g>
   );
 }

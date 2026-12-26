@@ -9,6 +9,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
 import { LinksButton, PortCable } from "../components/CableLinks";
 import { FootBar } from "../components/FootBar";
@@ -17,7 +18,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
-import { ago, formatTime, useT } from "../i18n";
+import { formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
 import { pastEnd } from "../lib/route";
@@ -396,7 +397,7 @@ function Records({ me }: { me: S["Me"] }) {
                                   {x.observed}
                                 </td>
                                 <td className="!h-auto hidden pt-2 pb-[7px] align-top text-ink-3 md:table-cell" title={formatTime(ctx, x.since, "long")}>
-                                  {ago(ctx, x.since)}
+                                  <Ago at={x.since} />
                                 </td>
                                 {operator && <td className="!h-auto hidden pt-[5px] pb-1 text-right align-top sm:table-cell">{button || elsewhere}</td>}
                               </tr>

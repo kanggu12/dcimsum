@@ -4,13 +4,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { useProblemText } from "../../components/Bits";
 import { Copyable } from "../../components/Copyable";
 import { DevicePicker } from "../../components/DevicePicker";
 import { HealthDot } from "../../components/Health";
 import { Sheet, useToast } from "../../components/Layer";
 import { NodeWord } from "../../components/NodeState";
-import { ago, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { Since } from "../device/parts";
 
 export function NodeSheet({ node: n, operator, pick, onClose }: { node: S["ClusterNode"]; operator: boolean; pick?: boolean; onClose: () => void }) {
@@ -63,7 +64,7 @@ export function NodeSheet({ node: n, operator, pick, onClose }: { node: S["Clust
       subtitle={
         <span className="flex flex-wrap items-center gap-x-3">
           <NodeWord state={n.state} className={n.state === "down" ? "text-bad" : n.state === "firing" ? "text-warn" : ""} />
-          {n.stale && <span>{t("clusters.states_of", { at: ago(ctx, n.answered_at) })}</span>}
+          {n.stale && <span><Ago at={n.answered_at} say={(at) => t("clusters.states_of", { at })} /></span>}
         </span>
       }
       onClose={onClose}

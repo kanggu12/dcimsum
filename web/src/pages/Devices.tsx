@@ -8,6 +8,7 @@ import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, collectsNothing, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
@@ -28,7 +29,7 @@ import { ConfirmReach, GatewayMark, ReachMark } from "../components/Reach";
 import { TeamMark, teamQuery, usePlaceFilter, useTeams } from "../components/Teams";
 import { pressed, ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
-import { ago, useT } from "../i18n";
+import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { joinFilter, nodeStates, splitFilter } from "../lib/cluster";
 import { sayValue } from "../lib/custom";
@@ -950,8 +951,7 @@ function Read({ v, unit, at, className }: { v: number | null | undefined; unit: 
 }
 
 function TimeAgo({ iso }: { iso: string }) {
-  const ctx = useT();
-  return <>{ago(ctx, iso)}</>;
+  return <Ago at={iso} />;
 }
 
 // WayChip says which access path or gateway the devices of the list go by. There is no filter for it in the row: it

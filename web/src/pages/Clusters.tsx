@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../components/Bits";
 import { Combo, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
@@ -14,7 +15,7 @@ import { useToast } from "../components/Layer";
 import { Parts } from "../components/Mini";
 import { NodeDot, NodeReason, NodeWord } from "../components/NodeState";
 import { Sk, SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ago, useT } from "../i18n";
+import { useT } from "../i18n";
 import { nodePaint, nodeStates, type NodeState } from "../lib/cluster";
 import { pastEnd } from "../lib/route";
 import { ClusterForm } from "./clusters/ClusterForm";
@@ -166,10 +167,10 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
               <span className="dot dot-bad mt-1.5" />
               {why(c.error)}
             </p>
-            {c.answered_at && <p className="mt-0.5 pl-4 text-ink-3">{t("clusters.states_of", { at: ago(ctx, c.answered_at) })}</p>}
+            {c.answered_at && <p className="mt-0.5 pl-4 text-ink-3"><Ago at={c.answered_at} say={(at) => t("clusters.states_of", { at })} /></p>}
           </>
         ) : (
-          <p className="text-ink-3">{c.answered_at ? t("clusters.read_at", { at: ago(ctx, c.answered_at) }) : t("clusters.waiting")}</p>
+          <p className="text-ink-3">{c.answered_at ? <Ago at={c.answered_at} say={(at) => t("clusters.read_at", { at })} /> : t("clusters.waiting")}</p>
         )}
       </div>
       {/* Beside the two lines of the name on a narrow window: in their middle. */}

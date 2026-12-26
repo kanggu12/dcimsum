@@ -4,11 +4,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Send } from "lucide-react";
 import { useState } from "react";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
-import { ago, formatTime, useT } from "../../i18n";
+import { formatTime, useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
 import { ChannelForm, ChannelView, usePlaces } from "./ChannelForm";
 import { opensTickets, type Kind } from "./form";
@@ -100,7 +101,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                       </span>
                     ) : c.last_sent_at ? (
                       <span className="text-ink-2" title={formatTime(ctx, c.last_sent_at, "long")}>
-                        {ago(ctx, c.last_sent_at)}
+                        <Ago at={c.last_sent_at} />
                       </span>
                     ) : (
                       <span className="text-ink-3">{t("alerts.never")}</span>

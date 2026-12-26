@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
-import { ago, formatTime, useT } from "../i18n";
+import { Ago } from "./Ago";
+import { formatTime, useT } from "../i18n";
 import { behindHosts } from "../lib/bmc";
 import { withUnit } from "../lib/facts";
 import { bytes } from "../lib/format";
@@ -93,7 +94,7 @@ export function QuickLook({ device, me: anywhere, onClose, onOpen, more }: { dev
               <span className="flex flex-wrap items-baseline gap-x-3">
                 <span>{n.cluster}</span>
                 <NodeWord state={n.state} className={n.stale ? "opacity-60" : "text-ink-2"} />
-                {n.stale && <span className="text-ink-3">{t("detail.node.stale", { at: ago(ctx, n.answered_at) })}</span>}
+                {n.stale && <span className="text-ink-3"><Ago at={n.answered_at} say={(at) => t("detail.node.stale", { at })} /></span>}
               </span>
               <NodeReason node={n} className="block text-ink-3" />
             </li>

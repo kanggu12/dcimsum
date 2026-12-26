@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { ask } from "../api/ask";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, Name, PageHead, ProblemLine } from "../components/Bits";
 import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
@@ -15,7 +16,7 @@ import { Combo, Field, PasswordField, SearchField, Segmented, Toggle } from "../
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
 import { InTeams, Places, Where, inOf, placeName, placesOf, type PlaceIn } from "../components/Where";
-import { ago, useT } from "../i18n";
+import { useT } from "../i18n";
 import { useListQuery } from "../lib/listquery";
 import { useProviders } from "./users/ProviderForm";
 import { Providers } from "./users/Providers";
@@ -24,7 +25,6 @@ const roles = ["viewer", "operator", "admin"] as const;
 
 export default function Users({ me }: { me: S["Me"] }) {
   const { t } = useT();
-  const ctx = useT();
   const [editing, setEditing] = useState<S["User"] | "new" | null>(null);
   const onProviders = useLocation().pathname.startsWith("/users/providers");
   const [adding, setAdding] = useState(false);
@@ -105,7 +105,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                       <Seen user={u} />
                     </td>
                     <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
-                      {u.last_login_at ? ago(ctx, u.last_login_at) : <span className="text-ink-3">{t("users.never")}</span>}
+                      {u.last_login_at ? <Ago at={u.last_login_at} /> : <span className="text-ink-3">{t("users.never")}</span>}
                     </td>
                     <td className="hidden text-ink-2 md:table-cell">
                       {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("users.browser_language")}</span>}

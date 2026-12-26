@@ -3,11 +3,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { withDays } from "../../components/Code";
 import { Segmented, useDebounced } from "../../components/Fields";
 import { faultLine, ofIssue } from "../../lib/health";
 import { HealthDot } from "../../components/Health";
-import { ago, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import { bodyOf, isWhole, opensTickets, type Form } from "./form";
 
 const DAYS = 7;
@@ -57,7 +58,7 @@ export function Preview({ f, q }: { f: Form; q: ReturnType<typeof usePreview> })
                   <span className="min-w-0 flex-1 truncate" title={`${ofIssue(i)}, ${faultLine(t, locale, i)}`}>
                     <span className="font-medium">{ofIssue(i)}</span> <span className="text-ink-2">{faultLine(t, locale, i)}</span>
                   </span>
-                  <span className="flex-none text-ink-3">{ago(ctx, i.told_at)}</span>
+                  <span className="flex-none text-ink-3"><Ago at={i.told_at} /></span>
                 </span>
               </li>
             ))}

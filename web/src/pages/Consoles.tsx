@@ -6,12 +6,13 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { useConsoles } from "../components/console/Dock";
 import { kindIcon } from "../components/console/Pane";
 import { Confirm } from "../components/Layer";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ago, formatTime, useT } from "../i18n";
+import { formatTime, useT } from "../i18n";
 import type { Kind } from "../lib/console";
 
 // Open is one of either sort, as a row shows it.
@@ -78,7 +79,7 @@ export default function Consoles({ me }: { me: S["Me"] }) {
                         <td className="mono hidden xl:table-cell">{o.account}</td>
                         <td className="hidden text-ink-2 md:table-cell">{o.by}</td>
                         <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, o.at)}</td>
-                        <td className="hidden tabular-nums text-ink-2 lg:table-cell">{o.active ? ago(ctx, o.active) : ""}</td>
+                        <td className="hidden tabular-nums text-ink-2 lg:table-cell">{o.active ? <Ago at={o.active} /> : ""}</td>
                         <td className="num hidden tabular-nums md:table-cell">{o.watching}</td>
                         <td className={`hidden xl:table-cell ${o.waiting ? "text-warn" : "text-ink-2"}`}>{state(o)}</td>
                         <td>

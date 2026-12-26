@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
 import { ago, formatTime, useT } from "../../i18n";
@@ -82,7 +83,7 @@ export function CheckFinding({ device, alone }: { device: number; alone?: boolea
         {t(`check.device.${i.verdict}`, { rack: c.rack_name })}
         {how && <span className="text-ink-2">: {how}</span>}
         <span className="ml-2 text-ink-3" title={formatTime(ctx, c.ended_at, "long")}>
-          {ago(ctx, c.ended_at)}, {i.marked_by}
+          <Ago at={c.ended_at} />, {i.marked_by}
         </span>
       </span>
       <Link to="/drift/checks" className="btn btn-sm -my-0.5 flex-none">
@@ -138,7 +139,7 @@ export function CheckFact({ rack }: { rack: number }) {
   // does not count as the rack checked, and is not hidden either.
   const partial = c.partial && (
     <Link to={`/checks/${c.partial.check_id}`} className="hover:text-ink hover:underline" title={formatTime(ctx, c.partial.ended_at, "long")}>
-      {t("check.fact.partial", { when: ago(ctx, c.partial.ended_at), n: c.partial.unmarked })}
+      <Ago at={c.partial.ended_at} say={(when) => t("check.fact.partial", { when, n: c.partial.unmarked })} />
     </Link>
   );
   if (!c.ended_at && !c.overdue) return partial || null;
@@ -191,7 +192,7 @@ export function LastChecked({ c, slot }: { c?: S["RackChecked"]; slot?: boolean 
         {t("check.under_way")}
       </>,
     );
-  const when = c.ended_at ? ago(ctx, c.ended_at) : t("check.never");
+  const when = c.ended_at ? <Ago at={c.ended_at} /> : t("check.never");
   const title = c.ended_at ? `${formatTime(ctx, c.ended_at, "long")}, ${c.ended_by}` : undefined;
   const body = c.overdue ? (
     <>

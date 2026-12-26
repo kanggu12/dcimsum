@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { ask } from "../api/ask";
 import { api, call } from "../api/client";
-import { ago, useT } from "../i18n";
+import { Ago } from "./Ago";
+import { useT } from "../i18n";
 import { bytes } from "../lib/format";
 import { ErrorNote, ProblemLine } from "./Bits";
 import { useToast } from "./Layer";
@@ -148,7 +149,7 @@ export function Storage() {
               </tbody>
               <tfoot>
                 <tr className="border-t border-line">
-                  <td className="py-2.5 pr-4 text-ink-3">{d.at ? t("storage.at", { at: ago(ctx, d.at) }) : ""}</td>
+                  <td className="py-2.5 pr-4 text-ink-3">{d.at ? <Ago at={d.at} say={(at) => t("storage.at", { at })} /> : ""}</td>
                   <td className="py-2.5 text-right font-medium whitespace-nowrap">{bytes(d.kinds.reduce((a, k) => a + k.bytes, 0))}</td>
                   <td className="py-2.5 pl-4 text-right whitespace-nowrap">{d.per_day == null ? "" : growth(d.per_day)}</td>
                   <td className="max-sm:hidden" />

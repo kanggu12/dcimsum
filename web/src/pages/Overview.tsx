@@ -7,6 +7,7 @@ import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "r
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
+import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo, Segmented } from "../components/Fields";
 import { can } from "../components/Header";
@@ -21,7 +22,7 @@ import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { TimeBar, useRange } from "../components/TimeBar";
 import { useWall, Wall, WallKey } from "../components/Wall";
 import { Tickets } from "../components/Tickets";
-import { ago, formatNumber, useT } from "../i18n";
+import { formatNumber, useT } from "../i18n";
 import { nodePaint, nodeStates } from "../lib/cluster";
 import { evenly } from "../lib/even";
 import { kwText } from "../lib/facts";
@@ -568,7 +569,7 @@ function OpenIssues({ me, wide, failed, room }: { me: S["Me"]; wide: boolean; fa
                 )}
                 {/* At the pane's edge, under what its head has there: from the left each ended at a place of
                     its own. */}
-                <span className="text-right text-ink-3">{ago(ctx, i.opened_at)}</span>
+                <span className="text-right text-ink-3"><Ago at={i.opened_at} /></span>
               </div>
             </li>
           ))}

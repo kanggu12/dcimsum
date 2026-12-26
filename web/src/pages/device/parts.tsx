@@ -5,10 +5,11 @@ import { ChevronDown } from "lucide-react";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { Ago } from "../../components/Ago";
 import { withCode } from "../../components/Code";
 import { can } from "../../components/Header";
 import type { Album } from "../../components/photos/album";
-import { ago, formatTime, useT } from "../../i18n";
+import { formatTime, useT } from "../../i18n";
 import { hasWay, lastTry, systemWay, wayOf, ways, type Way } from "../../lib/ways";
 import { kindsFor } from "../access/Credentials";
 
@@ -252,7 +253,7 @@ export function Since({ at, className = "" }: { at: string | null | undefined; c
   if (!at) return null;
   return (
     <time dateTime={at} title={formatTime(ctx, at, "long")} className={className}>
-      {ago(ctx, at)}
+      <Ago at={at} />
     </time>
   );
 }
