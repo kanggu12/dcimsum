@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/drift"
 	"github.com/kanggu12/dcimsum/internal/facts"
+	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -579,8 +579,8 @@ func sanitize(v any) any {
 		}
 		return strings.ReplaceAll(strings.ToValidUTF8(t, "\uFFFD"), "\x00", "")
 	case float64:
-		// No JSON can hold these, and one of them would cost everything else the run read.
-		if math.IsNaN(t) || math.IsInf(t, 0) {
+		// No JSON can hold what is none, and one of them would cost everything else the run read.
+		if !metrics.Is(t) {
 			return nil
 		}
 		return t

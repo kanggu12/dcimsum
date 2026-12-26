@@ -54,7 +54,8 @@ func (g GraphTime) span() (model.Millis, model.Millis, error) {
 	if from >= to {
 		return 0, 0, fieldProblem("from", "invalid", "The start has to be before the end.")
 	}
-	if time.Duration(to-from)*time.Millisecond > maxGraphSpan {
+	// Not as a duration, which holds no more than 292 years: a longer one began anew at none.
+	if to-from > model.Millis(maxGraphSpan/time.Millisecond) {
 		return 0, 0, fieldProblem("from", "invalid", "A graph covers ten years at most.")
 	}
 	return from, to, nil

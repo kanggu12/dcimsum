@@ -134,6 +134,11 @@ func problem(status int, code, detail string) *Problem {
 	return &Problem{Status: status, Title: http.StatusText(status), Detail: detail, Code: code}
 }
 
+// internalProblem is a fault of dcimsum itself.
+func internalProblem() *Problem {
+	return problem(http.StatusInternalServerError, "internal", "Something went wrong inside dcimsum; the server log has the details.")
+}
+
 // NotInDemo answers what needs a file or a network, which the demo has not.
 func NotInDemo() *Problem {
 	return problem(http.StatusNotImplemented, "demo", "This is not in the demo, which runs in your browser and connects to nothing outside it.")
@@ -276,5 +281,5 @@ func (s *Server) fail(ctx context.Context, err error) error {
 		return problem(http.StatusServiceUnavailable, "stopping", "The request was cut short.")
 	}
 	s.log.ErrorContext(ctx, "request failed", "error", err)
-	return problem(http.StatusInternalServerError, "internal", "Something went wrong inside dcimsum; the server log has the details.")
+	return internalProblem()
 }

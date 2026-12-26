@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"fmt"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -47,7 +49,7 @@ func (k *kept[T]) get(ctx context.Context, key string, ttl time.Duration, fn fun
 		own, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		go func() {
 			defer cancel()
-			a.value, a.err = fn(own)
+			a.value, a.err = guarded(own, fn)
 			k.mu.Lock()
 			a.at = time.Now()
 			if a.err != nil {
@@ -66,6 +68,17 @@ func (k *kept[T]) get(ctx context.Context, key string, ttl time.Duration, fn fun
 		var none T
 		return none, ctx.Err()
 	}
+}
+
+// guarded is fn with a fault of the program as an error. What works out an answer is not in the request, whose fault would end
+// that alone: here one ended the server.
+func guarded[T any](ctx context.Context, fn func(context.Context) (T, error)) (v T, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("an answer stopped on an internal fault: %v\n%s", p, debug.Stack())
+		}
+	}()
+	return fn(ctx)
 }
 
 // forget has the next one who asks get a new answer, whatever is there or being worked out.

@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"net/netip"
 	"reflect"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +41,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/kvm"
+	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
@@ -237,7 +239,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	}
 	hc.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", schemaName)
 	api := humago.New(mux, hc)
-	api.UseMiddleware(s.requestMeta, s.lead, s.jsonBody, s.authorize, s.hold)
+	api.UseMiddleware(s.requestMeta, s.caught, s.lead, s.jsonBody, s.finite, s.authorize, s.hold)
 	s.api = api
 	s.registerSystem(api)
 	s.registerServers(api)
@@ -477,6 +479,39 @@ func (s *Server) jsonBody(ctx huma.Context, next func(huma.Context)) {
 		writeProblem(s.api, ctx, problem(http.StatusUnsupportedMediaType, "", "Send the body as JSON, with Content-Type: application/json."))
 		return
 	}
+	next(ctx)
+}
+
+// finite refuses NaN and the infinities where a number is asked for. A least and a most let them by, as each comparison with
+// them is false, and a graph of NaN hours took all the memory.
+func (s *Server) finite(ctx huma.Context, next func(huma.Context)) {
+	for _, p := range ctx.Operation().Parameters {
+		if p.In != "query" || p.Schema == nil || p.Schema.Type != huma.TypeNumber {
+			continue
+		}
+		// What is no number at all is refused by its own name.
+		if v, err := strconv.ParseFloat(ctx.Query(p.Name), 64); (err == nil || errors.Is(err, strconv.ErrRange)) && !metrics.Is(v) {
+			writeProblem(s.api, ctx, fieldProblem(p.Name, "invalid", "This is not a number that can be worked with."))
+			return
+		}
+	}
+	next(ctx)
+}
+
+// caught answers a request that ran into a fault of the program, where nothing was sent yet, and has the log say where that was:
+// the connection was cut, and the page said that the server cannot be reached.
+func (s *Server) caught(ctx huma.Context, next func(huma.Context)) {
+	defer func() {
+		p := recover()
+		if p == nil {
+			return
+		}
+		if p == http.ErrAbortHandler || ctx.Status() != 0 {
+			panic(p)
+		}
+		s.log.Error("a request stopped on an internal fault", "request", request(ctx.Context()).ID, "operation", ctx.Operation().OperationID, "panic", p, "stack", string(debug.Stack()))
+		writeProblem(s.api, ctx, internalProblem())
+	}()
 	next(ctx)
 }
 

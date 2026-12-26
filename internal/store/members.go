@@ -74,7 +74,9 @@ func (s *Store) now() string {
 	if s.kind == Postgres {
 		return "CAST(extract(epoch FROM clock_timestamp()) * 1000 AS INTEGER)"
 	}
-	return "CAST(unix_timestamp(now(3)) * 1000 AS INTEGER)"
+	// Not of now(), which is the local time: in the hour that comes twice as the summer time ends, all servers jumped by an
+	// hour, and another one took the lead from one that was at work.
+	return "timestampdiff(MICROSECOND, '1970-01-01', utc_timestamp(3)) DIV 1000"
 }
 
 // since is a time so long ago.
@@ -620,7 +622,7 @@ func (s *Store) noteSession(ctx context.Context, c driver.Conn) error {
 // askHere tells which server of MySQL a connection is to, and since when that runs: it numbers its
 // connections from the beginning each time it is started.
 func askHere(ctx context.Context, c driver.Conn) (string, error) {
-	at, err := askOne(ctx, c, "SELECT concat(@@hostname, ':', @@port, '@', unix_timestamp())")
+	at, err := askOne(ctx, c, "SELECT concat(@@hostname, ':', @@port, '@', timestampdiff(SECOND, '1970-01-01', utc_timestamp()))")
 	if err != nil {
 		return "", err
 	}

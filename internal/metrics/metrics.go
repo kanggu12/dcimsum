@@ -123,6 +123,14 @@ type Reading struct {
 	Value float64
 }
 
+// Most is the largest number that is taken for one, in readings and in facts alike. What stands for "no value" in some
+// firmware is the largest that its type holds: added up it is more than a float has, which no JSON can say, and one device
+// had the pages of everybody stay empty.
+const Most = 1e20
+
+// Is says whether a number is one: neither past Most nor none at all.
+func Is(v float64) bool { return math.Abs(v) <= Most }
+
 // maxReadings is the most numbers of one run that are kept: the traffic of a switch of a thousand
 // ports, at two a port.
 const maxReadings = 2000
@@ -131,7 +139,7 @@ const maxReadings = 2000
 func From(facts map[string]any) []Reading {
 	var out []Reading
 	add := func(metric, label string, v float64) {
-		if math.IsNaN(v) || math.IsInf(v, 0) || len(out) >= maxReadings {
+		if !Is(v) || len(out) >= maxReadings {
 			return
 		}
 		out = append(out, Reading{Series{metric, label}, v})
@@ -356,14 +364,17 @@ func Pack(v Values) []byte {
 	return b
 }
 
-// EachValue reads what Pack wrote. A row that was cut short gives what it has.
+// EachValue reads what Pack wrote. A row that was cut short gives what it has, and one of an older release may have a number
+// that is none.
 func EachValue(b []byte, f func(id uint64, v float32)) {
 	for len(b) > 0 {
 		id, n := binary.Uvarint(b)
 		if n <= 0 || len(b) < n+4 {
 			return
 		}
-		f(id, math.Float32frombits(binary.LittleEndian.Uint32(b[n:])))
+		if v := math.Float32frombits(binary.LittleEndian.Uint32(b[n:])); Is(float64(v)) {
+			f(id, v)
+		}
 		b = b[n+4:]
 	}
 }
@@ -427,7 +438,10 @@ func EachSpan(b []byte, f func(id uint64, s Span)) {
 			return
 		}
 		at := func(i int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(b[n+4*i:])) }
-		f(id, Span{uint32(count), at(0), at(1), at(2)})
+		// Their sum may be more than one of them.
+		if s := (Span{uint32(count), at(0), at(1), at(2)}); Is(float64(s.Min)) && Is(float64(s.Max)) && !math.IsNaN(float64(s.Sum)) && !math.IsInf(float64(s.Sum), 0) {
+			f(id, s)
+		}
 		b = b[n+12:]
 	}
 }
