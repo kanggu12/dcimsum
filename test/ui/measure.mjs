@@ -60,7 +60,8 @@
 // Drawings (svg, what carries data-drawing such as the rack elevation, pictures and progress
 // bars) are left out: their parts stand where the thing they show puts them.
 export function measure() {
-  const W = document.documentElement.clientWidth;
+  // Of the window as far as a page goes in it: what is kept for a scroll bar is no part of that, also where there is none.
+  const W = Math.min(document.documentElement.clientWidth, Math.round(document.documentElement.getBoundingClientRect().width));
   const H = window.innerHeight;
   const wideWindow = W >= 1024;
   const findings = [];
