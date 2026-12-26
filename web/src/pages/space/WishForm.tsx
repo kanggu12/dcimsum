@@ -51,7 +51,7 @@ export function WishForm({ asked: f, set, wish, devices, rooms }: { asked: Asked
   const manySites = new Set((rooms ?? []).map((r) => r.site_id)).size > 1;
   return (
     <form className="flex flex-col gap-6 p-4 sm:p-5" onSubmit={(e) => e.preventDefault()} aria-label={t("space.title")}>
-      <Part title={t(picked ? "space.what.devices" : "space.what")}>
+      <Part title={t(!picked ? "space.what" : devices?.some((d) => d.rack_id) ? "space.what.picked" : "space.what.devices")}>
         {picked ? (
           <div className="col-span-2">
             <ul className="flex flex-col gap-1">

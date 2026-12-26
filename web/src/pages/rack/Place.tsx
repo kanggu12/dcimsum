@@ -3,7 +3,7 @@
 // would stand is drawn over what is there, and what is in the way is red before anything is asked
 // of the server.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { MapPinned, Search } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ask } from "../../api/ask";
 import { ApiError, api, call, type S } from "../../api/client";
@@ -24,9 +24,12 @@ import { addressesFrom } from "../../lib/ip";
 import { kinds } from "../../lib/kinds";
 import { blockers, fitRack, inWay, othersIn, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
 import { isKept, type Fill, type Kept } from "../../lib/reserve";
+import { reasonsShown, whyText } from "../../lib/space";
 import { useSheetUnit } from "../../lib/unit";
 import { everywhere, mayAt, racksFor } from "../../lib/where";
 import { useUnsaved } from "../../components/Unsaved";
+import { Levels } from "../space/Levels";
+import { PickPlace } from "../space/PickPlace";
 import { rackKeys, type Move, type Place } from "./move";
 
 type Device = S["Device"];
@@ -99,6 +102,36 @@ function StartField({ value, onChange, max }: { value: number | null; onChange: 
   );
 }
 
+// PLACED is how many devices the server looks for a place for at once.
+const PLACED = 100;
+
+// After is what the rack has with the devices in it: its units, its power, its weight and the circuits it hangs on, or what of
+// that it has too little of. The units that are taken are said beside the drawing, and too much weight over this (RackLoad).
+function After({ devices, rack }: { devices: Device[]; rack: number }) {
+  const { t, locale } = useT();
+  const query = { device: devices.map((d) => d.id), rack, limit: 1 };
+  const q = useQuery({ queryKey: ["space", query], queryFn: () => call(api.GET("/space", { params: { query } })), placeholderData: (was) => (was?.racks[0]?.rack_id === rack || was?.refused[0]?.rack_id === rack ? was : undefined) });
+  const found = q.data?.racks[0];
+  const short = reasonsShown(q.data?.refused[0]?.reasons ?? []).filter((r) => !["no_units", "status", "weight"].includes(r.code));
+  if (found)
+    return (
+      <div data-after className="border-t border-line pt-4">
+        <Levels found={found} />
+      </div>
+    );
+  if (short.length === 0) return null;
+  return (
+    <ul data-after className="flex flex-col gap-1.5" role="status">
+      {short.map((r, i) => (
+        <li key={i} className="flex items-start gap-2.5">
+          <span className="dot dot-warn mt-1.5" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{whyText(t, locale, r)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // reaches is whether any of them would stand above the rack's top.
 const reaches = (placed: Mount[], height: number) => placed.some((d) => d.position_u != null && d.height_u > 0 && d.position_u + d.height_u - 1 > height);
 
@@ -118,6 +151,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const [finding, setFinding] = useState(false);
   const rack = racks.data?.items.find((r) => r.id === to);
   const there = useRackDevices(to);
   const mates = useRackDevices(from?.id ?? null).data?.items;
@@ -199,6 +233,14 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
                 />
               )}
             </Field>
+            {/* The racks that take them, the best first: a list of names said nothing of which has the power for them. */}
+            {inUnits && devices.length <= PLACED && (racks.data?.items.length ?? 0) > 1 && (
+              <div className="-mt-1.5">
+                <button type="button" className="btn btn-sm" onClick={() => setFinding(true)}>
+                  <MapPinned size={14} /> {t("rack.place.find")}
+                </button>
+              </div>
+            )}
             {rack && inUnits && (
               <div className="grid grid-cols-2 gap-4">
                 <StartField value={at} onChange={setStart} max={rack.height_u} />
@@ -207,6 +249,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
             )}
             {rack && there.data && <Why names={bad} reserved={reserved} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
             {rack && there.data && rack.id !== from?.id && <RackLoad rack={rack} devices={[...stays, ...devices]} />}
+            {rack && rack.id !== from?.id && inUnits && devices.length <= PLACED && <After devices={devices} rack={rack.id} />}
             <DeviceNames devices={devices} placed={placed} />
           </>
         }
@@ -226,6 +269,22 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
           ) : null
         }
       />
+      {finding && (
+        <PickPlace
+          moving={devices.map((d) => d.id)}
+          not={from?.id}
+          onPick={(p) => {
+            setOut(false);
+            setTo(p.rack_id);
+            // Several go as they stand to each other, which their own first place has.
+            setStart(devices.length === 1 ? p.position_u : undefined);
+            setBay(devices.length === 1 ? p.bay : null);
+            setForce(false);
+            setFinding(false);
+          }}
+          onClose={() => setFinding(false)}
+        />
+      )}
     </Sheet>
   );
 }

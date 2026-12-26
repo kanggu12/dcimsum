@@ -1,5 +1,6 @@
-// The racks that have a place for one device, the best first, to choose one from: opened from the place
-// in the device's form, which goes on with the rack and the unit that were chosen.
+// The racks that have a place for one device, or for several on record together, the best first, to choose one from: opened
+// from the place in the device's form and from the sheet that moves devices, which go on with the rack and the unit that were
+// chosen.
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { api, call, type S } from "../../api/client";
@@ -12,24 +13,32 @@ import { tightText } from "../../lib/space";
 
 export type Place = { rack_id: number; position_u: number; bay: number };
 
-export function PickPlace({ device: d, onPick, onClose }: { device: S["DeviceInput"]; onPick: (p: Place) => void; onClose: () => void }) {
+// OFFERED is how many racks it offers.
+const OFFERED = 8;
+
+// moving are devices on record, which are asked about as they are; not is the rack that they are in, which is no place to go.
+export function PickPlace({ device: d, moving, not, onPick, onClose }: { device?: S["DeviceInput"]; moving?: number[]; not?: number; onPick: (p: Place) => void; onClose: () => void }) {
   const { t } = useT();
-  const query = {
-    count: 1,
-    height_u: d.height_u || 1,
-    weight_kg: d.weight_kg || undefined,
-    model: d.recorded_model || undefined,
-    manufacturer: (d.recorded_model && d.recorded_manufacturer) || undefined,
-    bays: d.bays,
-    face: d.face,
-    shallow: d.full_depth === false || undefined,
-    cool: true,
-    limit: 8,
-  };
+  const query = moving
+    ? { device: moving, cool: true, limit: OFFERED + 1 }
+    : {
+        count: 1,
+        height_u: d!.height_u || 1,
+        weight_kg: d!.weight_kg || undefined,
+        model: d!.recorded_model || undefined,
+        manufacturer: (d!.recorded_model && d!.recorded_manufacturer) || undefined,
+        bays: d!.bays,
+        face: d!.face,
+        shallow: d!.full_depth === false || undefined,
+        cool: true,
+        limit: OFFERED,
+      };
   const q = useQuery({ queryKey: ["space", query], queryFn: () => call(api.GET("/space", { params: { query } })) });
+  const racks = q.data?.racks.filter((r) => r.rack_id !== not).slice(0, OFFERED);
+  const many = (moving?.length ?? 1) > 1;
   return (
     <Dialog
-      title={t("space.pick.title")}
+      title={t(many ? "space.pick.title.n" : "space.pick.title", { n: moving?.length ?? 1 })}
       onClose={onClose}
       width={520}
       actions={
@@ -40,17 +49,17 @@ export function PickPlace({ device: d, onPick, onClose }: { device: S["DeviceInp
     >
       {q.error && !q.data ? (
         <ErrorNote error={q.error} retry={() => q.refetch()} />
-      ) : q.data && q.data.racks.length === 0 ? (
-        <p>{t("space.pick.none")}</p>
+      ) : racks && racks.length === 0 ? (
+        <p>{t(many ? "space.pick.none.n" : "space.pick.none")}</p>
       ) : (
         <ul>
-          {!q.data &&
+          {!racks &&
             [0, 1, 2, 3].map((i) => (
               <li key={i} className="flex h-9 items-center border-b border-line last:border-b-0">
                 <SkText w={280} />
               </li>
             ))}
-          {q.data?.racks.map((r) => (
+          {racks?.map((r) => (
             <li key={r.rack_id} className="border-b border-line last:border-b-0">
               {/* The whole line chooses it. */}
               <button type="button" className="group flex min-h-9 w-full items-center gap-3 py-1.5 text-left" onClick={() => onPick({ rack_id: r.rack_id, position_u: r.places[0]!.position_u, bay: r.places[0]!.bay })}>

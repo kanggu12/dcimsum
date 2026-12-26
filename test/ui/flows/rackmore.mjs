@@ -193,6 +193,28 @@ export default async function (t) {
     await t.check("rackmore: the arrows lead to the rack beside it", await waitFor(() => page.url().endsWith(`/racks/${moves.id}`)), page.url());
   });
 
+  // The sheet that moves a device says what the rack has with it, and finds the racks that take it.
+  await t.step("what a rack has with a device in it", async () => {
+    const heavy = await api.post("/devices", device("draws-much", { rack_id: rack.id, position_u: 40, height_u: 1, weight_kg: 40 }));
+    const was = await api.get(`/racks/${adds.id}`);
+    await api.put(`/racks/${adds.id}`, { room_id: was.room_id, name: was.name, x_mm: was.x_mm, y_mm: was.y_mm, width_mm: was.width_mm, depth_mm: was.depth_mm, height_u: was.height_u, status: was.status, max_weight_kg: 500 }, was.version);
+    const { page } = await t.open("admin", `/devices/${heavy.id}`);
+    page.setDefaultTimeout(8000);
+    await page.locator("main").getByRole("button", { name: "Move", exact: true }).click();
+    await sheet(page).getByRole("button", { name: "Find a rack that takes them" }).click();
+    const list = dialog(page);
+    const row = list.getByRole("button", { name: new RegExp("RK3") });
+    await row.waitFor();
+    await t.check("rackmore: the rack that it is in is no rack to go to", (await list.getByRole("button", { name: /^RK1/ }).count()) === 0, (await list.innerText()).replace(/\n+/g, " | "));
+    await row.click();
+    const after = sheet(page).locator("[data-after]");
+    const there = await waitFor(() => after.isVisible());
+    const text = there ? (await after.innerText()).replace(/\n+/g, " ") : "";
+    await t.check("rackmore: the sheet says the units and the weight of the rack with it", /\d+ \/ \d+ U/.test(text) && /40.* \/ 500 kg/.test(text), text || "nothing");
+    await sheet(page).getByRole("button", { name: "Move", exact: true }).click();
+    await t.check("rackmore: it goes to the rack that was found", await waitFor(async () => (await get(heavy)).rack_id === adds.id), String((await get(heavy)).rack_id));
+  });
+
   await t.step("more outside than are listed", async () => {
     await api.post("/devices/batch", { items: Array.from({ length: 205 }, (_, i) => ({ name: `spare-${String(i + 1).padStart(3, "0")}`, kind: "server" })) });
     const page = await openRack(rack);
