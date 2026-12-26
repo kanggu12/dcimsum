@@ -726,6 +726,8 @@ func (s *Server) registerBulk(api huma.API) {
 				if err != nil {
 					return err
 				}
+				// Looked at again together, once all of them are changed.
+				ctx, recheck := s.store.GatherRechecks(ctx)
 				for i, it := range items {
 					if was[i].Version != it.Version {
 						conflicts = append(conflicts, LayoutConflict{Entity: "device", ID: it.ID, Current: &was[i]})
@@ -743,6 +745,9 @@ func (s *Server) registerBulk(api huma.API) {
 					p := problem(http.StatusConflict, "version_conflict", "Someone else changed some of these devices in the meantime. Nothing was saved.")
 					p.Current = conflicts
 					return p
+				}
+				if err := recheck(tx); err != nil {
+					return err
 				}
 				is, err := s.store.GetDevices(ctx, store.Seen(tx), ids)
 				if err != nil {

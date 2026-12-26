@@ -59,22 +59,27 @@ func limitsOf(ctx context.Context, q querier, deviceID int64) (health.Limits, er
 	if err != nil {
 		return l, err
 	}
-	into := limitFields(&l)
 	for rows.Next() {
 		var v string
 		if err := rows.Scan(&v); err != nil {
 			rows.Close()
 			return l, err
 		}
-		own := map[string]float64{}
-		_ = json.Unmarshal([]byte(v), &own)
-		for k, n := range own {
-			if p := into[k]; p != nil {
-				*p = n
-			}
-		}
+		putLimits(&l, v)
 	}
 	return l, closeRows(rows)
+}
+
+// putLimits puts those of a room or a device, as they are stored, over the ones there are.
+func putLimits(l *health.Limits, stored string) {
+	own := map[string]float64{}
+	_ = json.Unmarshal([]byte(stored), &own)
+	into := limitFields(l)
+	for k, n := range own {
+		if p := into[k]; p != nil {
+			*p = n
+		}
+	}
 }
 
 // ListPlaceLimits are the rooms and devices with limits of their own, the rooms first; with a device, only

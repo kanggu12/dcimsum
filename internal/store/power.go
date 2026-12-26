@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -182,14 +183,16 @@ func notePower(ctx context.Context, tx *sql.Tx, runID, deviceID int64, obs *Obse
 // whether it is starting because of one, and whether its BMC is.
 func powerOrders(ctx context.Context, q querier, deviceID int64) (off, starting, bmc bool, err error) {
 	since := asOf(ctx) - startGrace
-	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM device_now WHERE device_id = ? AND turned_off_at IS NOT NULL),
-		EXISTS (SELECT 1 FROM power_actions WHERE device_id = ? AND action IN ('on', 'restart', 'force_restart')
-			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?)),
-		EXISTS (SELECT 1 FROM power_actions WHERE device_id = ? AND action = 'bmc_restart'
-			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?))`,
-		deviceID, deviceID, since, deviceID, since).Scan(&off, &starting, &bmc)
+	err = q.QueryRowContext(ctx, "SELECT "+strings.ReplaceAll(powerOrdered, "{id}", strconv.FormatInt(deviceID, 10)), since, since).Scan(&off, &starting, &bmc)
 	return off, starting, bmc, err
 }
+
+// powerOrdered is the SQL for what powerOrders tells of the device {id}.
+const powerOrdered = `EXISTS (SELECT 1 FROM device_now WHERE device_id = {id} AND turned_off_at IS NOT NULL),
+		EXISTS (SELECT 1 FROM power_actions WHERE device_id = {id} AND action IN ('on', 'restart', 'force_restart')
+			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?)),
+		EXISTS (SELECT 1 FROM power_actions WHERE device_id = {id} AND action = 'bmc_restart'
+			AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?))`
 
 // Starting are the devices that are starting because of an order from here, as powerOrders has it.
 func (s *Store) Starting(ctx context.Context) (map[int64]bool, error) {

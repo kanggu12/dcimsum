@@ -30,6 +30,20 @@ func recheck(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		later[deviceID] = true
 		return nil
 	}
+	return recheckNow(ctx, tx, deviceID)
+}
+
+// recheckFaults is recheck for a change after which the record and what was seen agree and disagree as before: of a device of
+// many that are looked at later, only what is wrong with it.
+func recheckFaults(ctx context.Context, tx *sql.Tx, deviceID int64) error {
+	if later := gatheredOf(ctx); later != nil && rearrangingOf(ctx) == nil {
+		later[deviceID] = later[deviceID]
+		return nil
+	}
+	return recheck(ctx, tx, deviceID)
+}
+
+func recheckNow(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if err := RecomputeDrift(ctx, tx, deviceID); err != nil {
 		return err
 	}
@@ -38,7 +52,8 @@ func recheck(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 
 type gatheredKey struct{}
 
-// gatheredOf is nil in a write whose devices are looked at again as each is changed.
+// gatheredOf is nil in a write whose devices are looked at again as each is changed. With each device is whether its record
+// is to be held against what was seen as well, and not only its faults to be found.
 func gatheredOf(ctx context.Context) map[int64]bool {
 	later, _ := ctx.Value(gatheredKey{}).(map[int64]bool)
 	return later
@@ -51,9 +66,17 @@ func gatheredOf(ctx context.Context) map[int64]bool {
 func (s *Store) GatherRechecks(ctx context.Context) (gathering context.Context, recheckAll func(tx *sql.Tx) error) {
 	later := map[int64]bool{}
 	return context.WithValue(ctx, gatheredKey{}, later), func(tx *sql.Tx) error {
-		ids := slices.Sorted(maps.Keys(later))
+		all := maps.Clone(later)
 		clear(later)
-		return recomputeFor(ctx, tx, ids...)
+		ids := slices.Sorted(maps.Keys(all))
+		for _, id := range ids {
+			if all[id] {
+				if err := RecomputeDrift(ctx, tx, id); err != nil {
+					return err
+				}
+			}
+		}
+		return recomputeIssuesOf(ctx, tx, ids)
 	}
 }
 
@@ -84,21 +107,21 @@ func (s *Store) RecheckIssues(ctx context.Context) ([]int64, error) {
 // gives those whose faults changed.
 func (s *Store) recheckDevices(ctx context.Context, devs []int64) ([]int64, error) {
 	var changed []int64
-	for part := range slices.Chunk(devs, 200) {
+	for part := range slices.Chunk(devs, inOneGo) {
 		err := s.Write(ctx, func(tx *sql.Tx) error {
+			before, err := openOf(ctx, tx, part)
+			if err != nil {
+				return err
+			}
+			if err := recomputeIssuesOf(ctx, tx, part); err != nil {
+				return err
+			}
+			after, err := openOf(ctx, tx, part)
+			if err != nil {
+				return err
+			}
 			for _, id := range part {
-				const state = "SELECT ifnull(group_concat(id || level, ',' ORDER BY id), '') FROM issues WHERE device_id = ? AND closed_at IS NULL"
-				var before, after string
-				if err := tx.QueryRowContext(ctx, state, id).Scan(&before); err != nil {
-					return err
-				}
-				if err := recomputeIssues(ctx, tx, id); err != nil {
-					return err
-				}
-				if err := tx.QueryRowContext(ctx, state, id).Scan(&after); err != nil {
-					return err
-				}
-				if before != after {
+				if before[id] != after[id] {
 					changed = append(changed, id)
 				}
 			}
@@ -109,6 +132,25 @@ func (s *Store) recheckDevices(ctx context.Context, devs []int64) ([]int64, erro
 		}
 	}
 	return changed, nil
+}
+
+// openOf is which faults each of some devices has, and how bad each is, as a word that is another one when that changes.
+func openOf(ctx context.Context, tx *sql.Tx, devs []int64) (map[int64]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT device_id, group_concat(id || level, ',' ORDER BY id) FROM issues WHERE device_id IN ("+inList(slices.Clone(devs))+") AND closed_at IS NULL GROUP BY device_id")
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var open string
+		if err := rows.Scan(&id, &open); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[id] = open
+	}
+	return out, closeRows(rows)
 }
 
 // BMCHealthChanged are the times at which what the BMCs say of the whole machine last changed, by
@@ -159,6 +201,22 @@ func (o *openIssue) same(i *health.Issue) bool {
 // recomputeIssues finds a device's faults again, opens the new ones and closes those that are
 // gone.
 func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
+	f, err := faultsOf(ctx, tx, deviceID)
+	if f == nil || err != nil {
+		return err
+	}
+	return saveIssues(ctx, tx, place{device: deviceID}, f.open, health.Check(f.in), asOf(ctx))
+}
+
+// faults is what the faults of a device are found from, and those that are open.
+type faults struct {
+	in   health.Input
+	open map[string]openIssue
+}
+
+// faultsOf reads that of one device, and gives nil for one that is not there. A run of a device ends with it; that of many
+// devices is read by faultsOfMany, which has to read the same.
+func faultsOf(ctx context.Context, tx *sql.Tx, deviceID int64) (*faults, error) {
 	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]string{}, Silent: map[string]bool{}, Now: asOf(ctx).Time()}
 	var host, bmcAddr, snmpAddr sql.NullString
 	var bmcProto string
@@ -166,20 +224,20 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	err := tx.QueryRowContext(ctx, "SELECT status, collect_enabled, host_ip, bmc_address, bmc_protocol, snmp_enabled, snmp_address FROM devices WHERE id = ?", deviceID).
 		Scan(&in.Status, &in.Collected, &host, &bmcAddr, &bmcProto, &snmp, &snmpAddr)
 	if err == sql.ErrNoRows {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if in.Limits, err = limitsOf(ctx, tx, deviceID); err != nil {
-		return err
+		return nil, err
 	}
 	if in.TurnedOff, in.Starting, in.BMCRestarting, err = powerOrders(ctx, tx, deviceID); err != nil {
-		return err
+		return nil, err
 	}
 	// Its warranty and the support of its model, against the installation's day (life.go).
 	if in.Life, err = lifeOf(ctx, tx, deviceID); err != nil {
-		return err
+		return nil, err
 	}
 	args := []any{deviceID}
 	for _, k := range health.Facts {
@@ -187,24 +245,24 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND key IN ("+marks(len(health.Facts))+")", args...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for rows.Next() {
 		var k, v string
 		if err := rows.Scan(&k, &v); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		in.Facts[k] = json.RawMessage(v)
 	}
 	if err := closeRows(rows); err != nil {
-		return err
+		return nil, err
 	}
 	// The last run by each way the device still has: the failure of a way that was taken away
 	// says nothing any more. One that could not read the secret from its store, or whose way begins at a
 	// gateway that is away, never reached the device, and says nothing of it either. The run before it tells whether a way is silent twice in a row.
 	last := func(way, code string) (*health.Run, error) {
-		rows, err := tx.QueryContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL AND error_class NOT IN ('secret_store', 'gateway_offline') ORDER BY id DESC LIMIT 2", deviceID)
+		rows, err := tx.QueryContext(ctx, "SELECT outcome, error_class FROM runs WHERE "+heardOf(way)+" ORDER BY id DESC LIMIT 2", deviceID)
 		if err != nil {
 			return nil, err
 		}
@@ -225,18 +283,14 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	if host.String != "" {
 		if in.SSH, err = last("ssh", health.NoSSH); err != nil {
-			return err
+			return nil, err
 		}
 		// A device that is read over SNMP alone is not collected from over SSH any more, and a run from
 		// before says nothing of how it is now.
 		if snmp && in.SSH != nil && in.SSH.Outcome == "failed" {
-			d, err := (*Store)(nil).GetDevice(ctx, tx, deviceID)
+			only, err := onlySNMP(ctx, tx, deviceID)
 			if err != nil {
-				return err
-			}
-			only, err := OnlySNMP(ctx, tx, d)
-			if err != nil {
-				return err
+				return nil, err
 			}
 			if only {
 				in.SSH = nil
@@ -245,45 +299,45 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	if bmcAddr.String != "" && bmcProto != "none" {
 		if in.BMC, err = last("bmc", health.NoBMC); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if snmp && (host.String != "" || snmpAddr.String != "") {
 		if in.SNMP, err = last("snmp", health.NoSNMP); err != nil {
-			return err
+			return nil, err
 		}
 		// Whether it ever answered tells a device that is down from one that SNMP was never set
 		// up on: both are only silent.
 		err := tx.QueryRowContext(ctx, "SELECT snmp_seen_at IS NOT NULL FROM device_now WHERE device_id = ?", deviceID).Scan(&in.SNMPAnswered)
 		if err != nil && err != sql.ErrNoRows {
-			return err
+			return nil, err
 		}
 	}
 	rows, err = tx.QueryContext(ctx, "SELECT port FROM cable_ends WHERE device_id = ?", deviceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		in.Wired = append(in.Wired, p)
 	}
 	if err := closeRows(rows); err != nil {
-		return err
+		return nil, err
 	}
 	// Only of the clusters whose word is an issue.
 	nodes, err := deviceNodes(ctx, tx, "n.device_id = ? AND c.issues = 1", deviceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	in.Nodes = nodes[deviceID]
 	if in.Log, err = hardwareLog(ctx, tx, deviceID); err != nil {
-		return err
+		return nil, err
 	}
-	open := map[string]openIssue{}
+	f := &faults{in, map[string]openIssue{}}
 	// The faults of the chain of power are found from all of it at once (RecheckPower), and a disk that will
 	// be full from a week of readings (RecheckFilling): they stay as they are here.
 	args = []any{deviceID}
@@ -291,34 +345,54 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		args = append(args, c)
 	}
 	var gpusGone model.Millis
-	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, limit_value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ApartCodes))+")", args...)
+	rows, err = tx.QueryContext(ctx, "SELECT "+openColumns+" FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ApartCodes))+")", args...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for rows.Next() {
-		var o openIssue
-		var i health.Issue
-		var opened model.Millis
-		if err := rows.Scan(&o.id, &i.Code, &i.Subject, &o.level, &o.value, &o.limit, &o.unit, &o.detail, &opened, &o.acked); err != nil {
+		o, i, opened, err := scanOpen(rows)
+		if err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
-		open[i.Key()] = o
-		in.Open[i.Key()] = o.level
+		f.put(o, i)
 		if i.Code == health.GPULost {
 			gpusGone = opened
 		}
 	}
 	if err := closeRows(rows); err != nil {
-		return err
+		return nil, err
 	}
 	if gpusGone > 0 {
-		// Another run over SSH that read something since the one that found them gone.
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) > 0 FROM runs WHERE device_id = ? AND "+runsOf("ssh")+" AND outcome IN ('ok', 'partial') AND finished_at > ?", deviceID, gpusGone).Scan(&in.GPUsGone); err != nil {
-			return err
+		if f.in.GPUsGone, err = readSince(ctx, tx, deviceID, gpusGone); err != nil {
+			return nil, err
 		}
 	}
-	return saveIssues(ctx, tx, place{device: deviceID}, open, health.Check(in), asOf(ctx))
+	return f, nil
+}
+
+// heardOf is the SQL for the runs by a way, of the device ?, that say something of it.
+func heardOf(way string) string {
+	return "device_id = ? AND " + runsOf(way) + " AND finished_at IS NOT NULL AND error_class NOT IN ('secret_store', 'gateway_offline')"
+}
+
+// openColumns are those of an open issue, in the order that scanOpen reads them, after what comes before them in the row.
+const openColumns = "id, code, subject, level, value, limit_value, unit, detail, opened_at, acked_at IS NOT NULL"
+
+func scanOpen(rows *sql.Rows, first ...any) (o openIssue, i health.Issue, opened model.Millis, err error) {
+	err = rows.Scan(append(first, &o.id, &i.Code, &i.Subject, &o.level, &o.value, &o.limit, &o.unit, &o.detail, &opened, &o.acked)...)
+	return o, i, opened, err
+}
+
+func (f *faults) put(o openIssue, i health.Issue) {
+	f.open[i.Key()] = o
+	f.in.Open[i.Key()] = o.level
+}
+
+// readSince is whether another run over SSH read something of a device since a time.
+func readSince(ctx context.Context, tx *sql.Tx, deviceID int64, since model.Millis) (yes bool, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT count(*) > 0 FROM runs WHERE device_id = ? AND "+runsOf("ssh")+" AND outcome IN ('ok', 'partial') AND finished_at > ?", deviceID, since).Scan(&yes)
+	return yes, err
 }
 
 // place is what an issue is of: one of the three, or with none of them the installation.

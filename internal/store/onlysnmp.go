@@ -52,6 +52,15 @@ func OnlySNMP(ctx context.Context, q querier, d *model.Device) (bool, error) {
 	return !read, nil
 }
 
+// onlySNMP is OnlySNMP for a device by its id.
+func onlySNMP(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
+	d, err := (*Store)(nil).GetDevice(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
+	return OnlySNMP(ctx, tx, d)
+}
+
 // ruleNames is whether the rule that gives a device its credential for SSH names it and no other, which is how the pages give
 // one device a credential. The rules come in their order.
 func ruleNames(rules []model.CredentialRule, d *model.Device) bool {

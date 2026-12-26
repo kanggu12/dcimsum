@@ -108,28 +108,38 @@ func checkLife(l *model.DeviceLife) error {
 // lifeOf is what the health rules need of a device's life: the end of its warranty, its model and
 // the end of the model's support, and the day it is.
 func lifeOf(ctx context.Context, q querier, deviceID int64) (health.Life, error) {
-	var l health.Life
-	var warranty, support sql.NullString
-	var maker, name string
-	err := q.QueryRowContext(ctx, `SELECT d.warranty_ends, d.recorded_manufacturer, d.recorded_model,
-		(SELECT m.end_of_support FROM device_models m WHERE `+modelOfDevice+` LIMIT 1)
-		FROM devices d WHERE d.id = ?`, deviceID).Scan(&warranty, &maker, &name, &support)
+	var r lifeRow
+	err := q.QueryRowContext(ctx, "SELECT "+lifeColumns+" FROM devices d WHERE d.id = ?", deviceID).Scan(&r.warranty, &r.maker, &r.model, &r.support)
 	if errors.Is(err, sql.ErrNoRows) {
-		return l, nil
+		return health.Life{}, nil
 	}
 	if err != nil {
-		return l, err
+		return health.Life{}, err
 	}
-	l.WarrantyEnds, l.SupportEnds = warranty.String, support.String
-	l.Model = strings.TrimSpace(maker + " " + name)
+	l := r.life()
 	// The day is read only for a device that has one to hold against it.
-	if l.WarrantyEnds != "" || l.SupportEnds != "" {
+	if dated(l) {
 		if l.Today, err = today(ctx, q); err != nil {
 			return l, err
 		}
 	}
 	return l, nil
 }
+
+// lifeColumns are what a device d has of its life, in the order that a lifeRow is read in.
+const lifeColumns = "d.warranty_ends, d.recorded_manufacturer, d.recorded_model, (SELECT m.end_of_support FROM device_models m WHERE " + modelOfDevice + " LIMIT 1)"
+
+type lifeRow struct {
+	warranty, support sql.NullString
+	maker, model      string
+}
+
+func (r lifeRow) life() health.Life {
+	return health.Life{WarrantyEnds: r.warranty.String, SupportEnds: r.support.String, Model: strings.TrimSpace(r.maker + " " + r.model)}
+}
+
+// dated is whether there is a day to hold today's against.
+func dated(l health.Life) bool { return l.WarrantyEnds != "" || l.SupportEnds != "" }
 
 // modelKey is how a model is told from another: its maker and its name in any case.
 func modelKey(maker, name string) string { return strings.ToLower(maker + "\x00" + name) }

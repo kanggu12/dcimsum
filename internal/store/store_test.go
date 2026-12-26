@@ -23,7 +23,11 @@ func open(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() {
+		// Whatever a test left there.
+		sameFaults(t, s)
+		s.Close()
+	})
 	return s
 }
 

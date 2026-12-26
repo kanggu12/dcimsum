@@ -1001,8 +1001,10 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		return err
 	}
 	// The devices at the other ends of its cables say its name where what they see disagrees.
-	var name, kind string
-	if err := tx.QueryRowContext(ctx, "SELECT name, kind FROM devices WHERE id = ?", id).Scan(&name, &kind); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var name, kind, hostname, maker, product, serial string
+	var host sql.NullString
+	if err := tx.QueryRowContext(ctx, "SELECT name, kind, recorded_hostname, recorded_manufacturer, recorded_model, recorded_serial, host_ip FROM devices WHERE id = ?", id).
+		Scan(&name, &kind, &hostname, &maker, &product, &serial, &host); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	// A device that becomes a PDU has outlets for ports, and one outlet takes one cable however it
@@ -1103,7 +1105,16 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 			}
 		}
 	}
+	// What a device is found to be is held against these alone, and against its cables, which look at it again themselves.
+	if name == in.Name && kind == in.Kind && hostname == in.RecordedHostname && maker == in.RecordedManufacturer && product == in.RecordedModel && serial == in.RecordedSerial && sameText(host, in.HostIP) {
+		return recheckFaults(ctx, tx, id)
+	}
 	return recheck(ctx, tx, id)
+}
+
+// sameText is whether a text is as it is stored.
+func sameText(was sql.NullString, is *string) bool {
+	return was.Valid == (is != nil) && (is == nil || was.String == *is)
 }
 
 // DeviceCables lists the cables with an end at the device.
