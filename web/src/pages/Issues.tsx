@@ -12,7 +12,7 @@ import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Pager } from "../components/Pager";
 import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
-import { Combo, Segmented, Toggle, useDebounced } from "../components/Fields";
+import { Combo, Segmented, Toggle } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
 import { AckButton, AckDialog, AckedBy, FaultText, HealthDot } from "../components/Health";
@@ -29,8 +29,9 @@ import { useAlive } from "../lib/alive";
 import { useBreath } from "../lib/breath";
 import { duration } from "../lib/facts";
 import { allCodes, faultLine, faultName, groups, issueLink, ofIssue, placePath } from "../lib/health";
+import { useSought } from "../lib/listquery";
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
-import { pastEnd } from "../lib/route";
+import { offsetOf, pastEnd } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
 import { mayNear } from "../lib/where";
 
@@ -58,7 +59,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const room = Number(get("room")) || 0;
   const team = Math.max(0, Number(get("team")) || 0);
   const unseen = get("acked") === "no";
-  const offset = Number(get("offset")) || 0;
+  const offset = offsetOf(params);
   const q = get("q");
   const update = (changes: Record<string, string | number | null>) => {
     const next = new URLSearchParams(params);
@@ -69,18 +70,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
     if (!("offset" in changes)) next.delete("offset");
     setParams(next, { replace: true });
   };
-  // What is typed goes to the address once the typing settles, and what the address says of
-  // itself (Back, the menu's link) goes to the field, as in the list of devices.
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 250);
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }));
 
   // A time keeps the issues that began or ended in it, as last night; none is all there are.
   const timed = params.has("h") || params.has("from");

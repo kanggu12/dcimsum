@@ -12,7 +12,7 @@ import { Pager } from "../components/Pager";
 import { CableForm, CableStatus, WireKind, cableKinds, type CableKind } from "../components/CableForm";
 import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
-import { Combo, Toggle, useDebounced } from "../components/Fields";
+import { Combo, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { FollowButton, TraceSheet } from "../components/Trace";
@@ -20,7 +20,8 @@ import { ListBox, ListFoot } from "../components/ListBox";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { nearestName } from "../lib/colour";
-import { pastEnd } from "../lib/route";
+import { useSought } from "../lib/listquery";
+import { offsetOf, pastEnd } from "../lib/route";
 import { mayCable, noneFor } from "../lib/where";
 import { CableMap } from "./cables/CableMap";
 import { CableTabs } from "./cables/Tabs";
@@ -34,15 +35,9 @@ export default function Cables({ me }: { me: S["Me"] }) {
 function CableList({ me }: { me: S["Me"] }) {
   const { t } = useT();
   const [params, setParams] = useSearchParams();
-  const [text, setText] = useState(params.get("q") ?? "");
-  const typed = useDebounced(text.trim(), 250);
   // As on the device list: the list asks with the address bar's text, and an address changed by
   // other means puts its text in the field.
   const q = params.get("q") ?? "";
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
   const [editing, setEditing] = useState<S["Cable"] | "new" | null>(null);
   // The cable whose way through the patch panels is open in its sheet.
   const [follow, setFollow] = useState(0);
@@ -50,11 +45,12 @@ function CableList({ me }: { me: S["Me"] }) {
   useAdding(() => setEditing("new"), operator);
 
   const device = Number(params.get("device")) || 0;
-  const kind = (params.get("kind") ?? "") as CableKind | "";
+  // One that there is no cable of, as in an old link, is no filter: the server refuses it.
+  const kind: CableKind | "" = cableKinds.find((k) => k === params.get("kind")) ?? "";
   // One cable, as the audit log links to it, and the cables with one end on record.
   const one = Number(params.get("cable")) || 0;
   const open = params.get("open") === "1";
-  const offset = Number(params.get("offset")) || 0;
+  const offset = offsetOf(params);
   const update = (changes: Record<string, string | number | null>, keepPage = false) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -64,10 +60,7 @@ function CableList({ me }: { me: S["Me"] }) {
     if (!keepPage) next.delete("offset");
     setParams(next, { replace: true });
   };
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }));
 
   const query = { q: q || undefined, device_id: device || undefined, kind: kind || undefined, id: one || undefined, open: open || undefined, limit: PAGE, offset };
   const list = useQuery({

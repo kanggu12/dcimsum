@@ -227,4 +227,16 @@ export default async function (t) {
     await page.locator("table tbody tr", { hasText: "Power supply 1600 W" }).waitFor();
     t.check("life: a viewer has no button to add, take out or put back", (await page.getByRole("button", { name: /Add spare part|Take out|Put back/ }).count()) === 0);
   });
+
+  // Whoever looks from far away sees the days of the installation: by the day of their own browser the warranty went on there.
+  await t.step("the day a warranty is over, seen from another zone", async () => {
+    const d = await api.post("/devices", device("far-01", { warranty_ends: "2026-06-09" }));
+    const { page } = await t.open(null, "/", { ctx: { timezoneId: "Pacific/Pago_Pago" } });
+    await page.clock.setFixedTime("2026-06-10T05:00:00Z");
+    await page.context().request.post(t.base + "/api/v1/auth/login", { data: { username: "admin", password: t.password } });
+    await page.goto(`${t.base}/devices/${d.id}`);
+    const said = page.locator("#life dd").filter({ hasText: "2026-06-09" });
+    await said.waitFor();
+    await t.check("life: a warranty is over by the installation's day", /ended/.test(await said.innerText()), await said.innerText());
+  });
 }

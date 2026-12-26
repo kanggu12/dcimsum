@@ -23,7 +23,7 @@ import { ListBox, ListFoot } from "../components/ListBox";
 import { formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
-import { pastEnd } from "../lib/route";
+import { offsetOf, pastEnd } from "../lib/route";
 import { Checks } from "./drift/Checks";
 import { DriftTabs, Duplicates, Outliers } from "./drift/Fleet";
 
@@ -55,9 +55,10 @@ function Records({ me }: { me: S["Me"] }) {
   const [params, setParams] = useSearchParams();
   // The port whose cable is being put right.
   const [cabling, setCabling] = useState<{ device: { id: number; name: string }; port: string } | null>(null);
-  const kind = (params.get("kind") ?? "") as Kind | "";
+  // One that there is not, as in an old link, is no filter: the server refuses it.
+  const kind: Kind | "" = driftKinds.find((k) => k === params.get("kind")) ?? "";
   const room = Number(params.get("room")) || 0;
-  const offset = Number(params.get("offset")) || 0;
+  const offset = offsetOf(params);
   const update = (changes: Record<string, string | number | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {

@@ -11,13 +11,14 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
-import { Combo, Field, Toggle, useDebounced, withGone } from "../components/Fields";
+import { Combo, Field, Toggle, withGone } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { SpareMoves } from "../components/SpareMoves";
 import { useT } from "../i18n";
+import { useSought } from "../lib/listquery";
 import { everywhere, mayAt, noneFor, placesFor } from "../lib/where";
 
 type Spare = S["Spare"];
@@ -31,8 +32,6 @@ export default function Spares({ me }: { me: S["Me"] }) {
   const room = Number(get("room")) || 0;
   const low = get("low") === "1";
   const q = get("q");
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 250);
   const update = (changes: Record<string, string | number | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -41,16 +40,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
     }
     setParams(next, { replace: true });
   };
-  // The list asked for by the menu or a link says what it is of: the field kept the old word over a
-  // list of everything.
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }));
   const query = { room: room || undefined, low: low || undefined, q: q || undefined, limit: 5000 };
   const list = useQuery({ ...ask.spares(query), placeholderData: keepPreviousData });
   const rooms = useQuery(ask.rooms());

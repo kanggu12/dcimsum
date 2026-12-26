@@ -16,7 +16,7 @@ import { useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ListBox, ListFoot } from "../../components/ListBox";
 import { formatTime, useT } from "../../i18n";
-import { pastEnd } from "../../lib/route";
+import { offsetOf, pastEnd } from "../../lib/route";
 import { ReadSerial, units, VerdictWord, Where } from "../rack/Checked";
 import { DriftTabs } from "./Fleet";
 
@@ -64,7 +64,7 @@ export function Checks({ me }: { me: S["Me"] }) {
   const operator = can(me, "operator");
   const [params, setParams] = useSearchParams();
   const show = params.get("show") === "all" ? "all" : "open";
-  const offset = Number(params.get("offset")) || 0;
+  const offset = offsetOf(params);
   const query = { state: "done" as const, unsettled: show === "open" || undefined, limit: PAGE, offset };
   const list = useQuery({ queryKey: ["rack-checks", query], queryFn: () => call(api.GET("/rack-checks", { params: { query } })), placeholderData: keepPreviousData });
   const arrive = useArrive(!!list.data);

@@ -10,7 +10,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { FileList, fileHref } from "../components/DevicesFile";
-import { Combo, useDebounced } from "../components/Fields";
+import { Combo } from "../components/Fields";
 import { KindIcon } from "../components/KindIcon";
 import { ListBox } from "../components/ListBox";
 import { ModelFill } from "../components/ModelFill";
@@ -20,6 +20,7 @@ import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { numberText } from "../lib/facts";
 import { kinds } from "../lib/kinds";
+import { useSought } from "../lib/listquery";
 import { nameOf, sorted, stands, toFill, wattText, type Col, type ModelRow } from "../lib/models";
 import { kgText } from "../lib/weight";
 import { everywhere } from "../lib/where";
@@ -36,8 +37,6 @@ export default function Models({ me }: { me: S["Me"] }) {
   const kind = kinds.find((k) => k === get("kind")) ?? "";
   const show = shows.find((s) => s === get("show")) ?? "";
   const sort = get("sort") || "-devices";
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 150);
   const update = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -46,15 +45,7 @@ export default function Models({ me }: { me: S["Me"] }) {
     }
     setParams(next, { replace: true });
   };
-  // The address bar and the field follow each other, as on the other lists.
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }), 150);
 
   // With the devices that have no model on record and say one themselves.
   const list = useQuery(ask.models());

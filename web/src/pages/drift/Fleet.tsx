@@ -13,7 +13,7 @@ import { Tabs } from "../../components/Tabs";
 import { ListBox, ListFoot } from "../../components/ListBox";
 import { useT } from "../../i18n";
 import { factLabel, withUnit } from "../../lib/facts";
-import { pastEnd } from "../../lib/route";
+import { offsetOf, pastEnd } from "../../lib/route";
 
 // Groups or lines a page shows.
 const PAGE = 100;
@@ -53,7 +53,7 @@ export function DriftTabs(props: { n?: number }) {
 // useOffset is the page's place in its list, in the address bar, put back when the list shrank.
 function useOffset(total: number | undefined): [number, (o: number) => void] {
   const [params, setParams] = useSearchParams();
-  const offset = Number(params.get("offset")) || 0;
+  const offset = offsetOf(params);
   const go = (o: number) => setParams(o ? { offset: String(o) } : {}, { replace: true });
   const past = total === undefined ? null : pastEnd(offset, PAGE, total);
   useEffect(() => {
@@ -143,7 +143,7 @@ function Part({ body, list, heads, cols, empty, offset, go, children }: {
 export function Duplicates() {
   const { t } = useT();
   const [params] = useSearchParams();
-  const list = useDuplicates(Number(params.get("offset")) || 0);
+  const list = useDuplicates(offsetOf(params));
   const [offset, go] = useOffset(list.data?.total);
   return (
     <Part
@@ -193,7 +193,7 @@ export function Duplicates() {
 export function Outliers() {
   const { t, locale } = useT();
   const [params] = useSearchParams();
-  const list = useOutliers(Number(params.get("offset")) || 0);
+  const list = useOutliers(offsetOf(params));
   const [offset, go] = useOffset(list.data?.total);
   // The memory is the only number compared.
   const text = (v: unknown) => (typeof v === "number" ? withUnit(locale, v, "bytes") : String(v));

@@ -321,4 +321,35 @@ export default async function flow(t) {
     await t.check(`${bare.name} has no power cord, and shows no pane of them while that is not known`, (await page.evaluate(() => window.__feeds)) === 0, String(await page.evaluate(() => window.__feeds)));
     await page.context().close();
   });
+
+  // Every list goes by its address: what is typed is in it, the menu's own link takes it away again, and what is no place or
+  // no kind of a list is its beginning and no filter, not an error.
+  await t.step("a list and its address", async () => {
+    const { page } = await t.open("admin", "/");
+    for (const path of ["/devices", "/racks", "/racks/reserved", "/cables", "/issues", "/work", "/spares", "/models", "/photos", "/labels", "/audit", "/clusters", "/ip", "/users"]) {
+      await page.goto(`${t.base}${path}?q=zzz`);
+      // The first field of the page that is typed in, but for the size of a label.
+      const field = page.getByRole("main").locator('input:not([type=checkbox], [type=number], [type=file]):visible').first();
+      await field.waitFor();
+      const filled = await waitFor(async () => (await field.inputValue()) === "zzz");
+      await field.fill("yyy");
+      const told = await waitFor(() => new URL(page.url()).searchParams.get("q") === "yyy", 3000);
+      await page.evaluate((to) => (history.pushState({}, "", to), dispatchEvent(new PopStateEvent("popstate"))), path);
+      // With no photo at all there is no field to look through them.
+      const emptied = await waitFor(async () => (await field.count()) === 0 || (await field.inputValue()) === "", 3000);
+      await sleep(400);
+      await t.check(`${path}: the field and the address follow each other`, filled && told && emptied && !page.url().includes("q="), `filled ${filled}, told ${told}, emptied ${emptied}, ${page.url()}`);
+    }
+    for (const path of ["/devices?offset=-5", "/issues?offset=-5", "/cables?offset=1.5", "/work?offset=-1", "/photos?offset=-5", "/drift?offset=-5", "/cables?kind=zzz", "/drift?kind=zzz"]) {
+      const refused = [];
+      const on = (r) => r.url().includes("/api/v1/") && r.status() === 422 && refused.push(r.url());
+      page.on("response", on);
+      await page.goto(t.base + path);
+      await waitFor(() => page.evaluate(() => !document.querySelector("main .skeleton")), 8000);
+      await sleep(300);
+      page.off("response", on);
+      await t.check(`${path} opens as the list`, refused.length === 0, refused.join(" "));
+    }
+    await page.context().close();
+  });
 }

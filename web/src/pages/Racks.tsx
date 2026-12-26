@@ -4,7 +4,7 @@
 // room and the order are in the address bar, as the device list's are.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, MapPinned, Plus, Search, TextCursorInput, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
@@ -14,7 +14,7 @@ import { CustomMany } from "../components/CustomMany";
 import { hatched } from "../components/Elevation";
 import { useToast } from "../components/Layer";
 import { HealthDot, RackDot } from "../components/Health";
-import { Combo, useDebounced, withGone } from "../components/Fields";
+import { Combo, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -36,6 +36,7 @@ import { useAdding } from "../lib/adding";
 import { faultName } from "../lib/health";
 import { toneOf, useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
+import { useSought } from "../lib/listquery";
 import { inOrder } from "../lib/text";
 import { tooHeavy, weightText } from "../lib/weight";
 import { noneFor, placesFor, racksFor } from "../lib/where";
@@ -153,8 +154,6 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const team = Number(params.get("team")) || 0;
   const sort = params.get("sort") || "name";
   const show = shows.find((s) => s === params.get("show")) ?? "";
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 150);
   const update = (changes: Record<string, string | number | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -165,15 +164,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
     if (!("offset" in changes)) next.delete("offset");
     setParams(next, { replace: true });
   };
-  // The address bar and the field follow each other, as on the device list.
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }), 150);
 
   const list = useQuery(ask.racksCounted());
   const all = list.data?.items;

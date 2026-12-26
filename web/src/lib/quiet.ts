@@ -23,7 +23,10 @@ function momentOf(wall: string, zone: string): Date | null {
   const offset = (at: number) => asUTC(wallOf(new Date(at), zone)) - at;
   const first = want - offset(want);
   const at = want - offset(first);
-  return new Date(at);
+  // West of Greenwich a time that is skipped came out as the one before the clock went on, and the first hour of a day
+  // without a midnight as the last of the day before it.
+  const early = want - asUTC(wallOf(new Date(at), zone));
+  return new Date(early > 0 ? at + early : at);
 }
 
 // readTime reads what was typed. A time of day alone is the next one after the given moment.

@@ -35,7 +35,6 @@ export default {
     "models.fill": "Fill in",
     "models.fill.of": "Fill in the devices of {model}",
 
-    "models.edit.title": "{model}",
     "models.edit.for": "Applies to all {n} devices of this model.",
     "models.edit.for_one": "Applies to the 1 device of this model.",
     "models.edit.for_none": "No device is of this model yet.",
@@ -192,7 +191,6 @@ export default {
     "models.fill": "채우기",
     "models.fill.of": "{model} 장비에 값 채우기",
 
-    "models.edit.title": "{model}",
     "models.edit.for": "이 모델의 장비 {n}대에 모두 적용됩니다.",
     "models.edit.for_none": "아직 이 모델의 장비가 없습니다.",
     "models.section.what": "크기와 전력",

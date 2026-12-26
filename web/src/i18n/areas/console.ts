@@ -148,7 +148,6 @@ export default {
     "console.window.gone": "This console has ended.",
     "console.window.home": "Go to the overview",
 
-    "bmcctl.console": "Console",
 
     "error.consoles_off": "Consoles are turned off in the settings.",
     "error.console_failed": "The console could not be opened.",
@@ -319,7 +318,6 @@ export default {
     "console.window.gone": "이 콘솔은 끝났습니다.",
     "console.window.home": "개요로 이동",
 
-    "bmcctl.console": "콘솔",
 
     "error.consoles_off": "설정에서 콘솔을 쓰지 않도록 했습니다.",
     "error.console_failed": "콘솔을 열지 못했습니다.",

@@ -6,6 +6,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { useThisDay } from "../../components/Calendar";
 import { ModelSheet } from "../../components/ModelForm";
 import { Copyable } from "../../components/Copyable";
 import { CustomMore } from "../../components/Custom";
@@ -463,7 +464,9 @@ function LifeRows() {
   const { device: d } = useDevice();
   // How long is left is the server's word, in the device's issue: from the days of the settings on.
   const soon = d.issues.find((i) => i.code === "life.warranty_ending");
-  const ended = !soon && !!d.warranty_ends && d.warranty_ends < today();
+  // It is over from the day after its last, as days are where the installation is.
+  const today = useThisDay();
+  const ended = !soon && !!d.warranty_ends && d.warranty_ends < today;
   const unsupported = d.issues.some((i) => i.code === "life.end_of_support");
   const contract = [d.support_contract, d.support_number].filter(Boolean);
   // An issue of the warranty or of the model's support leads here.
@@ -506,13 +509,6 @@ function LifeRows() {
     </>
   );
 }
-
-// today is this browser's day, written as the days are: the end of a warranty is said as ended from
-// the day after it.
-const today = () => {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
-};
 
 // About is what people wrote about the device beyond what it is: role, tags, asset tag, notes.
 // wide lays it out in columns, where it goes from side to side.

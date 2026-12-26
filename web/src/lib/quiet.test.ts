@@ -21,6 +21,10 @@ describe("times as they are typed", () => {
     expect(readTime("2027-03-28 03:30", "Europe/Berlin", after)?.toISOString()).toBe("2027-03-28T01:30:00.000Z");
     // 02:30 is not on the clock that night: it is the time an hour later.
     expect(readTime("2027-03-28 02:30", "Europe/Berlin", after)?.toISOString()).toBe("2027-03-28T01:30:00.000Z");
+    // West of Greenwich as well, and where the hour that is skipped is the first of the day.
+    expect(readTime("2027-03-14 02:30", "America/New_York", after)?.toISOString()).toBe("2027-03-14T07:30:00.000Z");
+    expect(readTime("2027-03-14 01:30", "America/New_York", after)?.toISOString()).toBe("2027-03-14T06:30:00.000Z");
+    expect(readTime("2027-03-14 00:00", "America/Havana", after)?.toISOString()).toBe("2027-03-14T05:00:00.000Z");
     expect(readTime("12:00", "Europe/Berlin", at("2027-03-27T11:30:00Z"))?.toISOString()).toBe("2027-03-28T10:00:00.000Z");
   });
   it("are refused when they are none", () => {

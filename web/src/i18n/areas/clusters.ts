@@ -32,7 +32,6 @@ export default {
     "node.state.ready": "Ready",
     "node.none": "Not a node",
 
-    "clusters.nodes": "Nodes",
     "clusters.nodes.search": "Node, reason or device",
     "clusters.nodes.any_cluster": "Any cluster",
     "clusters.nodes.any_state": "Any state",
@@ -179,7 +178,6 @@ export default {
     "node.state.ready": "사용 가능",
     "node.none": "노드 아님",
 
-    "clusters.nodes": "노드",
     "clusters.nodes.search": "노드, 사유, 장비 검색",
     "clusters.nodes.any_cluster": "모든 클러스터",
     "clusters.nodes.any_state": "모든 상태",

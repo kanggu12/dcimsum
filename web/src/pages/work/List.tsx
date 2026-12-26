@@ -8,15 +8,16 @@ import { ask, sizes } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead } from "../../components/Bits";
 import { Pager } from "../../components/Pager";
-import { Segmented, Toggle, useDebounced } from "../../components/Fields";
+import { Segmented, Toggle } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { ListBox, ListFoot } from "../../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../../components/Skeleton";
 import { WorkTicket } from "../../components/Tickets";
 import { useT } from "../../i18n";
 import { useAdding } from "../../lib/adding";
+import { useSought } from "../../lib/listquery";
 import { shortTime, spanOf } from "../../lib/quiet";
-import { pastEnd } from "../../lib/route";
+import { offsetOf, pastEnd } from "../../lib/route";
 import { whenOf } from "../../lib/work";
 import { OrderForm } from "./OrderForm";
 
@@ -58,7 +59,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
   const show = (["done", "all"].includes(get("show")) ? get("show") : "open") as Show;
   const mine = get("mine") === "1";
   const rack = Number(get("rack")) || 0;
-  const offset = Number(get("offset")) || 0;
+  const offset = offsetOf(params);
   const q = get("q");
   const update = (changes: Record<string, string | number | null>) => {
     const next = new URLSearchParams(params);
@@ -69,17 +70,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
     if (!("offset" in changes)) next.delete("offset");
     setParams(next, { replace: true });
   };
-  // What is typed goes to the address once the typing settles, as on the other lists.
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 250);
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }));
 
   const query = {
     q: q || undefined,

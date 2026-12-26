@@ -9,7 +9,7 @@ import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { FileList, fileHref } from "../components/DevicesFile";
 import { DateField } from "../components/Calendar";
-import { Combo, Field, useDebounced, withGone } from "../components/Fields";
+import { Combo, Field, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
 import { useReservations } from "../components/kept";
@@ -18,6 +18,7 @@ import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { kwText } from "../lib/facts";
+import { useSought } from "../lib/listquery";
 import { daysLeft, daysOn, spanOf, type Kept } from "../lib/reserve";
 import { kgText } from "../lib/weight";
 import { RackTabs } from "./rack/RackTabs";
@@ -33,8 +34,6 @@ export default function Reserved({ me }: { me: S["Me"] }) {
   const q = params.get("q") ?? "";
   const room = Number(params.get("room")) || 0;
   const show = shows.find((s) => s === params.get("show")) ?? "";
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 150);
   const update = (changes: Record<string, string | number | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -43,15 +42,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
     }
     setParams(next, { replace: true });
   };
-  // The address bar and the field follow each other, as on the list of racks.
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }), 150);
 
   const list = useReservations();
   const all = list.data?.items;

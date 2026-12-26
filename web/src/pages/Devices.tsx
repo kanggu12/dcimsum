@@ -40,7 +40,7 @@ import { lastSeen } from "../lib/format";
 import { useMatch } from "../lib/match";
 import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
 import { kinds, type Kind } from "../lib/kinds";
-import { pastEnd } from "../lib/route";
+import { offsetOf, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -112,7 +112,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     collect_off: show === "collect_off",
   };
   const sort = get("sort") || "name";
-  const offset = Number(get("offset")) || 0;
+  const offset = offsetOf(params);
   // The search is the address bar's too: what is typed goes there once the typing settles, and
   // the list asks with what is there. An address that changes by other means (the menu's link
   // to the plain list, Back) puts its own text in the field; the field kept the old words, and

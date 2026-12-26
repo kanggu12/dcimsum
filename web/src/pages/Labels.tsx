@@ -10,13 +10,14 @@ import { useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
-import { Combo, Field, Segmented, Toggle, useDebounced } from "../components/Fields";
+import { Combo, Field, Segmented, Toggle } from "../components/Fields";
 import { ListBox } from "../components/ListBox";
 import { Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { at } from "../lib/base";
 import { beside } from "../lib/beside";
 import { keep, recall } from "../lib/keep";
+import { useSought } from "../lib/listquery";
 import { APART, MARGIN, sheetsFor } from "../lib/paper";
 
 type Entity = "cable" | "rack" | "device";
@@ -295,17 +296,7 @@ type Row = { id: number; name: string; a: string; b: string };
 // rooms, the devices by their places.
 function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e: Entity) => void; ids: Record<Entity, number[]>; onChoose: (e: Entity, list: number[]) => void; q: string; onQ: (q: string) => void }) {
   const { t } = useT();
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 250);
-  // The page opened again by the menu starts from the whole list: the field kept the old word over it.
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) onQ(typed);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, onQ);
   const query = { q: q || undefined, limit: SHOWN };
   const cables = useQuery({ ...ask.labelled.cables(query), enabled: tab === "cable", placeholderData: keepPreviousData });
   const racks = useQuery({ ...ask.labelled.racks(query), enabled: tab === "rack", placeholderData: keepPreviousData });

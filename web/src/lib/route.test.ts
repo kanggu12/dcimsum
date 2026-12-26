@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idOf, pastEnd } from "./route";
+import { idOf, offsetOf, pastEnd } from "./route";
 
 describe("ids in an address", () => {
   it("reads a whole number over 0", () => {
@@ -8,6 +8,14 @@ describe("ids in an address", () => {
   });
   it("gives 0 for anything else", () => {
     for (const s of [undefined, "", "abc", "0", "007", "-3", "1.5", "1e3", "12abc", " 12", "99999999999999999"]) expect(idOf(s), String(s)).toBe(0);
+  });
+});
+
+describe("the place in a list", () => {
+  it("is its beginning for anything that is none", () => {
+    const at = (offset?: string) => offsetOf(new URLSearchParams(offset === undefined ? {} : { offset }));
+    expect(at("50")).toBe(50);
+    for (const s of [undefined, "", "-5", "abc", "1.5", "Infinity", "1e40"]) expect(at(s), String(s)).toBe(0);
   });
 });
 

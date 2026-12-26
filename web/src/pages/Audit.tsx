@@ -3,7 +3,7 @@
 // "entries older than this one", so the list grows with "show older" rather than numbered pages.
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, periods, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
@@ -12,12 +12,13 @@ import { Empty, ErrorNote, Moment, PageHead, entityHref } from "../components/Bi
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox, ListFoot } from "../components/ListBox";
 import { MoreRow } from "../components/Pager";
-import { Combo, SearchField, Toggle, useDebounced, withGone } from "../components/Fields";
+import { Combo, SearchField, Toggle, withGone } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { ViewActions, ViewRow } from "../components/Views";
 import { formatTime, useT } from "../i18n";
 import { bookkeeping, partsOf, rowsOf, type Row } from "../lib/auditdiff";
 import { saidOf } from "../lib/auditsaid";
+import { useSought } from "../lib/listquery";
 import { shownOf } from "../lib/pages";
 
 const LIMIT = sizes.audit;
@@ -129,22 +130,13 @@ export default function Audit({ me }: { me: S["Me"] }) {
   // The list asks with the address bar's text, and an address changed by other means puts its text
   // in the field.
   const q = params.get("q") ?? "";
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 250);
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
   const update = (k: string, v: string | number) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, String(v));
     else next.delete(k);
     setParams(next, { replace: true });
   };
-  useEffect(() => {
-    if (typed !== q) update("q", typed);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update("q", typed));
 
   const actors = useQuery(ask.actors());
   const log = useInfiniteQuery({

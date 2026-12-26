@@ -2,19 +2,20 @@
 // photo is whose rack nobody remembers. The search, the room and the page are in the address.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Pager } from "../components/Pager";
-import { Combo, SearchField, useDebounced } from "../components/Fields";
+import { Combo, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
 import { PhotoRows, PhotoTile, PhotoWait } from "../components/photos/Tiles";
 import { PhotoLayer, useShown } from "../components/photos/Viewer";
 import { SkText, useArrive } from "../components/Skeleton";
 import { ListBox, ListFoot } from "../components/ListBox";
 import { useT } from "../i18n";
-import { pastEnd } from "../lib/route";
+import { useSought } from "../lib/listquery";
+import { offsetOf, pastEnd } from "../lib/route";
 import { inOrder } from "../lib/text";
 import { noneFor } from "../lib/where";
 
@@ -29,14 +30,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
   // One rack or device, as its own page links here when it has more photos than it shows.
   const rack = Number(params.get("rack")) || 0;
   const device = Number(params.get("device")) || 0;
-  const offset = Number(params.get("offset")) || 0;
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 250);
-  // The address bar and the field follow each other, as on the other lists.
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  const offset = offsetOf(params);
   const update = (changes: Record<string, string | number | null>, keepPage = false) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -46,10 +40,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
     if (!keepPage) next.delete("offset");
     setParams(next, { replace: true });
   };
-  useEffect(() => {
-    if (typed !== q) update({ q: typed });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed }));
 
   const query = { q: q || undefined, room_id: room || undefined, rack_id: rack || undefined, device_id: device || undefined, limit: PAGE, offset };
   const list = useQuery({ queryKey: ["photos", query], queryFn: () => call(api.GET("/photos", { params: { query } })), placeholderData: keepPreviousData });

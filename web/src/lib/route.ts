@@ -9,6 +9,13 @@ export function idOf(part: string | undefined): number {
   return Number(part);
 }
 
+// offsetOf is the place in a list by its address. One that is none, as a number below 0 typed by hand, is its beginning: the
+// server refuses it, and the list was an error.
+export function offsetOf(params: URLSearchParams): number {
+  const n = Number(params.get("offset"));
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
 // pastEnd is the offset of the last page when offset is past the end of total things (an old
 // link, the last rows deleted while the page was open), or null when it is in range. A list
 // past its end showed "nothing here yet" with no pager to go back by.

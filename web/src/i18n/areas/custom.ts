@@ -22,7 +22,6 @@ export default {
 
     "custom.list": "Columns and filters",
     "custom.list.hint": "What is ticked is a column of the list. A value that is picked narrows the list.",
-    "custom.column": "Column",
     "custom.column.of": "Column {name}",
     "custom.filter.of": "Filter by {name}",
     "custom.filter.any": "Any",
@@ -144,7 +143,6 @@ export default {
 
     "custom.list": "열과 필터",
     "custom.list.hint": "체크한 항목은 목록의 열로 보이고, 선택한 값으로 목록을 좁힙니다.",
-    "custom.column": "열",
     "custom.column.of": "{name} 열",
     "custom.filter.of": "{name} 필터",
     "custom.filter.any": "모두",

@@ -10,7 +10,7 @@ import { ApiError, api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { Pager } from "../components/Pager";
-import { Combo, useDebounced } from "../components/Fields";
+import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { Parts } from "../components/Mini";
@@ -19,7 +19,8 @@ import { Sk, SkButton, SkText, SkeletonRows, useArrive } from "../components/Ske
 import { ListBox, ListFoot } from "../components/ListBox";
 import { useT } from "../i18n";
 import { nodePaint, nodeStates, type NodeState } from "../lib/cluster";
-import { pastEnd } from "../lib/route";
+import { useSought } from "../lib/listquery";
+import { offsetOf, pastEnd } from "../lib/route";
 import { ClusterForm } from "./clusters/ClusterForm";
 import { NodeSheet } from "./clusters/NodeSheet";
 import { useWhy } from "./clusters/words";
@@ -233,17 +234,8 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
   const q = params.get("q") ?? "";
   const cluster = Number(params.get("cluster")) || 0;
   const state = params.get("state") ?? "";
-  const offset = Number(params.get("offset")) || 0;
-  const [text, setText] = useState(q);
-  const typed = useDebounced(text.trim(), 250);
-  useEffect(() => {
-    if (q !== typed) setText(q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  useEffect(() => {
-    if (typed !== q) update({ q: typed || null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const offset = offsetOf(params);
+  const [text, setText] = useSought(q, (typed) => update({ q: typed || null }));
   const query = {
     q: q || undefined,
     cluster: cluster || undefined,

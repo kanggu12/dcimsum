@@ -118,7 +118,7 @@ export function TeamForm({ team, onClose, onSaved, onDeleted }: { team?: S["Team
       {deleting && team && (
         <Confirm
           title={t("teams.delete.title", { name: team.name })}
-          body={team.racks + team.devices > 0 ? t("teams.delete.body", { racks: team.racks, devices: team.devices }) : t("teams.delete.body_none")}
+          body={team.racks + team.devices > 0 ? t("teams.delete.body", { racks: t("plan.racks.count", { n: team.racks }), devices: t("plan.racks.devices", { n: team.devices }) }) : t("teams.delete.body_none")}
           action={t("action.delete")}
           name={team.name}
           onClose={() => setDeleting(false)}

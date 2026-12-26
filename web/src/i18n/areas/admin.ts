@@ -770,6 +770,7 @@ export default {
     "storage.compacted": "{size} given back to the disk.",
     "storage.free": "{size} free",
     "storage.days_left": "full in about {n} days",
+    "storage.days_left_one": "full in about 1 day",
     "storage.data": "Database",
     "storage.backups": "Backups ({n})",
     "storage.other": "Everything else",

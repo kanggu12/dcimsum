@@ -87,6 +87,17 @@ describe("the words the pages ask for", () => {
     const form = (key: string) => new RegExp(`^${key.split(/\$\{[^}]*\}/).map((x) => x.replace(/[.]/g, "\\.")).join(".+")}$`);
     expect(made.filter(({ key }) => ![...keys].some((k) => form(key).test(k)))).toEqual([]);
   });
+  // By its name, or by the part of it before or after what is put in on the page.
+  it("are all that there are", () => {
+    const text = Object.values(sources).join("\n");
+    const found = (form: RegExp) => new Set([...text.matchAll(form)].map((m) => m[1]!));
+    const named = found(/["'`]([a-z0-9_]+(?:\.[A-Za-z0-9_]+)*)["'`]/g);
+    const [before, after] = [found(/([a-z0-9_]+(?:\.[A-Za-z0-9_]+)*\.[a-z_]*)\$\{/g), found(/\}(\.[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g)];
+    const starts = [...before];
+    const ends = [...after];
+    const asks = (k: string) => named.has(k) || starts.some((s) => k.startsWith(s)) || ends.some((e) => k.endsWith(e));
+    expect([...keys].filter((k) => !asks(k.replace(/_one$/, "")))).toEqual([]);
+  });
 });
 
 describe("a time", () => {
