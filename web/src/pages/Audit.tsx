@@ -232,11 +232,11 @@ export default function Audit({ me }: { me: S["Me"] }) {
                       <Moment at={e.at} />
                     </td>
                     <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor || <span className="text-ink-3">{t("audit.system")}</span>}</td>
-                    <td className="max-sm:py-1.5">
+                    <td className="max-sm:w-full max-sm:max-w-0 max-sm:py-1.5">
                       {actionWord(word, e.action)}
                       {/* On a phone what it was done to stands under what was done: beside it the
                           names ran past the edge. */}
-                      <span className="block max-w-[54vw] truncate sm:hidden">
+                      <span className="block truncate sm:hidden">
                         <Thing entry={e} />
                       </span>
                     </td>

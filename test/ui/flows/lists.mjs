@@ -23,7 +23,7 @@ export default async function flow(t) {
     for (const locale of ["en", "ko"]) {
       await api.post("/users", { username: `lists-${locale}`, display_name: "", password, role: "admin", locale });
       const { page } = await t.open(`lists-${locale}`, "/", { ctx: { viewport: { width: 1320, height: 800 } } });
-      for (const [path, least] of [["/issues", 768], ["/devices", 768], ["/power", 768], ["/labels", 768], [`/devices/${id("gpu05")}/hardware`, 1024], [`/devices/${id("cn010")}/hardware`, 1024]]) {
+      for (const [path, least] of [["/issues", 768], ["/devices", 640], ["/power", 768], ["/labels", 768], [`/devices/${id("gpu05")}/hardware`, 1024], [`/devices/${id("cn010")}/hardware`, 1024]]) {
         await page.setViewportSize({ width: 1320, height: 800 });
         await page.goto(t.base + path);
         await page.locator("main tbody tr").first().waitFor();

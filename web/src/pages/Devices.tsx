@@ -619,7 +619,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   </Th>
                   {/* 72 px: in 60 the word ran past the padding, and stood 18 px right of the dots under it. */}
                   <Th className="w-[56px] sm:w-[72px] text-center">{t("devices.col.power")}</Th>
-                  <Th className="hidden sm:table-cell">{t("devices.col.seen")}</Th>
+                  <Th className="hidden min-[704px]:table-cell">{t("devices.col.seen")}</Th>
                 </tr>
               </thead>
               <tbody ref={rows} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
@@ -628,7 +628,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", moreAt, modelAt, moreAt, moreAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", moreAt, modelAt, moreAt, moreAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden min-[704px]:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -753,7 +753,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                           </span>
                         )}
                       </td>
-                      <td className="hidden sm:table-cell">
+                      <td className="hidden min-[704px]:table-cell">
                         {/* Waiting comes first: collection sends the device nothing, so its last
                             result says less than this. */}
                         {d.reach_unconfirmed ? (

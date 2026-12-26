@@ -553,7 +553,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (el) {
       const was = el.style.width;
       el.style.width = "max-content";
-      need = el.offsetWidth;
+      // All of it: without the part of a pixel that is over, its last word went to a second line.
+      need = Math.ceil(el.getBoundingClientRect().width) + 1;
       el.style.width = was;
     }
     const bar = slot?.bar.isConnected ? slot.bar : null;
