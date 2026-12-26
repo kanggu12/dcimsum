@@ -70,6 +70,60 @@ export default async function (t) {
     await page.context().close();
   });
 
+  await t.step("the name of the one that was read last", async () => {
+    const [a, b, c] = devices.filter((d) => d.host_ip && d.status === "active");
+    const { page } = await t.open("admin", "/", wide);
+    const pulse = page.locator("main [data-pulse]");
+    const link = pulse.locator("xpath=..").locator("a");
+    const names = (d) => waitFor(async () => (await link.count()) === 1 && (await link.getAttribute("href")).endsWith(`/devices/${d.id}`), 5000);
+    await pulse.waitFor();
+    await read([a.id]);
+    await t.check("is there to go to", await names(a));
+    await link.focus();
+    await read([b.id]);
+    await sleep(2000);
+    await t.check("it stays the same while the keyboard is on it", await names(a), await link.getAttribute("href"));
+    await link.blur();
+    await read([b.id]);
+    await t.check("and goes on after that", await names(b), await link.getAttribute("href"));
+    // The server goes while the pointer is on it, and the pointer leaves meanwhile.
+    await link.hover();
+    await t.server.stop();
+    await t.check("without the server there is none", await waitFor(async () => (await pulse.getAttribute("data-pulse")) === "off" && !(await link.count()), 20000));
+    await page.mouse.move(700, 700);
+    await t.server.start({ collect: true });
+    await waitFor(async () => (await pulse.getAttribute("data-pulse")) === "on", 45000);
+    await read([c.id]);
+    await t.check("and once it is back the name goes on", await names(c), await link.getAttribute("href").catch(() => "none"));
+    await page.context().close();
+  });
+
+  await t.step("one who signs in after another", async () => {
+    const rooms = (await api.get("/rooms")).items;
+    const other = rooms.find((r) => r.id !== one.room_id && r.name !== one.room_name);
+    await api.post("/users", { username: "apart", display_name: "", password, role: "viewer", locale: "en", everywhere: false, places: [{ room_id: other.id, role: "viewer" }] });
+    const { page } = await t.open("admin", "/", wide);
+    await page.locator("main [data-pulse]").waitFor();
+    await read([one.id]);
+    await t.check("the first sees which one was read", await waitFor(() => page.locator("main a", { hasText: `${one.name}read` }).isVisible(), 5000));
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).or(page.getByRole("button", { name: "Sign out" })).first().click();
+    await page.locator("input[type=password]").waitFor();
+    // Every word that the page has from now on.
+    await page.evaluate((name) => {
+      window.__named = 0;
+      const look = () => (window.__named += document.body.textContent.includes(name) ? 1 : 0);
+      new MutationObserver(look).observe(document.body, { childList: true, characterData: true, subtree: true });
+    }, one.name);
+    await page.locator("input").first().fill("apart");
+    await page.locator("input[type=password]").fill(password);
+    await page.keyboard.press("Enter");
+    await page.locator("main [data-pulse]").waitFor();
+    await sleep(1500);
+    await t.check("the next, who may not see it, is never told its name", (await page.evaluate(() => window.__named)) === 0);
+    await page.context().close();
+  });
+
   await t.step("in its rack, on the plan and in monitoring", async () => {
     for (const [name, path, there] of [["its rack", `/racks/${one.rack_id}`, `[data-plate="${one.id}"]`], ["monitoring", "/monitor/os", `main [data-id="${one.id}"]`]]) {
       const { page } = await t.open("admin", path, wide);
@@ -227,6 +281,17 @@ export default async function (t) {
     await t.check("and the row under it has the line", await lies(".hand-line", row.nth(1)));
     await row.nth(3).hover();
     await t.check("which goes along to the next", await lies(".hand-line", row.nth(3)));
+    // Under a pointer that rests the page scrolls: none until it stands, and then where the pointer is.
+    await page.evaluate(() => {
+      window.__shone = 0;
+      window.addEventListener("scroll", () => requestAnimationFrame(() => (window.__shone += document.querySelectorAll(".hand-rim[data-on], .hand-line[data-on]").length)));
+    });
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 36).then(() => sleep(40));
+    await t.check("while the page scrolls there is none", (await page.evaluate(() => window.__shone)) === 0 && (await page.evaluate(() => scrollY)) > 100);
+    await t.check("and then it is where the pointer is", await waitFor(() => page.evaluate(() => document.querySelector(".hand-line[data-on]") && document.querySelector("main tbody tr:hover")), 2000).then(() => waitFor(async () => {
+      const [a, b] = [await page.locator(".hand-line").boundingBox(), await page.locator("main tbody tr:hover").boundingBox()];
+      return Math.abs(a.y - b.y) < 2 && Math.abs(a.height - b.height) < 2;
+    }, 2000)));
     await page.mouse.move(700, 20);
     await t.check("off the panes there is none, and it takes no place", await waitFor(async () => (await page.locator(".hand-rim[data-on], .hand-line[data-on]").count()) === 0 && (await page.locator(".hand-rim").boundingBox()).height < 3, 2500));
     await page.context().close();

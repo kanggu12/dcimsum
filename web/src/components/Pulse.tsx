@@ -44,7 +44,6 @@ function nameOf(qc: QueryClient, id: number): string | undefined {
 }
 
 export function Pulse() {
-  const qc = useQueryClient();
   const { t, locale } = useT();
   const q = useQuery(ask.reads());
   // Before the first frame of it, or the strip was empty in that one.
@@ -57,11 +56,6 @@ export function Pulse() {
   const all = minute.reduce((a, b) => a + b, 0);
   // One read in a quiet minute is no peak.
   const most = Math.max(4, ...minute);
-  // One that no list here has the name of leaves the one before it there. So does the pointer, while it is on the name.
-  const [held, setHeld] = useState(false);
-  const shown = useRef<{ id: number; name: string } | null>(null);
-  const name = last && (last.name ?? nameOf(qc, last.id));
-  if (name && !held) shown.current = { id: last.id, name };
   const row = useRef<HTMLSpanElement>(null);
   const was = useRef(step);
   // The strip goes on by a bar, sixty times a second as the lights (lib/lights.ts).
@@ -72,12 +66,7 @@ export function Pulse() {
   }, [step]);
   return (
     <div className="flex h-5 items-center gap-3 text-ink-3">
-      {up && shown.current && (
-        <Link to={`/devices/${shown.current.id}`} className="hidden items-baseline gap-1.5 hover:text-ink min-[1100px]:flex" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-          <Turned text={shown.current.name} />
-          {t("pulse.read")}
-        </Link>
-      )}
+      {up && <Newest last={last} />}
       {!up && <span className="hidden min-[1100px]:inline">{t("pulse.lost")}</span>}
       <span data-pulse={up ? "on" : "off"} role="img" aria-label={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} title={up ? t("pulse.minute", { n: all }) : t("pulse.lost")} className="relative block h-5 flex-none overflow-hidden" style={{ width: minute.length * (BAR + GAP) - GAP }}>
         <span ref={row} data-drawing className={`flex h-full items-end ${up ? "" : "opacity-40"}`} style={{ gap: GAP }}>
@@ -94,6 +83,35 @@ export function Pulse() {
       </span>
       {up && <span className="hidden tabular-nums min-[1100px]:inline">{t("pulse.rate", { n: formatNumber(locale, all) })}</span>}
     </div>
+  );
+}
+
+// Newest is the device that was read last, to go to. While the pointer or the keyboard is on it, it stays the one that it was:
+// it would be another by the time of the press. It is there only while the server's word comes, and what held it goes with
+// it, as one that is taken away tells nobody that the pointer has left it.
+function Newest({ last }: { last: ReturnType<typeof useReads>["last"] }) {
+  const qc = useQueryClient();
+  const { t } = useT();
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // One that no list here has the name of leaves the one before it there.
+  const shown = useRef<{ id: number; name: string } | null>(null);
+  const name = last && (last.name ?? nameOf(qc, last.id));
+  if (!last) shown.current = null;
+  else if (name && !pointed && !focused) shown.current = { id: last.id, name };
+  if (!shown.current) return null;
+  return (
+    <Link
+      to={`/devices/${shown.current.id}`}
+      className="hidden items-baseline gap-1.5 hover:text-ink min-[1100px]:flex"
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      <Turned text={shown.current.name} />
+      {t("pulse.read")}
+    </Link>
   );
 }
 
