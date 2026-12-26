@@ -1,7 +1,7 @@
 // All machines as their operating systems say they are. What is asked here is where the work is and what waits: how the
 // machines are spread over a measure, each of them in its rack in the shade of it, who has the most and who nothing to
 // do, and what their kernels met.
-import { useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { S } from "../../api/client";
 import { useWidth } from "../../components/Chart";
@@ -34,6 +34,8 @@ const valueOf: Record<Measure, (r: Row) => number | null> = { cpu: (r) => r.cpu 
 // What is worked with has the colour of work, and what fills up that of room.
 const hueOf: Record<Measure, "load" | "room" | "steel"> = { cpu: "load", memory: "room", disk: "room", gpu: "load", wait: "steel" };
 
+const pct = (v: number) => `${Math.round(v)}%`;
+
 const RANKED = 10;
 // With more racks than this the drawing of them is higher than the window, and the ranking stays in sight beside it.
 const HIGH = 72;
@@ -59,20 +61,25 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
   const picked = params.get("measure") as Measure;
   const m = there.includes(picked) ? picked : (there[0] ?? "cpu");
   const least = params.get("order") === "least";
-  const [over, setOver] = useState<Row | null>(null);
-  const pct = (v: number) => `${Math.round(v)}%`;
+  const [memory, disk, full] = [limits("health.memory_warning_percent") ?? 0, limits("health.disk_warning_percent") ?? 0, limits("health.disk_critical_percent") ?? 0];
+  const limitsOf = useMemo<Record<Measure, { value: number; level: "warning" | "critical" }[]>>(
+    () => ({ cpu: [], gpu: [], wait: [], memory: [{ value: memory, level: "warning" }], disk: [{ value: disk, level: "warning" }, { value: full, level: "critical" }] }),
+    [memory, disk, full],
+  );
   // Past a limit it has the colour of what it is, as in the list of the devices.
-  const shade = (v: number, of: Measure = m): Shade => {
-    const past = limitsOf[of].filter((l) => l.value > 0 && v >= l.value).at(-1);
-    return past ? { key: past.level, css: past.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)" } : shadeOf(hueOf[of], v / 100);
-  };
-  const limitsOf: Record<Measure, { value: number; level: "warning" | "critical" }[]> = {
-    cpu: [],
-    gpu: [],
-    wait: [],
-    memory: [{ value: limits("health.memory_warning_percent") ?? 0, level: "warning" }],
-    disk: [{ value: limits("health.disk_warning_percent") ?? 0, level: "warning" }, { value: limits("health.disk_critical_percent") ?? 0, level: "critical" }],
-  };
+  const shadeAs = useCallback(
+    (v: number, of: Measure): Shade => {
+      const past = limitsOf[of].filter((l) => l.value > 0 && v >= l.value).at(-1);
+      return past ? { key: past.level, css: past.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)" } : shadeOf(hueOf[of], v / 100);
+    },
+    [limitsOf],
+  );
+  const shade = useCallback((v: number) => shadeAs(v, m), [shadeAs, m]);
+  // The machine under the pointer is told to the one line that names it, and to nothing else: kept here, every step of the
+  // pointer drew all machines again, and with twenty thousand of them the page stood still while one scrolled over it.
+  const name = useRef<(r: Row | null) => void>(() => {});
+  const onOver = useCallback((r: Row | null) => name.current(r), []);
+  const onOpen = useCallback((r: Row) => void go(`/devices/${r.id}/trends`), [go]);
   const answering = rows.filter((r) => r.answers);
   const spreads = useMemo(() => Object.fromEntries(measures.map((x) => [x, spreadOf(answering.map(valueOf[x]), 0, 100, 20)])), [rows]);
   // Each machine in its rack, the racks in the order of their names, room by room.
@@ -116,7 +123,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
                 onPick={() => keep("measure", x)}
                 figure={s.median != null && <Median value={Math.round(s.median)} unit="%" />}
                 more={top && s.most != null && t("monitor.most", { v: pct(s.most), name: top.name })}
-                picture={<Columns spread={s} shade={(v) => shade(v, x)} limits={limitsOf[x]} text={pct} label={t(`monitor.os.${x}`)} />}
+                picture={<Columns spread={s} shade={(v) => shadeAs(v, x)} limits={limitsOf[x]} text={pct} label={t(`monitor.os.${x}`)} />}
               />
             );
           })}
@@ -127,22 +134,11 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
         <section className="panel flex min-w-0 flex-col">
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2>{t("monitor.os.each", { what: t(`monitor.os.${m}`) })}</h2>
-            {/* The machine under the pointer, in words; the scale of the shades while there is none. */}
             <span className="ml-auto flex min-h-5 min-w-0 items-center text-ink-2" aria-live="off">
-              {over ? (
-                <span className="truncate">
-                  <Link to={`/devices/${over.id}/trends`} className="font-medium text-ink hover:underline">
-                    {over.name}
-                  </Link>
-                  <span className="mx-2 text-ink-3">{placeOf(over)}</span>
-                  <span className="tabular-nums">{valueOf[m](over) == null ? "-" : pct(valueOf[m](over)!)}</span>
-                </span>
-              ) : (
-                <ScaleKey shade={(v) => shade(v)} from={0} to={100} text={pct} />
-              )}
+              <Named tell={name} place={placeOf} value={valueOf[m]} shade={shade} />
             </span>
           </div>
-          <Racks halls={halls} value={valueOf[m]} shade={(v) => shade(v)} text={pct} over={over?.id} onOver={setOver} onOpen={(r) => go(`/devices/${r.id}/trends`)} />
+          <Racks halls={halls} value={valueOf[m]} shade={shade} onOver={onOver} onOpen={onOpen} />
           <Silent items={silent} tab="/history" title={t("monitor.silent.os", { n: numberText(locale, silent.length) })} />
         </section>
         <section ref={beside} className={`panel flex min-w-0 flex-col ${racks > HIGH ? "lg:sticky lg:self-start" : ""}`}>
@@ -197,25 +193,83 @@ export function standing(width: number, racks: number, widest: number, label: nu
 }
 const TALL = 24;
 
+// Named is the machine under the pointer, in words; the scale of the shades while there is none.
+function Named({ tell, place, value, shade }: { tell: RefObject<(r: Row | null) => void>; place: (r: Row) => string; value: (r: Row) => number | null; shade: (v: number) => Shade }) {
+  const [over, setOver] = useState<Row | null>(null);
+  useLayoutEffect(() => {
+    tell.current = setOver;
+  }, [tell]);
+  if (!over) return <ScaleKey shade={shade} from={0} to={100} text={pct} />;
+  const v = value(over);
+  return (
+    <span className="truncate">
+      <Link to={`/devices/${over.id}/trends`} className="font-medium text-ink hover:underline">
+        {over.name}
+      </Link>
+      <span className="mx-2 text-ink-3">{place(over)}</span>
+      <span className="tabular-nums">{v == null ? "-" : pct(v)}</span>
+    </span>
+  );
+}
+
+// useAside leaves the lines of a long drawing that are far from the window to the browser as empty boxes of their height
+// (far-line in app.css), and those near it as they are: laid out by itself, a line stands up to a pixel beside where it
+// does among the others.
+function useAside(box: RefObject<HTMLElement | null>, on: boolean, of: unknown) {
+  useEffect(() => {
+    if (!on || !box.current) return;
+    const near = new IntersectionObserver((seen) => seen.forEach((e) => e.target.toggleAttribute("data-near", e.isIntersecting)), { rootMargin: "50% 0px" });
+    box.current.querySelectorAll(".far-line").forEach((e) => near.observe(e));
+    return () => near.disconnect();
+  }, [box, on, of]);
+}
+
 // Racks is every machine as a cell in the row of its rack, all cells of one size, so that the eye goes along a rack and
 // down a column alike. The racks stand in as many columns as keep the drawing about as high as the ranking beside it.
-function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hall[]; value: (r: Row) => number | null; shade: (v: number) => Shade; text: (v: number) => string; over?: number; onOver: (r: Row | null) => void; onOpen: (r: Row) => void }) {
+const Racks = memo(function Racks({ halls, value, shade, onOver, onOpen }: { halls: Hall[]; value: (r: Row) => number | null; shade: (v: number) => Shade; onOver: (r: Row | null) => void; onOpen: (r: Row) => void }) {
   const { t } = useT();
   const [box, width] = useWidth<HTMLDivElement>();
+  const machines = useMemo(() => new Map(halls.flatMap((h) => h.racks.flatMap((k) => k.machines.map((r) => [r.id, r] as const)))), [halls]);
+  const under = (e: { target: EventTarget }) => machines.get(Number((e.target as Element).closest<HTMLElement>("[data-id]")?.dataset.id));
   // A finger has no way to look first: what it meets is named, and opened when it is pressed once more.
+  const named = useRef<number>(undefined);
   const looks = useRef(false);
+  const tell = (r: Row | null) => {
+    named.current = r?.id;
+    onOver(r);
+  };
   const racks = halls.reduce((a, h) => a + h.racks.length, 0);
   const widest = Math.max(1, ...halls.flatMap((h) => h.racks.map((k) => k.machines.length)));
   // As wide as the longest name of a rack, in the letters of one width.
   const LABEL = Math.max(44, Math.ceil(Math.max(0, ...halls.flatMap((h) => h.racks.map((k) => shortened(k.name).length))) * 7.3) + 10);
   const GAP = 28;
-  // Wider than this a cell alone in its rack reads as a bar, and its shade as nothing.
-  const WIDE = 44;
   const { cols, inRow } = standing(width, racks, widest, LABEL, GAP);
   const lines = Math.ceil(racks / cols) * Math.ceil(widest / inRow);
   const high = lines <= 9 ? 30 : lines <= 13 ? 22 : 16;
+  const long = racks > HIGH;
+  useAside(box, long && width > 0, halls);
   return (
-    <div className="grow border-t border-line-soft px-4 pt-4 pb-5 sm:px-5" onPointerLeave={(e) => e.pointerType !== "touch" && onOver(null)}>
+    <div
+      className="grow border-t border-line-soft px-4 pt-4 pb-5 sm:px-5"
+      // One for all the cells: with one of its own for each, a drawing of thousands was the slower for it.
+      onPointerOver={(e) => {
+        const r = e.pointerType === "touch" ? undefined : under(e);
+        if (r && r.id !== named.current) tell(r);
+      }}
+      onPointerLeave={(e) => e.pointerType !== "touch" && tell(null)}
+      onPointerDown={(e) => (looks.current = e.pointerType === "touch" && named.current !== under(e)?.id)}
+      onFocus={(e) => {
+        const r = under(e);
+        if (r) tell(r);
+      }}
+      onClick={(e) => {
+        const r = under(e);
+        if (!r) return;
+        if (!looks.current) return onOpen(r);
+        looks.current = false;
+        tell(r);
+      }}
+    >
      <div ref={box} className="relative flex flex-col gap-5">
       <Sky />
       {width > 0 &&
@@ -225,36 +279,7 @@ function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hal
             {/* Down the columns, as the racks of a row are read. */}
             <ul className="grid gap-y-[7px]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: GAP, gridAutoFlow: "column", gridTemplateRows: `repeat(${Math.ceil(h.racks.length / cols)}, auto)` }}>
               {h.racks.map((rack) => (
-                <li key={rack.id} className="grid items-start" style={{ gridTemplateColumns: `${LABEL}px minmax(0, 1fr)` }}>
-                  <span className="mono truncate text-xs text-ink-3" style={{ lineHeight: `${high}px` }} title={rack.name}>
-                    {shortened(rack.name) || "-"}
-                  </span>
-                  <span data-drawing className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${inRow}, minmax(0, ${WIDE}px))` }}>
-                    {rack.machines.map((r) => {
-                      const v = value(r);
-                      const words = `${r.name} ${v == null ? "-" : text(v)}`;
-                      return (
-                        <button
-                          key={r.id}
-                          data-id={r.id}
-                          type="button"
-                          aria-label={words}
-                          title={words}
-                          onPointerEnter={(e) => e.pointerType !== "touch" && onOver(r)}
-                          onPointerDown={(e) => (looks.current = e.pointerType === "touch" && over !== r.id)}
-                          onFocus={() => onOver(r)}
-                          onClick={() => {
-                            if (!looks.current) return onOpen(r);
-                            looks.current = false;
-                            onOver(r);
-                          }}
-                          className="outline-1 outline-transparent transition-[background-color,outline-color] duration-300 hover:outline-[var(--ink)]"
-                          style={{ height: high, background: v == null ? "var(--track)" : shade(v).css }}
-                        />
-                      );
-                    })}
-                  </span>
-                </li>
+                <Line key={rack.id} name={rack.name} machines={rack.machines} value={value} shade={shade} label={LABEL} inRow={inRow} high={high} aside={long} />
               ))}
             </ul>
           </div>
@@ -262,4 +287,31 @@ function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hal
      </div>
     </div>
   );
-}
+});
+
+// Wider than this a cell alone in its rack reads as a bar, and its shade as nothing.
+const WIDE = 44;
+
+type LineOf = { name: string; machines: Row[]; value: (r: Row) => number | null; shade: (v: number) => Shade; label: number; inRow: number; high: number; aside: boolean };
+
+// Line is one rack. It is drawn again only when something of it changed: every minute all machines are asked for again,
+// and what is as it was is the same object as before.
+const Line = memo(
+  function Line({ name, machines, value, shade, label, inRow, high, aside }: LineOf) {
+    return (
+      <li className={`grid items-start ${aside ? "far-line" : ""}`} style={{ gridTemplateColumns: `${label}px minmax(0, 1fr)`, containIntrinsicHeight: aside ? Math.ceil(machines.length / inRow) * (high + 3) - 3 : undefined }}>
+        <span className="mono truncate text-xs text-ink-3" style={{ lineHeight: `${high}px` }} title={name}>
+          {shortened(name) || "-"}
+        </span>
+        <span data-drawing className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${inRow}, minmax(0, ${WIDE}px))` }}>
+          {machines.map((r) => {
+            const v = value(r);
+            const words = `${r.name} ${v == null ? "-" : pct(v)}`;
+            return <button key={r.id} data-id={r.id} type="button" aria-label={words} title={words} className="outline-1 outline-transparent transition-[background-color,outline-color] duration-300 hover:outline-[var(--ink)]" style={{ height: high, background: v == null ? "var(--track)" : shade(v).css }} />;
+          })}
+        </span>
+      </li>
+    );
+  },
+  ({ machines: a, ...was }, { machines: b, ...is }) => a.length === b.length && a.every((r, i) => r === b[i]) && (Object.keys(is) as (keyof typeof is)[]).every((k) => was[k] === is[k]),
+);

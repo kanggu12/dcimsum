@@ -2083,6 +2083,13 @@
   .digit[data-turns] > span {
     display: block;
   }
+  /* A line of a long drawing of machines that is far from the window (pages/monitor/Systems.tsx): the browser leaves it out
+     until it comes near, and it still can be tabbed to and found. */
+  @media screen {
+    .far-line:not([data-near]) {
+      content-visibility: auto;
+    }
+  }
   /* The layer over a drawing in which a device is lit as it is read (lib/lights.ts): a white light with its tail behind
      it, from the left to the right. */
   .sky {
