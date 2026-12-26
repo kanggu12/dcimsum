@@ -323,9 +323,9 @@ func TestAFullReadThatWasPassedOver(t *testing.T) {
 	}
 	now := time.Now()
 	e.m.now = func() time.Time { return now }
-	e.m.launch(e.ctx, ids[0], SourceBMC, Full, now)
+	e.m.launch(e.ctx, ids[0], SourceBMC, Full, 0, now)
 	time.Sleep(50 * time.Millisecond)
-	e.m.launch(e.ctx, ids[1], SourceBMC, Full, now)
+	e.m.launch(e.ctx, ids[1], SourceBMC, Full, 0, now)
 	time.Sleep(50 * time.Millisecond)
 	done := make(chan struct{})
 	go func() { defer close(done); e.m.collectOne(e.ctx, ids[1], SourceBMC, Status, nil, true, true) }()

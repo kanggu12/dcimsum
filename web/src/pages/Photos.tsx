@@ -11,6 +11,7 @@ import { can } from "../components/Header";
 import { PhotoRows, PhotoTile, PhotoWait } from "../components/photos/Tiles";
 import { PhotoLayer, useShown } from "../components/photos/Viewer";
 import { SkText, useArrive } from "../components/Skeleton";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { useT } from "../i18n";
 import { pastEnd } from "../lib/route";
 import { inOrder } from "../lib/text";
@@ -104,7 +105,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           {nothing ? (
             <Empty
               title={t(filtered ? "photos.none_match" : noneFor(me, "photos.none"))}
@@ -121,16 +122,18 @@ export default function Photos({ me }: { me: S["Me"] }) {
               }
             />
           ) : (
-            <div className={`p-4 pb-3 transition-opacity sm:p-5 sm:pb-4 ${arrive} ${list.isPlaceholderData ? "opacity-60" : ""}`}>
-              <PhotoRows tall>
-                {list.data ? items.map((p) => <PhotoTile key={p.id} photo={p} place={[p.device_name || p.rack_name, many && p.room_name].filter(Boolean).join(", ")} onOpen={() => show(p.id)} />) : Array.from({ length: 18 }, (_, i) => <PhotoWait key={i} i={i} />)}
-              </PhotoRows>
-            </div>
+            <ListBox>
+              <div className={`p-4 pb-3 transition-opacity sm:p-5 sm:pb-4 ${arrive} ${list.isPlaceholderData ? "opacity-60" : ""}`}>
+                <PhotoRows tall>
+                  {list.data ? items.map((p) => <PhotoTile key={p.id} photo={p} place={[p.device_name || p.rack_name, many && p.room_name].filter(Boolean).join(", ")} onOpen={() => show(p.id)} />) : Array.from({ length: 18 }, (_, i) => <PhotoWait key={i} i={i} />)}
+                </PhotoRows>
+              </div>
+            </ListBox>
           )}
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

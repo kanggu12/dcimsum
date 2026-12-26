@@ -8,6 +8,7 @@ import { EventLog } from "../../components/EventLog";
 import { Figure, Parts } from "../../components/Mini";
 import { StateKey } from "../../components/Strip";
 import { useT } from "../../i18n";
+import { beside } from "../../lib/beside";
 import { evenly } from "../../lib/even";
 import { kwText, numberText, withUnit } from "../../lib/facts";
 import { useHeat } from "../../lib/heat";
@@ -106,7 +107,7 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
         <Silent items={silent} tab="/history" title={t("monitor.silent.bmc", { n: numberText(locale, silent.length) })} />
       </section>
       <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] 3xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,5fr)]">
-        <section className={`panel flex min-w-0 flex-col ${older ? "lg:sticky lg:top-16 lg:self-start" : ""}`}>
+        <section ref={beside} className={`panel flex min-w-0 flex-col ${older ? "lg:sticky lg:self-start" : ""}`}>
           <div className="pane-head">
             <h2 className="mr-auto">{t("monitor.bmc.nearest")}</h2>
           </div>

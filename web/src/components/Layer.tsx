@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from "react-dom";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
+import { useGiveWay } from "../lib/giveway";
 import { ProblemLine } from "./Bits";
 import { withCode } from "./Code";
 import { composing } from "./listKeys";
@@ -53,7 +54,8 @@ function toPage() {
 // Without it Tab walked out to the page under the shade, and Escape left the keyboard on <body>.
 // leaving is set while the layer plays its way out: the keyboard goes back as that starts, as a
 // shortcut pressed right after Escape went to a field of the sheet on its way out and was lost.
-export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leaving = false) {
+// gave is set by a layer that goes for something that came to the front: that has the keyboard, and keeps it.
+export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leaving = false, gave?: React.RefObject<boolean>) {
   // What had the keyboard is read while rendering: by the time an effect runs, a field of the
   // layer with autoFocus has taken it already.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -66,6 +68,7 @@ export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leavin
   useEffect(() => {
     if (!leaving || given.current) return;
     given.current = true;
+    if (gave?.current) return;
     const to = opener?.isConnected ? opener : behind;
     if (to?.isConnected) to.focus({ preventScroll: true });
     // With no opener left on the page the field in the layer still lets go of it.
@@ -73,7 +76,7 @@ export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leavin
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       toPage();
     }
-  }, [leaving, opener, behind]);
+  }, [leaving, opener, behind, gave]);
   useEffect(() => {
     // Only when nothing inside has it: taking it always moved it off the field a form had just
     // focused, so the first keys typed went nowhere.
@@ -195,8 +198,14 @@ export function Sheet({
     if (!holdRef.current?.()) glide();
   }, [glide]);
   useEscape(leave);
+  const gave = useRef(false);
+  useGiveWay(() => {
+    if (holdRef.current?.()) return;
+    gave.current = true;
+    glide();
+  });
   const panel = useRef<HTMLElement>(null);
-  const onKeyDown = useFocusLayer(panel, leaving);
+  const onKeyDown = useFocusLayer(panel, leaving, gave);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!problem) return;
@@ -483,6 +492,9 @@ function beside(note: HTMLElement, want: number, width: number, from: number, to
   return want;
 }
 
+// hangsFrom is how far down the window a note hangs: from the bar's foot, or from the head of a list that stands there.
+const hangsFrom = (bar: HTMLElement) => Math.max(bar.getBoundingClientRect().bottom, document.querySelector(".list-rows[data-stuck] thead")?.getBoundingClientRect().bottom ?? 0);
+
 // How long a note stays: a failure is the one that needs reading, and one with a button gives
 // time to press it.
 const heavy = (tone: Toast["tone"] | undefined) => tone === "bad" || tone === "warn";
@@ -560,7 +572,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const end = slot.last.getBoundingClientRect().left - 16;
     const width = Math.min(need, ONE_LINE, Math.max(0, end - inner));
     const want = Math.max(inner, Math.min(end - width, window.innerWidth >= 768 ? (window.innerWidth - width) / 2 : end - width));
-    const top = bar.getBoundingClientRect().bottom;
+    const top = hangsFrom(bar);
     // 44 px of one line, and 20 for each that it goes on.
     const high = 24 + 20 * Math.ceil(need / Math.max(1, width));
     setPlace({ left: el ? beside(el, want, width, inner, end, top, high) : want, width, top });
@@ -576,6 +588,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       ro.disconnect();
     };
   }, [fit, slot]);
+  // One that hangs goes with what it hangs from.
+  const hung = place?.top;
+  useEffect(() => {
+    if (hung === undefined || !slot) return;
+    const follow = () => {
+      const top = hangsFrom(slot.bar);
+      if (top !== hung) setPlace((p) => p && { ...p, top });
+    };
+    window.addEventListener("scroll", follow, { passive: true });
+    return () => window.removeEventListener("scroll", follow);
+  }, [hung, slot]);
 
   const body = (t: Toast) => (
     <>

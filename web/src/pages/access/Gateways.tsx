@@ -15,6 +15,7 @@ import { Field, Segmented, Toggle } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
+import { ListBox } from "../../components/ListBox";
 import { ago, formatTime, useT } from "../../i18n";
 import { base } from "../../lib/base";
 import { gatewayLog, hows, namedOf, networksOf, onlyHere, serverOf, startGateway, type How } from "../../lib/gateway";
@@ -69,8 +70,8 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="panel overflow-clip">
+        <ListBox>
           <table className="table">
             <thead>
               <tr>
@@ -142,7 +143,7 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
               }
             />
           )}
-        </div>
+        </ListBox>
       </div>
       {adding && <AddGateway names={items.map((g) => g.name)} onClose={onAdded} />}
       {editing && !adding && (admin ? <GatewayForm key={editing.id} gateway={editing} onClose={() => setOpen(null)} /> : <GatewaySheet key={editing.id} gateway={editing} onClose={() => setOpen(null)} />)}

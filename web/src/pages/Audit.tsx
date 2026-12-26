@@ -10,7 +10,7 @@ import { api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
 import { Empty, ErrorNote, Moment, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox } from "../components/ListBox";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { Combo, SearchField, Toggle, useDebounced, withGone } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { ViewActions, ViewRow } from "../components/Views";
@@ -173,7 +173,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
       <ViewRow page="audit" me={me} />
       {/* On a phone the search has a row of its own and the filters share the next two. */}
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full sm:max-lg:!max-w-none sm:max-lg:!basis-full" />
+        <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full sm:max-lg:!max-w-none sm:max-lg:!basis-full lg:!grow-2" />
         <div className="min-w-0 flex-[1_1_140px] lg:max-w-[180px]">
           <Combo
             value={user}
@@ -212,7 +212,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
       {log.error && !log.data ? (
         <ErrorNote error={log.error} retry={() => log.refetch()} />
       ) : (
-        <div className="panel overflow-hidden lg:-mb-14">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>
@@ -250,11 +250,11 @@ export default function Audit({ me }: { me: S["Me"] }) {
             {log.data && items.length === 0 && <Empty title={filtered ? t("audit.none_match") : t("audit.none")} />}
           </ListBox>
           {log.hasNextPage && (
-            <div className="flex justify-center border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot middle>
               <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
                 {log.isFetchingNextPage ? t("loading") : t("audit.older")}
               </button>
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

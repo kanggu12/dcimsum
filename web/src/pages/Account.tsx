@@ -14,6 +14,7 @@ import { Combo, Field, PasswordField, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Once } from "../components/Once";
 import { Tabs } from "../components/Tabs";
+import { ListBox } from "../components/ListBox";
 import { formatTime, useT, type Locale } from "../i18n";
 import { keep } from "../lib/keep";
 import ApiDocs from "./account/ApiDocs";
@@ -238,8 +239,8 @@ function Tokens({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-clip">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -293,7 +294,7 @@ function Tokens({ me }: { me: S["Me"] }) {
                 }
               />
             )}
-          </div>
+          </ListBox>
         </div>
       )}
       {!session && <p className="hint mt-3">{t("account.tokens.from_session")}</p>}

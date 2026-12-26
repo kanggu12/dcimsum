@@ -259,6 +259,10 @@ From then on each device is read every 5 minutes for how it is doing, and in ful
 once a day through its BMC. Settings changes each of them. A device that was turned on or restarted from dcimsum is
 asked once a minute until it answers.
 
+All of them are read as the server starts. After that each has its own time in the round, so that a hundred servers are
+read one after another over the five minutes and not at once every fifth: the devices, the hosts on the way and the
+network have an even load, and the pages something new all the time.
+
 ## What a read costs
 
 Watching a machine must not slow it down, and least of all one that is in trouble already.

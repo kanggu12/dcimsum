@@ -124,7 +124,7 @@ export default function Find({ me }: { me: S["Me"] }) {
       {res.error && !res.data ? (
         <ErrorNote error={res.error} retry={() => res.refetch()} />
       ) : (
-        <div className={`panel overflow-hidden ${page.length > 0 ? "lg:-mb-14" : ""}`}>
+        <div className="panel overflow-clip">
           {admin && <ScanForm scan={scan} ready={!!res.data} running={running} primary={chosen.length === 0} prefill={params.get("targets") ?? ""} path={Number(params.get("path")) || null} />}
           {scan && <Progress scan={scan} found={machines.length} waiting={res.data?.waiting ?? 0} />}
           {machines.length > 0 && (

@@ -60,6 +60,10 @@
   /* What the consoles take of the window's foot (components/console/Dock.tsx); bars at the foot of
      a page stand on it. */
   --dock: 0px;
+  /* How high the bar across the top is (lib/bar.ts). */
+  --bar: 48px;
+  /* What a bar at the foot of a page takes of it, over the consoles (lib/foot.ts). */
+  --foot: 0px;
   /* What a phone keeps at the foot of the window for its own line: under a bar that stands there, unless the consoles do. */
   --sill: env(safe-area-inset-bottom, 0px);
   /* How far the keys on the screen of a phone lie over the window's foot (lib/screenkeys.ts tells it). */
@@ -216,6 +220,9 @@
   /* A pane lies on the desk: a hairline round it, and a short shadow under it. What floats
      has one a little longer, never a dark band. */
   --lift: 0 0 0 1px rgb(0 0 0 / 0.055), 0 1px 2px rgb(0 0 0 / 0.04), 0 16px 32px -24px rgb(0 0 0 / 0.3);
+  /* Under the head of a list that goes along with the window, and over its foot. */
+  --stuck: 0 10px 18px -14px rgb(0 0 0 / 0.3);
+  --stuck-up: 0 -10px 18px -14px rgb(0 0 0 / 0.3);
   --lift-hover: 0 0 0 1px rgb(0 0 0 / 0.09), 0 2px 4px rgb(0 0 0 / 0.05), 0 18px 34px -20px rgb(0 0 0 / 0.34);
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 20px 44px -18px rgb(0 0 0 / 0.32);
   --ground: 0 1px 0 rgb(0 0 0 / 0.05);
@@ -352,6 +359,8 @@
   --data-4: oklch(0.56 0.08 235);
   --data-5: oklch(0.46 0.065 237);
   --lift: 0 0 0 1px rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.3), 0 20px 40px -24px rgb(0 0 0 / 0.9);
+  --stuck: 0 12px 20px -14px rgb(0 0 0 / 0.75);
+  --stuck-up: 0 -12px 20px -14px rgb(0 0 0 / 0.75);
   --lift-hover: 0 0 0 1px rgb(0 0 0 / 0.55), 0 22px 40px -22px rgb(0 0 0 / 1);
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.85);
   --ground: 0 1px 0 rgb(0 0 0 / 0.35);
@@ -512,6 +521,49 @@
     min-height: 100%;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "tnum" 1;
+    /* The room of the scroll bar is kept on a page that has none: going from one to the other, everything at the right
+       stood a bar's width elsewhere. Kept so, it is a strip that nothing can be drawn in, and where the width of the bar
+       is known the page leaves it out by itself (--scroll). */
+    scrollbar-gutter: stable;
+  }
+  /* The scroll bars are the app's own: a bar with corners as everything has them, no arrows and no track. */
+  /* Not on a screen that is touched, where the bars lie over what is there and take no room: with these they took some. */
+  @media screen and (pointer: fine) {
+    @supports selector(::-webkit-scrollbar) {
+      html {
+        --scroll: 12px;
+        scrollbar-gutter: auto;
+      }
+      ::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+      }
+      ::-webkit-scrollbar-track,
+      ::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-button {
+        display: none;
+      }
+      ::-webkit-scrollbar-thumb {
+        min-height: 36px;
+        border: 3px solid transparent;
+        border-radius: 5px;
+        background: color-mix(in oklab, var(--ink) 24%, transparent) padding-box;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(in oklab, var(--ink) 42%, transparent);
+      }
+      ::-webkit-scrollbar-thumb:active {
+        background-color: color-mix(in oklab, var(--ink) 56%, transparent);
+      }
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
+    }
   }
   /* The desk, still behind the page: what scrolls is the glass over it. */
   body::before,
@@ -566,6 +618,10 @@
     min-height: 100dvh;
     font-size: 13px;
     line-height: 20px;
+  }
+  /* The glass of the bar goes on under the scroll bar's place (.bar::before), and is no width of the page. */
+  #root {
+    overflow-x: clip;
   }
   /* Korean wraps between words, as it is read: by default a browser breaks it between any two
      syllables, which splits a word across lines. A word longer than its line still breaks rather
@@ -682,6 +738,24 @@
       --side: 32px;
     }
   }
+  /* A page from the top of the window to its foot: the bar, what the page is of, and the line at its foot, which stands
+     on the window's own where the page is shorter than that. What lies over the window's foot, the consoles or a bar,
+     has as much room under all of it. */
+  .shell {
+    display: flex;
+    flex-direction: column;
+    /* As wide on a page with a scroll bar as on one without. */
+    width: calc(100vw - var(--scroll, 0px));
+    max-width: 100%;
+    min-height: 100dvh;
+    padding-bottom: calc(var(--dock) + var(--foot));
+  }
+  .shell > main {
+    flex: none;
+  }
+  .shell > footer {
+    margin-top: auto;
+  }
   /* A column nobody gave a width is as narrow as the grid is and not as what it holds is now: a drawing takes its width
      from its column, so that in a window made narrower each held the other as wide as they had been. */
   .grid {
@@ -785,12 +859,99 @@
   }
   /* The bar across the top: glass from side to side, with a line under it and none round it. */
   .bar {
+    isolation: isolate;
+  }
+  /* The glass is a sheet of its own behind what stands in the bar: a menu hangs in the bar, and in one that was glass
+     itself it had nothing behind it to blur. */
+  .bar::before {
+    position: absolute;
+    /* To the edge of the window where no scroll bar stands there. */
+    inset: 0 calc(-1 * var(--scroll, 0px)) 0 0;
+    z-index: -1;
+    content: "";
     background: var(--glass);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);
     backdrop-filter: blur(24px) saturate(1.6);
     /* Its foot line lies outside its height, so that what stands in the middle of the bar is as
        far from the line as from the window's edge. */
     box-shadow: 0 1px 0 var(--glass-line);
+  }
+  /* The demo says what it is in the ice of the mark: a sign on a block of it, and its word beside that. */
+  .demo-mark {
+    position: relative;
+    display: flex;
+    height: 28px;
+    flex: none;
+    align-items: center;
+    overflow: hidden;
+    border: 1px solid var(--accent);
+    border-radius: var(--r-sm);
+    background: var(--accent-soft);
+    color: var(--ink);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 150ms;
+  }
+  /* How much of the demo's server is here fills it from the sign on. */
+  .demo-mark::before {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0.22;
+    content: "";
+    transform: scaleX(var(--share, 0));
+    transform-origin: 0 50%;
+    transition:
+      transform 240ms linear,
+      opacity 600ms;
+  }
+  .demo-mark[data-here]::before {
+    opacity: 0;
+  }
+  /* And once it is, a light goes over it. */
+  .demo-mark[data-here]::after {
+    position: absolute;
+    inset: 0;
+    background: var(--ink);
+    content: "";
+    animation: demo-here 700ms 200ms var(--glide) both;
+  }
+  .demo-mark > * {
+    position: relative;
+  }
+  .demo-mark:hover,
+  .demo-mark[data-open] {
+    background: color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+  .demo-mark-sign {
+    display: grid;
+    width: 26px;
+    align-self: stretch;
+    place-items: center;
+    background: var(--accent);
+    color: var(--on-primary);
+  }
+  @keyframes demo-here {
+    from {
+      opacity: 0.5;
+      transform: translateX(-100%);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(100%);
+    }
+  }
+  @media (pointer: coarse) {
+    .demo-mark {
+      height: 40px;
+    }
+    .demo-mark-sign {
+      width: 32px;
+    }
+  }
+  /* With a menu open the bar is over the consoles too, which the menu's veil covers. */
+  .bar:has([data-menu-veil]) {
+    z-index: 45;
   }
 
   /* What is typed as it stands, or read by a machine: in a line of words it has a shade round it. */
@@ -1250,13 +1411,16 @@
       transform: translateY(-3px);
     }
   }
-  /* The menus of the header are of the same make. */
+  /* The menus of the header are of the same make, and stand clear of the bar: hung from its foot, they looked as if they
+     were stuck behind it. */
   .drop-card {
     background-color: var(--glass-drop);
     -webkit-backdrop-filter: blur(28px) saturate(1.7);
     backdrop-filter: blur(28px) saturate(1.7);
     border: 1px solid var(--glass-line);
-    box-shadow: var(--drop-shadow);
+    box-shadow:
+      inset 0 1px 0 var(--rim),
+      var(--drop-shadow);
   }
   /* Clear of a bar, it is a pane of its own, lit along its top as the bar is. */
   .drop[data-apart] {
@@ -1301,8 +1465,6 @@
     max-height: calc(var(--drop-row) * 8.6);
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
   }
   /* The line under the first row takes 1 px of it. */
   .drop-rows:has(> .drop-line) {
@@ -1631,8 +1793,6 @@
     inset: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
   }
   .cal-clocks.alone {
     position: static;
@@ -2117,7 +2277,7 @@
     border: 1.5px solid var(--off-dot);
   }
 
-  /* Tables: dense rows, a hairline between them, the header stuck to the top of the pane. */
+  /* Tables: dense rows, a hairline between them, the header stuck to the top of what they scroll in. */
   .table {
     width: 100%;
     border-collapse: separate;
@@ -2144,6 +2304,159 @@
     padding: 0 10px;
     border-bottom: 1px solid var(--line-soft);
     white-space: nowrap;
+  }
+  /* A table with more columns than most windows have room for, as those of what a machine is made of: before it is pushed
+     sideways its words take a second line, and many columns stand closer. Numbers, addresses and what has a unit stay on
+     one. */
+  .table-fit :is(th, td) {
+    white-space: normal;
+  }
+  .table-fit td.num,
+  .table-fit .mono {
+    white-space: nowrap;
+  }
+  .table-fit th {
+    padding-block: 5px;
+    line-height: 16px;
+  }
+  .table-fit th > button {
+    text-align: inherit;
+  }
+  .table-fit td {
+    padding-block: 7px;
+  }
+  @media (max-width: 1535px) {
+    .table-fit:has(th:nth-child(9)) :is(th, td):not(:first-child) {
+      padding-left: 5px;
+    }
+    .table-fit:has(th:nth-child(9)) :is(th, td):not(:last-child) {
+      padding-right: 5px;
+    }
+  }
+  /* A list of the page (components/ListBox.tsx): the window scrolls it. Its head stands under the bar while its rows pass
+     under that, and its foot at the foot of the window, over what stands there already; each comes to rest with the list.
+     Standing, they are of the bar's glass, and at rest of the tone of every head: opaque, so that nothing shows through
+     in the moment before they have the other. The glass of the head is a pane of its own that stands with it: each cell would blur what is behind it once more, and what a head of a table holds beside its cells WebKit
+     makes as large as the table. */
+  /* The glass of the pane lies under all of it, and is not the pane's own: glass in glass does not blur what is between
+     the two, and the rows showed through the words of the head. */
+  .panel:has(> .list-rows) {
+    position: relative;
+    isolation: isolate;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .panel:has(> .list-rows)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--glass-panel);
+    -webkit-backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
+    backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
+  }
+  .list-rows {
+    position: relative;
+  }
+  .list-rows thead {
+    position: sticky;
+    top: var(--bar);
+    z-index: 3;
+  }
+  .list-rows thead th {
+    background: none;
+  }
+  .list-rows .table thead th {
+    position: static;
+  }
+  /* As high as the list, for the glass to go down in as far as the head does. */
+  .list-glass {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    width: max(100%, var(--wide, 0px));
+    pointer-events: none;
+  }
+  .list-glass::before {
+    content: "";
+    display: block;
+    position: sticky;
+    top: var(--bar);
+    height: var(--head, 0px);
+  }
+  .list-foot {
+    position: sticky;
+    bottom: max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px));
+    z-index: 2;
+  }
+  /* Down to the window's edge, past what a phone keeps there for its own line. */
+  .list-foot::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 calc(-1 * env(safe-area-inset-bottom, 0px));
+    z-index: -1;
+  }
+  .list-glass::before,
+  .list-foot::before {
+    background: var(--table-head);
+  }
+  .list-rows[data-stuck] > .list-glass::before,
+  .list-foot[data-stuck]::before {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: var(--stuck);
+  }
+  .list-foot[data-stuck]::before {
+    box-shadow: var(--stuck-up);
+  }
+  /* In a section of a pane, whose glass is over it, and in a box that fades at its sides: there it would not blur the rows. */
+  :not(.panel) > .list-rows[data-stuck] > .list-glass::before,
+  .list-rows[data-wide][data-stuck] > .list-glass::before {
+    background: var(--table-head);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* What the keyboard goes to, or an address points at, comes to a stand clear of what lies over the page: the bar, the
+     head and the foot of a list, and the bars at the window's foot. What is in those themselves is in sight. */
+  main :is(a, button, input, textarea, [tabindex]) {
+    scroll-margin-block: calc(var(--bar) + 12px) calc(var(--dock) + var(--foot) + 12px);
+  }
+  .list-rows tbody :is(tr, a, button, input, [tabindex]) {
+    scroll-margin-block: calc(var(--bar) + 40px) calc(var(--dock) + var(--foot) + 56px);
+  }
+  main :is(.list-rows thead, .list-foot, .fixed) :is(a, button, input, textarea, [tabindex]) {
+    scroll-margin-block: 0;
+  }
+  /* A table wider than its pane is pushed sideways in a box of its own, which is what its head would stand in. The
+     browser moves the head down by as much as the window is scrolled (lib/liststand.ts); one that cannot leaves it at the
+     top of the table. */
+  .list-rows[data-wide] {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  /* Still sticky, for WebKit to have it over the rows. */
+  .list-rows[data-wide] thead,
+  .list-rows[data-wide] > .list-glass::before {
+    top: auto;
+  }
+  @supports (animation-timeline: scroll()) {
+    .list-rows[data-wide] thead,
+    .list-rows[data-wide] > .list-glass::before {
+      animation: list-head linear both;
+      animation-timeline: scroll(root);
+      animation-range: var(--from) var(--to);
+    }
+  }
+  @supports not (animation-timeline: scroll()) {
+    .list-rows[data-wide][data-stuck] > .list-glass::before {
+      box-shadow: none;
+    }
+  }
+  /* The last row has the pane's own edge under it, and no line of its own beside that. */
+  .panel > .list-rows:last-child tbody:last-child > tr:last-child > td {
+    border-bottom-color: transparent;
   }
   /* A table that is the pane, or a part of it from side to side, has its words as far from the
      pane's edges as every other pane has its own. One beside a title in a section is let out by the
@@ -2255,6 +2568,7 @@
      The racks of a row do the same, where the one beside the last shows only its edge. */
   @supports (animation-timeline: scroll()) {
     :is(.overflow-x-auto, .overflow-auto):has(> table),
+    .list-rows[data-wide],
     [data-strip] {
       mask-image: linear-gradient(to right, rgb(0 0 0 / 0.2), #000 var(--fade-l), #000 calc(100% - var(--fade-r)), rgb(0 0 0 / 0.2));
       animation: scroll-fade linear both;
@@ -2362,6 +2676,13 @@
     z-index: 3;
     width: 220px;
   }
+  /* The head is what stands, and its names keep their place sideways. */
+  .list-rows .compare thead th {
+    top: auto;
+  }
+  .list-rows[data-wide] .compare thead th:first-child {
+    background: var(--table-head);
+  }
   .compare :is(tbody th, td) {
     padding: 7px 10px;
     border-bottom: 1px solid var(--line-soft);
@@ -2407,11 +2728,6 @@
     .compare tr {
       display: grid;
       grid-template-columns: repeat(var(--n), minmax(0, 1fr));
-    }
-    .compare thead {
-      position: sticky;
-      top: 0;
-      z-index: 2;
     }
     .compare thead th:first-child {
       display: none;
@@ -2604,6 +2920,12 @@
   to {
     --fade-l: 10px;
     --fade-r: 0px;
+  }
+}
+/* The head of a wide list, down along its rows. */
+@keyframes list-head {
+  to {
+    transform: translateY(var(--run));
   }
 }
 @keyframes scroll-fade {
@@ -2995,4 +3317,9 @@ html[data-cross="theme"]::view-transition-new(root) {
   .print-sheet tr {
     break-inside: avoid;
   }
+}
+
+/* What goes on to its side alone has no bar down its own: a pixel of it, as the line under a tab, made one of two arrows. */
+.overflow-x-auto {
+  overflow-y: hidden;
 }

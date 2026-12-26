@@ -10,6 +10,7 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { useFieldText } from "../components/EditSheet";
 import { Field } from "../components/Fields";
+import { FootBar } from "../components/FootBar";
 import { Confirm, Dialog, Sheet, useToast } from "../components/Layer";
 import { MoreMenu } from "../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../components/Skeleton";
@@ -169,7 +170,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
   const partial = !open && c.unmarked > 0;
   const different = differing ? rows.find((r) => r.device === differing) : undefined;
   return (
-    <div className={`mx-auto flex max-w-[560px] flex-col gap-4 pt-4 ${operator ? "pb-[72px]" : ""}`}>
+    <div className="mx-auto flex max-w-[560px] flex-col gap-4 pt-4">
       {back}
       {/* Its actions are the buttons at the foot of the list: a menu here repeated them, and took a
           row of its own on a phone. */}
@@ -333,7 +334,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
 
       {/* The thumb's bar: fixed at the foot, what was found of the device in view. */}
       {operator && row?.device && (
-        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-30 border-x-0 border-b-0">
+        <FootBar still>
           <div className="mx-auto grid max-w-[592px] grid-cols-3 gap-2.5 px-4 py-3">
             <button className="btn justify-center" disabled={busy} onClick={tap("missing")}>
               <X size={14} /> {t("check.verdict.missing")}
@@ -346,7 +347,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
               <CheckIcon size={14} /> {t("check.bar.as_recorded")}
             </button>
           </div>
-        </div>
+        </FootBar>
       )}
 
       {different && <Different key={different.key} row={different} onClose={() => setDiffering(null)} onSave={(x) => mark(different, "different", x)} />}

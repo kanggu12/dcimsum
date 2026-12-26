@@ -21,6 +21,8 @@ export function pageOf(path: string) {
 
 export function softly(router: Router): Router {
   const subscribe = router.subscribe.bind(router);
+  // Where the window is as the page is read again, before the places are written down with it.
+  window.addEventListener("pagehide", () => places.set(router.state.location.key, bound ?? window.scrollY));
   const places = placesOf("window");
   // Where the window is on its way back to, until it is there.
   let bound: number | undefined;
@@ -68,6 +70,12 @@ export function softly(router: Router): Router {
     },
     true,
   );
+  // A page that is read again goes back to its place as its rows come from the server, which the browser does not wait for.
+  const at = places.get(router.state.location.key);
+  if (at && !window.location.hash) {
+    bound = at;
+    returning = returnTo(document.scrollingElement!, at, () => (bound = undefined));
+  }
   // Once the browser had its own turn: a page that is read again is put where it was.
   const own = () => window.setTimeout(() => (history.scrollRestoration = "manual"));
   if (document.readyState === "complete") own();

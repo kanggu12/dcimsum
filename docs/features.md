@@ -440,8 +440,23 @@ give up their least important columns first. A wide window shows more: the BMC a
 operating system in the list of devices, and the power and the links of a rack beside its drawings. On a phone a sheet
 keeps its buttons over the keys of the screen, and a plan has the height of a phone that lies on its side.
 
-A page comes in over the one before it, and going back leads to where the page and its list were. Where the system asks
-for less motion, nothing moves.
+A page comes in over the one before it, and going back leads to where the page and its list were. The window is all that
+scrolls: the head of a list goes along under the menu, and what turns its pages stands at the foot of the window.
+
+### What moves
+
+The pages show that the room is at work, and nothing on them moves for show.
+
+| What | When |
+| --- | --- |
+| A light passes over a device in the overview, in its rack, on the plan and in monitoring | it was read |
+| The lights on the front of a server in a rack blink, faster under load, and those of a switch at the ports with a link | the machine is on and answers |
+| The strip beside the title gets a bar, with the name of the device | one was read, for the last minute |
+| The edge of a device and its mark in the list of issues breathe | something critical is wrong with it that nobody has acknowledged |
+| A figure turns to its new value, and a graph goes on to it | a reading came |
+| A row makes room for itself or closes up, and a cell lights up | an issue, a job, a console or a device came, went or changed |
+
+**Motion** in the account's menu follows the system's setting, or turns all of it on or off for the browser at hand.
 
 ### Import and export
 

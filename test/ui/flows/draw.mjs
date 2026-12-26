@@ -237,7 +237,7 @@ export default async function (t) {
 
   await t.step("a name that is taken", async () => {
     await page.keyboard.press("Escape");
-    await press(2100, 4800);
+    await press(2100, 4500);
     const field = panel.getByLabel("Name", { exact: true });
     await field.fill("A01");
     await field.press("Enter");

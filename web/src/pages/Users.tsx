@@ -16,6 +16,7 @@ import { Combo, Field, PasswordField, SearchField, Segmented, Toggle } from "../
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
 import { InTeams, Places, Where, inOf, placeName, placesOf, type PlaceIn } from "../components/Where";
+import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { useListQuery } from "../lib/listquery";
 import { useProviders } from "./users/ProviderForm";
@@ -59,8 +60,8 @@ export default function Users({ me }: { me: S["Me"] }) {
             </button>
           )}
         </div>
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-clip">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -115,7 +116,7 @@ export default function Users({ me }: { me: S["Me"] }) {
               </tbody>
             </table>
             {list.data && items.length === 0 && <Empty title={t(all.length ? "users.none_match" : "users.none")} />}
-          </div>
+          </ListBox>
         </div>
       </>
     );

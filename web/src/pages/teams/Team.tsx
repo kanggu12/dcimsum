@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead, Under } from "../../components/Bits";
+import { useFew } from "../../components/Few";
 import { can } from "../../components/Header";
 import { RackDot } from "../../components/Health";
 import { PlaceTrend, peakOf, usePlaceGraph } from "../../components/PlaceTrend";
@@ -40,6 +41,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
   // Whose own it is: of another team they see the name, and no more is told.
   const theirs = me.where.everywhere !== "" || me.where.teams.some((w) => w.id === id);
   const list = [...(racks.data?.items ?? [])].sort((a, b) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name));
+  const { shown, more } = useFew(list, 15);
   return (
     <>
       <PageHead
@@ -94,13 +96,13 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               <h2>{t("teams.racks")}</h2>
               {x.racks_in > x.racks && <span className="text-ink-3">{t("teams.racks_in", { n: x.racks_in - x.racks })}</span>}
             </div>
-            {/* Fifteen racks, and the rest by scrolling in it: what is beside it is about as high. */}
-            <div className="max-h-[540px] overflow-auto">
+            {/* Fifteen racks at first: what is beside it is about as high. */}
+            <div className="overflow-x-auto">
               {list.length > 0 ? (
                 // Its rows are as high as those of the people beside it, and the last of both ends without a rule.
                 <table className="table [&_tr:last-child>td]:border-b-0">
                   <tbody>
-                    {list.map((r) => (
+                    {shown.map((r) => (
                       <tr key={r.id} className="cursor-pointer" onClick={() => go(`/racks/${r.id}`)}>
                         <td>
                           <span className="flex items-center gap-2.5">
@@ -141,6 +143,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
                 )
               )}
             </div>
+            {more}
           </section>
           <section className="panel" aria-label={t("teams.people")}>
             <div className="pane-head">

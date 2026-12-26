@@ -11,6 +11,7 @@ import { Empty, ErrorNote, PageHead, Under } from "../components/Bits";
 import { useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { useT } from "../i18n";
+import { within } from "../lib/beside";
 import type { Found, Wish } from "../lib/reserve";
 import { addressOf, askedOf, queryOf, reasonsShown, whyText, type Asked } from "../lib/space";
 import { useRooms } from "./rack/AddRacks";
@@ -76,7 +77,7 @@ export default function Space({ me }: { me: S["Me"] }) {
       <div className="panel grid overflow-clip lg:grid-cols-[320px_minmax(0,1fr)]">
         <div className="border-b border-line lg:border-r lg:border-b-0">
           {/* It stays beside a long list of racks, where a change of it is seen at once. */}
-          <div className="lg:sticky lg:top-12 lg:max-h-[calc(100dvh-48px)] lg:overflow-y-auto">
+          <div ref={within} className="lg:sticky">
             <WishForm asked={f} set={set} wish={a?.wish} devices={devices} rooms={rooms} />
           </div>
         </div>

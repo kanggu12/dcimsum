@@ -15,6 +15,7 @@ import { useToast } from "../components/Layer";
 import { Parts } from "../components/Mini";
 import { NodeDot, NodeReason, NodeWord } from "../components/NodeState";
 import { Sk, SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { useT } from "../i18n";
 import { nodePaint, nodeStates, type NodeState } from "../lib/cluster";
 import { pastEnd } from "../lib/route";
@@ -307,8 +308,8 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-clip">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -363,12 +364,12 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
                   })}
               </tbody>
             </table>
-          </div>
+          </ListBox>
           {list.data && !waiting && items.length === 0 && past === null && <p className="px-5 py-8 text-center text-ink-2">{t(filtered ? "clusters.nodes.none" : "clusters.nodes.empty")}</p>}
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o ? String(o) : null })} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

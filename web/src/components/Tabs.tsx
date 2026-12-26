@@ -39,7 +39,7 @@ export function Tabs({ items, label, pairs }: { items: Tab[]; label: string; pai
     // The nav reaches 4px past the page edges so a focus ring is not cut; the line under the
     // tabs is on the inner row, so it ends where the panels below end. On a phone a count stands
     // 4 px from its name: at 6 the three tabs of Drift were 3 px wider than the page.
-    <nav aria-label={label} className="-mx-1 mb-4 overflow-x-auto px-1">
+    <nav aria-label={label} className="-mx-1 mb-[15px] overflow-x-auto px-1 pb-px">
       <div className="flex w-full min-w-max items-center gap-3 border-b border-line sm:gap-6">
         {items.map((i) => (
           <NavLink

@@ -11,9 +11,11 @@ import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo, Field, Segmented, Toggle, useDebounced } from "../components/Fields";
+import { ListBox } from "../components/ListBox";
 import { Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { at } from "../lib/base";
+import { beside } from "../lib/beside";
 import { keep, recall } from "../lib/keep";
 import { APART, MARGIN, sheetsFor } from "../lib/paper";
 
@@ -198,7 +200,7 @@ export default function Labels() {
       />
       {/* What to print and how, in one pane; the labels as they will be, in the other. */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <section className="panel min-w-0 overflow-hidden">
+        <section className="panel min-w-0 overflow-clip">
           {/* Its words' capitals stand 20 px under the pane's edge, as the boxes stand from its sides. */}
           <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-line px-4 pt-[15px] pb-5 sm:px-5">
             <Field label={t("labels.size")} className="col-span-2 sm:col-span-1">
@@ -254,7 +256,8 @@ export default function Labels() {
           {/* Another list starts from all of it, with its own words in the search. */}
           <Chooser key={tab} tab={tab} onTab={(e) => update({ tab: e, q: null })} ids={ids} onChoose={choose} q={params.get("q") ?? ""} onQ={(q) => update({ q })} />
         </section>
-        <section className="panel min-w-0 p-5" aria-label={t("labels.preview")}>
+        {/* In sight beside a long list, where a box ticked is seen at once. */}
+        <section ref={beside} className="panel min-w-0 p-5 lg:sticky lg:self-start" aria-label={t("labels.preview")}>
           {gone > 0 && (
             <p className="mb-4 text-ink-2" role="status">
               {t("labels.gone", { n: gone })}
@@ -333,7 +336,7 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} bare />
       ) : (
-        <div className="max-h-[560px] overflow-auto">
+        <ListBox of={`${tab} ${q}`}>
           <table className="table">
             <thead>
               <tr>
@@ -388,7 +391,7 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
           </table>
           {rows && rows.length === 0 && <p className="px-4 py-4 text-ink-2 sm:px-5">{t(q ? "labels.none_match" : tab === "rack" ? "overview.no_racks" : `${tab}s.none`)}</p>}
           {rows && total > rows.length && <p className="border-t border-line px-4 py-3 text-ink-3 sm:px-5">{t("labels.more", { n: total - rows.length })}</p>}
-        </div>
+        </ListBox>
       )}
     </>
   );

@@ -18,6 +18,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
@@ -221,7 +222,7 @@ function Records({ me }: { me: S["Me"] }) {
       {(drift.error && !drift.data) || (devices.error && !devices.data) ? (
         <ErrorNote error={drift.error || devices.error} retry={() => (drift.refetch(), devices.refetch())} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           {drift.data && page.length === 0 && !filtered && nothingSeen ? (
             <NothingYet me={me} devices={overview.data!.devices} words={t("overview.nothing_seen")} />
           ) : drift.data && page.length === 0 ? (
@@ -245,7 +246,7 @@ function Records({ me }: { me: S["Me"] }) {
               }
             />
           ) : (
-            <div className="overflow-x-auto">
+            <ListBox>
               <table className="table">
                 <thead>
                   <tr>
@@ -409,12 +410,12 @@ function Records({ me }: { me: S["Me"] }) {
                   })}
                 </tbody>
               </table>
-            </div>
+            </ListBox>
           )}
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o })} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

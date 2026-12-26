@@ -1,5 +1,5 @@
-// Where the window and the lists in it were scrolled to, for each place in the history. They stay with the tab, so that
-// going back finds them after the page was read again as well.
+// Where the window was scrolled to, for each place in the history. The places stay with the tab, so that going back finds
+// them after the page was read again as well.
 
 // More than one goes back through.
 const MOST = 60;

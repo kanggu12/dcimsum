@@ -9,6 +9,7 @@ import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot } from "../../components/Bits";
 import { SkeletonRows, useArrive, type Col } from "../../components/Skeleton";
 import { Tabs } from "../../components/Tabs";
+import { ListBox, ListFoot } from "../../components/ListBox";
 import { useT } from "../../i18n";
 import { factLabel, withUnit } from "../../lib/facts";
 import { pastEnd } from "../../lib/route";
@@ -108,7 +109,7 @@ function Part({ body, list, heads, cols, empty, offset, go, children }: {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           {list.data?.total === 0 ? (
             <Empty
               title={
@@ -119,17 +120,17 @@ function Part({ body, list, heads, cols, empty, offset, go, children }: {
               }
             />
           ) : (
-            <div className="overflow-x-auto">
+            <ListBox>
               <table className="table">
                 <thead>{heads}</thead>
                 <tbody className={arrive}>{list.data ? children : <SkeletonRows rows={8} cols={cols} />}</tbody>
               </table>
-            </div>
+            </ListBox>
           )}
           {list.data && list.data.total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={list.data.total} onChange={go} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

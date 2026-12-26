@@ -1,6 +1,6 @@
 // The demo in the browser (web/demo): how far its server is, and the note over the page while something that somebody
 // did waits for it.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 
@@ -27,8 +27,12 @@ export function DemoWait() {
   const server = useComing();
   if (!server.wanted || server.here || server.at === "failed") return null;
   return createPortal(
-    // At the foot of the page's left side, which no sheet reaches; on a phone, which a sheet fills, over the bar.
-    <div className="pointer-events-none fixed inset-x-4 z-[70] flex max-sm:top-2.5 max-sm:justify-center sm:bottom-4 lg:inset-x-6 lg:bottom-6">
+    // At the foot of the page's left side, which no sheet reaches, over what stands there; on a phone, which a sheet fills,
+    // over the bar.
+    <div
+      className="pointer-events-none fixed inset-x-4 z-[70] flex max-sm:top-2.5 max-sm:justify-center sm:bottom-[calc(var(--dock)+var(--foot)+var(--pager)+16px)] lg:inset-x-6 lg:bottom-[calc(var(--dock)+var(--foot)+var(--pager)+24px)]"
+      style={{ "--pager": `${document.querySelector<HTMLElement>(".list-foot[data-stuck]")?.offsetHeight ?? 0}px` } as CSSProperties}
+    >
       <div className="demo-wait relative overflow-hidden px-4 py-2.5" role="status">
         {t(server.at === "starting" ? "demo.wait.starting" : "demo.wait", { n: server.share })}
         <span className="absolute bottom-0 left-0 h-0.5 bg-[var(--accent)] transition-[width] duration-200" style={{ width: `${server.share}%` }} aria-hidden="true" />

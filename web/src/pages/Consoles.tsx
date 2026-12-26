@@ -12,6 +12,7 @@ import { useConsoles } from "../components/console/Dock";
 import { kindIcon } from "../components/console/Pane";
 import { Confirm } from "../components/Layer";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { ListBox } from "../components/ListBox";
 import { formatTime, useT } from "../i18n";
 import { useAlive } from "../lib/alive";
 import type { Kind } from "../lib/console";
@@ -46,9 +47,9 @@ export default function Consoles({ me }: { me: S["Me"] }) {
       {error ? (
         <ErrorNote error={error} retry={() => (void texts.refetch(), void screens.refetch())} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           {(items.length > 0 || !come) && (
-            <div className="overflow-x-auto">
+            <ListBox>
               <table className="table">
                 <thead>
                   <tr>
@@ -104,7 +105,7 @@ export default function Consoles({ me }: { me: S["Me"] }) {
                   })}
                 </tbody>
               </table>
-            </div>
+            </ListBox>
           )}
           {come && items.length === 0 && (
             <Empty

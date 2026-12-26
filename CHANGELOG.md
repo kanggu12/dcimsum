@@ -7,25 +7,56 @@ date when the release is tagged.
 
 ## [0.11.0] - 2026-12-26
 
+The pages show that the room is at work: machines light up as they are read, their lights blink by the load they have,
+figures and graphs go on by themselves. Every page has one scroll, the window's, and a foot. The menus, the scroll bars
+and the sheets were put right as well.
+
 ### Added
 
 - A device lights up where it is drawn the moment it is read: on the wall of racks of the overview, in its rack, on the
   plan and in monitoring. The heads of the overview and of monitoring say which one was read last and how many were in
   the last minute.
+- The lights on the front of a server blink in the drawings of its rack, faster under load, and those of a switch at the
+  ports with a link. A machine that is off or does not answer is dark.
 - What is critical and nobody has acknowledged breathes, on the overview, in the racks, on the plan and in the list of
   issues.
+- A foot on every page with the version, the license, the documentation, where to report a bug and the repository. The
+  account's menu ends in the same, with what is new in the version.
 - **Motion** in the account's menu: as the system asks for it, on, or off, for this browser.
-- `GET /monitoring/reads` says how many devices were read in the last minute, and the stream of events says of a device
-  that it was read (`read`).
+- `GET /monitoring/reads` says how many devices were read in the last minute, `GET /monitoring/activity` how much goes
+  through those of a rack and which ports of its switches have a link, and the stream of events says of a device that it
+  was read (`read`).
 
 ### Changed
 
+- **One scroll on every page**: the window's. Lists, the racks of the power page, the labels and all else that scrolled in
+  itself are as long as they are, and a long list in a pane among others shows its first few until all of it is asked
+  for. The head of a list goes along under the bar, and what turns its pages stands at the foot of the window until the
+  list ends. A page shorter than the window ends at its foot.
+- Another filter, order or page of a list goes to its head, and back goes to where the window was, also after the page was
+  read again.
+- The devices are read one after another over the round, each at a time of its own. They were all read in the same minute
+  every five minutes, which came as a burst to the network and to the hosts on the way, and left the pages without
+  anything new in between.
 - Graphs are drawn, bars grow and figures turn into place as they are first seen, also further down the page. A graph
   goes on to its next reading and does not jump.
 - A list of issues, jobs, consoles, devices or racks makes room for a row that comes, closes up where one goes, and
   lights up a cell that changed.
 - How long ago something was goes on by itself.
+- A sheet gives way to the console that is opened from it, which has the keyboard at once.
+- The menus of the bar and of buttons stand clear of what opens them, and one is open at a time.
+- Scroll bars are drawn as the rest of the app is.
+- The mark of the demo says that it is one, how far its server is, and how to install dcimsum.
+- An issue is called 이슈 in Korean.
 - The edge of a pane is brighter near the pointer, and a line goes along with the row under it.
+
+### Fixed
+
+- The tables of what a machine is made of fit a window of 1280 pixels: their words take a second line before the table is
+  pushed sideways.
+- On Windows the line of tabs over a list had a small scroll bar of its own at its end.
+- A list that hangs from a field closes as the field goes under the bar, the head of a list or the foot of a sheet, where
+  it hung from nothing.
 
 ## [0.10.1] - 2026-12-26
 

@@ -8,6 +8,7 @@ import { Link } from "react-router";
 import { api, call, collectsNothing, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { NoBmcPage } from "../../components/BmcPage";
+import { ListBox } from "../../components/ListBox";
 import { ScreenOpen, useScreen } from "../../components/console/ScreenOpen";
 import { behindHosts, deviceMaker, makerOf, ofBMC, webPage } from "../../lib/bmc";
 import { Combo, Field, Toggle } from "../../components/Fields";
@@ -244,7 +245,7 @@ function Last() {
   if (!list.data?.items.length) return null;
   return (
     <Section title={t("bmcctl.log")} extra={list.data.total > LAST ? t("bmcctl.log.extra", { n: LAST }) : undefined}>
-      <div className="-mx-2.5 overflow-x-auto">
+      <ListBox of="" className="-mx-2.5">
         <table className="table">
           <thead>
             <tr>
@@ -275,7 +276,7 @@ function Last() {
             ))}
           </tbody>
         </table>
-      </div>
+      </ListBox>
     </Section>
   );
 }

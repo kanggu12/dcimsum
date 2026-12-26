@@ -10,6 +10,7 @@ import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { CableForm } from "../../components/CableForm";
+import { useFew } from "../../components/Few";
 import { can } from "../../components/Header";
 import { OutletSwitch } from "../../components/PowerOutlets";
 import { Meter } from "../../components/Front";
@@ -189,6 +190,9 @@ export function outletNumber(port: string): number {
   return m ? Number(m[1]) : 0;
 }
 
+// How many outlets are shown at first: half of a PDU of twenty-four.
+const OUTLETS = 12;
+
 function Plugged({ load }: { load: S["PDULoad"] }) {
   const { t } = useT();
   const { device: d, me } = useDevice();
@@ -196,8 +200,10 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
   const each = load.outlets.some((o) => o.measured_w != null);
   // The switch of each outlet, for those who may give orders, on a PDU that switches them.
   const switches = load.switchable && me.can_power;
+  const { shown, more } = useFew(load.outlets, OUTLETS);
   return (
-    <div className="max-h-[450px] overflow-auto border-t border-line">
+    <>
+    <div className="overflow-x-auto border-t border-line">
       <table className="table">
         <thead>
           <tr>
@@ -213,7 +219,7 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
           </tr>
         </thead>
         <tbody>
-          {load.outlets.map((o) => (
+          {shown.map((o) => (
             <tr key={o.cable_id}>
               {switches && (
                 <td className="!pr-0">
@@ -241,5 +247,7 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
         </tbody>
       </table>
     </div>
+    {more}
+    </>
   );
 }

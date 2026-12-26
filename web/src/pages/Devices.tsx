@@ -43,7 +43,7 @@ import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox } from "../components/ListBox";
+import { ListBox, ListFoot } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 import { TicketMark } from "../components/Tickets";
 import { everywhere, noneFor } from "../lib/where";
@@ -176,13 +176,13 @@ export function Devices({ me }: { me: S["Me"] }) {
   const clustered = clusters.length > 0;
   // The watts and the model make room for it on a narrower window: with all of them when the last
   // collection was stood outside the list.
-  const modelAt = clustered ? "hidden min-[1640px]:table-cell" : "hidden min-[1400px]:table-cell";
+  const modelAt = clustered ? "hidden min-[1664px]:table-cell" : "hidden min-[1400px]:table-cell";
   // The days of the warranty and of the model's support are columns while the list is about them.
   const life = show === "warranty_within" || show === "warranty_month" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
   const warranties = useQuery(ask.warranties());
   const days = warranties.data?.days ?? 90;
   // With a cluster there is room for the kind, which the filter over the list says too, only past a laptop.
-  const kindAt = clustered ? "hidden min-[1900px]:table-cell" : "hidden min-[1640px]:table-cell";
+  const kindAt = clustered ? "hidden min-[1900px]:table-cell" : "hidden min-[1664px]:table-cell";
   // What is wrong takes what the others leave, and about 430 px at the most: in a large window the eye lost the row between
   // a name and what is said of it. All of the columns share the rest.
   const issueWide = "w-full min-[1900px]:w-[23%] 3xl:w-[19%] min-[2800px]:w-[14%]";
@@ -192,7 +192,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const teams = useTeams().data?.items;
   const teamed = !!teams?.length;
   const byTeam = team !== 0 || /^-?team$/.test(sort);
-  const teamAt = byTeam ? "hidden md:table-cell" : "hidden min-[1640px]:table-cell";
+  const teamAt = byTeam ? "hidden md:table-cell" : "hidden min-[1664px]:table-cell";
   // Fields that somebody picked as columns are what they came for: the readings make room for them, each group from the
   // width on that has room for both. What the list is sorted by stays, or nothing would say so.
   const taken = custom.columns.length * 150 + (teamed && byTeam ? 60 : 0);
@@ -535,9 +535,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        // The list scrolls in itself, and the page ends 8 px under it: with the room every page
-        // leaves at its foot, the window had a second scrollbar for 56 px of nothing.
-        <div className="panel overflow-hidden lg:-mb-14">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>
@@ -720,7 +718,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                       )}
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className={`mono ${moreAt}`}>{d.bmc_address}</td>
-                      <td className={`${modelAt} max-w-[160px] truncate text-ink-2 min-[2000px]:max-w-[220px]`}>{d.observed.model || d.recorded_model}</td>
+                      <td className={`${modelAt} max-w-[150px] truncate text-ink-2 min-[1664px]:max-w-[160px] min-[2000px]:max-w-[220px]`}>{d.observed.model || d.recorded_model}</td>
                       <td className={`mono ${moreAt} max-w-[180px] truncate`}>{d.recorded_serial || d.observed.serial}</td>
                       <td className={`${moreAt} max-w-[240px] truncate text-ink-2`}>{d.observed.os}</td>
                       {custom.columns.map((f) => (
@@ -765,7 +763,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         ) : seen.failed ? (
                           // The reason in words beside it, smaller: a list of failures that
                           // all say "Failed" sends someone into each to learn which is which.
-                          <span className="block max-w-[110px] truncate text-bad" title={seen.error ? `${t("devices.failed")}: ${errorText(seen.error)}` : undefined}>
+                          <span className="block max-w-[106px] truncate text-bad min-[1664px]:max-w-[110px]" title={seen.error ? `${t("devices.failed")}: ${errorText(seen.error)}` : undefined}>
                             {t("devices.failed")}
                             {seen.error && <span className="text-[12px]">: {errorText(seen.error)}</span>}
                           </span>
@@ -810,9 +808,9 @@ export function Devices({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

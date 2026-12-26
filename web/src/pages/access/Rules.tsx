@@ -11,6 +11,7 @@ import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
+import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
 import { kindsFor, purposes, type ListQ, type Purpose } from "./Credentials";
 import { RulePreview } from "./RulePreview";
@@ -79,8 +80,8 @@ export function Rules({
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="panel overflow-clip">
+        <ListBox>
           <table className="table">
             <thead>
               <tr>
@@ -135,7 +136,7 @@ export function Rules({
               }
             />
           )}
-        </div>
+        </ListBox>
       </div>
       {/* A new rule for a device waits for the device's name, which rule gives it a credential
           now, the rules and the credentials, so that it opens filled in. A device that is not

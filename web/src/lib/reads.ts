@@ -46,12 +46,12 @@ export function add(counts: Map<number, number>, of: Map<number, number>, id: nu
   if (of.size > 1000) for (const [d, s] of of) if (s <= step - STEPS) of.delete(d);
 }
 
-// before puts the server's minute, which it gave at a time, under what was heard here since.
+// before puts the server's minute, which it gave at a time, in the place of what was heard here until then: its steps do
+// not begin where those here do, and a read of both was counted in two that are next to each other.
 export function before(counts: Map<number, number>, given: readonly number[], at: number) {
   const end = stepOf(at);
   given.forEach((n, i) => {
-    const step = end - (given.length - 1 - i);
-    if (n > (counts.get(step) ?? 0)) counts.set(step, n);
+    counts.set(end - (given.length - 1 - i), n);
   });
 }
 

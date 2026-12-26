@@ -10,6 +10,7 @@ import { Empty, ErrorNote, Name } from "../../components/Bits";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
+import { ListBox } from "../../components/ListBox";
 import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "./Credentials";
 import { wayOf } from "../../lib/gateway";
@@ -130,8 +131,8 @@ function KeyTable({
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-clip">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -221,7 +222,7 @@ function KeyTable({
               </tbody>
             </table>
             {list.data && items.length === 0 && <Empty title={empty} />}
-          </div>
+          </ListBox>
         </div>
       )}
     </section>

@@ -4,7 +4,7 @@
 // and toasts show in it (Layer.tsx), in the room it leaves free. That the live updates come is
 // not said, as it is how things are; that they do not is.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
-import { ChevronDown, Ellipsis, LogOut, Menu, Search, UserRound, WifiOff } from "lucide-react";
+import { ChevronDown, Ellipsis, LogOut, Menu, Play, Search, UserRound, WifiOff } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { NavLink, useLocation, useNavigate, useNavigation } from "react-router";
@@ -15,11 +15,14 @@ import { inside } from "../lib/base";
 import { fitting } from "../lib/menu";
 import { calm, pickMotion, usePickedMotion } from "../lib/motion";
 import { more as fades } from "../lib/more";
+import { project } from "../lib/project";
 import { everywhere } from "../lib/where";
+import { CodeBlock } from "./Code";
 import { useComing } from "./DemoWait";
 import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
+import { About, GitHubMark, Out } from "./Project";
 
 // needs is a right of its own beside the role, which the settings give.
 // all is a page of what is no place's: the role is asked everywhere, and not in some places alone.
@@ -94,7 +97,8 @@ function MenuSheet({
   const [open, setOpen] = useState(false);
   // Closing plays the card's way out first; then it goes.
   const [leaving, setLeaving] = useState(false);
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  // Where it hangs: in the bar itself, under its foot, so that the two are never apart, wherever the page is scrolled to.
+  const [at, setAt] = useState<{ bar: HTMLElement; left: number | null } | null>(null);
   const close = () => {
     if (!open || leaving) return;
     setLeaving(true);
@@ -104,6 +108,20 @@ function MenuSheet({
     }, 140);
   };
   useEscape(close, open);
+  // One menu at a time, and none once something else is pressed: the veil is under the bar, and with one open another
+  // button of the bar opened a second beside it.
+  const by = useRef<Element | null>(null);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const press = (e: PointerEvent) => {
+      const on = e.target as Element;
+      if (!by.current?.contains(on) && !on.closest(".drop-card")) latest.current();
+    };
+    window.addEventListener("pointerdown", press, true);
+    return () => window.removeEventListener("pointerdown", press, true);
+  }, [open]);
   // Going to another page closes it: the person went where they chose.
   const { pathname } = useLocation();
   useEffect(() => setOpen(false), [pathname]);
@@ -124,36 +142,38 @@ function MenuSheet({
     if (open) return close();
     // Under the button, from its left edge; from its right where it would run out of the window.
     const el = (e?.currentTarget ?? document.activeElement) as HTMLElement | null;
-    const r = el?.getBoundingClientRect();
-    const top = el?.closest("header")?.getBoundingClientRect().bottom ?? 48;
+    const bar = el?.closest<HTMLElement>("header");
+    if (!el || !bar) return;
+    by.current = el;
+    const r = el.getBoundingClientRect();
     const vw = window.innerWidth;
-    if (r && vw >= 640) setAt({ left: r.left + width <= vw - 12 ? r.left : Math.max(16, Math.min(r.right, vw - 12) - width), top });
-    else setAt(null);
+    setAt({ bar, left: vw < 640 ? null : r.left + width <= vw - 12 ? r.left : Math.max(16, Math.min(r.right, vw - 12) - width) });
     setOpen(true);
   };
   return (
     <>
       {button(open && !leaving, toggle)}
       {open &&
+        at &&
         createPortal(
           <>
             <div
-              className={`fixed inset-x-0 top-12 bottom-0 z-40 veil-soft ${leaving ? "[animation:fade-out_140ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
-              onMouseDown={close}
+              data-menu-veil=""
+              className={`fixed inset-x-0 top-12 bottom-0 -z-20 veil-soft ${leaving ? "[animation:fade-out_140ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
             />
             <MenuCard
               label={label}
               leaving={leaving}
-              className="drop-card fixed z-50 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-hidden rounded-b-[var(--r-xl)] border-t-0"
+              className="drop-card absolute top-[calc(100%+10px)] -z-10 flex max-h-[calc(100dvh-70px)] origin-top flex-col overflow-hidden rounded-[var(--r-xl)]"
               style={{
-                ...(at ? { left: at.left, top: at.top, width } : { left: 0, right: 0, top: 48 }),
+                ...(at.left !== null ? { left: at.left, width } : { left: 12, right: 12 }),
                 animation: leaving ? "menu-out 140ms ease-in forwards" : "drop-in 240ms var(--glide)",
               }}
             >
               {children(close)}
             </MenuCard>
           </>,
-          document.body,
+          at.bar,
         )}
     </>
   );
@@ -347,30 +367,52 @@ function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLEleme
   return fits;
 }
 
-// DemoMark says that this is the demo and leads to an installation of one's own. While the demo's server is on its
-// way it says how far that is, as a change waits for it.
+// DemoMark says that this is the demo, in the one colour that the bar has, and leads to an installation of one's own.
+// While the demo's server is on its way the mark fills with it, as a change waits for it.
 function DemoMark() {
   const { t } = useT();
   const server = useComing();
+  const version = useInfo().data?.version ?? "";
+  const tag = /^v\d+\.\d+\.\d+$/.test(version) ? version.slice(1) : "latest";
+  const said = server.here ? t("demo.running") : server.at === "failed" ? t("demo.failed") : server.at === "starting" ? t("demo.starting") : t("demo.coming", { n: server.share });
   return (
     <MenuSheet
       label={t("demo.mark")}
-      width={320}
+      width={400}
       button={(open, toggle) => (
-        <button className={`btn btn-sm relative !h-7 flex-none overflow-hidden pointer-coarse:!h-10 ${open ? "bg-[var(--hover)]" : ""}`} onClick={toggle} aria-expanded={open}>
-          {t("demo.mark")}
-          {/* How much of the server is here, along the button's foot. */}
-          {!server.here && server.at !== "failed" && <span className="absolute bottom-0 left-0 h-0.5 bg-[var(--accent)] transition-[width] duration-200" style={{ width: `${server.share}%` }} aria-hidden="true" />}
+        <button className="demo-mark" data-open={open || undefined} data-here={server.here || undefined} style={{ "--share": (server.here || server.at === "failed" ? 100 : server.share) / 100 } as CSSProperties} onClick={toggle} aria-expanded={open}>
+          <span className="demo-mark-sign">
+            <Play size={11} fill="currentColor" strokeWidth={0} />
+          </span>
+          <span className="px-2.5">{t("demo.mark")}</span>
         </button>
       )}
     >
       {() => (
-        <div className="flex flex-col gap-3 p-2.5">
-          <p>{t("demo.about")}</p>
-          {!server.here && <p className="text-ink-2">{server.at === "failed" ? t("demo.failed") : server.at === "starting" ? t("demo.starting") : t("demo.coming", { n: server.share })}</p>}
-          <a className="btn btn-primary justify-center" href="https://github.com/kanggu12/dcimsum#quick-start">
-            {t("demo.install")}
-          </a>
+        <div className="flex flex-col gap-4 px-3 pt-2 pb-2">
+          <div className="flex items-start gap-3.5">
+            <Logo size={40} busy={!server.here && server.at !== "failed"} />
+            <div className="min-w-0 leading-5">
+              <div className="text-[15px] font-semibold tracking-tight">{t("demo.title")}</div>
+              <div className="flex items-start gap-2 text-ink-2">
+                <span className={`dot mt-[7px] flex-none ${server.here ? "dot-ok" : server.at === "failed" ? "dot-warn" : "dot-info"}`} />
+                <span>{said}</span>
+              </div>
+            </div>
+          </div>
+          <p className="text-ink-2">{t("demo.about")}</p>
+          <div>
+            <div className="mb-1.5 text-xs text-ink-3">{t("demo.own")}</div>
+            <CodeBlock lines text={`docker run -d -p 8740:8740 \\\n  -v dcimsum-data:/data \\\n  ghcr.io/kanggu12/dcimsum:${tag}`} />
+          </div>
+          <div className="flex gap-3">
+            <Out to={project.repo} className="btn flex-1 justify-center">
+              <GitHubMark size={14} /> GitHub
+            </Out>
+            <Out to={project.install} className="btn btn-primary flex-1 justify-center">
+              {t("demo.install")}
+            </Out>
+          </div>
         </div>
       )}
     </MenuSheet>
@@ -660,12 +702,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 </MenuRow>
                 {/* The version stands here and not beside the name: there it took the room of the
                     menu's words on a 1280 px screen, and of the name on a phone. */}
-                {info?.version && (
-                  <>
-                    <MenuLine />
-                    <div className="mono px-3 pb-1 text-xs text-ink-3">dcimsum {info.version}</div>
-                  </>
-                )}
+                <About />
               </div>
             )}
           </MenuSheet>

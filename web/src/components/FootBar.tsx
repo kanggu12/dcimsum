@@ -1,27 +1,21 @@
-// The bar across the foot of the window with what can be done with the rows that are selected. It
-// lies over the page, so the page gets as much room at its end as the bar is high: on a phone the
-// bar is three rows, and the last rows of a list could not be brought out from under it.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+// The bar across the foot of the window with what can be done with the rows that are selected, or with the step in view. It
+// lies over the page, which ends above it (lib/foot.ts).
+import { useCallback, type HTMLAttributes, type RefObject } from "react";
+import { atFoot } from "../lib/foot";
 
-export function FootBar({ children }: { children: ReactNode }) {
-  const bar = useRef<HTMLDivElement>(null);
-  const [high, setHigh] = useState(0);
-  useLayoutEffect(() => {
-    const el = bar.current;
-    if (!el) return;
-    const measure = () => setHigh(el.offsetHeight);
-    measure();
-    // A button that comes or a word that breaks makes it higher.
-    const seen = new ResizeObserver(measure);
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, []);
+// still is for one that is there from the first, with the page that it belongs to; on is where the bar itself is asked for.
+export function FootBar({ children, still, on, className = "z-30", ...rest }: HTMLAttributes<HTMLDivElement> & { still?: boolean; on?: RefObject<HTMLDivElement | null> }) {
+  const bar = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (on) on.current = el;
+      return el ? atFoot(el) : undefined;
+    },
+    [on],
+  );
   return (
-    <>
-      <div aria-hidden="true" style={{ height: high }} />
-      <div ref={bar} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] pb-[var(--sill)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
-        {children}
-      </div>
-    </>
+    <div ref={bar} {...rest} className={`glass-strong fixed inset-x-0 bottom-[var(--dock)] border-x-0 border-b-0 pb-[var(--sill)] ${still ? "" : "[animation:fade-in_150ms_ease-out]"} ${className}`}>
+      {/* As wide as the page, whether that has a scroll bar or not. */}
+      <div className="w-[calc(100vw-var(--scroll,0px))] max-w-full">{children}</div>
+    </div>
   );
 }

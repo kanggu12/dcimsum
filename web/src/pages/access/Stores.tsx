@@ -12,6 +12,7 @@ import { Combo, Field, PasswordField } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
+import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
 import { useErrorText } from "../device/parts";
 import type { ListQ } from "./Credentials";
@@ -81,8 +82,8 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="panel overflow-clip">
+        <ListBox>
           <table className="table">
             <thead>
               <tr>
@@ -158,7 +159,7 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
               }
             />
           )}
-        </div>
+        </ListBox>
       </div>
       {(adding || editing) && (
         <StoreForm

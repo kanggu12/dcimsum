@@ -10,6 +10,7 @@ import { CodeBlock } from "../../components/Code";
 import { Empty, ErrorNote } from "../../components/Bits";
 import { Combo, SearchField } from "../../components/Fields";
 import { Sheet } from "../../components/Layer";
+import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { curl, fieldsOf, limits, operationsOf, search, typeText, type Doc, type FieldDoc, type Operation } from "../../lib/apidoc";
@@ -63,9 +64,9 @@ export default function ApiDocs() {
           <Download size={14} /> {t("apidoc.file")}
         </a>
       </div>
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="table">
+      <div className="panel overflow-clip">
+        <ListBox>
+          <table className="table table-fit">
             <thead>
               <tr>
                 <th className="w-[1%]">{t("apidoc.col.method")}</th>
@@ -97,7 +98,7 @@ export default function ApiDocs() {
                             {/* On a phone what it does stands under the path. */}
                             <span className="mt-0.5 block text-ink-2 md:hidden">{o.summary}</span>
                           </td>
-                          <td className="hidden max-w-[640px] truncate md:table-cell">{o.summary}</td>
+                          <td className="hidden md:table-cell">{o.summary}</td>
                           <td className="hidden text-ink-2 sm:table-cell">{o.role ? t(`role.${o.role}`) : t("apidoc.anyone")}</td>
                         </tr>
                       ))}
@@ -108,7 +109,7 @@ export default function ApiDocs() {
             </tbody>
           </table>
           {doc.data && found.length === 0 && <Empty title={t("apidoc.none_match")} />}
-        </div>
+        </ListBox>
       </div>
       {open && doc.data && <OperationSheet doc={doc.data} op={open} server={server} onClose={() => set("op", "")} />}
     </>

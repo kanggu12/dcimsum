@@ -58,9 +58,7 @@ export default async function (t) {
     await still(page.locator("main"));
     const foot = await page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
-      // A list scrolls in its own box: its rows go on below the foot of that.
-      const last = [...document.querySelectorAll("main *")].filter((e) => !e.parentElement.closest("main .overflow-auto")).reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0);
-      return [last, document.querySelector(".dock").getBoundingClientRect().top];
+      return [document.querySelector(".shell > footer").getBoundingClientRect().bottom, document.querySelector(".dock").getBoundingClientRect().top];
     });
     await t.check("shell: a page scrolled to its end is not under the dock", foot[0] <= foot[1], foot.join(" "));
 
@@ -393,6 +391,25 @@ export default async function (t) {
     await t.check("level: nothing moves when the other one is picked", (await level())[0] === tall, `${tall} | ${(await level())[0]}`);
     await dock(page).getByRole("button", { name: "Special keys", exact: true }).count().then((n) => n && dock(page).getByRole("button", { name: "Special keys", exact: true }).click());
     await drop(page);
+  });
+
+  // Opened from a device's sheet over a list: the sheet gives way, and the keyboard is in the console.
+  await t.step("from the sheet of a device", async () => {
+    for (const c of await list()) await api.del(`/consoles/${c.id}`);
+    for (const [name, ctx] of [["a window", {}], ["a phone", { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true }]]) {
+      const { page } = await t.open("admin", "/devices?q=cn010", { ctx });
+      const row = page.locator("main tbody tr", { hasText: "cn010" }).first();
+      await row.waitFor();
+      await row.click({ position: { x: 200, y: 8 } });
+      const sheet = page.locator("aside[role=dialog]");
+      if (!(await sheet.isVisible().catch(() => false))) await sheet.waitFor();
+      await sheet.getByRole("button", { name: "SSH console", exact: true }).click();
+      await t.check(`sheet: it gives way to the console, in ${name}`, (await says(page, "admin@cn010")) && (await waitFor(async () => (await sheet.count()) === 0, 1000)), `${await sheet.count()} open: ${await shown(page)}`);
+      await page.keyboard.type("hostname\n");
+      await t.check(`sheet: and what is typed goes there, in ${name}`, await says(page, /hostname\s+cn010/), await shown(page));
+      for (const c of await list()) await api.del(`/consoles/${c.id}`);
+      await page.context().close();
+    }
   });
 
   await t.step("what is typed while it opens", async () => {

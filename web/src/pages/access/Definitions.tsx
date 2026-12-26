@@ -13,6 +13,7 @@ import { can } from "../../components/Header";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { Picked } from "../../components/Several";
 import { SkeletonRows, SkText, useArrive } from "../../components/Skeleton";
+import { ListBox } from "../../components/ListBox";
 import { useT, type Locale } from "../../i18n";
 import { duration, factLabel, valueText, type Translate } from "../../lib/facts";
 import { save } from "../../lib/file";
@@ -72,8 +73,8 @@ export function Definitions({ me, list, adding, given, device, onAdd, onAdded, o
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
-      <div className="panel overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="panel overflow-clip">
+        <ListBox>
           <table className="table">
             <thead>
               <tr>
@@ -115,7 +116,7 @@ export function Definitions({ me, list, adding, given, device, onAdd, onAdded, o
               }
             />
           )}
-        </div>
+        </ListBox>
       </div>
       {admin && (adding || given || open) && (
         <DefinitionForm

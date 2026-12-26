@@ -13,6 +13,7 @@ import { Segmented } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
+import { ListBox, ListFoot } from "../../components/ListBox";
 import { formatTime, useT } from "../../i18n";
 import { pastEnd } from "../../lib/route";
 import { ReadSerial, units, VerdictWord, Where } from "../rack/Checked";
@@ -176,8 +177,8 @@ export function Checks({ me }: { me: S["Me"] }) {
           />
         </div>
       ) : (
-        <div className="panel overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="panel overflow-clip">
+          <ListBox>
             <table className="table">
               <thead>
                 <tr>
@@ -269,11 +270,11 @@ export function Checks({ me }: { me: S["Me"] }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot>
               <Pager offset={offset} limit={PAGE} total={total} onChange={page} />
-            </div>
+            </ListFoot>
           )}
         </div>
       )}

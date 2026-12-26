@@ -10,6 +10,7 @@ import { api, call, type S } from "../../api/client";
 import { useT } from "../../i18n";
 import { at as path } from "../../lib/base";
 import type { Kind } from "../../lib/console";
+import { toFront } from "../../lib/giveway";
 import { keep, recall } from "../../lib/keep";
 import { useToast } from "../Layer";
 import { useProblemText } from "../Bits";
@@ -129,6 +130,7 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
 
   const open = useCallback(
     (d: Device, kind: Kind, own?: Own, way?: SerialWay) => {
+      toFront();
       // One that is on its way is the one that is meant, and one that did not open is tried again where it says so. Another
       // is opened beside one that is there: pressed twice while it opened, two were, and signed in twice.
       const there = now.current.find((x) => x.device === d.id && x.kind === kind && !x.ever && (x.problem || (x.way === way && x.own === own?.username)));
@@ -147,6 +149,7 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
   );
   const join = useCallback(
     (c: S["Console"]) => {
+      toFront();
       spare(c.id);
       const there = now.current.find((x) => x.id === c.id);
       if (!there) setTabs((all) => [...all, tabOf(c)]);

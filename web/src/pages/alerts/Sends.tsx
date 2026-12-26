@@ -10,7 +10,7 @@ import { withDays } from "../../components/Code";
 import { Combo } from "../../components/Fields";
 import { FaultText, HealthDot } from "../../components/Health";
 import { Sheet, useToast } from "../../components/Layer";
-import { ListBox } from "../../components/ListBox";
+import { ListBox, ListFoot } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { TicketLink } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
@@ -58,7 +58,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
       {log.error && !log.data ? (
         <ErrorNote error={log.error} retry={() => log.refetch()} />
       ) : (
-        <div className="panel overflow-hidden">
+        <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
               <thead>
@@ -99,11 +99,11 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
             {log.data && items.length === 0 && <Empty title={t(channel || state ? "alerts.log.none_match" : "alerts.log.none")} />}
           </ListBox>
           {log.hasNextPage && (
-            <div className="flex justify-center border-t border-line px-4 py-2 sm:px-5">
+            <ListFoot middle>
               <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
                 {log.isFetchingNextPage ? t("loading") : t("audit.older")}
               </button>
-            </div>
+            </ListFoot>
           )}
         </div>
       )}
