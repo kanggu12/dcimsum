@@ -6,7 +6,7 @@ import { MapPinned } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
-import { mergeMine } from "../lib/merge";
+import { clash, mergeMine } from "../lib/merge";
 import { fromFacts, whatText, type Taken } from "../lib/models";
 import { freePlace, inWay, namesFrom, type Mount } from "../lib/rackfit";
 import { isKept } from "../lib/reserve";
@@ -18,7 +18,8 @@ import { FieldsNote, useFieldText } from "./EditSheet";
 import { DateField } from "./Calendar";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { useKept } from "./kept";
-import { Dialog, Sheet, useToast } from "./Layer";
+import { Sheet, useToast } from "./Layer";
+import { Conflict } from "./Conflict";
 import { RackLoad } from "./RackLoad";
 import { TeamField } from "./Teams";
 import { useMe } from "../api/queries";
@@ -358,7 +359,7 @@ export function DeviceForm({
 
   // another keeps the form open for the next device of the kind: in the same rack, under the next
   // name, without what only one device can have.
-  const save = async (from = base, v = f, another = false) => {
+  const save = async (from = base, v = f, another = false): Promise<boolean> => {
     setBusy(true);
     setErr(null);
     try {
@@ -397,17 +398,34 @@ export function DeviceForm({
         // by typing. Once the field has it, that is.
         nameField.current?.focus();
         requestAnimationFrame(() => nameField.current?.select());
-        return;
+        return true;
       }
       ended.current = true;
       onSaved?.(id);
       onClose();
+      return true;
     } catch (e) {
       if (e instanceof ApiError && e.code === "version_conflict") setConflict(true);
       setErr(e instanceof ApiError ? e : null);
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+  // What the server sent with a conflict. Of a step it is the device in it: read as a device itself, the step had none of its
+  // fields, and every one of them came up empty. A step that is about something else by now has none, and is made this one again.
+  const newer = err?.code === "version_conflict" ? (err.problem.current as S["Device"] | undefined) : undefined;
+  const theirs = newer && (plan ? (plan.from?.(newer) ?? origin) : inputOf(newer));
+  // keepMine puts what was changed here on top of the newest version; the other fields keep what was saved there, and the form
+  // shows what is being saved.
+  const keepMine = async () => {
+    setConflict(false);
+    if (!newer || !theirs) return false;
+    const merged = mergeMine(origin, f, theirs);
+    setF(merged);
+    setOrigin(theirs);
+    setBase(newer.version);
+    return save(newer.version, merged);
   };
 
   const overlap = err?.problem.fields?.some((x) => x.code === "overlap" || x.code === "reserved");
@@ -820,47 +838,15 @@ export function DeviceForm({
       )}
       {question}
       {conflict && (
-        <Dialog
-          title={t("conflict.title")}
+        <Conflict
+          asks={!theirs || clash(origin, f, theirs)}
+          onKeep={keepMine}
+          onTake={() => {
+            qc.invalidateQueries({ queryKey: ["device", device?.id] });
+            onClose();
+          }}
           onClose={() => setConflict(false)}
-          actions={
-            <>
-              <button
-                className="btn"
-                onClick={() => {
-                  qc.invalidateQueries({ queryKey: ["device", device?.id] });
-                  onClose();
-                }}
-              >
-                {t("action.take_theirs")}
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={async () => {
-                  // Keep what was changed here, on top of the newest version; the other fields
-                  // keep what was saved there, and the form shows what is being saved.
-                  const cur = err?.problem.current as S["Device"] | undefined;
-                  setConflict(false);
-                  if (cur) {
-                    // Of a step it is the device in it: read as a device itself, the step had none of
-                    // its fields, and every one of them came up empty. A step that is about something
-                    // else by now has none, and is made this one again.
-                    const theirs = plan ? (plan.from?.(cur) ?? origin) : inputOf(cur);
-                    const merged = mergeMine(origin, f, theirs);
-                    setF(merged);
-                    setOrigin(theirs);
-                    setBase(cur.version);
-                    await save(cur.version, merged);
-                  }
-                }}
-              >
-                {t("action.keep_mine")}
-              </button>
-            </>
-          }
-        >
-          {t("conflict.body")}
-        </Dialog>
+        />
       )}
     </Sheet>
   );

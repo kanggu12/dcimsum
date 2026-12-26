@@ -46,7 +46,7 @@ export default async function (t) {
     await sleep(1500);
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await keepMine(page);
-    await page.getByText("Settings saved.").waitFor();
+    await sheet(page).waitFor({ state: "detached" });
     const now = await api.get("/settings");
     await t.check("settings: what the other one changed stays", at("health.inlet_critical_c", now) === at("health.inlet_critical_c") + 3, String(at("health.inlet_critical_c", now)));
     await t.check("settings: and what was changed here is saved", at("health.disk_warning_percent", now) === 80);

@@ -197,7 +197,7 @@
   --air-lo: oklch(0.92 0.006 230);
   --air-hi: oklch(0.5 0.03 230);
   --into: oklch(0.58 0.13 236);
-  --outof: oklch(0.6 0.14 8);
+  --outof: oklch(0.45 0.012 240);
   /* What a cable is: copper grey, glass the blues of light, InfiniBand rose, power lemon. Lines
      and swatches take --wire from the kind. */
   --wire-copper: oklch(0.56 0 0);
@@ -344,7 +344,7 @@
   --air-lo: oklch(0.32 0.008 230);
   --air-hi: oklch(0.8 0.03 230);
   --into: oklch(0.79 0.115 230);
-  --outof: oklch(0.76 0.105 10);
+  --outof: oklch(0.87 0.008 235);
   --wire-copper: oklch(0.72 0 0);
   --wire-fiber: oklch(0.79 0.115 230);
   --wire-aoc: oklch(0.86 0.08 200);

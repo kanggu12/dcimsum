@@ -468,14 +468,16 @@ export default async function (t) {
     const { page } = await t.open("admin", `/devices/${id("cn007")}`);
     await open(page, "SSH");
     await t.check("own: a device that does not answer is said so", await waitFor(() => dock(page).getByText("Could not open the console").isVisible(), 20000));
-    await dock(page).getByRole("button", { name: "Sign in with another account" }).click();
+    // Another account would get no further there, and the ways of its BMC would.
+    await t.check("own: where the shell does not answer the ways of the BMC are offered", (await waitFor(() => dock(page).getByRole("button", { name: "Serial port", exact: true }).isVisible(), 5000)) && (await dock(page).getByRole("button", { name: "Graphical console" }).isVisible()) && !(await dock(page).getByRole("button", { name: "Sign in with another account" }).count()));
+    await dock(page).getByRole("button", { name: "Close", exact: true }).click();
+    await page.goto(t.base + `/devices/${id("cn005")}`);
+    await open(page, "Sign in with another account");
     const ask = page.getByRole("alertdialog");
     await ask.getByLabel("User name").fill("lee");
     await ask.getByLabel("Password", { exact: true }).fill("secret");
     await page.keyboard.press("Escape");
-    await t.check("own: Escape closes the question alone", (await waitFor(async () => (await ask.count()) === 0)) && (await dock(page).isVisible()));
-    await dock(page).getByRole("button", { name: "Close", exact: true }).click();
-    await page.goto(t.base + `/devices/${id("cn005")}`);
+    await t.check("own: Escape closes the question alone", await waitFor(async () => (await ask.count()) === 0));
     await open(page, "Sign in with another account");
     await ask.getByLabel("User name").fill("lee");
     await ask.getByLabel("Password", { exact: true }).fill("secret");

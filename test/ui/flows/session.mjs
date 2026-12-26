@@ -130,8 +130,8 @@ export default async function (t) {
     await ctx.clearCookies();
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    const again = page.getByRole("dialog", { name: "Sign in again" });
-    const box = page.getByRole("alertdialog");
+    const again = page.getByRole("alertdialog", { name: "Sign in again" });
+    const box = page.getByRole("alertdialog").filter({ hasText: /Leave/ });
     await t.check("to sign in again is over the form", await waitFor(() => again.isVisible(), 4000));
     // As somebody else, the form goes, and that is asked about.
     await again.getByRole("button", { name: "As someone else" }).click();
@@ -166,7 +166,7 @@ export default async function (t) {
     const again = page.getByRole("button", { name: "Sign in", exact: true });
     await t.check("a form that is being filled in stays as the session ends elsewhere", (await waitFor(() => again.isVisible(), 40000)) && (await sheet.getByLabel("Asset tag").inputValue().catch(() => "gone")) === "A-300");
     await again.click();
-    await page.getByRole("dialog", { name: "Sign in again" }).getByRole("button", { name: "As someone else" }).click();
+    await page.getByRole("alertdialog", { name: "Sign in again" }).getByRole("button", { name: "As someone else" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: /Leave/ }).click();
     await page.getByLabel("User name").waitFor();
     // Somebody else at the same browser, who may see one room, first in another tab.

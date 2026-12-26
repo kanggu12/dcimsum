@@ -161,16 +161,18 @@ export function Legend({
           {body}
           {hatched}
           {scale}
-          {!waiting &&
-            notes.map((n) => (
-              <span key={n} className="whitespace-nowrap text-ink-2">
-                {n}
-              </span>
-            ))}
         </>
       )}
       {/* A button without edges: its words end where the legend does, or begin where its lines do. */}
       <div className="-mx-3">{layers}</div>
+      {/* What the numbers are, last: where one line is too short it is this that goes to the next, and not the button alone. */}
+      {racks &&
+        !waiting &&
+        notes.map((n) => (
+          <span key={n} className="whitespace-nowrap text-ink-2">
+            {n}
+          </span>
+        ))}
     </div>
   );
 }

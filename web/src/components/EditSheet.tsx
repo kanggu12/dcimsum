@@ -119,10 +119,10 @@ export function useSave<T, F = undefined>({
       const cur = ae.problem.current as { version?: number } | undefined;
       // Somebody saved something else of it meanwhile: the two go together, and nobody is asked. Once in a save, as the next
       // refusal of it would come of somebody who saves on and on.
-      if (ae.code === "version_conflict" && form && !form.merge && !together && cur?.version !== undefined) {
+      if (ae.code === "version_conflict" && form && !together && cur?.version !== undefined) {
         const theirs = form.from(cur as never);
         if (!clash(origin as F & object, value as F & object, theirs as F & object)) {
-          const merged = mergeMine(origin as F & object, value as F & object, theirs as F & object);
+          const merged = form.merge ? form.merge(origin as F, value, theirs) : mergeMine(origin as F & object, value as F & object, theirs as F & object);
           setBase(cur.version);
           form.set(merged);
           setOrigin(theirs);

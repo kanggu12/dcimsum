@@ -14,6 +14,7 @@ import { FieldsNote, useFieldText } from "../../components/EditSheet";
 import { Combo, Field, TagInput, type Option } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
+import { Conflict } from "../../components/Conflict";
 import { NumberIn } from "../../components/NumberIn";
 import { useUnsaved } from "../../components/Unsaved";
 import { useT } from "../../i18n";
@@ -22,7 +23,7 @@ import type { CustomField } from "../../lib/custom";
 import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
 import { footprint, freeSpot, leftOut, overlaps, type Box } from "../../lib/floor";
-import { mergeMine } from "../../lib/merge";
+import { clash, mergeMine } from "../../lib/merge";
 import { mayAt } from "../../lib/where";
 import { solid } from "./tools";
 
@@ -38,10 +39,12 @@ function useSave() {
     setErr(null);
     try {
       await fn();
+      return true;
     } catch (e) {
       const a = e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", detail: "", code: "internal" } as S["Problem"]);
       if (a.code === "version_conflict") setConflict(true);
       setErr(a);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -55,11 +58,14 @@ function useSave() {
 // whole form wrote back the old value of a field someone else had changed.
 function useKeepMine<F extends object>(start: F) {
   const [origin, setOrigin] = useState(start);
-  return (mine: F, theirs: F): F => {
+  const keep = (mine: F, theirs: F): F => {
     const merged = mergeMine(origin, mine, theirs);
     setOrigin(theirs);
     return merged;
   };
+  // Whether both changed the same of it, by what the server sent back.
+  const asks = (mine: F, theirs: F | undefined) => !theirs || clash(origin, mine, theirs);
+  return { keep, asks };
 }
 
 // useFieldError gives the words for a field the server refused, in the page's language: for a
@@ -109,6 +115,7 @@ function FormSheet({
   err,
   stray,
   conflict,
+  asks,
   onSave,
   onKeepMine,
   onTakeTheirs,
@@ -129,8 +136,10 @@ function FormSheet({
   // stray is the problems of fields the form does not show (useFieldText).
   stray: () => { field: string; text: string }[];
   conflict: boolean;
+  // asks is whether both changed the same.
+  asks: boolean;
   onSave: () => void;
-  onKeepMine: () => void;
+  onKeepMine: () => Promise<boolean>;
   onTakeTheirs: () => void;
   // onDropConflict closes the question and leaves the form as it is, as Escape does.
   onDropConflict: () => void;
@@ -187,26 +196,7 @@ function FormSheet({
         <button type="submit" hidden />
       </form>
       {question}
-      {conflict && (
-        <Dialog
-          title={t("conflict.title")}
-          // Escape or a click beside it only closes the question: taking the newer version threw
-          // away what was typed, on a key that means "not now".
-          onClose={onDropConflict}
-          actions={
-            <>
-              <button className="btn" onClick={onTakeTheirs}>
-                {t("action.take_theirs")}
-              </button>
-              <button className="btn btn-primary" onClick={onKeepMine}>
-                {t("action.keep_mine")}
-              </button>
-            </>
-          }
-        >
-          {t("conflict.body")}
-        </Dialog>
-      )}
+      {conflict && <Conflict asks={asks} onKeep={onKeepMine} onTake={onTakeTheirs} onClose={onDropConflict} />}
     </Sheet>
   );
 }
@@ -228,7 +218,7 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
   const [base, setBase] = useState(site?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
-  const keep = useKeepMine(start);
+  const { keep, asks } = useKeepMine(start);
   const { fe, stray } = useFieldError(s.err, "site");
   const save = (from = base, v = f) =>
     s.run(async () => {
@@ -253,16 +243,18 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
         err={s.err}
         stray={stray}
         conflict={s.conflict}
+        asks={asks(f, ((cur?: S["Site"]) => cur && siteShape(cur))(s.err?.problem.current as S["Site"] | undefined))}
         onSave={() => save()}
-        onKeepMine={() => {
+        onKeepMine={async () => {
           const cur = s.err?.problem.current as S["Site"] | undefined;
           s.setConflict(false);
           if (cur) {
             const merged = keep(f, siteShape(cur));
             setF(merged);
             setBase(cur.version);
-            save(cur.version, merged);
+            return save(cur.version, merged);
           }
+          return false;
         }}
         onTakeTheirs={() => {
           qc.invalidateQueries({ queryKey: ["sites"] });
@@ -351,7 +343,7 @@ export function RoomForm({
   const [base, setBase] = useState(room?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
-  const keep = useKeepMine(start);
+  const { keep, asks } = useKeepMine(start);
   const { fe, stray } = useFieldError(s.err, "room");
   const ok = !!f.name.trim() && !!f.site_id && (f.width ?? 0) >= 1 && (f.depth ?? 0) >= 1 && (f.tile_mm ?? 0) >= 100;
   // The names of what a smaller room would leave outside its walls, asked about before it is saved,
@@ -400,16 +392,18 @@ export function RoomForm({
         err={s.err}
         stray={stray}
         conflict={s.conflict}
+        asks={asks(f, ((cur?: S["Room"]) => cur && roomShape(cur, cur.site_id))(s.err?.problem.current as S["Room"] | undefined))}
         onSave={() => save()}
-        onKeepMine={() => {
+        onKeepMine={async () => {
           const cur = s.err?.problem.current as S["Room"] | undefined;
           s.setConflict(false);
           if (cur) {
             const merged = keep(f, roomShape(cur, cur.site_id));
             setF(merged);
             setBase(cur.version);
-            save(cur.version, merged);
+            return save(cur.version, merged);
           }
+          return false;
         }}
         onTakeTheirs={() => {
           qc.invalidateQueries({ queryKey: ["rooms"] });
@@ -535,7 +529,7 @@ export function RackForm({
   const [base, setBase] = useState(rack?.version ?? 0);
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
-  const keep = useKeepMine(stored ?? from);
+  const { keep, asks } = useKeepMine(stored ?? from);
   const { fields: custom } = useCustomFields("rack");
   const { fe, stray } = useFieldError(s.err, "rack", custom);
   const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
@@ -586,16 +580,18 @@ export function RackForm({
         err={s.err}
         stray={stray}
         conflict={s.conflict}
+        asks={asks(f, ((cur?: S["Rack"]) => cur && rackShape(cur))(s.err?.problem.current as S["Rack"] | undefined))}
         onSave={() => save()}
-        onKeepMine={() => {
+        onKeepMine={async () => {
           const cur = s.err?.problem.current as S["Rack"] | undefined;
           s.setConflict(false);
           if (cur) {
             const merged = keep(f, rackShape(cur));
             setF(merged);
             setBase(cur.version);
-            save(cur.version, merged);
+            return save(cur.version, merged);
           }
+          return false;
         }}
         onTakeTheirs={() => {
           qc.invalidateQueries({ queryKey: ["racks"] });
