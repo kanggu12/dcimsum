@@ -83,6 +83,8 @@ type Store struct {
 	// writing is how many writes of this server hold the writer now: while one does, the
 	// database is taking writes.
 	writing atomic.Int32
+	// written counts the writes to an SQLite file, which only this server makes (see LastWrite).
+	written atomic.Int64
 	// series are the ids of the graphs' series (metrics.Series), and newSeries says that a write
 	// since the last look may have added some.
 	series    sync.Map
@@ -338,7 +340,24 @@ func (s *Store) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if err := s.tellLeft(Everything(ctx), tx); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.written.Add(1)
+	return nil
+}
+
+// LastWrite is a word that is another one after every write, whichever server on the same database made it. What is read
+// after it was asked for is what anybody would read for as long as the word is the same.
+func (s *Store) LastWrite(ctx context.Context) (string, error) {
+	if s.d == nil {
+		return strconv.FormatInt(s.written.Load(), 10), nil
+	}
+	// The row that each write begins with (turn.go). It is seen changed with everything else of the write, once that is
+	// committed.
+	var n string
+	err := s.r.QueryRowContext(Everything(ctx), "SELECT value FROM meta WHERE key = ?", writesRow(s.schema)).Scan(&n)
+	return n, err
 }
 
 // Try runs a part of a write that may be refused without the whole write being so, as a row of many

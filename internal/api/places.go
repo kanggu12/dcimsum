@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -66,16 +68,19 @@ func (s *Server) registerPlaces(api huma.API) {
 	}
 	huma.Register(api, op("listRacks", http.MethodGet, "/racks", viewer, "List racks", "Places"),
 		func(ctx context.Context, in *RacksInput) (*List[model.Rack], error) {
-			q := s.store.Read()
 			fields, err := store.ParseFieldFilters(in.Field)
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			v, err := s.store.ListRacks(ctx, q, store.RackFilter{RoomID: in.RoomID, TeamID: in.Team, NoTeam: in.NoTeam, Q: in.Q, Fields: fields, Limit: in.Limit})
-			if err == nil && in.Stats {
-				stats, failed := s.store.RackStatsOf(ctx, q, 0)
-				if failed != nil {
-					return nil, s.fail(ctx, failed)
+			v, err := s.racks.same(ctx, s.store, fmt.Sprintf("%#v", *in), 2*time.Second, func(ctx context.Context) ([]model.Rack, error) {
+				q := s.store.Read()
+				v, err := s.store.ListRacks(ctx, q, store.RackFilter{RoomID: in.RoomID, TeamID: in.Team, NoTeam: in.NoTeam, Q: in.Q, Fields: fields, Limit: in.Limit})
+				if err != nil || !in.Stats {
+					return v, err
+				}
+				stats, err := s.store.RackStatsOf(ctx, q, 0)
+				if err != nil {
+					return nil, err
 				}
 				for i := range v {
 					// A rack with nothing to say has zeros, so that a reader need not tell it from
@@ -84,7 +89,8 @@ func (s *Server) registerPlaces(api huma.API) {
 						v[i].Stats = &model.RackStats{}
 					}
 				}
-			}
+				return v, nil
+			})
 			return listOf(s, ctx, v, err)
 		})
 	(&resource[model.RackInput, model.Rack]{

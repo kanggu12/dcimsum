@@ -190,6 +190,9 @@ type Server struct {
 	// for at once when something has gone wrong.
 	rackGraphs kept[*store.RackGraph]
 	walls      kept[[]store.WallDevice]
+	// overviews and racks are for as long as nothing is written (kept.same).
+	overviews kept[*store.Overview]
+	racks     kept[[]model.Rack]
 	// present is who has the plan of a room open.
 	present presence
 	// saidGone is when the log was last told that the database does not answer.

@@ -70,6 +70,20 @@ func (k *kept[T]) get(ctx context.Context, key string, ttl time.Duration, fn fun
 	}
 }
 
+// same gives the answer of key to all who ask while nothing is written, by this server or by another one on the same
+// database: nobody gets less than they would by asking alone, and a change is in the answer to the first question after it.
+// Twenty open front pages ask at the same moment, that of a change. ttl is for what an answer says of the time, as who was
+// heard of in the last hours.
+func (k *kept[T]) same(ctx context.Context, st *store.Store, key string, ttl time.Duration, fn func(context.Context) (T, error)) (T, error) {
+	// Before anything else is read: what is written from now on is under another key.
+	last, err := st.LastWrite(ctx)
+	if err != nil {
+		// Asked alone, which tells what is wrong with the database.
+		return fn(ctx)
+	}
+	return k.get(ctx, last+"|"+key, ttl, fn)
+}
+
 // guarded is fn with a fault of the program as an error. What works out an answer is not in the request, whose fault would end
 // that alone: here one ended the server.
 func guarded[T any](ctx context.Context, fn func(context.Context) (T, error)) (v T, err error) {

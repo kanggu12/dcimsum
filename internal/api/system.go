@@ -62,7 +62,9 @@ func (s *Server) registerSystem(api huma.API) {
 
 	huma.Register(api, op("getOverview", http.MethodGet, "/overview", viewer, "Counts for the front page", "System"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body *store.Overview }, error) {
-			o, err := s.store.GetOverview(ctx, s.store.Read())
+			o, err := s.overviews.same(ctx, s.store, "", 2*time.Second, func(ctx context.Context) (*store.Overview, error) {
+				return s.store.GetOverview(ctx, s.store.Read())
+			})
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
