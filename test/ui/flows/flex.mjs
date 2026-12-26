@@ -19,8 +19,10 @@ export default async function flow(t) {
   const devices = (await api.get("/devices?limit=500")).items;
   const racks = (await api.get("/racks")).items;
   // Two frames after the window has its new width: what is drawn by it is drawn.
+  // In Safari the scroll bar is no part of the width that the styles ask for.
+  const bar = t.kind === "webkit" ? 12 : 0;
   const size = async (page, width, height = 900) => {
-    await page.setViewportSize({ width, height });
+    await page.setViewportSize({ width: width + bar, height });
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   };
 

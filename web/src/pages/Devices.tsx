@@ -196,8 +196,9 @@ export function Devices({ me }: { me: S["Me"] }) {
   const teamAt = byTeam ? "hidden md:table-cell" : "hidden min-[1664px]:table-cell";
   // Fields that somebody picked as columns are what they came for: the readings make room for them, each group from the
   // width on that has room for both. What the list is sorted by stays, or nothing would say so.
+  // On a screen of 1440 one has the three beside it, also in Safari, which leaves the scroll bar out of the width.
   const taken = custom.columns.length * 150 + (teamed && byTeam ? 60 : 0);
-  const room3 = useMatch(`(min-width: ${Math.min(1280 + taken, 1800)}px)`);
+  const room3 = useMatch(`(min-width: ${Math.min(1276 + taken, 1800)}px)`);
   const roomWatts = useMatch(`(min-width: ${Math.min((clustered ? 1400 : 1360) + taken + (taken ? 60 : 0), 2000)}px)`);
   const roomHot = useMatch(`(min-width: ${Math.min(1536 + taken, 2000)}px)`);
   const at = (col: string, room: boolean, from: string) => (room || sort === col || sort === `-${col}` ? from : "hidden");
