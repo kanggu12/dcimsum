@@ -10,6 +10,7 @@ import { useFieldText } from "./EditSheet";
 import { ApiError } from "../api/client";
 import { Combo, Field, Toggle } from "./Fields";
 import { Dialog } from "./Layer";
+import { useUnsaved } from "./Unsaved";
 
 // valuesOf are the values that were given: null for a field whose value is taken away, and nothing for one that was picked
 // and left empty, which stays as it is.
@@ -84,14 +85,15 @@ export function CustomMany({ target, fields, n, save, onClose }: { target: Targe
     }
   };
   const said = now.some((f) => fe(`fields.${f.key}`));
+  const { hold, close, question } = useUnsaved(now.length > 0, busy, onClose);
   return (
     <Dialog
       title={t(`custom.bulk.title.${target}`, { n })}
       onClose={onClose}
-      hold={() => busy}
+      hold={hold}
       actions={
         <>
-          <button className="btn" onClick={onClose} disabled={busy}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={busy || wrong || !Object.keys(valuesOf(now, values)).length} onClick={go}>
@@ -107,6 +109,7 @@ export function CustomMany({ target, fields, n, save, onClose }: { target: Targe
           <ProblemLine error={err} />
         </div>
       )}
+      {question}
     </Dialog>
   );
 }

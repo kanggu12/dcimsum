@@ -11,6 +11,7 @@ import { Combo, Field, Segmented, TagInput, Toggle, useDebounced } from "../../c
 import { Sheet, useToast } from "../../components/Layer";
 import { composing } from "../../components/listKeys";
 import { SkeletonRows } from "../../components/Skeleton";
+import { useUnsaved } from "../../components/Unsaved";
 import { useWatchJob } from "../../components/Watch";
 import { useT } from "../../i18n";
 import { idOfMachine, itemOf, type Machine } from "../../lib/found";
@@ -82,6 +83,10 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
       setLeft(still);
     },
   });
+  // The names that were put right by hand are the most of what a slip would take.
+  const form = JSON.stringify([typed, from, prefix, start, digits, kind, status, role, tags, own, collect]);
+  const [blank] = useState(form);
+  const { hold, close, question } = useUnsaved(form !== blank, add.isPending, onClose);
   // What is wrong with all of them (a role that is gone) is an error of the whole answer.
   const refused = [add.error, preview.error].find((e) => e instanceof ApiError) as ApiError | undefined;
   const { fe, stray } = useFieldText(refused ?? null);
@@ -92,11 +97,12 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
     <Sheet
       title={t("find.add", { n: left.length })}
       onClose={onClose}
+      hold={hold}
       width={760}
       footer={
         <>
           {blocked > 0 && <span className="mr-auto text-warn">{t("find.add.left", { n: blocked })}</span>}
-          <button className="btn" onClick={onClose}>
+          <button className="btn" onClick={close} disabled={add.isPending}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={!settled || ready === 0 || add.isPending} onClick={() => rows && add.mutate(rows.map((r) => r.name ?? ""))}>
@@ -236,6 +242,7 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
           </tbody>
         </table>
       </div>
+      {question}
     </Sheet>
   );
 }

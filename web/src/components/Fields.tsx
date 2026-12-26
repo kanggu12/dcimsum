@@ -1,6 +1,6 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
 import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
-import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { ServerWords } from "./Bits";
 import { withCode } from "./Code";
@@ -264,6 +264,12 @@ export function Toggle({ checked, onChange, label, id }: { checked: boolean; onC
 
 // Typing is told of fields that hold something which is not in their form yet, one more or one less.
 export const Typing = createContext<(by: 1 | -1) => void>(() => {});
+
+// useTyping is whether there are any, and what a form gives its fields to tell by.
+export function useTyping(): [boolean, (by: 1 | -1) => void] {
+  const [n, setN] = useState(0);
+  return [n > 0, useCallback((by) => setN((x) => x + by), [])];
+}
 
 // TagInput edits a list of short words: Enter or a comma adds one, Backspace on an empty field
 // takes the last one away. With whole, a comma is a part of what is typed, as in the names of a

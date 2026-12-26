@@ -281,6 +281,59 @@ export default async function (t) {
     await t.check("device form: both are stored so", JSON.stringify(made) === JSON.stringify([["next-01", "192.0.2.71", 2], ["next-02", null, 1]]), JSON.stringify(made));
   });
 
+  // Somebody else saves what a sheet is open of, with nothing typed in it: that is no change of the one who looks at it.
+  await t.step("network and team forms: somebody else saves", async () => {
+    const net = await api.post("/prefixes", { cidr: "198.51.100.0/24", name: "hosts" });
+    const team = await api.post("/teams", { name: "Storage" });
+    for (const [path, what, change] of [
+      [`/ip/${net.id}`, "network", () => api.put(`/prefixes/${net.id}`, { cidr: "198.51.100.0/24", name: "hosts", vlan: 77 }, net.version)],
+      [`/teams/${team.id}`, "team", () => api.put(`/teams/${team.id}`, { name: "Storage", description: "theirs", members: [], groups: [], places: [] }, team.version)],
+    ]) {
+      const { page } = await t.open("admin", path);
+      await page.getByRole("main").getByRole("button", { name: /^Edit/ }).first().click();
+      const save = sheetOf(page).getByRole("button", { name: "Save" });
+      await save.waitFor();
+      const read = page.waitForResponse((r) => r.url().includes(path.startsWith("/ip") ? "/prefixes" : "/teams") && r.request().method() === "GET", { timeout: 8000 });
+      await change();
+      await read;
+      await sleep(500);
+      const off = await save.isDisabled();
+      await sheetOf(page).getByRole("button", { name: "Cancel" }).click();
+      const closed = await waitFor(async () => !(await sheetOf(page).isVisible()), 2000);
+      await t.check(`${what} form: what somebody else saves is no change of it, and it closes without asking`, off && closed, `save off ${off}, closed ${closed}`);
+    }
+  });
+
+  // A dialog that takes as much as a form asks as a form does: a press beside it took all of it.
+  await t.step("many devices at once: a press beside it", async () => {
+    const { page } = await t.open("admin", "/devices");
+    for (const i of [0, 1]) await page.locator("main tbody tr").nth(i).locator("input[type=checkbox]").click();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    const d = page.getByRole("alertdialog").first();
+    await d.getByLabel("Add tags").click();
+    // Not entered yet: it counts all the same.
+    await page.keyboard.type("spring");
+    const on = await d.getByRole("button", { name: "Apply" }).isEnabled();
+    await page.mouse.click(12, 420);
+    const asks = await waitFor(() => page.getByText("Leave without saving?").isVisible(), 2000);
+    await t.check("many devices: a tag that is typed can be applied, and a press beside the dialog asks first", on && asks, `apply ${on}, asks ${asks}`);
+    if (!asks) return;
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await d.getByRole("button", { name: "Apply" }).click();
+    await waitFor(async () => (await page.getByRole("alertdialog").count()) === 0);
+    const tagged = (await api.get("/devices?limit=200")).items.filter((x) => x.tags?.includes("spring")).length;
+    await t.check("many devices: and what was typed is there after it", tagged === 2, `${tagged} devices`);
+  });
+
+  await t.step("openDCIM: a press beside its address", async () => {
+    const { page } = await t.open("admin", "/import");
+    await page.getByRole("button", { name: "Import from openDCIM" }).click();
+    await sheetOf(page).getByLabel(/address/i).first().fill("https://dcim.example.com");
+    await page.mouse.click(12, 420);
+    const asks = await waitFor(() => page.getByText("Leave without saving?").isVisible(), 2000);
+    await t.check("openDCIM: where it is and who signs in are asked about before they go", asks && (await sheetOf(page).isVisible()));
+  });
+
   // Each is saved as it is picked, one after another: the second one was refused, as somebody else's change.
   await t.step("account: two picks in a row", async () => {
     await user(api, "picker", "viewer");

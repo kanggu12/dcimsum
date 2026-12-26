@@ -10,6 +10,7 @@ import { useProblemText } from "../../components/Bits";
 import { Combo, Field, Segmented, TagInput, Toggle } from "../../components/Fields";
 import { SecretField } from "../../components/SecretField";
 import { SkField, SkText } from "../../components/Skeleton";
+import { useUnsaved } from "../../components/Unsaved";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
 import { After, Options, Outcome } from "../Transfer";
@@ -202,10 +203,12 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
     return t("opendcim.has", { what: what || t("opendcim.empty") });
   };
 
+  // Once it was loaded, what was typed is stored with it.
+  const { hold, close, question } = useUnsaved(step === 0 && JSON.stringify(form) !== JSON.stringify(shape(box)), busy === "store", onClose);
   const footer =
     step === 0 ? (
       <>
-        <button className="btn" onClick={onClose}>
+        <button className="btn" onClick={close}>
           {t("action.cancel")}
         </button>
         <button className="btn" disabled={!!busy || !ready} onClick={tryIt}>
@@ -234,7 +237,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
 
   const secretLabel = t(form.auth === "key" ? "opendcim.secret.key" : "opendcim.secret.basic");
   return (
-    <Sheet title={t("opendcim.title")} subtitle={step > 0 ? box?.url : undefined} onClose={onClose} hold={() => busy === "store"} step={step} footer={footer} width={640}>
+    <Sheet title={t("opendcim.title")} subtitle={step > 0 ? box?.url : undefined} onClose={onClose} hold={hold} step={step} footer={footer} width={640}>
       <Steps names={[t("transfer.step.connect"), t("transfer.step.check")]} at={step} />
       {/* Until the kept ones are known: a form typed into before then would be of the wrong one. */}
       {step === 0 && list.isPending && (
@@ -396,6 +399,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
           onClose={() => setRemoving(false)}
         />
       )}
+      {question}
     </Sheet>
   );
 }

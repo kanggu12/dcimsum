@@ -13,10 +13,11 @@ import { DateField } from "./Calendar";
 import { customWords } from "./Custom";
 import { ManyFields, valuesOf } from "./CustomMany";
 import { useFieldText } from "./EditSheet";
-import { Combo, Field, TagInput } from "./Fields";
+import { Combo, Field, TagInput, Typing, useTyping } from "./Fields";
 import { Dialog } from "./Layer";
 import { CredentialPicks, useSaveCredentials, type Picks } from "./OwnCredentials";
 import { useTeams } from "./Teams";
+import { useUnsaved } from "./Unsaved";
 
 // AS_IS is the choice that changes nothing.
 const AS_IS = -1;
@@ -64,6 +65,10 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
     },
     onSuccess: onClose,
   });
+  // A tag that is typed and not among them yet is one all the same: the press on the button takes it along.
+  const [typing, onTyping] = useTyping();
+  const some = Object.keys(set).length > 0 || others || typing;
+  const { hold, close, question } = useUnsaved(some, go.isPending, onClose);
   const err = go.error instanceof ApiError ? go.error : null;
   const { fe } = useFieldText(err, (field, code) => customWords(t, fields, field, code) ?? (field === "warranty_ends" ? t("life.error.day") : undefined));
   const day = !warranty || /^\d{4}-\d{2}-\d{2}$/.test(warranty);
@@ -77,13 +82,13 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
     <Dialog
       title={t("devices.change.title", { n: devices.length })}
       onClose={onClose}
-      hold={() => go.isPending}
+      hold={hold}
       actions={
         <>
-          <button className="btn" onClick={onClose} disabled={go.isPending}>
+          <button className="btn" onClick={close} disabled={go.isPending}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={go.isPending || (!Object.keys(set).length && !others) || !day || mine.some((f) => bad(f, values[f.key]))} onClick={() => go.mutate()}>
+          <button className="btn btn-primary" disabled={go.isPending || !some || !day || mine.some((f) => bad(f, values[f.key]))} onClick={() => go.mutate()}>
             {go.isPending ? t("action.saving") : t("action.apply")}
           </button>
         </>
@@ -117,7 +122,7 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
         {/* The day beside the tags, or after both kinds of them: no field stands alone with others after it. */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {!has.length && ends}
-          <Field label={t("rack.tags.add")}>{(id) => <TagInput id={id} value={add} onChange={setAdd} />}</Field>
+          <Field label={t("rack.tags.add")}>{(id) => <Typing value={onTyping}><TagInput id={id} value={add} onChange={setAdd} /></Typing>}</Field>
           {has.length > 0 && (
             <Field label={t("rack.tags.remove")}>
               {(id) => (
@@ -138,6 +143,7 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
         {fields.length > 0 && <ManyFields fields={fields} picked={picked} onPicked={setPicked} values={values} onValues={setValues} fe={fe} />}
         {go.error && !told && <ProblemLine error={go.error} />}
       </div>
+      {question}
     </Dialog>
   );
 }

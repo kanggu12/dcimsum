@@ -2,7 +2,7 @@
 // beside what is the team's own.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field } from "../../components/Fields";
@@ -28,7 +28,9 @@ export function TeamForm({ team, onClose, onSaved, onDeleted }: { team?: S["Team
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo(() => shape(team), [team]);
+  // As it was when this opened: the team is read again as soon as somebody else saves it, and counted from that the sheet was
+  // changed here, with nothing typed.
+  const [start] = useState(() => shape(team));
   const [f, setF] = useState(start);
   const [deleting, setDeleting] = useState(false);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));

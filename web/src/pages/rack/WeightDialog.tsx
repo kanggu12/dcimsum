@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Dialog, useToast } from "../../components/Layer";
+import { useUnsaved } from "../../components/Unsaved";
 import { useT } from "../../i18n";
 import { inOrder } from "../../lib/text";
 import { rackKeys } from "./move";
@@ -76,13 +77,17 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
       for (const k of [...rackKeys, "device-models"]) void qc.invalidateQueries({ queryKey: [k] });
     }
   };
+  // One that came with its model is no change of the person's.
+  const dirty = groups.some((g) => typed[g.key] !== undefined && typed[g.key] !== (g.known != null ? String(g.known) : ""));
+  const { hold, close, question } = useUnsaved(dirty, busy, onClose);
   return (
     <Dialog
       title={t("rack.weigh.title")}
       onClose={onClose}
+      hold={hold}
       actions={
         <>
-          <button className="btn" onClick={onClose} disabled={busy}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" onClick={save} disabled={busy || !given.length || anyWrong}>
@@ -117,6 +122,7 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
         ))}
       </ul>
       {anyWrong && <p className="error-text mt-2">{t("rack.weigh.more_than_none")}</p>}
+      {question}
     </Dialog>
   );
 }

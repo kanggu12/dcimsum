@@ -2,13 +2,13 @@
 // questions that come with that (someone else saved first; leave without saving), and the
 // server's words for a field under that field. The device form does the same by hand; the
 // smaller forms share this.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type S } from "../api/client";
 import { useT } from "../i18n";
 import { clash, mergeMine } from "../lib/merge";
 import { ProblemLine } from "./Bits";
 import { withCode } from "./Code";
-import { Typing } from "./Fields";
+import { Typing, useTyping } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { useUnsaved } from "./Unsaved";
 
@@ -211,9 +211,8 @@ export function EditSheet({
   const { t } = useT();
   // The question before leaving with changes.
   // What is typed and not among the tags yet counts as a change too.
-  const [typing, setTyping] = useState(0);
-  const told = useCallback((by: 1 | -1) => setTyping((n) => n + by), []);
-  const changed = dirty || typing > 0;
+  const [typing, told] = useTyping();
+  const changed = dirty || typing;
   const { hold, close, swap, question } = useUnsaved(changed, state.busy, onClose, () => state.ended.current);
   // A conflict has its own question; every other problem is said once. One of fields the form
   // shows is said under them only, and the first of them is brought into sight: said at the top

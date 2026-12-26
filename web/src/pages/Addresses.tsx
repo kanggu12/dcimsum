@@ -626,7 +626,8 @@ function PrefixForm({ prefix, onClose, onSaved, onDeleted }: { prefix?: S["Prefi
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo(() => prefixShape(prefix), [prefix]);
+  // As it was when this opened, whatever somebody else saves meanwhile: that is no change of this form.
+  const [start] = useState(() => prefixShape(prefix));
   const [f, setF] = useState<PIn>(start);
   // The resolvers as they are typed: splitting them on every key took away the comma just typed.
   const [dns, setDns] = useState(() => (start.dns ?? []).join(", "));
