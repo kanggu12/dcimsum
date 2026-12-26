@@ -183,6 +183,8 @@ export function measure() {
   // past its edges, and inside the window. A fixed element leaves the boxes around it.
   const windows = new Map();
   const VIEW = { l: 0, t: 0, r: W, b: H, sx: null, sy: null };
+  // As wide as the page: a scroll bar beside it is left out (--scroll).
+  const FULL = W - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scroll")) || 0) - 1;
   const windowOf = (e) => {
     if (!e || e === document.documentElement || e === document.body) return VIEW;
     let w = windows.get(e);
@@ -299,7 +301,7 @@ export function measure() {
   for (const L of layerRoots) {
     // (A shade is a piece however little it darkens: on a dark page black differs little.)
     const lr = L.el.getBoundingClientRect();
-    const shade = alphaOf(L.el) > 0.05 && lr.width >= W - 1 && lr.height >= H * 0.6;
+    const shade = alphaOf(L.el) > 0.05 && lr.width >= FULL && lr.height >= H * 0.6;
     const pieces = shade || isDrawn(drawnSides(L.el)) || (cs(L.el).backdropFilter || "none") !== "none" ? [L.el] : [...L.el.children].filter((c) => shown(c) && isDrawn(drawnSides(c)));
     for (const p of pieces) {
       const r = p.getBoundingClientRect();
@@ -309,9 +311,9 @@ export function measure() {
       // A bar runs across the whole window at its top or foot: what scrolls passes under it. One
       // at the foot may be a list of a few rows, under the half of the window.
       // So does the foot of a list, from side to side of its pane, for as long as it stands there.
-      const bar = p.matches(".list-foot[data-stuck]") || r.width >= W - 1 && ((r.top <= 0.5 && r.height <= 140) || (r.bottom >= H - 0.5 && r.height <= Math.max(140, H * 0.45)));
+      const bar = p.matches(".list-foot[data-stuck]") || r.width >= FULL && ((r.top <= 0.5 && r.height <= 140) || (r.bottom >= H - 0.5 && r.height <= Math.max(140, H * 0.45)));
       // A scrim shades the window behind a dialog, sheet or menu.
-      const scrim = r.width >= W - 1 && r.height >= H * 0.6 && alphaOf(p) > 0.05 && alphaOf(p) < 0.95;
+      const scrim = r.width >= FULL && r.height >= H * 0.6 && alphaOf(p) > 0.05 && alphaOf(p) < 0.95;
       layers.push({ root: L.el, el: p, kind: L.kind, rect: vis, bar, scrim });
     }
   }
@@ -552,7 +554,8 @@ export function measure() {
   for (const f of live.filter((e) => e.matches("input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), textarea"))) {
     if (dimmed(f)) continue;
     const s = cs(f);
-    const room = f.clientWidth - px(s.paddingLeft) - px(s.paddingRight);
+    // Not its clientWidth, which newer browsers give without the padding.
+    const room = f.getBoundingClientRect().width - px(s.borderLeftWidth) - px(s.borderRightWidth) - px(s.paddingLeft) - px(s.paddingRight);
     const words = f.value || f.placeholder;
     if (!words || f.tagName === "TEXTAREA") continue;
     cx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
