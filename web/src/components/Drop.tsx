@@ -14,7 +14,7 @@ export function Drop({ name, button, className = "", title, field, children }: {
   const [open, setOpen] = useState(false);
   const by = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const pos = useListPlace(open, setOpen, by, panel, ".glass");
+  const pos = useListPlace(open, setOpen, by, panel, ".glass", !field);
   useEscape(() => (setOpen(false), by.current?.focus()), open);
   const stops = () => [...(panel.current?.querySelectorAll<HTMLElement>("button, a[href], input") ?? [])];
   // One that is only read has nothing to stand on but itself.

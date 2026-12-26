@@ -20,8 +20,9 @@ const EDGE = 8;
 
 // setOpen closes the list, on a press elsewhere and once the field is out of sight.
 // bar is what the field stands in, when the list is to open clear of it: under a button in a
-// floating bar, the list lay across the bar's edge.
-export function useListPlace(open: boolean, setOpen: (open: false) => void, field: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, bar?: string): Place {
+// floating bar, the list lay across the bar's edge. clear is a menu of a button, which is of another width than that and
+// stands clear of it: the list of a field is as wide as the field, and one shape with it.
+export function useListPlace(open: boolean, setOpen: (open: false) => void, field: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, bar?: string, clear?: boolean): Place {
   const [pos, setPos] = useState<Place>({ left: 0, top: 0, width: 0, up: false, room: 0, apart: false });
   // The tallest the list has been since it opened: what is typed in it makes it shorter, and it
   // is not to jump to the field's other side for that.
@@ -31,7 +32,7 @@ export function useListPlace(open: boolean, setOpen: (open: false) => void, fiel
     if (!field.current) return false;
     const r = field.current.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight || r.width === 0) return false;
-    const edge = bar ? field.current.closest(bar)?.getBoundingClientRect() : undefined;
+    const edge = (bar && field.current.closest(bar)?.getBoundingClientRect()) || (clear ? r : undefined);
     const under = edge ? edge.bottom + CLEAR : r.bottom - ON;
     const over = edge ? edge.top - CLEAR : r.top + ON;
     const below = window.innerHeight - under - EDGE;
@@ -43,7 +44,7 @@ export function useListPlace(open: boolean, setOpen: (open: false) => void, fiel
     // The same place is the same value: nothing is drawn again for it.
     setPos((was) => ((Object.keys(now) as (keyof Place)[]).every((k) => was[k] === now[k]) ? was : now));
     return true;
-  }, [field, list, bar]);
+  }, [field, list, bar, clear]);
 
   useLayoutEffect(() => {
     if (!open) return;

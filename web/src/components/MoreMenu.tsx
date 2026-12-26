@@ -19,7 +19,7 @@ export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, titl
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const pos = useListPlace(open, setOpen, button, list);
+  const pos = useListPlace(open, setOpen, button, list, undefined, true);
   const close = () => {
     setOpen(false);
     if (home) home();
