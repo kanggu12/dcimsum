@@ -58,6 +58,19 @@ export default async function (t) {
     await page.context().close();
   });
 
+  await t.step("the list of devices by its address", async () => {
+    const { page } = await t.open("admin", "/account");
+    const asked = [];
+    page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+    await page.goto(`${t.base}/devices`);
+    await page.locator("main tbody tr a").first().waitFor();
+    // The page of one device comes a moment later, with those of all others.
+    await waitFor(() => asked.some((u) => /\/assets\/Device-/.test(u)), 5000);
+    const [list, one] = [asked.indexOf("/api/v1/devices"), asked.findIndex((u) => /\/assets\/Device-/.test(u))];
+    await t.check("asks for its rows before the page of one device", list >= 0 && one > list, JSON.stringify({ list, one }));
+    await page.context().close();
+  });
+
   await t.step("without motion", async () => {
     const { page } = await t.open("admin", "/", { ctx: { reducedMotion: "reduce", viewport: { width: 1440, height: 800 } } });
     await page.locator("main h1").first().waitFor();

@@ -114,6 +114,9 @@ const pages: Record<string, LaterPage<Mine>> = {
 // loadPage asks for the code of the page at an address, beside the questions the app starts with
 // (who is signed in), not after their answers.
 export function loadPage(path: string): Promise<void> {
+  // The list of devices is in the first file. The page of one device, which is under the same name, is a dozen files more:
+  // asked for with the list, they held up its first questions by a third of a second on a slow line.
+  if (path === "/devices") return Promise.resolve();
   // A rack, the list of racks and what belongs to it are pages under one name.
   const page = path === "/racks" ? Racks : path === "/racks/find" ? Space : path === "/racks/reserved" ? Reserved : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : pages[path.split("/")[1] ?? ""];
   return page?.load().catch(() => {}) ?? Promise.resolve();
