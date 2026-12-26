@@ -87,6 +87,9 @@ jobs:
           docker logs dcimsum 2>&1 | tee log.txt
           grep -q '/setup?code=' log.txt
           curl -fsS http://127.0.0.1:8740/api/v1/info | grep -qF "\"version\":\"$V\""
+          # Docker knows how it is, by the check that the image has.
+          for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' dcimsum)" = healthy ] && break; sleep 1; done
+          test "$(docker inspect -f '{{.State.Health.Status}}' dcimsum)" = healthy
           docker stop dcimsum
 
   chart:
