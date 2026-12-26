@@ -195,7 +195,7 @@ func TestDraw(t *testing.T) {
 	p := hall()
 	svg := Draw(p)
 	words := read(t, svg)
-	for _, want := range []string{`Hall <A> & "B"`, "본관", "9 × 6 m, 타일 600 mm", "2026-05-06 07:08", "A01", "A03-with-a-rather-long-name", "tray <1>", "진단", "심각", "이상 없음", "장비 없음", "숫자: 문제 있는 장비 수"} {
+	for _, want := range []string{`Hall <A> & "B"`, "본관", "9 × 6 m, 타일 600 mm", "2026-05-06 07:08", "A01", "A03-with-a-rather-long-name", "tray <1>", "진단", "심각", "이상 없음", "장비 없음", "숫자: 이슈 있는 장비 수"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the picture does not say %q", want)
 		}

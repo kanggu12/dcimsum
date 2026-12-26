@@ -118,7 +118,7 @@ export default {
     "life.error.day": "날짜를 2027-03-31처럼 입력하세요.",
     "life.end_of_sale": "판매 종료일",
     "life.end_of_support": "지원 종료일",
-    "life.end_of_support.hint": "다음 날부터 이 모델의 장비마다 '모델 지원 종료' 문제가 표시됩니다.",
+    "life.end_of_support.hint": "다음 날부터 이 모델의 장비마다 '모델 지원 종료' 이슈가 표시됩니다.",
     "life.chart.title": "월별 보증 만료",
     "life.chart.soon": "{days}일 안에 {n}대",
     "life.chart.ended": "만료 {n}대",

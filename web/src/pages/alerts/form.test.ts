@@ -54,7 +54,7 @@ describe("a channel in its form", () => {
   });
   it("reads as a sentence in both languages", () => {
     const f = shape(all, "ko");
-    expect(whatText(said("ko"), f)).toBe("하드웨어, SSH 수집 실패, 심각한 문제만, GPU ECC 오류 제외");
+    expect(whatText(said("ko"), f)).toBe("하드웨어, SSH 수집 실패, 심각한 이슈만, GPU ECC 오류 제외");
     expect(whereText(said("ko"), f.where, names)).toBe("서버룸 Hall A, 팀 Research, 랙 A01, 역할 GPU node, 태그 ml, 장비 종류 서버, 이름 gpu*, 서버룸 삭제됨 제외, 태그 test 제외, 이름 gpu9* 제외".replace("삭제됨", translate("ko", "views.gone")));
     expect(hoursText(said("en"), f.hours)).toBe("Mon, Tue 22:00 to 06:00, critical only at other times");
     expect(hoursText(said("ko"), shape(undefined, "ko").hours)).toBe("항상");

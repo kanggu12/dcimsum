@@ -277,7 +277,7 @@ func TestStillThereAndKnownOf(t *testing.T) {
 	known.AckedBy, known.AckNote, gone.EndedAt = "alice", "part is ordered", ptr(at+60_000)
 	m := Message{Event: "issues", Site: "Lab", URL: "https://dcim.example", AgainCount: 1, AckedCount: 1, EndedCount: 1, Again: []Fault{still}, Acked: []Fault{known}, Ended: []Fault{gone}}
 	w := m.words(how{lang: "ko", zone: time.UTC, key: "k"})
-	if w.Title != "아직 해결 안 된 문제 1건, 확인된 문제 1건, 해결된 문제 1건: Room A" || w.Tone != "critical" || len(w.Parts) != 3 || w.Ack == "" {
+	if w.Title != "아직 해결 안 된 이슈 1건, 확인된 이슈 1건, 해결된 이슈 1건: Room A" || w.Tone != "critical" || len(w.Parts) != 3 || w.Ack == "" {
 		t.Fatalf("%+v", w)
 	}
 	for i, want := range []MessageLine{{Tone: "critical", Level: "아직 해결 안 됨", What: "cn001 디스크 이상"}, {Tone: "plain", Level: "alice 확인", What: "cn002 전원 장치 이상"}, {Tone: "good", Level: "해결됨", What: "cn003 전원 장치 이상"}} {

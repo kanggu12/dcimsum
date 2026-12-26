@@ -210,7 +210,7 @@ export default {
     "devices.only_unconfirmed": "연결 확인 대기",
     "devices.only_collect_off": "정기 수집 꺼짐",
     "devices.col.name": "별명",
-    "devices.col.issue": "문제",
+    "devices.col.issue": "이슈",
     "devices.said_failed": "상태가 실패로 설정됨",
     "devices.col.kind": "종류",
     "devices.col.place": "랙",

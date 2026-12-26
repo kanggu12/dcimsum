@@ -11,7 +11,7 @@ const said = (locale: "en" | "ko", c: Partial<S["AlertChannel"]>) => tellsText((
 describe("what a channel tells of", () => {
   it("is one sentence in both languages", () => {
     expect(said("en", { level: "critical", after_minutes: 10 })).toBe("Critical only, lasting 10 min or more");
-    expect(said("ko", { level: "critical", after_minutes: 10 })).toBe("심각한 문제만, 10분 이상 지속");
+    expect(said("ko", { level: "critical", after_minutes: 10 })).toBe("심각한 이슈만, 10분 이상 지속");
     expect(said("en", { codes: ["ssh", "bmc"], after_minutes: 120 })).toMatch(/^2 issue types, lasting 2 h or more$/);
   });
 });
