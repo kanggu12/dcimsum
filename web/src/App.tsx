@@ -19,6 +19,7 @@ import { DemoWait } from "./components/DemoWait";
 import { Tips } from "./components/Tips";
 import { I18nProvider, browserLocale, useT, useWords, type Locale } from "./i18n";
 import { useFlow } from "./lib/flow";
+import { followHand } from "./lib/hand";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
 import { everywhere } from "./lib/where";
@@ -237,6 +238,7 @@ function Shell({ me }: { me: S["Me"] }) {
   const nav = useNavigate();
   const page = useRef<HTMLElement>(null);
   useFlow(page);
+  useEffect(() => followHand(page.current!), []);
   // The pictures of a page come in as they are first seen.
   useEffect(() => watchEntrances(page.current!, () => pageOf(inside(window.location.pathname))), []);
   // A page comes in softly when the menu takes you to another one (not when its own tabs or
