@@ -21,14 +21,14 @@ export const useBackups = () => useQuery(ask.backups());
 export function BackupState() {
   const ctx = useT();
   const { t } = ctx;
-  const { data } = useBackups();
+  const { data, error } = useBackups();
   const last = data?.items[0];
   return (
     <div className="contents">
       <dt className="min-w-0 truncate text-ink-2">{t("backup.last")}</dt>
       <dd className="text-right whitespace-nowrap text-ink-2">
         {!data ? (
-          <SkText w={84} />
+          error ? "-" : <SkText w={84} />
         ) : data.failed ? (
           <span className="text-warn">{t("backup.failed_short")}</span>
         ) : last ? (

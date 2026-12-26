@@ -17,6 +17,7 @@ import { SkText, SkeletonPanel } from "../components/Skeleton";
 import { useUnsaved } from "../components/Unsaved";
 import { ago, formatTime, useT } from "../i18n";
 import { base64 } from "../lib/file";
+import { idOf } from "../lib/route";
 import { shrink } from "../lib/shrink";
 import { ReadSerial, units, VerdictWord, Where } from "./rack/Checked";
 import { mayAt } from "../lib/where";
@@ -58,8 +59,15 @@ function useCheck(id: number) {
 
 export default function CheckPage({ me }: { me: S["Me"] }) {
   const { id } = useParams();
+  const n = idOf(id);
   // Another check is another page: nothing that is open on one of them stays over the next.
-  return <Check key={id} id={Number(id)} me={me} />;
+  return n ? <Check key={id} id={n} me={me} /> : <NoCheck />;
+}
+
+// NoCheck says that a check is not there, with the way to the racks.
+function NoCheck() {
+  const { t } = useT();
+  return <Empty title={t("check.gone")} action={<Link to="/racks" className="btn">{t("check.to_racks")}</Link>} />;
 }
 
 function Check({ id, me }: { id: number; me: S["Me"] }) {
@@ -104,11 +112,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
   useEffect(() => void window.scrollTo({ top: 0 }), [row?.key]);
 
   if (q.error && !c)
-    return q.error instanceof ApiError && q.error.status === 404 ? (
-      <Empty title={t("check.gone")} action={<Link to="/racks" className="btn">{t("check.to_racks")}</Link>} />
-    ) : (
-      <ErrorNote error={q.error} retry={() => q.refetch()} />
-    );
+    return q.error instanceof ApiError && q.error.status === 404 ? <NoCheck /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
   if (!c)
     return (
       <div className="mx-auto flex max-w-[560px] flex-col gap-4 pt-4">

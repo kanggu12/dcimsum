@@ -26,11 +26,11 @@ const much = 64 * 1024 * 1024;
 
 export function StorageState() {
   const { t } = useT();
-  const { data } = useStorage();
+  const { data, error } = useStorage();
   return (
     <div className="contents">
       <dt className="min-w-0 truncate text-ink-2">{t("storage.size")}</dt>
-      <dd className="text-right whitespace-nowrap text-ink-2">{data ? bytes(data.bytes) : <SkText w={64} />}</dd>
+      <dd className="text-right whitespace-nowrap text-ink-2">{data ? bytes(data.bytes) : error ? "-" : <SkText w={64} />}</dd>
     </div>
   );
 }

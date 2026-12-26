@@ -17,7 +17,7 @@ trap 'rm -rf "$out"' EXIT
 
 case "${1-}" in
 build) set -- sh -c 'npm run gen && npm run typecheck && npm run build' ;;
-check) set -- sh -c 'npm run gen && npm run typecheck && npm test --if-present' ;;
+check) set -- sh -c 'npm run gen && npm run typecheck && npm run lint && npm test' ;;
 "") echo "usage: scripts/web.sh build|check|<command...>" >&2; exit 2 ;;
 esac
 

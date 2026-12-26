@@ -1,6 +1,6 @@
 // When something is missing: a page's script that cannot be fetched, a server that answers with
 // an error, and a browser that keeps nothing for the site. The page says so and the rest goes on.
-import { cutOff, device, sleep, waitFor } from "./lib.mjs";
+import { cutOff, device, place, sleep, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -106,5 +106,56 @@ export default async function (t) {
     await api.post("/devices", device("web-02"));
     await sleep(2500);
     await t.check("devices: the list stays when reading it again fails", await page.getByText("web-01").first().isVisible());
+  });
+
+  // refuse has every read of an address answered with an error, and counts them.
+  const refuse = async (ctx, address) => {
+    let asked = 0;
+    await ctx.route(address, (r) => (asked++, r.fulfill({ status: 500, contentType: "application/problem+json", body: '{"status":500,"code":"internal","detail":"made up"}' })));
+    return () => asked;
+  };
+
+  // A page stood on an answer that its own part asked for again: it came and went as fast as the server refused, two hundred
+  // times a second, and showed nothing but its title.
+  await t.step("one read of a page that is refused", async () => {
+    const { page, ctx } = await t.open("admin", "/devices");
+    const asked = await refuse(ctx, "**/api/v1/example");
+    await page.goto(t.base + "/import");
+    const stands = await waitFor(() => page.getByRole("button", { name: "Import a spreadsheet" }).isVisible());
+    await sleep(2500);
+    const still = await page.getByRole("button", { name: "Import a spreadsheet" }).isVisible();
+    await t.check("import: the page stands where whether there is an example cannot be read, and does not ask for ever", stands && still && asked() < 5, `stands ${stands}, still ${still}, asked ${asked()} times`);
+  });
+
+  // What cannot be read is said where it would be: a pane that was left out looked as if nothing had been measured.
+  await t.step("graphs that cannot be read", async () => {
+    const { rack } = await place(api);
+    const team = await api.post("/teams", { name: "Platform" });
+    const { page, ctx } = await t.open("admin", "/devices");
+    await refuse(ctx, /\/api\/v1\/(graph|backups|storage)(\?.*)?$/);
+    for (const path of ["/", `/racks/${rack.id}`, `/teams/${team.id}`]) {
+      await page.goto(t.base + path);
+      const pane = page.locator("main section").filter({ has: page.getByRole("heading", { name: "Power and inlet temperature" }) }).last();
+      const said = await waitFor(async () => /internal error/i.test(await pane.innerText().catch(() => "")), 9000);
+      await t.check(`${path.replace(/\d+/, "N")}: a graph that cannot be read is said in its pane`, said && (await pane.getByRole("button", { name: "Try again" }).isVisible()));
+    }
+    await page.goto(t.base + "/settings");
+    const waits = await waitFor(async () => (await page.getByText("Last backup").count()) > 0 && (await page.locator("main dl .skeleton").count()) === 0, 9000);
+    await t.check("settings: what cannot be read does not look as if it were on its way", waits, `${await page.locator("main dl .skeleton").count()} blocks`);
+  });
+
+  // A team that was deleted took the page down, and an address that is none waited for ever.
+  await t.step("what is not there", async () => {
+    const { page } = await t.open("admin", "/devices");
+    for (const [path, words] of [["/teams/999999", "Not found."], ["/teams/abc", "Not found."], ["/work/999999", "There is no such work order."], ["/work/abc", "There is no such work order."], ["/work/abc/steps", "There is no such work order."], ["/checks/999999", "This check was deleted."], ["/checks/abc", "This check was deleted."]]) {
+      await page.goto(t.base + path);
+      const said = await waitFor(async () => (await page.getByRole("main").getByText(words).count()) > 0);
+      await t.check(`${path} says that it is not there`, said && (await page.locator("[data-broken]").count()) === 0, (await page.locator("body").innerText()).replaceAll("\n", " ").slice(-160));
+    }
+    const team = await api.post("/teams", { name: "Gone soon" });
+    await page.goto(`${t.base}/teams/${team.id}`);
+    await page.getByText("Gone soon").first().waitFor();
+    await api.del(`/teams/${team.id}`, team.version);
+    await t.check("a team that is deleted while its page is open is said to be", await waitFor(async () => (await page.getByRole("main").getByText("Not found.").count()) > 0, 8000));
   });
 }

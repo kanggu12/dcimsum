@@ -109,7 +109,7 @@ scripts/vaulttest.sh                        # secrets read from a real HashiCorp
 scripts/messengertest.sh                    # alerts to a real ntfy and a real Mattermost
 scripts/jiratest.sh                         # tickets in a real Jira Data Center, with a license for tests from Atlassian
 scripts/clustertest.sh                      # the cluster readers against a real Slurm, Prometheus and Kubernetes (kind)
-scripts/web.sh check                        # type-check and test the web app
+scripts/web.sh check                        # type-check, lint and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
 scripts/chart.sh                            # the Helm chart, with several versions of Helm

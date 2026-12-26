@@ -4,11 +4,11 @@ import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, type S } from "../../api/client";
-import { Empty, ErrorNote, Level, PageHead, Under } from "../../components/Bits";
+import { Empty, ErrorNote, Level, lost, PageHead, Under } from "../../components/Bits";
 import { useFew } from "../../components/Few";
 import { can } from "../../components/Header";
 import { RackDot } from "../../components/Health";
-import { PlaceTrend, peakOf, usePlaceGraph } from "../../components/PlaceTrend";
+import { PlaceTrend, peakOf, unread, usePlaceGraph } from "../../components/PlaceTrend";
 import { SkText } from "../../components/Skeleton";
 import { TimeBar, useRange } from "../../components/TimeBar";
 import { placeName } from "../../components/Where";
@@ -16,6 +16,7 @@ import { useT } from "../../i18n";
 import { lastOf } from "../../lib/chart";
 import { kwText } from "../../lib/facts";
 import { queryOf } from "../../lib/range";
+import { idOf, notThere } from "../../lib/route";
 import { inOrder } from "../../lib/text";
 import { rackTrouble } from "../plan/paint";
 import { TeamForm } from "./TeamForm";
@@ -23,7 +24,7 @@ import { UsageOf } from "./Usage";
 
 export function TeamPage({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
-  const id = Number(useParams().id);
+  const id = idOf(useParams().id);
   const go = useNavigate();
   const qc = useQueryClient();
   const admin = can(me, "admin");
@@ -31,17 +32,17 @@ export function TeamPage({ me }: { me: S["Me"] }) {
   const q = useQuery({ queryKey: ["team", id], queryFn: () => call(api.GET("/teams/{id}", { params: { path: { id } } })), enabled: id > 0, retry: false });
   const racks = useQuery({ queryKey: ["racks", "of-team", id], queryFn: () => call(api.GET("/racks", { params: { query: { team: id, stats: true } } })), enabled: id > 0 });
   const x = q.data;
-  if (q.error && !x)
+  const list = [...(racks.data?.items ?? [])].sort((a, b) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name));
+  const { shown, more } = useFew(list, 15);
+  if (!(id > 0) || lost(q))
     return (
       <>
         <PageHead title={<Under to="/teams" of={t("teams.title")} />} />
-        <ErrorNote error={q.error} retry={() => q.refetch()} />
+        <ErrorNote error={id > 0 ? q.error : notThere} retry={id > 0 ? () => q.refetch() : undefined} />
       </>
     );
   // Whose own it is: of another team they see the name, and no more is told.
   const theirs = me.where.everywhere !== "" || me.where.teams.some((w) => w.id === id);
-  const list = [...(racks.data?.items ?? [])].sort((a, b) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name));
-  const { shown, more } = useFew(list, 15);
   return (
     <>
       <PageHead
@@ -207,10 +208,10 @@ export function TeamPage({ me }: { me: S["Me"] }) {
 function Trend({ id }: { id: number }) {
   const { t, locale } = useT();
   const ranged = useRange("168");
-  const g = usePlaceGraph({ team: id }, queryOf(ranged.range)).data;
-  const ever = usePlaceGraph({ team: id }, { hours: 4320, fit: true }).data;
-  if (!g || !ever || (lastOf(ever.watts) === null && lastOf(ever.inlet_c) === null)) return null;
-  const top = peakOf(g);
+  const [read, all] = [usePlaceGraph({ team: id }, queryOf(ranged.range)), usePlaceGraph({ team: id }, { hours: 4320, fit: true })];
+  const [g, ever, failed] = [read.data, all.data, unread(read, all)];
+  if (!failed && (!g || !ever || (lastOf(ever.watts) === null && lastOf(ever.inlet_c) === null))) return null;
+  const top = g ? peakOf(g) : 0;
   return (
     <section className="panel lg:col-span-3">
       <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 sm:py-3">
@@ -222,9 +223,13 @@ function Trend({ id }: { id: number }) {
           <TimeBar ranged={ranged} compare />
         </div>
       </div>
-      <div className="px-4 pt-1 pb-5 sm:px-5">
-        <PlaceTrend place={{ team: id }} ranged={ranged} />
-      </div>
+      {failed ? (
+        <ErrorNote bare error={failed.error} retry={() => failed.refetch()} />
+      ) : (
+        <div className="px-4 pt-1 pb-5 sm:px-5">
+          <PlaceTrend place={{ team: id }} ranged={ranged} />
+        </div>
+      )}
     </section>
   );
 }

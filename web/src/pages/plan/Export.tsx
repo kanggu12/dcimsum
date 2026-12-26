@@ -64,7 +64,7 @@ export function usePlanPicture(roomId: number, paint: Paint, hidden: ReadonlySet
   const toast = useToast();
   const problem = useProblemText();
   const [busy, setBusy] = useState(false);
-  const make = async (use: (svg: string, name: string) => unknown) => {
+  const make = async (put: (svg: string, name: string) => unknown) => {
     if (busy) return;
     setBusy(true);
     try {
@@ -72,7 +72,7 @@ export function usePlanPicture(roomId: number, paint: Paint, hidden: ReadonlySet
       const hide = [...hidden].flatMap((l) => (l === "cables" ? [] : [l]));
       const got = api.GET("/rooms/{id}/plan.svg", { params: { path: { id: roomId }, query: { paint, lang: locale, hide } }, parseAs: "text" });
       const svg = String(await call(got));
-      await use(svg, nameOf((await got).response, "plan.svg"));
+      await put(svg, nameOf((await got).response, "plan.svg"));
     } catch (e) {
       toast(e instanceof DOMException || (e instanceof Error && e.message === "no picture") ? t("plan.export.failed") : problem(e), "bad");
     } finally {

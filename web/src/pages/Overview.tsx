@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
-import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
 import { Combo, Segmented } from "../components/Fields";
 import { can } from "../components/Header";
 import { FaultLine, HealthDot } from "../components/Health";
@@ -17,7 +17,7 @@ import { Blocks, Day, Figure, Parts, Warm } from "../components/Mini";
 import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
 import { Pulse } from "../components/Pulse";
-import { peakOf, PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
+import { peakOf, PlaceTrend, RackHeat, unread, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { TimeBar, useRange } from "../components/TimeBar";
 import { useWall, Wall, WallKey } from "../components/Wall";
@@ -601,11 +601,13 @@ function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
   const many = rooms.length > 1 && !room;
   const heat = useRackHeat(racks, many, ranged, room);
   const place = useMemo(() => (room ? { room } : {}), [room]);
-  const g = usePlaceGraph(place, queryOf(ranged.range)).data;
+  const read = usePlaceGraph(place, queryOf(ranged.range));
+  const g = read.data;
+  const failed = unread(read);
   // The pane is there once anything was read, whatever time is looked at.
   const ever = usePlaceGraph({}, 24).data?.watts.some((w) => w !== null) || heat.g?.racks.length || g?.watts.some((w) => w !== null);
-  if (!g || !ever) return null;
-  const top = peakOf(g);
+  if (!failed && (!g || !ever)) return null;
+  const top = g ? peakOf(g) : 0;
   return (
     <section
       id="trend"
@@ -649,12 +651,16 @@ function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
           <TimeBar ranged={ranged} options={days} compare />
         </div>
       </div>
-      <div className="px-4 pt-1 pb-5 sm:px-5">
-        {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
-            there instead: the strips of racks left half the pane empty. */}
-        <PlaceTrend place={place} ranged={ranged} height={heat.height} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat heat={heat} ranged={ranged} {...p} />} />
-        <Began room={room} ranged={ranged} />
-      </div>
+      {failed ? (
+        <ErrorNote bare error={failed.error} retry={() => failed.refetch()} />
+      ) : (
+        <div className="px-4 pt-1 pb-5 sm:px-5">
+          {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
+              there instead: the strips of racks left half the pane empty. */}
+          <PlaceTrend place={place} ranged={ranged} height={heat.height} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat heat={heat} ranged={ranged} {...p} />} />
+          <Began room={room} ranged={ranged} />
+        </div>
+      )}
     </section>
   );
 }
@@ -666,12 +672,19 @@ function Began({ room, ranged }: { room?: number; ranged: ReturnType<typeof useR
   const go = useNavigate();
   const [at, setAt] = usePointer(ranged.key);
   const { fit: _, ...query } = queryOf(ranged.range);
-  const g = useQuery({
+  const read = useQuery({
     queryKey: ["issues", "graph", query, room ?? 0],
     queryFn: () => call(api.GET("/issues/graph", { params: { query: { ...query, room } } })),
     placeholderData: keepPreviousData,
-  }).data;
-  if (!g) return null;
+  });
+  const g = read.data;
+  if (!g)
+    return unread(read) ? (
+      <div className="mt-5 flex flex-col gap-2">
+        <span className="text-ink-3">{t("issues.began")}</span>
+        <ProblemLine error={read.error} />
+      </div>
+    ) : null;
   const parts = [
     { key: "critical", label: t("health.critical"), values: g.critical, colour: "var(--bad-dot)" },
     { key: "warning", label: t("health.warning"), values: g.warning, colour: "var(--warn-dot)" },

@@ -26,7 +26,8 @@ export function FoundRack({ found: r, wish, uh, tall, first, spread, children }:
   const { t, locale } = useT();
   const rooms = useManyRooms();
   const names = useRoomNames();
-  const there = useRackDevices(r.rack_id).data?.items;
+  const read = useRackDevices(r.rack_id);
+  const there = read.data?.items;
   const reserved = useKept(r.rack_id).all;
   // Units that a work order will fill are taken as well: left out, a gap under the ones found had no reason.
   const kept = useMemo(() => [...reserved, ...plannedKept(r.planned)], [reserved, r.planned]);
@@ -55,7 +56,7 @@ export function FoundRack({ found: r, wish, uh, tall, first, spread, children }:
       </p>
       <div className="mt-3 grid flex-1 grid-cols-[112px_minmax(0,1fr)] gap-x-5">
         <div className="flex flex-col" style={{ minHeight: tall }}>
-          {there ? <Elevation height={r.height_u} fit={fit} devices={byId} face={face} uh={uh} compact scale="none" ghosts={ghosts} kept={kept} /> : <span aria-hidden="true" className="skeleton block" style={{ height: r.height_u * uh + 2 }} />}
+          {there ? <Elevation height={r.height_u} fit={fit} devices={byId} face={face} uh={uh} compact scale="none" ghosts={ghosts} kept={kept} /> : read.error ? <p className="text-ink-2">{t("rack.row.failed")}</p> : <span aria-hidden="true" className="skeleton block" style={{ height: r.height_u * uh + 2 }} />}
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <Levels found={r} />

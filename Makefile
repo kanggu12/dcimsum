@@ -60,7 +60,7 @@ test:
 
 # The web app's type check and unit tests, against API types generated afresh.
 webcheck:
-	cd web && npm ci --no-audit --no-fund && npm run gen && npm run typecheck && npm test
+	cd web && npm ci --no-audit --no-fund && npm run gen && npm run typecheck && npm run lint && npm test
 
 ## throwaway: the Go tests on a copy of the repository, in a container that is gone after
 throwaway:

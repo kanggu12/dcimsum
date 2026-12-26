@@ -12,6 +12,7 @@ import { useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { isOwn, lags, queryOf } from "../lib/range";
 import { inOrder } from "../lib/text";
+import { ErrorNote, ProblemLine } from "./Bits";
 import { Chart, Legend, LimitNames, plotScale, usePointer, type Before, type Frame, type Limit, type Line } from "./Chart";
 import { besideOf, ScaleKey, Strip } from "./Strip";
 import { TimeBar, useRange, type Ranged } from "./TimeBar";
@@ -30,6 +31,10 @@ export function usePlaceGraph(place: PlaceOf, query: RangeQuery | number, enable
     enabled,
   });
 }
+
+// unread is the first of some reads that failed with nothing to show for it. The pane then says so in its place: gone from
+// the page without a word, it looked as if nothing had ever been measured.
+export const unread = <Q extends { data?: unknown; error: unknown }>(...reads: Q[]): Q | undefined => reads.find((q) => q.error && !q.data);
 
 // howRead says in a word or two what a place's power is of: the devices added up, or what the PDUs
 // measured, which has all that has no BMC in it as well.
@@ -122,12 +127,13 @@ const ROWS = 14;
 // of the warmest, in the order they stand in, and how many racks are left out.
 export function useRackHeat(racks: S["Rack"][], many: boolean, ranged?: Ranged, room?: number) {
   const query = ranged ? queryOf(ranged.range) : { hours: 24 };
-  const g = useQuery({
+  const read = useQuery({
     queryKey: ["graph", "racks", "inlet", query, room ?? 0],
     queryFn: () => call(api.GET("/graph/racks", { params: { query: { measure: "inlet", room, ...query } } })),
     staleTime: 5 * 60_000,
     placeholderData: (last) => last,
-  }).data;
+  });
+  const g = read.data;
   const rows = useMemo(() => {
     if (!g) return [];
     const of = new Map(racks.map((r) => [r.id, r]));
@@ -141,7 +147,7 @@ export function useRackHeat(racks: S["Rack"][], many: boolean, ranged?: Ranged, 
       .slice(0, ROWS)
       .sort((a, b) => inOrder(a.label, b.label));
   }, [g, racks, many]);
-  return { g, rows, left: g ? g.racks.length - rows.length : 0, height: rows.length ? besideOf(rows.length) : undefined };
+  return { g, failed: unread(read), rows, left: g ? g.racks.length - rows.length : 0, height: rows.length ? besideOf(rows.length) : undefined };
 }
 
 // RackHeat is those rows as strips. The name of a row leads to the rack, and a cell to the rack at that
@@ -150,7 +156,8 @@ export function RackHeat({ heat, at, onAt, ranged }: { heat: ReturnType<typeof u
   const { t, locale } = useT();
   const go = useNavigate();
   const limits = useHeat();
-  const { g, rows, left } = heat;
+  const { g, failed, rows, left } = heat;
+  if (failed) return <ProblemLine error={failed.error} />;
   if (!g || rows.length === 0) return null;
   const warmth = { low: 15, warm: limits.warm, hot: limits.hot };
   const frame: Frame = { from: new Date(g.from).getTime(), step: g.step, count: g.count };
@@ -204,7 +211,8 @@ export function TrendPanel({ rack, budget, className = "" }: { rack: number; bud
   const { t, locale } = useT();
   const ranged = useRange();
   const query = queryOf(ranged.range);
-  const g = usePlaceGraph({ rack }, query).data;
+  const read = usePlaceGraph({ rack }, query);
+  const g = read.data;
   const heat = useQuery({
     queryKey: ["graph", "devices", rack, "inlet", query],
     queryFn: () => call(api.GET("/racks/{id}/graph", { params: { path: { id: rack }, query: { measure: "inlet", ...query } } })),
@@ -213,15 +221,17 @@ export function TrendPanel({ rack, budget, className = "" }: { rack: number; bud
   }).data;
   // Whether there is anything at all is asked once of all there is: a time without readings keeps the
   // pane, as it is where another time is chosen.
-  const ever = usePlaceGraph({ rack }, { hours: 4320, fit: true }).data;
+  const all = usePlaceGraph({ rack }, { hours: 4320, fit: true });
+  const ever = all.data;
+  const failed = unread(read, all);
   const box = useRef<HTMLElement>(null);
   const { hash } = useLocation();
   const ready = !!g && !!ever;
   useEffect(() => {
     if (ready && hash === "#trend") box.current?.scrollIntoView({ block: "start" });
   }, [ready, hash]);
-  if (!g || !ever || (lastOf(ever.watts) === null && lastOf(ever.inlet_c) === null && lastOf(g.watts) === null && lastOf(g.inlet_c) === null)) return null;
-  const top = peakOf(g);
+  if (!failed && (!g || !ever || (lastOf(ever.watts) === null && lastOf(ever.inlet_c) === null && lastOf(g.watts) === null && lastOf(g.inlet_c) === null))) return null;
+  const top = g ? peakOf(g) : 0;
   const rows = heat?.devices.length ?? 0;
   return (
     <section ref={box} id="trend" className={`panel scroll-mt-16 ${className}`}>
@@ -234,9 +244,13 @@ export function TrendPanel({ rack, budget, className = "" }: { rack: number; bud
           <TimeBar ranged={ranged} compare />
         </div>
       </div>
-      <div className="px-4 pt-1 pb-5 sm:px-5">
-        <PlaceTrend place={{ rack }} ranged={ranged} budget={budget} height={rows > 1 ? besideOf(rows) : undefined} beside={heat && rows > 1 ? (p) => <DevicesHeat rack={rack} ranged={ranged} heat={heat} {...p} /> : undefined} />
-      </div>
+      {failed ? (
+        <ErrorNote bare error={failed.error} retry={() => failed.refetch()} />
+      ) : (
+        <div className="px-4 pt-1 pb-5 sm:px-5">
+          <PlaceTrend place={{ rack }} ranged={ranged} budget={budget} height={rows > 1 ? besideOf(rows) : undefined} beside={heat && rows > 1 ? (p) => <DevicesHeat rack={rack} ranged={ranged} heat={heat} {...p} /> : undefined} />
+        </div>
+      )}
     </section>
   );
 }

@@ -40,7 +40,9 @@ export default function Transfer({ me }: { me: S["Me"] }) {
   const admin = can(me, "admin");
   // The tiles come once it is known whether the example's is one of them: coming after the others it moved them all.
   const example = useQuery({ ...ask.example(), enabled: admin });
-  const known = !admin || !!example.data || !!example.error;
+  // Once it was answered, also by an error: its tile asks again as it comes, which takes the error away until the next answer,
+  // and a page that stood on the error came and went as fast as the server refused.
+  const known = !admin || example.isFetched;
   const arrive = useArrive(known);
   return (
     <>
