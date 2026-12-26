@@ -2083,19 +2083,10 @@
   .hand-line[data-on] {
     opacity: 1;
   }
-  .hand-rim {
-    padding: 1px;
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  }
   .hand-rim > i {
     position: absolute;
     top: 0;
     left: 0;
-    width: 480px;
-    height: 480px;
-    background: radial-gradient(closest-side, var(--near), transparent);
   }
   .hand-line {
     background: var(--accent);
@@ -2526,6 +2517,9 @@
   }
   .table tbody tr {
     transition: background 160ms;
+  }
+  .table[data-rolling] tbody tr {
+    transition: none;
   }
   .table tbody tr:hover {
     background: var(--hover);
