@@ -7130,6 +7130,10 @@
             "description": "The device was read: it answered, and what it said is stored.",
             "type": "boolean"
           },
+          "same": {
+            "description": "The device was read, and nothing is another than before but its readings: no fact changed, and no issue came or went.",
+            "type": "boolean"
+          },
           "type": {
             "enum": [
               "changed",

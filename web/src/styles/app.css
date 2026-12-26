@@ -2814,14 +2814,13 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  /* Hung from the bar's foot, as its menus are: a sheet of the same glass, as high as its words. */
+  /* Under the bar's foot and clear of it, as its menus are: a sheet of the same glass, as high as its words. */
   .toast-hung {
     height: auto;
     min-height: 44px;
     padding-block: 10px;
     border: 1px solid var(--glass-line);
-    border-top: 0;
-    border-radius: 0 0 var(--r-sm) var(--r-sm);
+    border-radius: var(--r-sm);
     box-shadow: var(--shadow);
     animation: drop-in 240ms var(--glide);
   }

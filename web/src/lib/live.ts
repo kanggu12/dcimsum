@@ -22,13 +22,17 @@ import { at } from "./base";
 import { onTheWay } from "./line";
 import { linked, readNow } from "./reads";
 
-type Event = { type: "changed" | "job" | "resync" | "ping"; entity?: string; id?: number; read?: boolean; job?: unknown };
+type Event = { type: "changed" | "job" | "resync" | "ping"; entity?: string; id?: number; read?: boolean; same?: boolean; job?: unknown };
 
 // The shortest wait between two fetches of a kind of query while events keep coming, and how
 // many times its own cost it waits beyond that.
 const MIN_GAP = 1000;
 const COST_TIMES = 20;
 const GATHER = 250;
+// How often what shows many devices is fetched again while they are read and nothing but their readings changes. They are
+// read one after another, a few a second, and an overview that was fetched after each of them asked twenty times as much
+// as one of devices that were all read at once.
+const READINGS = 15_000;
 // How long a hidden tab goes on listening: long enough to look at another one and come back.
 const LINGER = 5000;
 // How long after a stream that worked broke the next one is asked for.
@@ -66,6 +70,8 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   let left = false;
   // The query keys to fetch again, by their text.
   const pending = new Map<string, readonly unknown[]>();
+  // Those of them that only readings asked for.
+  const calm = new Set<string>();
   let all = false;
   // What the last fetch of each kind (the first part of a key) took, in ms, and when each
   // kind was last fetched again because of an event.
@@ -100,6 +106,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     if (all) {
       all = false;
       pending.clear();
+      calm.clear();
       qc.invalidateQueries();
       return;
     }
@@ -109,9 +116,10 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       // A key no query uses any more (its page was left) costs nothing and holds up no other.
       if (!qc.getQueryCache().find({ queryKey: key, exact: false })) {
         pending.delete(text);
+        calm.delete(text);
         continue;
       }
-      const due = (last.get(kind) ?? -Infinity) + gap(kind);
+      const due = (last.get(kind) ?? -Infinity) + (calm.has(text) ? Math.max(READINGS, gap(kind)) : gap(kind));
       // One still being fetched is left to finish, and fetched again after: cancelling it
       // would throw away the work the server is doing for it.
       if (due > now || qc.isFetching({ queryKey: key }) > 0) {
@@ -119,6 +127,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
         continue;
       }
       pending.delete(text);
+      calm.delete(text);
       last.set(kind, now);
       qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
     }
@@ -138,8 +147,16 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   };
   // Only keys some query uses are kept: collection changes devices all over the site, and a key
   // for each of those with no page open would make the open page's own wait its turn.
-  const add = (key: readonly unknown[]) => {
-    if (qc.getQueryCache().find({ queryKey: key, exact: false })) pending.set(JSON.stringify(key), key);
+  const add = (key: readonly unknown[], readings = false) => {
+    if (!qc.getQueryCache().find({ queryKey: key, exact: false })) return;
+    const text = JSON.stringify(key);
+    if (!readings) calm.delete(text);
+    else if (!pending.has(text)) {
+      calm.add(text);
+      // The page has just been fetched, or it was before the first of them.
+      if (!last.has(String(key[0]))) last.set(String(key[0]), Date.now());
+    }
+    pending.set(text, key);
   };
   // Set anew with every word of a stream whose server says that it is there.
   let silence: ReturnType<typeof setTimeout> | undefined;
@@ -188,13 +205,15 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
         add(["jobs"]);
         // Orders to devices are the job's own rows, and nothing else tells that they started.
         if (job?.kind === "power") add(["power"]);
-        // A job that collected changes devices; their own events follow.
+        // A job that collected changes devices; their own events were before. Who had it read waits for what it brings.
+        if (job && job.state !== "queued" && job.state !== "running") calm.clear();
       } else if (e.entity) {
         if (e.read && e.id) readNow(e.id);
         for (const k of affects[e.entity] ?? [e.entity + "s"]) {
           // A device's own page is fetched again for a change of that device only: collection
           // changes others all the time.
-          add(k === "device" && e.entity === "device" && e.id ? [k, e.id] : [k]);
+          if (k === "device" && e.entity === "device" && e.id) add([k, e.id]);
+          else add([k], e.same);
         }
         // The audit log has an event of its own, sent once per entry written: collection
         // changes devices without writing one.

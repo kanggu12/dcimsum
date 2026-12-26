@@ -20,6 +20,8 @@ type Event struct {
 	ID int64 `json:"id,omitempty"`
 	// Read is whether a device changed by being read: it answered, and what it said is stored.
 	Read bool `json:"read,omitempty" doc:"The device was read: it answered, and what it said is stored."`
+	// Same is whether that brought nothing but new readings. A page that shows many devices need not hurry then.
+	Same bool `json:"same,omitempty" doc:"The device was read, and nothing is another than before but its readings: no fact changed, and no issue came or went."`
 	// Job is the job's state for type "job".
 	Job any `json:"job,omitempty"`
 }
@@ -98,9 +100,9 @@ func (b *Broker) Changed(entity string, id int64) {
 // many is how many things of one kind are told one by one.
 const many = 50
 
-// ReadDevice tells that a device was read.
-func (b *Broker) ReadDevice(id int64) {
-	b.Publish(Event{Type: "changed", Entity: "device", ID: id, Read: true})
+// ReadDevice tells that a device was read, and whether nothing but its readings is another than before.
+func (b *Broker) ReadDevice(id int64, same bool) {
+	b.Publish(Event{Type: "changed", Entity: "device", ID: id, Read: true, Same: same})
 }
 
 // ChangedAll tells that some things of one kind changed: each of them, or with many (a bulk edit,

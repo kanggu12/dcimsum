@@ -82,6 +82,41 @@ describe("live updates", () => {
     stop();
   });
 
+  // Read one after another, a hundred devices are a few a second, and nothing but their load and heat is another.
+  it("fetches what shows many devices now and then while they are only read", async () => {
+    const qc = new QueryClient();
+    const overview = watch(qc, ["overview"], 20);
+    const device = watch(qc, ["device", 7], 20);
+    await vi.advanceTimersByTimeAsync(1000);
+    const stop = startLive(qc, () => {});
+    const first = { overview: overview.fetches, device: device.fetches };
+    const read = async (seconds: number) => {
+      for (let t = 0; t < seconds; t++) {
+        FakeSource.last!.send({ type: "changed", entity: "device", id: 100 + t, read: true, same: true });
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+    };
+    await read(60);
+    expect(overview.fetches - first.overview).toBeGreaterThanOrEqual(3);
+    expect(overview.fetches - first.overview).toBeLessThanOrEqual(4);
+    // The page of a device shows it at once.
+    FakeSource.last!.send({ type: "changed", entity: "device", id: 7, read: true, same: true });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(device.fetches - first.device).toBe(1);
+    // What is more than a reading does not wait, and neither does what somebody had read.
+    let before = overview.fetches;
+    FakeSource.last!.send({ type: "changed", entity: "device", id: 9, read: true });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(overview.fetches).toBe(before + 1);
+    before = overview.fetches;
+    await read(2);
+    expect(overview.fetches).toBe(before);
+    FakeSource.last!.send({ type: "job", id: 1, job: { id: 1, state: "done", kind: "collect" } });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(overview.fetches).toBe(before + 1);
+    stop();
+  });
+
   // Over a line that takes 600 ms, an answer the server made in 20 is as cheap as over a quick one.
   it("tells of the devices that were read, and not of those that were changed otherwise", () => {
     const read: number[] = [];

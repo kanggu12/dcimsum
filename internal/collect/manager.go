@@ -1081,7 +1081,7 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 			// It did not answer, or what it said is lost: that is what changed of it.
 			m.events.Changed("device", device)
 		} else {
-			m.events.ReadDevice(device)
+			m.events.ReadDevice(device, obs != nil && !obs.News.Else)
 		}
 	}
 	if werr == nil && class != GatewayOffline {
