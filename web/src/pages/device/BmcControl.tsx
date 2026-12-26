@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { By } from "../../components/By";
 import { api, call, collectsNothing, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { NoBmcPage } from "../../components/BmcPage";
@@ -271,7 +272,7 @@ function Last() {
                 <td className="py-1.5 whitespace-normal" title={o.error_detail || undefined}>
                   <OrderEnd o={o} />
                 </td>
-                <td className="text-ink-2 max-sm:hidden">{o.actor}</td>
+                <td className="text-ink-2 max-sm:hidden"><By of={o.actor} /></td>
               </tr>
             ))}
           </tbody>

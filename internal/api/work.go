@@ -52,8 +52,10 @@ func (s *Server) registerWork(api huma.API) {
 		})
 
 	huma.Register(api, op("listWorkPeople", http.MethodGet, "/work-orders/people", viewer, "List the users a work order can be given to: operators and admins", "Work"),
-		func(ctx context.Context, _ *struct{}) (*List[model.WorkPerson], error) {
-			v, err := s.store.WorkPeople(ctx, s.store.Read())
+		func(ctx context.Context, in *struct {
+			All bool `query:"all" doc:"Also those whose account is disabled: the names of who made and did what is on record by their user names."`
+		}) (*List[model.WorkPerson], error) {
+			v, err := s.store.WorkPeople(ctx, s.store.Read(), in.All)
 			return listOf(s, ctx, v, err)
 		})
 

@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { By, useBy } from "../components/By";
 import { ask, periods, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
@@ -224,7 +225,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
                     <td className="text-ink-2 max-lg:py-1.5 max-lg:!whitespace-normal" title={formatTime(ctx, e.at, "long")}>
                       <Moment at={e.at} />
                     </td>
-                    <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor || <span className="text-ink-3">{t("audit.system")}</span>}</td>
+                    <td className="hidden max-w-[220px] truncate sm:table-cell">{e.actor ? <By of={e.actor} /> : <span className="text-ink-3">{t("audit.system")}</span>}</td>
                     <td className="max-sm:w-full max-sm:max-w-0 max-sm:py-1.5">
                       {actionWord(word, e.action)}
                       {/* On a phone what it was done to stands under what was done: beside it the
@@ -297,6 +298,7 @@ const PARTS = 200;
 
 function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: () => void }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   const word = useWord();
   const [all, setAll] = useState(false);
@@ -318,7 +320,8 @@ function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: ()
   const href = entry.action.endsWith(".delete") ? undefined : entityHref(entry.entity, entry.entity_id);
   const meta: [string, ReactNode][] = [
     [t("audit.col.when"), formatTime(ctx, entry.at, "long")],
-    [t("audit.col.who"), entry.actor || t("audit.system")],
+    // Both names: this is where one asks which account it was.
+    [t("audit.col.who"), entry.actor ? by(entry.actor) === entry.actor ? entry.actor : <>{by(entry.actor)} <span className="mono ml-1.5 text-ink-3">{entry.actor}</span></> : t("audit.system")],
     [t("audit.ip"), entry.ip && <span className="mono">{entry.ip}</span>],
     [t("audit.request"), entry.request_id && <span className="mono">{entry.request_id}</span>],
   ];

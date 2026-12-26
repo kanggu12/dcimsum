@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Trash2, X, ZoomIn, ZoomOut } f
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useBy } from "../By";
 import { api, ApiError, call, ifMatch, type S } from "../../api/client";
 import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
@@ -75,6 +76,7 @@ type Shown = { photos: S["Photo"][]; at: number; writing: boolean; operator: boo
 
 function Viewer({ photos, at, writing, operator, onShow, onClose, onHold }: Shown) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   const p = photos[at]!;
   const panel = useRef<HTMLDivElement>(null);
@@ -185,8 +187,8 @@ function Viewer({ photos, at, writing, operator, onShow, onClose, onHold }: Show
         <div className="min-w-0 flex-[1_1_280px]">
           {operator ? <Caption key={p.id} photo={p} writing={writing} onDone={() => panel.current?.focus()} /> : <p className="[overflow-wrap:anywhere]">{p.caption}</p>}
         </div>
-        <p className="text-ink-3">
-          {[p.created_by, formatTime(ctx, p.created_at), `${p.w_px} x ${p.h_px}`, bytes(p.bytes)].filter(Boolean).join(", ")}
+        <p className="text-ink-3" title={p.created_by || undefined}>
+          {[by(p.created_by), formatTime(ctx, p.created_at), `${p.w_px} x ${p.h_px}`, bytes(p.bytes)].filter(Boolean).join(", ")}
         </p>
       </footer>
       {deleting && <DeletePhoto photo={p} onClose={() => setDeleting(false)} onHold={onHold} onGone={() => (photos[at + 1] ? to(1) : photos[at - 1] ? to(-1) : onClose())} />}

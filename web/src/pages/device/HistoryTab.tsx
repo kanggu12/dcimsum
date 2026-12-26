@@ -4,6 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { ArrowRight } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { By } from "../../components/By";
 import { api, call, type S } from "../../api/client";
 import { useFieldOf } from "../../components/Custom";
 import { ErrorNote, Moment } from "../../components/Bits";
@@ -537,7 +538,7 @@ function Parts() {
                   {m.note && <div className="text-xs text-ink-2 md:hidden">{m.note}</div>}
                 </td>
                 <td className="!h-auto py-2 align-top">{words(m)}</td>
-                <td className="hidden !h-auto py-2 align-top sm:table-cell">{m.actor}</td>
+                <td className="hidden !h-auto py-2 align-top sm:table-cell"><By of={m.actor} /></td>
                 <td className="hidden !h-auto py-2 align-top !whitespace-normal text-ink-2 md:table-cell">{m.note}</td>
               </tr>
             ))}
@@ -602,7 +603,7 @@ function Edits() {
                 return (
                   <tr key={e.id}>
                     <td className="align-top !h-auto py-2 tabular-nums max-sm:!whitespace-normal"><Moment at={e.at} long /></td>
-                    <td className="align-top !h-auto py-2">{e.actor}</td>
+                    <td className="align-top !h-auto py-2"><By of={e.actor} /></td>
                     <td className="align-top !h-auto py-2">{k ? t(k) : verb}</td>
                     <td className="!h-auto py-2 !whitespace-normal">
                       {changes.length === 0 ? (

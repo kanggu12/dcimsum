@@ -34,6 +34,7 @@ import {
 import { Fragment, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useBy } from "../../components/By";
 import { ask } from "../../api/ask";
 import { ApiError, api, call, type S } from "../../api/client";
 import { ErrorNote, lost, useProblemText } from "../../components/Bits";
@@ -2976,6 +2977,7 @@ function ConflictDialog({
 }) {
   const { t } = useT();
   const ctx = useT();
+  const by = useBy();
   // Who changed each: the newest audit entry of the thing itself, or of a plan save of the
   // room, which records its moves under the room.
   const who = useQuery({
@@ -3020,7 +3022,7 @@ function ConflictDialog({
           return (
             <li key={`${c.entity}:${c.id}`} className="flex items-baseline gap-3">
               <span className="mono font-medium text-ink">{name}</span>
-              <span className="min-w-0 flex-1 truncate text-ink-3">{w ? t("plan.conflict.by", { who: w.actor, when: formatTime(ctx, w.at) }) : ""}</span>
+              <span className="min-w-0 flex-1 truncate text-ink-3">{w ? t("plan.conflict.by", { who: by(w.actor), when: formatTime(ctx, w.at) }) : ""}</span>
             </li>
           );
         })}

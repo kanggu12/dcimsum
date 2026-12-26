@@ -14,6 +14,7 @@ import { Combo, Field, PasswordField } from "../Fields";
 import { Dialog } from "../Layer";
 import { MoreMenu, type Action } from "../MoreMenu";
 import { useConsoles, useOpenOn, type Own } from "./Dock";
+import { useBy } from "../By";
 import { kindIcon } from "./Pane";
 import { loadTerm } from "./Screen";
 import { ScreenOpen, useScreen } from "./ScreenOpen";
@@ -28,6 +29,7 @@ const LAST = "console.last";
 
 export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: S["Me"]; bare?: "phone" }) {
   const { t } = useT();
+  const by = useBy();
   const consoles = useConsoles();
   const [own, setOwn] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -62,7 +64,7 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
     ...(maker || behind ? [{ label: t("console.menu.serial.ssh"), hint: shut ? t("console.menu.serial.unknown") : undefined, disabled: shut, icon: kindIcon.serial, run: () => go("serial", "ssh") }] : []),
   ];
   const actions: Action[] = [
-    ...there.filter((c) => c.shared || c.opened_by_id === me.user.id).map((c) => ({ label: c.opened_by_id ? t("console.opened", { kind: t(`console.kind.${c.kind}`), who: c.opened_by }) : `${t(`console.kind.${c.kind}`)}, ${t("serial.on")}`, icon: Eye, run: () => consoles.join(c) })),
+    ...there.filter((c) => c.shared || c.opened_by_id === me.user.id).map((c) => ({ label: c.opened_by_id ? t("console.opened", { kind: t(`console.kind.${c.kind}`), who: by(c.opened_by) }) : `${t(`console.kind.${c.kind}`)}, ${t("serial.on")}`, icon: Eye, run: () => consoles.join(c) })),
     ...kinds.flatMap((k): Action[] => (k === "serial" ? serial : [{ label: t(`console.menu.${k}`), icon: kindIcon[k], run: () => go(k) }])).map((a, i) => ({ ...a, rule: i === 0 && there.length > 0 })),
     ...(hasWay(d, "bmc") ? [{ label: t("screen.menu"), icon: Monitor, rule: true, run: () => go("screen") }] : []),
     ...(hasWay(d, "bmc") && screen.known ? [{ label: t("screen.menu.other"), icon: MonitorCog, run: screen.ask }] : []),

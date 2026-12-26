@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Check as CheckIcon, Plus, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useBy } from "../components/By";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { useFieldText } from "../components/EditSheet";
@@ -72,6 +73,7 @@ function NoCheck() {
 
 function Check({ id, me }: { id: number; me: S["Me"] }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   const q = useCheck(id);
   const qc = useQueryClient();
@@ -167,7 +169,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
       <ArrowLeft size={14} /> {c.rack_name}
     </Link>
   );
-  const facts = open ? t("check.begun_by", { who: c.started_by, when: ago(ctx, c.created_at) }) : t("check.ended_by", { who: c.ended_by, when: formatTime(ctx, c.ended_at) });
+  const facts = open ? t("check.begun_by", { who: by(c.started_by), when: ago(ctx, c.created_at) }) : t("check.ended_by", { who: by(c.ended_by), when: formatTime(ctx, c.ended_at) });
   const found = c.missing + c.different + c.added;
   // A check ended with devices not marked is partial, which it says beside who ended it: it does
   // not count as the rack checked.

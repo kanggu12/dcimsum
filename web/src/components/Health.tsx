@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Undo2 } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { By } from "./By";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { faultDetail, faultName, type Fault, type Health } from "../lib/health";
@@ -159,7 +160,7 @@ export function AckedBy({ issue }: { issue: S["Issue"] }) {
   if (!issue.acked_at) return <span className="text-ink-3">{t("issues.ack.unseen")}</span>;
   return (
     <span title={formatTime(ctx, issue.acked_at, "long")}>
-      {issue.acked_by}
+      <By of={issue.acked_by} />
       {issue.ack_note && <span className="ml-2 text-ink-3">{issue.ack_note}</span>}
     </span>
   );

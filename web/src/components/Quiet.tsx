@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { useBy } from "./By";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
@@ -81,6 +82,7 @@ export function QuietSheet({ about, operator, onClose }: { about?: QuietFor; ope
 // QuietList is what runs and what is to come, each with a button that ends it.
 function QuietList({ items, about, operator, waiting, onChange }: { items: S["QuietTime"][]; about?: QuietFor; operator: boolean; waiting: boolean; onChange: (q: S["QuietTime"]) => void }) {
   const ctx = useT();
+  const by = useBy();
   const { t, tz } = ctx;
   const qc = useQueryClient();
   const toast = useToast();
@@ -130,7 +132,7 @@ function QuietList({ items, about, operator, waiting, onChange }: { items: S["Qu
                   </span>
                 )}
               </div>
-              <div className="text-ink-2">{[q.reason, q.created_by].filter(Boolean).join(", ")}</div>
+              <div className="text-ink-2" title={q.created_by || undefined}>{[q.reason, by(q.created_by)].filter(Boolean).join(", ")}</div>
               {/* The work orders to be done in it, by name, before it is ended. */}
               {q.work_orders.length > 0 && (
                 <div className="flex flex-wrap gap-x-2 text-ink-2">

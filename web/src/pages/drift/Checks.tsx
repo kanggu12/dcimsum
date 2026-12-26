@@ -5,6 +5,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { By, useBy } from "../../components/By";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { Ago } from "../../components/Ago";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../../components/Bits";
@@ -55,6 +56,7 @@ function takeKeyboard(ids: number[]) {
 
 export function Checks({ me }: { me: S["Me"] }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   const qc = useQueryClient();
   const toast = useToast();
@@ -198,7 +200,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                         {c.rack_name}
                       </Link>
                       <span className="text-xs leading-4 text-ink-3" title={formatTime(ctx, c.ended_at, "long")}>
-                        <Ago at={c.ended_at} />, {c.ended_by}
+                        <Ago at={c.ended_at} />, <By of={c.ended_by} />
                       </span>
                       {/* Ended with devices not marked: partial, which it says, with how many. */}
                       {c.unmarked > 0 && <span className="text-xs leading-4 text-warn">{t("check.partial", { n: c.unmarked })}</span>}
@@ -255,7 +257,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                               {i.verdict === "missing" && !i.device_id && <span className="text-ink-3">{t("drift.checks.gone_device")}</span>}
                               {i.settled_at && (
                                 <span className="text-ink-3" title={formatTime(ctx, i.settled_at, "long")}>
-                                  {t(i.settled_how === "left" && setRight(i) ? "drift.checks.settled.fixed" : `drift.checks.settled.${i.settled_how}`, { who: i.settled_by })}
+                                  {t(i.settled_how === "left" && setRight(i) ? "drift.checks.settled.fixed" : `drift.checks.settled.${i.settled_how}`, { who: by(i.settled_by) })}
                                 </span>
                               )}
                               {/* On a phone the ways to settle it are under what was found: as a

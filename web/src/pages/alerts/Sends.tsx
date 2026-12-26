@@ -4,6 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { RotateCw } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { By } from "../../components/By";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { withDays } from "../../components/Code";
@@ -163,7 +164,7 @@ function SendSheet({ send: listed, admin, onClose }: { send: S["AlertSend"]; adm
     [t("alerts.log.made"), formatTime(ctx, s.created_at, "long")],
     [s.state === "sent" ? t("alerts.log.arrived") : "", s.state === "sent" && formatTime(ctx, s.done_at, "long")],
     [s.state === "waiting" ? t("alerts.state.waiting") : "", s.state === "waiting" && s.next_at && t("alerts.log.next", { at: formatTime(ctx, s.next_at, "long") })],
-    [t("alerts.log.by"), s.created_by],
+    [t("alerts.log.by"), s.created_by && <By of={s.created_by} />],
     [t("alerts.log.again_of"), s.resend_of && <span className="mono">{s.resend_of}</span>],
     ["Idempotency-Key", <span key="k" className="mono break-all">{s.key}</span>],
   ];

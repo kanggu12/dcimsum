@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapPinned, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
+import { By } from "../components/By";
 import { api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Under } from "../components/Bits";
@@ -114,7 +115,7 @@ export default function Find({ me }: { me: S["Me"] }) {
           scan ? (
             <>
               <span className="mono max-w-[60ch] truncate">{scan.targets}</span>
-              <span>{scan.actor}</span>
+              <By of={scan.actor} />
               <span><Ago at={scan.created_at} /></span>
             </>
           ) : (

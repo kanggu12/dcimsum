@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, Gauge, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
+import { useBy } from "../components/By";
 import { ask } from "../api/ask";
 import { api, call, collectsNothing, ifMatch, type S } from "../api/client";
 import { Ago } from "../components/Ago";
@@ -391,6 +392,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
 // shown as on for days.
 function PowerWord({ glance: o }: { glance: S["Glance"] }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   if (o.power_state !== "on" && o.power_state !== "off") return null;
   if (o.power_stale)
@@ -405,7 +407,7 @@ function PowerWord({ glance: o }: { glance: S["Glance"] }) {
     return (
       <span className="inline-flex items-center gap-2" title={formatTime(ctx, o.turned_off_at, "long")}>
         <PowerMark state="off" sign />
-        <Ago at={o.turned_off_at} say={(at) => t("detail.power.turned_off", { who: o.turned_off_by || "dcimsum", at })} />
+        <Ago at={o.turned_off_at} say={(at) => t("detail.power.turned_off", { who: by(o.turned_off_by) || "dcimsum", at })} />
       </span>
     );
   return (

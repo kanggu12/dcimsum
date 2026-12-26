@@ -81,7 +81,7 @@ export default async function (t) {
     await sheet.getByLabel("Run").click();
     const runs = await page.getByRole("option").allTextContents();
     await page.keyboard.press("Escape");
-    await t.check("results: earlier runs are there too, with who asked for them", runs.length === 2 && /admin/.test(runs[0]) && /by schedule/.test(runs[1]), runs.join(" | "));
+    await t.check("results: earlier runs are there too, with who asked for them", runs.length === 2 && /Avery Admin/.test(runs[0]) && /by schedule/.test(runs[1]), runs.join(" | "));
     await sheet.getByRole("link", { name: "nb04" }).click();
     await t.check("results: what is named leads to it", await waitFor(() => /\/devices\/\d+$/.test(page.url()), 6000), page.url());
   });

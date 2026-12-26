@@ -199,9 +199,14 @@ func fillWork(ctx context.Context, q querier, list []model.WorkOrder) error {
 }
 
 // WorkPeople are the users a work order can be given to: operators and admins who may sign in,
-// as marking its steps done changes the records.
-func (s *Store) WorkPeople(ctx context.Context, q querier) ([]model.WorkPerson, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, username, iif(display_name <> '', display_name, username) FROM users WHERE disabled = 0 AND role IN ('operator', 'admin') ORDER BY 3, id")
+// as marking its steps done changes the records. With all come those too who may not any more, whose
+// names stand in what they did.
+func (s *Store) WorkPeople(ctx context.Context, q querier, all bool) ([]model.WorkPerson, error) {
+	may := " AND disabled = 0"
+	if all {
+		may = ""
+	}
+	rows, err := q.QueryContext(ctx, "SELECT id, username, iif(display_name <> '', display_name, username) FROM users WHERE role IN ('operator', 'admin')"+may+" ORDER BY 3, id")
 	if err != nil {
 		return nil, err
 	}

@@ -450,3 +450,31 @@ func TestWorkOrderInCalendar(t *testing.T) {
 		}
 	}
 }
+
+// Those a work order can be given to are the operators and admins who may sign in; the names of what is on record come with
+// those too who may not any more.
+func TestWorkPeople(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	id := a.do("POST", "/users", map[string]any{"username": "olive", "display_name": "Olive Kim", "password": "a long password", "role": "operator"}).want(t, 201).body["id"]
+	a.do("POST", "/users", map[string]any{"username": "vera", "password": "a long password", "role": "viewer"}).want(t, 201)
+	names := func(more string) string {
+		t.Helper()
+		var out []string
+		for _, x := range a.do("GET", "/work-orders/people"+more, nil).want(t, 200).body["items"].([]any) {
+			m := x.(map[string]any)
+			out = append(out, fmt.Sprintf("%v=%v", m["username"], m["name"]))
+		}
+		return strings.Join(out, " ")
+	}
+	if got := names(""); !strings.Contains(got, "olive=Olive Kim") || strings.Contains(got, "vera") {
+		t.Errorf("who can be given one: %s", got)
+	}
+	a.do("PUT", fmt.Sprintf("/users/%v", id), map[string]any{"display_name": "Olive Kim", "role": "operator", "disabled": true, "everywhere": true, "places": []any{}, "team_ids": []any{}}, "If-Match", `"1"`).want(t, 200)
+	if got := names(""); strings.Contains(got, "olive") {
+		t.Errorf("one who may not sign in can be given one: %s", got)
+	}
+	if got := names("?all=true"); !strings.Contains(got, "olive=Olive Kim") {
+		t.Errorf("the name of one who may not sign in any more: %s", got)
+	}
+}

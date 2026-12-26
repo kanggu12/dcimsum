@@ -7,6 +7,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Router, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { useBy } from "./By";
 import { ApiError, api, call, type S } from "../api/client";
 import { Ago } from "./Ago";
 import { useT } from "../i18n";
@@ -79,6 +80,7 @@ export function GatewayNote({ device: d, me }: { device: S["Device"]; me: S["Me"
 // reads only. One colour, the warning's, on the shield; the words are the page's own ink.
 export function ReachNote({ device: d, admin }: { device: S["Device"]; admin: boolean }) {
   const { t } = useT();
+  const by = useBy();
   const [confirming, setConfirming] = useState(false);
   // The dialog stays while it is open, also when the device stops waiting under it (another
   // admin confirmed it): it then says there is nothing left to confirm.
@@ -96,7 +98,7 @@ export function ReachNote({ device: d, admin }: { device: S["Device"]; admin: bo
         <div className="panel mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:px-5 sm:py-[18px]">
           <p className="-my-[3px] flex min-w-0 flex-[1_1_auto] items-start gap-2.5">
             <ShieldAlert size={14} className="mt-[3px] flex-none text-warn" aria-hidden />
-            <span className="min-w-0">{d.reach_changed_by ? t("reach.note", { who: d.reach_changed_by }) : t("reach.note.someone")}</span>
+            <span className="min-w-0" title={d.reach_changed_by || undefined}>{d.reach_changed_by ? t("reach.note", { who: by(d.reach_changed_by) }) : t("reach.note.someone")}</span>
           </p>
           {admin && (
             <button className="btn" onClick={() => setConfirming(true)}>
@@ -129,6 +131,7 @@ function putDevices(qc: QueryClient, devices: S["Device"][]) {
 // changed are then shown as they are now, marked, for another look.
 export function ConfirmReach({ devices, onClose, onDone }: { devices: S["Device"][]; onClose: () => void; onDone?: () => void }) {
   const { t } = useT();
+  const nameBy = useBy();
   const qc = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -141,7 +144,7 @@ export function ConfirmReach({ devices, onClose, onDone }: { devices: S["Device"
   // Who changed them: one name for one device, else each name with how many it changed.
   const counts = new Map<string, number>();
   for (const d of waiting) counts.set(d.reach_changed_by, (counts.get(d.reach_changed_by) ?? 0) + 1);
-  const name = (who: string) => who || t("reach.confirm.someone");
+  const name = (who: string) => nameBy(who) || t("reach.confirm.someone");
   const by = [...counts].map(([who, n]) => (waiting.length === 1 ? name(who) : t("reach.confirm.by.count", { who: name(who), n }))).join(", ");
 
   const go = async () => {

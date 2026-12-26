@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowRight, ArrowUp, Ban, Cable, Check, Footprints, Pencil, Plus, Tag, Ticket, Trash2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { useBy } from "../../components/By";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useMe } from "../../api/queries";
 import { Empty, ErrorNote, PageHead, Under, useProblemText } from "../../components/Bits";
@@ -54,6 +55,7 @@ export function Gone() {
 
 export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
   const ctx = useT();
+  const by = useBy();
   const { t, tz } = ctx;
   const operator = can(me, "operator");
   const go = useNavigate();
@@ -143,8 +145,8 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
             </section>
           )}
           <Steps order={w} operator={operator} onEdit={(s) => setStepping(s)} onAdd={() => setStepping("new")} />
-          <p className="text-xs text-ink-3">
-            {t("work.made_by", { who: w.created_by })}, {formatTime(ctx, w.created_at)}
+          <p className="text-xs text-ink-3" title={w.created_by}>
+            {t("work.made_by", { who: by(w.created_by) })}, {formatTime(ctx, w.created_at)}
           </p>
         </div>
         {/* On the page's ground, as the rack page draws its racks: a drawing is not put in a box. */}
@@ -340,6 +342,7 @@ const looseOf = (s: Step) => s.plugged.filter((p) => !p.step_id);
 // the words that go with it, what changed since it was planned, and who did it.
 export function StepBody({ step: s, noRack, large }: { step: Step; noRack: string; large?: boolean }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   const from = placeOf(s.from);
   const to = placeOf(s.to);
@@ -403,9 +406,9 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
         </div>
       )}
       {s.done_at && (
-        <p className="mt-0.5 flex items-center gap-2 text-xs text-ink-3">
+        <p className="mt-0.5 flex items-center gap-2 text-xs text-ink-3" title={s.done_by}>
           <span className="dot dot-ok !h-[6px] !w-[6px]" />
-          {t("work.step.done_by", { when: formatTime(ctx, s.done_at), who: s.done_by })}
+          {t("work.step.done_by", { when: formatTime(ctx, s.done_at), who: by(s.done_by) })}
         </p>
       )}
     </div>

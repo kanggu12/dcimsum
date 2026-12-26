@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { useBy } from "../../components/By";
 import { ApiError, api, call, type S } from "../../api/client";
 import { useFieldNames } from "../../components/Custom";
 import { ErrorNote, ServerWords, entityHref } from "../../components/Bits";
@@ -247,6 +248,7 @@ function Value({ field, v }: { field: string; v: string }) {
 // RunSheet is what the runs of a NetBox did: the one asked for, or the last.
 export function RunSheet({ box, run: asked = 0, onClose }: { box: S["NetBox"]; run?: number; onClose: () => void }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   const why = useNetBoxWhy();
   const runs = useQuery({ queryKey: ["netbox-runs", box.id], queryFn: () => call(api.GET("/netboxes/{id}/runs", { params: { path: { id: box.id }, query: { limit: 200 } } })) });
@@ -266,7 +268,7 @@ export function RunSheet({ box, run: asked = 0, onClose }: { box: S["NetBox"]; r
                 value={run.id}
                 onChange={setPicked}
                 options={items.map((r) => {
-                  const at = `${formatTime(ctx, r.started_at)}, ${r.actor || t("netbox.report.by_schedule")}`;
+                  const at = `${formatTime(ctx, r.started_at)}, ${by(r.actor) || t("netbox.report.by_schedule")}`;
                   return { value: r.id, label: at, text: at, hint: r.outcome === "failed" || r.outcome === "refused" ? <span className="text-bad">{t("job.state.failed")}</span> : String(r.created + r.updated || "") };
                 })}
               />

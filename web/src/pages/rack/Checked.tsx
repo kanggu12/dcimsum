@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { useBy } from "../../components/By";
 import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Ago } from "../../components/Ago";
@@ -125,6 +126,7 @@ export function useStartCheck(rack: number) {
 // none is asked for.
 export function CheckFact({ rack }: { rack: number }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   const c = useRacksChecked(rack).by.get(rack);
   if (!c) return null;
@@ -143,7 +145,7 @@ export function CheckFact({ rack }: { rack: number }) {
     </Link>
   );
   if (!c.ended_at && !c.overdue) return partial || null;
-  const last = { when: ago(ctx, c.ended_at), who: c.ended_by };
+  const last = { when: ago(ctx, c.ended_at), who: by(c.ended_by) };
   const words = c.ended_at ? t(c.overdue ? "check.fact.due" : "check.fact", last) : t("check.fact.due_never");
   // The warning's tone with the words that say it, never the tone alone.
   const tone = c.overdue ? "text-warn" : "";
@@ -169,6 +171,7 @@ export function CheckFact({ rack }: { rack: number }) {
 // that the words of all stand in one column.
 export function LastChecked({ c, slot }: { c?: S["RackChecked"]; slot?: boolean }) {
   const ctx = useT();
+  const by = useBy();
   const { t } = ctx;
   // As high as the light too: the line of words takes its height from the first thing in it.
   const place = slot ? <span className="h-2 w-2 flex-none" aria-hidden="true" /> : null;
@@ -193,7 +196,7 @@ export function LastChecked({ c, slot }: { c?: S["RackChecked"]; slot?: boolean 
       </>,
     );
   const when = c.ended_at ? <Ago at={c.ended_at} /> : t("check.never");
-  const title = c.ended_at ? `${formatTime(ctx, c.ended_at, "long")}, ${c.ended_by}` : undefined;
+  const title = c.ended_at ? `${formatTime(ctx, c.ended_at, "long")}, ${by(c.ended_by)}` : undefined;
   const body = c.overdue ? (
     <>
       <span className="dot dot-warn" role="img" aria-label={t("check.overdue")} title={t("check.overdue")} />

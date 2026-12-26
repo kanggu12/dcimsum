@@ -4,6 +4,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Link } from "react-router";
+import { By } from "./By";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { olderThan, shownOf } from "../lib/pages";
@@ -75,7 +76,7 @@ export function SpareMoves({ spare }: { spare: number }) {
               </div>
               <div className="flex flex-wrap gap-x-3 text-xs break-words text-ink-3">
                 <span className="tabular-nums">{formatTime(ctx, m.at, "long")}</span>
-                <span>{m.actor}</span>
+                <By of={m.actor} />
                 {m.note && <span className="text-ink-2">{m.note}</span>}
               </div>
             </li>

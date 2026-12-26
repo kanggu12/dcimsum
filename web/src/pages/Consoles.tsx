@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Eye, Monitor, Square } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { By } from "../components/By";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
@@ -82,7 +83,7 @@ export default function Consoles({ me }: { me: S["Me"] }) {
                           </span>
                         </td>
                         <td className="mono hidden xl:table-cell">{o.account}</td>
-                        <td className="hidden text-ink-2 md:table-cell">{o.by}</td>
+                        <td className="hidden text-ink-2 md:table-cell"><By of={o.by} /></td>
                         <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, o.at)}</td>
                         <td className="hidden tabular-nums text-ink-2 lg:table-cell">{o.active ? <Ago at={o.active} /> : ""}</td>
                         <td className="num hidden tabular-nums md:table-cell">{o.watching}</td>

@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { Square } from "lucide-react";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { By, useBy } from "../components/By";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, lost, useProblemText, Under } from "../components/Bits";
@@ -176,7 +177,7 @@ function JobList({ me }: { me: S["Me"] }) {
                       </td>
                       <td className={`num hidden tabular-nums sm:table-cell ${realFailed(j) > 0 ? "text-bad" : "text-ink-3"}`}>{realFailed(j)}</td>
                       {anyHeld && <td className={`num hidden tabular-nums xl:table-cell ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
-                      <td className="hidden text-ink-2 lg:table-cell">{j.actor || t("jobs.by_server")}</td>
+                      <td className="hidden text-ink-2 lg:table-cell">{j.actor ? <By of={j.actor} /> : t("jobs.by_server")}</td>
                       <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.started_at || j.created_at)}</td>
                       <td className="hidden tabular-nums xl:table-cell">{formatTime(ctx, j.finished_at)}</td>
                       <td className="num hidden tabular-nums md:table-cell">{took(locale, j)}</td>
@@ -239,6 +240,7 @@ const RUNS = 50;
 
 function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const ctx = useT();
+  const by = useBy();
   const { t, locale } = ctx;
   const title = useJobTitle();
   const errorText = useErrorText();
@@ -323,7 +325,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
         facts={
           <>
             <JobState job={j} />
-            <span>{t("job.by", { who: j.actor || t("jobs.by_server") })}</span>
+            <span title={j.actor || undefined}>{t("job.by", { who: by(j.actor) || t("jobs.by_server") })}</span>
             <span className="tabular-nums">{formatTime(ctx, j.started_at || j.created_at, "long")}</span>
           </>
         }

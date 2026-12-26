@@ -53102,6 +53102,18 @@
       "get": {
         "description": "Needs the viewer role.",
         "operationId": "listWorkPeople",
+        "parameters": [
+          {
+            "description": "Also those whose account is disabled: the names of who made and did what is on record by their user names.",
+            "explode": false,
+            "in": "query",
+            "name": "all",
+            "schema": {
+              "description": "Also those whose account is disabled: the names of who made and did what is on record by their user names.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
