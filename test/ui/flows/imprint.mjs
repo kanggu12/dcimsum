@@ -42,11 +42,26 @@ export default async function (t) {
         await page.mouse.wheel(0, 200);
         await sleep(250);
         const later = await at();
-        await t.check(`menu: ${name} hangs from the bar, ${down} down and ${up} up`, [open, later].every((x) => Math.abs(x.gap) < 0.5 && x.over && x.left), JSON.stringify([open, later]));
+        await t.check(`menu: ${name} hangs from the bar, ${down} down and ${up} up`, [open, later].every((x) => Math.abs(x.gap - 10) < 0.5 && x.over && x.left), JSON.stringify([open, later]));
         await page.keyboard.press("Escape");
         await sleep(250);
       }
     }
+    // One at a time, whatever else of the bar is pressed.
+    const cards = () => page.locator(".drop-card").evaluateAll((all) => all.map((c) => c.getAttribute("aria-label")).join(", "));
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await sleep(300);
+    await page.getByRole("button", { name: "Your account", exact: true }).click();
+    await sleep(400);
+    await t.check("menu: another one takes its place", (await cards()) === "Your account", await cards());
+    await page.getByRole("button", { name: "Your account", exact: true }).click();
+    await sleep(400);
+    await t.check("menu: its own button closes it", (await cards()) === "", await cards());
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await sleep(300);
+    await page.locator("header.bar").click({ position: { x: 1000, y: 4 } });
+    await sleep(400);
+    await t.check("menu: a press on the bar closes it", (await cards()) === "", await cards());
     await page.getByRole("button", { name: "Your account", exact: true }).click();
     const card = page.getByRole("dialog", { name: "Your account" });
     await t.check("menu: the account's ends in what dcimsum is", (await card.innerText()).includes(version) && (await card.getByRole("link", { name: "dcimsum on GitHub" }).getAttribute("href")) === "https://github.com/kanggu12/dcimsum");

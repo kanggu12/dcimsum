@@ -39,7 +39,8 @@ const late = (url) => {
 };
 
 const kind = process.env.BROWSER || "chromium";
-const browser = await playwright[kind].launch();
+// With the scroll bars that a person has: hidden, as they are by default, one that should not be there was seen by nobody.
+const browser = await playwright[kind].launch(kind === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {});
 const results = [];
 const once = [];
 const started = Date.now();

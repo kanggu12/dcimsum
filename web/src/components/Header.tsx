@@ -107,6 +107,20 @@ function MenuSheet({
     }, 140);
   };
   useEscape(close, open);
+  // One menu at a time, and none once something else is pressed: the veil is under the bar, and with one open another
+  // button of the bar opened a second beside it.
+  const by = useRef<Element | null>(null);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const press = (e: PointerEvent) => {
+      const on = e.target as Element;
+      if (!by.current?.contains(on) && !on.closest(".drop-card")) latest.current();
+    };
+    window.addEventListener("pointerdown", press, true);
+    return () => window.removeEventListener("pointerdown", press, true);
+  }, [open]);
   // Going to another page closes it: the person went where they chose.
   const { pathname } = useLocation();
   useEffect(() => setOpen(false), [pathname]);
@@ -129,6 +143,7 @@ function MenuSheet({
     const el = (e?.currentTarget ?? document.activeElement) as HTMLElement | null;
     const bar = el?.closest<HTMLElement>("header");
     if (!el || !bar) return;
+    by.current = el;
     const r = el.getBoundingClientRect();
     const vw = window.innerWidth;
     setAt({ bar, left: vw < 640 ? null : r.left + width <= vw - 12 ? r.left : Math.max(16, Math.min(r.right, vw - 12) - width) });
@@ -144,14 +159,13 @@ function MenuSheet({
             <div
               data-menu-veil=""
               className={`fixed inset-x-0 top-12 bottom-0 -z-20 veil-soft ${leaving ? "[animation:fade-out_140ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
-              onMouseDown={close}
             />
             <MenuCard
               label={label}
               leaving={leaving}
-              className="drop-card absolute top-full -z-10 flex max-h-[calc(100dvh-64px)] origin-top flex-col overflow-hidden rounded-b-[var(--r-xl)] border-t-0"
+              className="drop-card absolute top-[calc(100%+10px)] -z-10 flex max-h-[calc(100dvh-70px)] origin-top flex-col overflow-hidden rounded-[var(--r-xl)]"
               style={{
-                ...(at.left !== null ? { left: at.left, width } : { left: 0, right: 0 }),
+                ...(at.left !== null ? { left: at.left, width } : { left: 12, right: 12 }),
                 animation: leaving ? "menu-out 140ms ease-in forwards" : "drop-in 240ms var(--glide)",
               }}
             >
