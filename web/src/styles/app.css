@@ -2055,15 +2055,17 @@
     opacity: var(--breathes, 0);
     will-change: opacity;
   }
+  /* The mark of such an issue in a list has no edge: beside those that breathe no more than five may, and a mark with an edge
+     was another state than the one without. The light around it, which every such mark has, goes up and down. */
   .dot.breathes {
     position: relative;
   }
   .dot.breathes::after {
     content: "";
     position: absolute;
-    inset: -3.5px;
-    border: 1.5px solid var(--breath);
-    border-radius: 1px;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 8px 2px color-mix(in oklab, var(--bad-dot), transparent 35%);
     opacity: var(--breathes, 0);
     will-change: opacity;
   }
