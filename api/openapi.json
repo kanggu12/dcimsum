@@ -20078,6 +20078,11 @@
       "Reads": {
         "additionalProperties": false,
         "properties": {
+          "at": {
+            "description": "When this was, by the clock of the server.",
+            "format": "date-time",
+            "type": "string"
+          },
           "counts": {
             "description": "How many devices were read in each step, the last of which ends now. One that was read twice counts where it was read last.",
             "items": {
@@ -20105,6 +20110,7 @@
           }
         },
         "required": [
+          "at",
           "step",
           "counts",
           "devices",

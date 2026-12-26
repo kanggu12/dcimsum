@@ -5,6 +5,7 @@ import { ask } from "./ask";
 import { ApiError, api, call, ifMatch, setCsrf, type S } from "./client";
 import { hasWork } from "../components/Leave";
 import { keep, recall } from "../lib/keep";
+import { forgetReads } from "../lib/reads";
 import { forgetSeen } from "../lib/recent";
 import { roomNames, type RoomNames } from "../lib/rooms";
 
@@ -26,6 +27,7 @@ export const queryClient = new QueryClient({
 // app itself watches before anyone signs in stays: it is no one's data.
 export function forgetAll() {
   forgetSeen();
+  forgetReads();
   queryClient.removeQueries({ predicate: (q) => !["me", "info", "setup"].includes(String(q.queryKey[0])) });
 }
 

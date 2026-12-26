@@ -12,7 +12,8 @@ type State = {
   counts: Map<number, number>;
   // In which step each was read last, so that one counts once.
   of: Map<number, number>;
-  last: { id: number; name?: string } | null;
+  // The newest, and when it was, by the clock here.
+  last: { id: number; name?: string; at: number } | null;
   // Whether the server's word gets here.
   up: boolean;
 };
@@ -37,13 +38,15 @@ const stepOf = (at: number) => Math.floor(at / STEP);
 
 // add puts a read into a minute: a device that was read in it before counts where it was read last.
 export function add(counts: Map<number, number>, of: Map<number, number>, id: number, step: number) {
+  // What is older than the minute goes, once in a step: of twenty thousand it is a walk, and a hundred come in a second.
+  if (!counts.has(step)) {
+    for (const s of counts.keys()) if (s <= step - STEPS) counts.delete(s);
+    for (const [d, s] of of) if (s <= step - STEPS) of.delete(d);
+  }
   const was = of.get(id);
   if (was !== undefined && counts.has(was)) counts.set(was, Math.max(0, counts.get(was)! - 1));
   of.set(id, step);
   counts.set(step, (counts.get(step) ?? 0) + 1);
-  // What is older than the minute goes, once in a while.
-  if (counts.size > 2 * STEPS) for (const s of counts.keys()) if (s <= step - STEPS) counts.delete(s);
-  if (of.size > 1000) for (const [d, s] of of) if (s <= step - STEPS) of.delete(d);
 }
 
 // before puts the server's minute, which it gave at a time, in the place of what was heard here until then: its steps do
@@ -55,13 +58,24 @@ export function before(counts: Map<number, number>, given: readonly number[], at
   });
 }
 
+// newest is the one that was read last: of what was heard here, and of what the server gave at a time. When that was is
+// told by its own clock, which may be another than the one here, so it is by how long before its answer. What was heard
+// here goes with its minute where the server names none: a tab that nobody saw for hours has one from then.
+export function newest(heard: State["last"], given: S["Reads"], at: number): State["last"] {
+  const top = given.last[0];
+  if (!top) return heard && at - heard.at < STEP * STEPS ? heard : null;
+  const when = at - Math.max(0, Date.parse(given.at) - Date.parse(top.at));
+  return heard && heard.at > when ? heard : { id: top.id, name: top.name, at: when };
+}
+
 // minuteOf is the last steps up to one, the newest at the end.
 export const minuteOf = (counts: Map<number, number>, step: number) => Array.from({ length: STEPS }, (_, i) => counts.get(step - STEPS + 1 + i) ?? 0);
 
 // readNow is told of each device that was read.
 export function readNow(id: number) {
-  add(state.counts, state.of, id, stepOf(Date.now()));
-  state.last = { id };
+  const at = Date.now();
+  add(state.counts, state.of, id, stepOf(at));
+  state.last = { id, at };
   heard.forEach((f) => f(id));
   tell(120);
 }
@@ -85,7 +99,16 @@ export function recallReads(r: S["Reads"], at: number) {
   if (given === r) return;
   given = r;
   before(state.counts, r.counts, at);
-  state.last ??= r.last[0] ?? null;
+  state.last = newest(state.last, r, at);
+  tell();
+}
+
+// forgetReads takes away what was read, as another person signs in who may not see all of it.
+export function forgetReads() {
+  given = undefined;
+  state.counts.clear();
+  state.of.clear();
+  state.last = null;
   tell();
 }
 
@@ -98,3 +121,5 @@ export function useReads(): Readonly<State> {
   useSyncExternalStore(listen, () => version);
   return state;
 }
+// readsNow is the state as it is, for who does not draw it.
+export const readsNow = (): Readonly<State> => state;

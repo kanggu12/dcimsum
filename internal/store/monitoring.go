@@ -422,6 +422,7 @@ func plainFact(v sql.NullString) string {
 
 // Reads is how many devices were read lately: in each step of the last minute those that were read last in it.
 type Reads struct {
+	At      model.Millis `json:"at" doc:"When this was, by the clock of the server."`
 	Step    int64        `json:"step" doc:"How long a step is, in milliseconds."`
 	Counts  []int64      `json:"counts" nullable:"false" doc:"How many devices were read in each step, the last of which ends now. One that was read twice counts where it was read last."`
 	Devices int64        `json:"devices" doc:"How many devices were read in that minute."`
@@ -451,7 +452,7 @@ func (s *Store) LastReads(ctx context.Context, q querier, now model.Millis) (*Re
 	if err != nil {
 		return nil, err
 	}
-	r := &Reads{Step: readStep, Counts: make([]int64, readSteps), Last: []ReadDevice{}}
+	r := &Reads{At: now, Step: readStep, Counts: make([]int64, readSteps), Last: []ReadDevice{}}
 	for rows.Next() {
 		var d ReadDevice
 		if err := rows.Scan(&d.ID, &d.Name, &d.At); err != nil {
