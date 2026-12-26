@@ -362,7 +362,7 @@ function DemoMark() {
     >
       {() => (
         <div className="flex flex-col gap-4 px-3 pt-2 pb-2">
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-start gap-3.5">
             <Logo size={40} busy={!server.here && server.at !== "failed"} />
             <div className="min-w-0 leading-5">
               <div className="text-[15px] font-semibold tracking-tight">{t("demo.title")}</div>
