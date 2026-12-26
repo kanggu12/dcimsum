@@ -129,7 +129,8 @@ function arrive(el: Element) {
 
 // The panes of a page come up one after the other the first time that the page is opened here, whether what is in them has
 // come yet or not: those that take the place of the blocks that waited for it stand there, and so do all of them when
-// somebody comes back. What they show comes in then as ever.
+// somebody comes back. What they show comes in then as ever. Those with blocks in them only fade in: what takes their place
+// can come at any moment of it, and stands where they are to be.
 const risen = new Set<string>();
 const UP = 8;
 function rise(panes: HTMLElement[]) {
@@ -138,7 +139,7 @@ function rise(panes: HTMLElement[]) {
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
     .filter(({ r }) => r.height > 0 && r.top < high && r.bottom > 0)
     .sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left)
-    .forEach(({ el }, i) => el.animate([{ opacity: 0, transform: `translateY(${UP}px)` }, { opacity: 1, transform: "none" }], { duration: 420, easing: GLIDE, delay: Math.min(LAST, i * APART), fill: "backwards" }));
+    .forEach(({ el }, i) => el.animate([{ opacity: 0, transform: el.querySelector(".skeleton") ? "none" : `translateY(${UP}px)` }, { opacity: 1, transform: "none" }], { duration: 420, easing: GLIDE, delay: Math.min(LAST, i * APART), fill: "backwards" }));
 }
 
 // watchEntrances follows what is put on a page, until the function that it gives is called. pageNow names the page.
