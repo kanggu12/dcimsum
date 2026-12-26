@@ -69,7 +69,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
         <p className="text-ink-2">{t("detail.net.states.none")}</p>
       ) : (
         <ListBox of="" className="-mx-2.5">
-          <table className="table">
+          <table className="table table-fit">
             <thead>
               <tr>
                 <th>{t("detail.net.port")}</th>
@@ -245,7 +245,7 @@ export function Learned() {
         <p className="text-ink-2">{t("detail.net.macs.none")}</p>
       ) : (
         <ListBox of="" className="-mx-2.5">
-          <table className="table">
+          <table className="table table-fit">
             <thead>
               <tr>
                 <th>{t("detail.net.port")}</th>

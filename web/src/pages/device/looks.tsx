@@ -1,7 +1,7 @@
 // How some tables of facts are drawn beyond their columns: a filesystem's share as a bar, a
 // sensor's value between its limits, a port that only the machine itself can reach. The catalog
 // draws every table; the ones named here read faster with a hand.
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { HealthDot } from "../../components/Health";
 import { useT } from "../../i18n";
 import { valueText, withUnit, type Row, type Translate } from "../../lib/facts";
@@ -40,7 +40,7 @@ function Share({ pct, code, subject, hue = "var(--data)", short }: { pct: number
   const paint = fault ? (fault.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)") : hue;
   return (
     <span className="inline-flex items-center gap-2">
-      <span data-drawing className={`track block h-1.5 ${short ? "w-12" : "w-20"}`}>
+      <span data-drawing className={`track block h-1.5 ${short ? "w-12" : "w-20 max-2xl:w-12"}`}>
         <span className="block h-full" style={{ width: `${Math.min(100, pct)}%`, background: paint }} />
       </span>
       <span className="w-9 text-right tabular-nums">{Math.round(pct)}%</span>
@@ -57,7 +57,15 @@ function Clock({ row: r }: { row: Row }) {
   return (
     <span className="inline-flex items-center gap-2">
       {most ? <Share short pct={(100 * num(r.clock_mhz)!) / most} /> : null}
-      <span className="text-ink-3">{[withUnit(locale, num(r.clock_mhz)!, "mhz"), ...by].join(", ")}</span>
+      <span className="text-ink-3">
+        {/* On a second line where it has to be, and none of them broken. */}
+        {[withUnit(locale, num(r.clock_mhz)!, "mhz"), ...by].map((w, i) => (
+          <Fragment key={w}>
+            {i > 0 && ", "}
+            <span className="whitespace-nowrap">{w}</span>
+          </Fragment>
+        ))}
+      </span>
     </span>
   );
 }
@@ -168,7 +176,7 @@ export const looks: Record<string, Look> = {
           return p === null ? null : (
             <span className="inline-flex items-center gap-2">
               <Share pct={p} hue="var(--room)" />
-              <span className="text-ink-3">{bytes(num(r.memory_used_bytes)!)}</span>
+              <span className="whitespace-nowrap text-ink-3">{bytes(num(r.memory_used_bytes)!)}</span>
             </span>
           );
         },

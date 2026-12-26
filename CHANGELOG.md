@@ -18,6 +18,8 @@ date when the release is tagged.
 
 ### Fixed
 
+- The tables of what a machine is made of fit a window of 1280 pixels: their words take a second line before the table is
+  pushed sideways.
 - A list that hangs from a field closes as the field goes under the bar, the head of a list or the foot of a sheet, where
   it hung from nothing.
 

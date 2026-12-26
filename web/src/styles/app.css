@@ -2156,6 +2156,34 @@
     border-bottom: 1px solid var(--line-soft);
     white-space: nowrap;
   }
+  /* A table with more columns than most windows have room for, as those of what a machine is made of: before it is pushed
+     sideways its words take a second line, and many columns stand closer. Numbers, addresses and what has a unit stay on
+     one. */
+  .table-fit :is(th, td) {
+    white-space: normal;
+  }
+  .table-fit td.num,
+  .table-fit .mono {
+    white-space: nowrap;
+  }
+  .table-fit th {
+    padding-block: 5px;
+    line-height: 16px;
+  }
+  .table-fit th > button {
+    text-align: inherit;
+  }
+  .table-fit td {
+    padding-block: 7px;
+  }
+  @media (max-width: 1535px) {
+    .table-fit:has(th:nth-child(9)) :is(th, td):not(:first-child) {
+      padding-left: 5px;
+    }
+    .table-fit:has(th:nth-child(9)) :is(th, td):not(:last-child) {
+      padding-right: 5px;
+    }
+  }
   /* A list of the page (components/ListBox.tsx): the window scrolls it. Its head stands under the bar while its rows pass
      under that, and its foot at the foot of the window, over what stands there already; each comes to rest with the list.
      Standing, they are of the bar's glass, and at rest of the tone of every head: opaque, so that nothing shows through

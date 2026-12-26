@@ -66,7 +66,7 @@ export default function ApiDocs() {
       </div>
       <div className="panel overflow-clip">
         <ListBox>
-          <table className="table">
+          <table className="table table-fit">
             <thead>
               <tr>
                 <th className="w-[1%]">{t("apidoc.col.method")}</th>
@@ -98,7 +98,7 @@ export default function ApiDocs() {
                             {/* On a phone what it does stands under the path. */}
                             <span className="mt-0.5 block text-ink-2 md:hidden">{o.summary}</span>
                           </td>
-                          <td className="hidden max-w-[640px] truncate md:table-cell">{o.summary}</td>
+                          <td className="hidden md:table-cell">{o.summary}</td>
                           <td className="hidden text-ink-2 sm:table-cell">{o.role ? t(`role.${o.role}`) : t("apidoc.anyone")}</td>
                         </tr>
                       ))}

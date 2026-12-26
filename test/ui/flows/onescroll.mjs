@@ -1,5 +1,5 @@
-// The window is all that scrolls. No page has a box in it that scrolls by itself, whatever the window's size, and all of
-// them end alike. The head of a list goes along under the bar and its foot at the foot of the window; another order, filter
+// The window is all that scrolls. No page has a box in it that scrolls by itself or shows a scroll bar, whatever the
+// window's size, but for a table that is too wide for a small one, and all of them end alike. The head of a list goes along under the bar and its foot at the foot of the window; another order, filter
 // or page begins at the head, and back is where the window was. What hangs from a field goes with it, and not under the bar.
 import { Api, password, sleep, waitFor } from "./lib.mjs";
 
@@ -35,10 +35,20 @@ export default async function flow(t) {
       };
       const all = [...document.querySelectorAll("main *")];
       const inner = all.filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2 && !over(e)).map((e) => `${e.tagName}.${String(e.className).slice(0, 60)} ${e.clientHeight} of ${e.scrollHeight}`);
+      // A bar is seen by the room that it takes, also where what it scrolls is a pixel longer than its box.
+      const bars = all.filter((e) => e instanceof HTMLElement && e.clientWidth > 0 && !over(e)).flatMap((e) => {
+        const s = getComputedStyle(e);
+        const px = (...of) => of.reduce((n, k) => n + parseFloat(s[k]), 0);
+        const down = e.offsetWidth - e.clientWidth - px("borderLeftWidth", "borderRightWidth") > 2;
+        const side = e.offsetHeight - e.clientHeight - px("borderTopWidth", "borderBottomWidth") > 2;
+        // Pushed sideways in a small window: a table with its columns, and code as it is written.
+        const may = innerWidth < 1280 && !down && e.matches(".list-rows[data-wide], pre");
+        return (down || side) && !may ? [`${down ? "a bar down" : ""}${side ? "a bar along the foot of" : ""} ${e.tagName}.${String(e.className).slice(0, 50)}, ${e.scrollWidth} in ${e.clientWidth}`] : [];
+      });
       const foot = document.querySelector(".shell > footer").getBoundingClientRect();
       const last = Math.max(...[...document.querySelectorAll("main .page-in > *")].filter((e) => !over(e)).map((e) => e.getBoundingClientRect().bottom));
       const doc = document.documentElement;
-      return { inner, wide: doc.scrollWidth - innerWidth, high: doc.scrollHeight - innerHeight, gap: Math.round(foot.top - last), end: Math.round(doc.scrollHeight - scrollY - foot.bottom) };
+      return { inner, bars, wide: doc.scrollWidth - innerWidth, high: doc.scrollHeight - innerHeight, gap: Math.round(foot.top - last), end: Math.round(doc.scrollHeight - scrollY - foot.bottom) };
     });
   // Where the head of the first list is, and what is to be seen there.
   const head = (page) =>
@@ -55,7 +65,7 @@ export default async function flow(t) {
   };
 
   await t.step("every page", async () => {
-    const paths = ["/", "/plan", "/racks", "/racks/find", "/racks/reserved", `/racks/${racks[0].id}`, "/power", "/devices", `/devices/compare?ids=${five}`, `/devices/${gpu}`, `/devices/${gpu}/trends`, `/devices/${gpu}/hardware`, `/devices/${gpu}/network`, `/devices/${gpu}/history`, "/photos", "/cables", "/cables/map", "/ip", `/ip/${await first("/prefixes")}`, "/drift", "/drift/checks", "/monitor/os", "/monitor/bmc", "/issues", "/issues?state=all", "/clusters", "/work", "/models", "/spares", "/labels", "/jobs", "/access/credentials", "/access/keys", "/audit", "/alerts", "/alerts/log", "/teams", `/teams/${await first("/teams")}`, "/fields", "/users", "/settings", "/account", "/account/api"];
+    const paths = ["/", "/plan", "/racks", "/racks/find", "/racks/reserved", `/racks/${racks[0].id}`, "/power", "/devices", `/devices/compare?ids=${five}`, `/devices/${gpu}`, `/devices/${gpu}/trends`, `/devices/${gpu}/hardware`, `/devices/${gpu}/network`, `/devices/${gpu}/history`, `/devices/${gpu}/software`, `/devices/${gpu}/raw`, `/devices/${devices.find((d) => d.name === "leaf-a01").id}/network`, "/photos", "/cables", "/cables/map", "/ip", `/ip/${await first("/prefixes")}`, "/drift", "/drift/checks", "/monitor/os", "/monitor/bmc", "/issues", "/issues?state=all", "/clusters", "/work", "/models", "/spares", "/labels", "/jobs", "/access/credentials", "/access/keys", "/audit", "/alerts", "/alerts/log", "/teams", `/teams/${await first("/teams")}`, "/fields", "/users", "/settings", "/account", "/account/api"];
     const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 900 } } });
     const gaps = new Map();
     for (const path of paths) {
@@ -65,11 +75,12 @@ export default async function flow(t) {
       await waitFor(() => page.evaluate(() => !document.querySelector("main .skeleton")), 8000);
       await sleep(300);
       const wrong = [];
-      for (const [w, h] of [[1920, 1080], [1440, 900], [1093, 513], [820, 1180], [390, 844]]) {
+      for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1093, 513], [820, 1180], [390, 844]]) {
         await size(page, w, h);
         await sleep(300);
         const s = await look(page);
         if (s.inner.length) wrong.push(`${w}x${h}: ${s.inner.join("; ")}`);
+        if (s.bars.length) wrong.push(`${w}x${h}: ${s.bars.join("; ")}`);
         if (s.wide > 0) wrong.push(`${w}x${h}: ${s.wide} px wider than the window`);
         // A pixel for a page whose height is no whole number of them.
         if (s.end < 0 || s.end > 1) wrong.push(`${w}x${h}: the foot is ${s.end} px over the end`);
@@ -77,7 +88,7 @@ export default async function flow(t) {
         if (s.high > 0) gaps.set(s.gap, [...(gaps.get(s.gap) ?? []), `${path} ${w}`]);
         else if (s.gap < 32) wrong.push(`${w}x${h}: ${s.gap} px over the foot`);
       }
-      await t.check(`${path.replace(/\d+(,\d+)*/g, "N")}: nothing in it scrolls by itself, and its foot is its end`, wrong.length === 0, wrong.join(" | "));
+      await t.check(`${path.replace(/\d+(,\d+)*/g, "N")}: nothing in it scrolls by itself or shows a bar, and its foot is its end`, wrong.length === 0, wrong.join(" | "));
     }
     await t.check("what a page holds ends as far over its foot on all of them", gaps.size === 1, JSON.stringify([...gaps].map(([g, on]) => [g, on.length, on.slice(0, 3)])));
     await page.close();
