@@ -107,6 +107,26 @@ function letAll() {
   ready.clear();
 }
 
+// What came in place of the blocks that waited for it (.arrive, Skeleton.tsx) fades in, once. Glass stays, and what is on
+// it comes: glass inside something that is not whole yet has nothing behind it to blur, and turned dull and clear again.
+// The names of the page and of its panes stood there with the blocks, and went out and came again. It was a rule of the
+// styles that asked what each of them has in it (:has), and whatever changed on a page had all of it styled anew for that:
+// a tenth of a second in a hall of a thousand machines.
+const arrived = new WeakSet<Element>();
+function arrive(el: Element) {
+  if (arrived.has(el)) return;
+  arrived.add(el);
+  const has = (e: Element, what: string) => e.matches(what) || !!e.querySelector(what);
+  const parts = !el.querySelector(".panel")
+    ? [el]
+    : [
+        ...el.querySelectorAll(".panel > :not(.pane-head), h1 ~ *"),
+        ...[...el.querySelectorAll(".pane-head > *")].filter((e) => !has(e, "h2")),
+        ...[...el.children].filter((e) => !has(e, ".panel, h1")),
+      ];
+  for (const e of new Set(parts)) e.animate({ opacity: [0, 1] }, { duration: 260, easing: GLIDE, fill: "backwards" });
+}
+
 // The panes of a page come up one after the other the first time that the page is opened here, whether what is in them has
 // come yet or not: those that take the place of the blocks that waited for it stand there, and so do all of them when
 // somebody comes back. What they show comes in then as ever.
@@ -144,12 +164,15 @@ export function watchEntrances(root: Element, pageNow: () => string): () => void
         rise(panes);
       }
     }
+    added.flatMap((el) => of(el, ".arrive")).forEach(arrive);
     come(added.flatMap((el) => of(el, `${SOME},${SELF}`)));
   };
   // Heard before anything of it is drawn.
   const put = new MutationObserver((list) => {
     // Of a page that was left, what waited to be seen.
     for (const b of waiting.keys()) if (!b.isConnected) (sight!.unobserve(b), waiting.delete(b), ready.delete(b));
+    // A table that stood there with rows of blocks is told that it has its own by its class.
+    if (!calm() && !document.hidden) for (const { target: el } of list) if (el instanceof Element && el.matches(".arrive")) arrive(el);
     look(list.flatMap((m) => [...m.addedNodes].filter((n) => n instanceof Element && n.isConnected) as Element[]));
   });
   put.observe(root, { childList: true, subtree: true });

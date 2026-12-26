@@ -2873,15 +2873,10 @@ html[data-calm] .logo-lid {
 html[data-calm] .skeleton::after {
   animation: none;
 }
-/* What came in place of the skeleton fades in. Glass stays, and what is on it comes: glass inside something that is not
-   whole yet has nothing behind it to blur, and turned dull and clear again. The names of the page and of its panes stood
-   there with the blocks, and went out and came again. */
-.arrive:not(:has(.panel)),
-.arrive:has(.panel) .panel > :not(.pane-head),
-.arrive:has(.panel) .pane-head > :not(h2, :has(h2)),
-.arrive:has(.panel) > :not(.panel, :has(.panel, h1)),
-.arrive:has(.panel) h1 ~ * {
-  animation: fade-in 260ms var(--glide) both;
+/* What came in place of the skeleton fades in: on a page by lib/enter.ts, which knows what of it has stood there already,
+   and in a sheet over it as it is. */
+[role="dialog"] .arrive {
+  animation: fade-in 260ms var(--glide) backwards;
 }
 
 /* While the page asks the server again, a thin line slides along the foot of the bar. */
