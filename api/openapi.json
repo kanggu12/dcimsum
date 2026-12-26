@@ -179,6 +179,47 @@
         ],
         "type": "object"
       },
+      "Activity": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "links": {
+            "description": "Of a switch, its ports in the order of their names: 1 for one with a link, 0 for one without.",
+            "type": "string"
+          },
+          "traffic": {
+            "description": "Bytes per second, in and out of all ports together; null where nothing says so.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "traffic"
+        ],
+        "type": "object"
+      },
+      "ActivityOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AddCredential": {
         "additionalProperties": false,
         "properties": {
@@ -40357,6 +40398,61 @@
           }
         ],
         "summary": "The readings kept over time: their units, and the graph each belongs on",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/monitoring/activity": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listActivity",
+        "parameters": [
+          {
+            "description": "The rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "required": true,
+            "schema": {
+              "description": "The rack.",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What goes through the ports of each device in a rack, and which ports of its switches have a link",
         "tags": [
           "Health"
         ]

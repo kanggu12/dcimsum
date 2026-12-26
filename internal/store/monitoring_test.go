@@ -99,6 +99,48 @@ func TestLastReads(t *testing.T) {
 	}
 }
 
+// TestRackActivity: a switch's ports in the order of their names with those that have a link, and no traffic twice, as that
+// of a bond over its ports. One that does not answer is not in it.
+func TestRackActivity(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	sw, readSwitch := watched(t, s, "sw1")
+	_, readDown := watched(t, s, "n1")
+	var rack int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		site, err := s.CreateSite(ctx, tx, &model.SiteInput{Name: "S"})
+		if err != nil {
+			return err
+		}
+		room, err := s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "R", WidthMM: 6000, DepthMM: 6000, TileMM: 600})
+		if err != nil {
+			return err
+		}
+		if rack, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: room, Name: "A1", WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{}}); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE devices SET rack_id = ?, kind = CASE WHEN id = ? THEN 'switch' ELSE kind END", rack, sw)
+		return err
+	})
+	port := func(name, kind, state string) any { return map[string]any{"name": name, "kind": kind, "state": state} }
+	flow := func(name string, v float64) any {
+		return map[string]any{"name": name, "rx_bytes_per_sec": v, "tx_bytes_per_sec": v}
+	}
+	readSwitch("ssh", "full", "ok", "", map[string]any{
+		"switch.ports":   []any{map[string]any{"port": "Ethernet10"}, map[string]any{"port": "Ethernet2"}, map[string]any{"port": "Ethernet1"}},
+		"net.interfaces": []any{port("Ethernet1", "", "up"), port("Ethernet2", "", "down"), port("Ethernet10", "", "up"), port("bond0", "bond", "up")},
+		"net.traffic":    []any{flow("Ethernet1", 100), flow("Ethernet10", 50), flow("bond0", 150)},
+	})
+	readDown("ssh", "full", "failed", "unreachable", nil)
+	got, err := s.RackActivity(ctx, s.Read(), rack)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if a := got[0]; a.DeviceID != sw || a.Links != "101" || a.Traffic == nil || *a.Traffic != 300 {
+		t.Errorf("%+v", a)
+	}
+}
+
 // TestEventsGraph counts what logs tell by the step, and only of what is asked for.
 func TestEventsGraph(t *testing.T) {
 	s := open(t)

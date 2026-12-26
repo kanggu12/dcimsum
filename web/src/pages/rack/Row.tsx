@@ -417,6 +417,7 @@ const RackInRow = memo(function RackInRow({
           onToggle={onToggle}
           onAdd={onAdd ? (s) => onAdd(rack.id, s) : undefined}
           grip={grip}
+          alive
         />
       ) : devices === null ? (
         <div className="cabinet flex flex-col items-center justify-center gap-3 rounded-xs border border-black/60 bg-[var(--bay)] px-3 text-center text-ink-2" style={{ height: rack.height_u * uh + 2 }}>

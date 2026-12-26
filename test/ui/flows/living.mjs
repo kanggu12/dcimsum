@@ -97,6 +97,39 @@ export default async function (t) {
     await page.context().close();
   });
 
+  await t.step("the lights of a rack at work", async () => {
+    const { page } = await t.open("admin", `/racks/${one.rack_id}`, wide);
+    await page.locator("[data-front]").first().waitFor();
+    await sleep(800);
+    // lamps is what the lights of the front are now: how many points of the drawing are lit, and which.
+    const lamps = () =>
+      page.evaluate(() => {
+        const c = document.querySelector("canvas[data-lamps]");
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let [n, sum] = [0, 0];
+        for (let i = 3; i < d.length; i += 4) if (d[i]) [n, sum] = [n + 1, (sum * 31 + i * d[i]) % 1e9];
+        return { n, sum };
+      });
+    const first = await lamps();
+    await t.check("the fronts have their lights", first.n > 20, JSON.stringify(first));
+    const looks = new Set();
+    for (let i = 0; i < 12; i++) {
+      looks.add((await lamps()).sum);
+      await sleep(150);
+    }
+    await t.check("and they blink", looks.size > 4, String(looks.size));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await sleep(600);
+    const [a, b] = [await lamps(), (await sleep(700), await lamps())];
+    await t.check("where nothing moves they stay lit", a.n > 20 && a.sum === b.sum, JSON.stringify([a, b]));
+    await page.goto(`${t.base}/`);
+    await page.locator("main svg [data-id]").first().waitFor();
+    await t.check("the wall of the overview has none", (await page.locator("canvas[data-lamps]").count()) === 0);
+    await page.goto(`${t.base}/devices/${one.id}`);
+    await t.check("the front of a device has its own", await waitFor(async () => (await page.locator("canvas[data-lamps]").count()) === 1 && (await lamps()).n > 4, 6000));
+    await page.context().close();
+  });
+
   await t.step("what comes in", async () => {
     const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 700 } } });
     await page.locator("main [data-id]").first().waitFor();

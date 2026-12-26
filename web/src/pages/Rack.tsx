@@ -593,6 +593,7 @@ function RackView({ me }: { me: S["Me"] }) {
                       onToggle={operator ? toggle : undefined}
                       onAdd={operator ? (s) => addAt(id, s) : undefined}
                       grip={operator ? mover.grip : undefined}
+                      alive
                     />
                   </div>
                 )}

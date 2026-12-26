@@ -56,6 +56,25 @@ func (s *Server) registerMonitoring(api huma.API) {
 			return &One[store.Reads]{Body: r}, nil
 		})
 
+	type ActivityInput struct {
+		Rack int64 `query:"rack" minimum:"1" required:"true" doc:"The rack."`
+	}
+	type ActivityOutput struct {
+		Body struct {
+			Items []store.Activity `json:"items" nullable:"false"`
+		}
+	}
+	huma.Register(api, op("listActivity", http.MethodGet, "/monitoring/activity", viewer, "What goes through the ports of each device in a rack, and which ports of its switches have a link", "Health"),
+		func(ctx context.Context, in *ActivityInput) (*ActivityOutput, error) {
+			items, err := s.store.RackActivity(ctx, s.store.Read(), in.Rack)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			out := &ActivityOutput{}
+			out.Body.Items = items
+			return out, nil
+		})
+
 	type EventsQuery struct {
 		Q      string `query:"q" maxLength:"200" doc:"Text found in the device's name, the part or the words of the entry."`
 		Source string `query:"source" enum:",bmc,os" doc:"The log of the BMC, or what the operating system tells: errors of its kernel and that it started."`

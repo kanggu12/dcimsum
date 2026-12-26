@@ -59,6 +59,8 @@ export const ask = {
   bmcs: (query: QueryOf<"/monitoring/bmcs">) => queryOptions({ queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })) }),
   // How many devices were read in the minute before; from then on the live updates tell of each (lib/reads.ts).
   reads: () => queryOptions({ queryKey: ["monitoring", "reads"], queryFn: () => call(api.GET("/monitoring/reads")), staleTime: Infinity }),
+  // What the lights on the fronts in a rack go by (components/Lamps.tsx): asked for again now and then, not with each read.
+  activity: (rack: number) => queryOptions({ queryKey: ["monitoring", "activity", rack], queryFn: () => call(api.GET("/monitoring/activity", { params: { query: { rack } } })), staleTime: 60_000, refetchInterval: 60_000 }),
   issues: (query: QueryOf<"/issues">) => queryOptions({ queryKey: ["issues", query], queryFn: () => call(api.GET("/issues", { params: { query } })) }),
   cables: (query: QueryOf<"/cables">) => queryOptions({ queryKey: ["cables", query], queryFn: () => call(api.GET("/cables", { params: { query } })) }),
   drift: (query: QueryOf<"/drift">) => queryOptions({ queryKey: ["drift", query], queryFn: () => call(api.GET("/drift", { params: { query } })) }),
