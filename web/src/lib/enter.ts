@@ -158,11 +158,15 @@ function rise(panes: HTMLElement[]) {
     .forEach(({ el }, i) => el.animate([{ opacity: 0, transform: el.querySelector(".skeleton") ? "none" : `translateY(${UP}px)` }, { opacity: 1, transform: "none" }], { duration: 420, easing: GLIDE, delay: Math.min(LAST, i * APART), fill: "backwards" }));
 }
 
+// plain is an address without the stroke at its end: the overview has one or not, by how it was come to where the app is
+// under a path.
+const plain = (path: string) => path.replace(/\/+$/, "");
 // The pages whose pictures came in before, by their address: a tab that is opened for the first time has none of them yet.
 const seen = new Set<string>();
 let visit = { path: "", again: false };
 // comesBack is whether somebody comes back to the page at this address, for as long as they are on it.
-export function comesBack(path: string) {
+export function comesBack(address: string) {
+  const path = plain(address);
   if (visit.path !== path) visit = { path, again: seen.has(path) };
   return visit.again;
 }
@@ -180,7 +184,7 @@ export function watchEntrances(root: Element, pageNow: () => string): () => void
   const come = (els: Element[]) => {
     const again = comesBack(window.location.pathname);
     if (!els.length || els.length > MOST) return;
-    seen.add(window.location.pathname);
+    seen.add(plain(window.location.pathname));
     if (again) els.forEach((el) => el.matches(SOME) && play(el, 0, true));
     else hold(els);
   };

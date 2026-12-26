@@ -163,6 +163,27 @@ await step("every page with the server", async () => {
   await v.c.close();
 });
 
+// The overview is at the path of the site with a stroke at its end or without, by how it was come to: it is one page.
+await step("back on the front page", async () => {
+  const v = await visit({ server: false });
+  await v.page.goto(pages.address + "/");
+  await v.drawn();
+  await sleep(1500);
+  await v.page.locator("header nav a", { hasText: "Power" }).first().click();
+  await v.page.getByRole("heading", { name: "Power", exact: true }).waitFor();
+  await sleep(800);
+  await v.page.evaluate(() => {
+    window.__held = 0;
+    const look = () => ((window.__held += document.querySelectorAll("main .figure[data-held]").length), requestAnimationFrame(look));
+    look();
+  });
+  await v.page.locator("header nav a", { hasText: "Overview" }).first().click();
+  await v.page.locator("main .figure").first().waitFor();
+  await sleep(600);
+  await check("back: its figures can be read at once", (await v.page.evaluate(() => window.__held)) === 0, String(await v.page.evaluate(() => window.__held)));
+  await v.page.context().close();
+});
+
 await step("a change", async () => {
   const other = await visit();
   await other.open("/racks");
