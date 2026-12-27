@@ -47,7 +47,7 @@ export default async function (t) {
     const tab = page.getByRole("link", { name: /^Racks/ }).last();
     await tab.waitFor();
     const over = (await api.get("/power")).racks.filter((x) => x.left_w != null && x.left_w < 0).length;
-    await t.check("power: how many racks are over their budget is on the first screen", over > 0 && (await tab.innerText()).includes(String(over)) && (await page.getByRole("link", { name: `${over} racks over budget` }).isVisible()), await tab.innerText());
+    await t.check("power: how many racks are over their budget is on the first screen", over > 0 && (await waitFor(async () => (await tab.innerText()).includes(String(over)) && (await page.getByRole("link", { name: `${over} racks over budget` }).isVisible()))), await tab.innerText());
     await tab.click();
     await page.waitForURL("**/power/racks");
     const first = page.locator("main tbody tr").first();
