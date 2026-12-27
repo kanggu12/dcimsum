@@ -7,30 +7,32 @@ date when the release is tagged.
 
 ## [0.13.0] - 2026-12-27
 
-Each list shows what it is about: a cable lies between its two ends, a model has its front, the power chain its wires. Two
-people can change the same device at once, a session that ended is signed in to again over the form that was open, and
-one press picks every device that the filters leave.
+Each list shows what it is about: a cable lies between its two ends, a model has its front, the power chain its wires.
+Two people can change the same device at once, a session that ended is signed in to again over the form that was open,
+and one press picks every device that the filters leave.
 
 ### Added
 
-- A device may have a credential of its own instead of what the rules give it, chosen on its page, for many devices at once
-  under **Change**, or with `dcimsum credentials use NAME --device cn01,cn02`; `--rules --for ssh` in place of
-  the name has them follow the rules again.
+- A device may have a credential of its own instead of what the rules give it, chosen on its page, for many devices at
+  once under **Change**, or with `dcimsum credentials use NAME --device cn01,cn02`; `--rules --for ssh` in place of the
+  name has them follow the rules again.
 - When the session ends while something is open, the sign-in comes over it, and what was typed is still there.
-- A selection in the list of devices holds over its pages, and one press selects all that the filters leave, up to 5,000 for
-  one change.
-- The sheet that moves a device says what the rack would have left of its units, power and weight, and finds the racks that
-  take it.
-- The search finds a cable by a device and its port, such as `leaf-a02 Ethernet5`, also in `dcimsum search` and over MCP.
+- A selection in the list of devices holds over its pages, and one press selects all that the filters leave, up to 5,000
+  for one change.
+- The sheet that moves a device says what the rack would have left of its units, power and weight, and finds the racks
+  that take it.
+- The search finds a cable by a device and its port, such as `leaf-a02 Ethernet5`, also in `dcimsum search` and over
+  MCP.
 - Where the SSH console of a device does not open, the ways through its BMC are offered: the serial port and the screen.
 - An import says how much goes in and how much is skipped, and is not offered when nothing would.
 
 ### Changed
 
-- **What a list is about is drawn in it.** A cable is a wire in the color of its kind between two plugs, dashed while it is
-  planned. A model shows its front at its true height, and the form of a model draws it as it is typed. A spare part has a
-  tray with a slot for each piece and an empty one for each that is missing. The power chain is drawn as a one-line
-  diagram, an access path as its stops, the steps of a work order as stops on a line. A user has a plate with their
+- **What a list is about is drawn in it.** A cable is a wire in the color of its kind between two plugs, dashed while it
+  is planned. A model shows its front at its true height, and the form of a model draws it as it is typed. A spare part
+  has a tray with a slot for each piece and an empty one for each that is missing. The power chain is drawn as a
+  one-line diagram, an access path as its stops, the steps of a work order as stops on a line. A host key or a
+  certificate has its fingerprint drawn, so that another one is seen before it is read. A user has a plate with their
   letters that says by its face what they may do.
 - The audit log, the job history and the history of alerts are divided by days.
 - In drift, only the part of a collected value that is unlike the recorded one stands out.
@@ -40,33 +42,34 @@ one press picks every device that the filters leave.
   both changed the same is it asked whose stays.
 - Outgoing traffic is drawn in silver, so that it is told from incoming at a glance.
 - On a phone the bar shows what the page is of once its title has scrolled away.
-- The monitoring of operating systems stays quick with 20,000 devices, a change to 500 devices takes a third of the time on
-  PostgreSQL, and the overview and the racks are worked out once for all who ask at the same time.
+- The monitoring of operating systems stays quick with 20,000 devices, a change to 500 devices takes a third of the time
+  on PostgreSQL, and the overview and the racks are worked out once for all who ask at the same time.
 - An address or a name that is in use says which device has it.
 - A spreadsheet whose columns are named as in the form of a device is read without mapping them by hand.
 - Racks show their draw against their budget also without a power chain on record.
-- People are shown by the name of their account, with the user name on hover, and the list of backups shows the name of each
-  file.
+- People are shown by the name of their account, with the user name on hover, and the list of backups shows the name of
+  each file.
 - An address that is no page, or that is closed to your account, says so instead of opening the overview.
 
 ### Fixed
 
-- A reading that is no number, or a graph asked for over an impossible span, could end the server or leave a page that did
-  not open. Such values are left out, and a fault while an answer is worked out ends that answer alone.
-- With several servers on one MySQL or MariaDB whose clock goes by a place with summer time, another server took the lead on
-  the night it ends, and open consoles were cut.
-- The preview of an alert channel left out a day on which the clocks go forward in the hour that its schedule begins with.
+- A reading that is no number, or a graph asked for over an impossible span, could end the server or leave a page that
+  did not open. Such values are left out, and a fault while an answer is worked out ends that answer alone.
+- With several servers on one MySQL or MariaDB whose clock goes by a place with summer time, another server took the
+  lead on the night it ends, and open consoles were cut.
+- The preview of an alert channel left out a day on which the clocks go forward in the hour that its schedule begins
+  with.
 - A command whose output had nowhere to go, as on a full disk, reported success.
-- **Save and add another** gave the next device the SNMP address of the last one, and the size and weight of a model that
-  it is not.
+- **Save and add another** gave the next device the SNMP address of the last one, and the size and weight of a model
+  that it is not.
 - A UPS, a cooling unit or a sensor that was deleted on the plan, saved and brought back stands for its device again.
 - Another name for a server room leaves its size as it is.
 - The page of a team that was deleted could not be displayed.
 - Import and export did not open while the server could not say whether the example data is there.
 - Signing out says so when the server could not be reached.
 - Language and theme picked one after the other on the account page are both kept.
-- Changing many devices, filling in weights, adding found devices and connecting to openDCIM ask before what was typed is
-  lost.
+- Changing many devices, filling in weights, adding found devices and connecting to openDCIM ask before what was typed
+  is lost.
 - Graphs that cannot be read say so in their place.
 
 ## [0.12.0] - 2026-12-27

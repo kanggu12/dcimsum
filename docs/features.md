@@ -33,8 +33,9 @@ One drag lays a row of racks, named and numbered, or several rows that face each
 row put down or copied faces the one before it. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn
 to size, and edges snap to what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are
 read off the drawing, and all of it can be undone until it is saved in one step. A rack put where something stands is
-marked on the floor and named beside it. A drawing left unsaved is offered again the next time, the names of who else
-has the room open stand beside its name, and two people changing the same rack get asked whose version to keep.
+marked on the floor and named beside it. A drawing left unsaved is offered again the next time, and the names of who
+else has the room open stand beside its name. When two people change the same rack, what each changed is saved together,
+and only where both changed the same is it asked whose stays.
 
 ### Background picture, export and print
 
@@ -45,7 +46,8 @@ plan is saved as SVG or PNG, or printed, in the colors it has on the screen.
 
 A device is dragged to other units or to another bay, or moved with the arrow keys; what is in its way turns red, and
 a move can be undone. A click on free units puts a new device there, one that has no rack yet, or a numbered row of
-them; several go to another rack together, and a rack is copied with what is in it. The front shows each device's
+them. Several go to another rack together: the sheet says what that rack would have left of its units, power and weight,
+and finds those that take them. A rack is copied with what is in it. The front shows each device's
 model, power, inlet temperature, role or drift. All racks are listed with their units, power and warmest inlet, and a
 PDU with the device in each outlet and its load against its rating. A rack is printed for its door, with a QR code of
 its page.
@@ -100,7 +102,8 @@ every model in use, with how many devices are of it, its height and weight, its 
 measured here in the last 30 days, the end of its sale and support, and what its devices lack. What is entered there
 wins over the library, for all devices of the model at once; a model that the library does not have is added with its
 own values and ports. Devices recorded without a weight or a number of inlets, or with another height, are filled in
-together after a look at the list of them.
+together after a look at the list of them. Each model is drawn with its front as high as it is, also in its form as the
+values are typed.
 
 <p>
   <img alt="The models in use: 13 of them with the number of devices, height, weight, maximum power, the highest of the last 30 days, end of support, and a button that fills in the devices that lack a weight." src="assets/screen-models-dark.webp" width="100%">
@@ -128,7 +131,8 @@ A device has its purchase day, the last day of its warranty and its support cont
 its sale and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of
 support are issues, the device list filters and sorts by both, and a chart shows the warranties that end in each month
 of the coming year, each month a link to its devices (`warranty_month=2027-03` in the API, `--warranty-month` on the
-command line). Spare parts are kept by room, and those below their minimum are marked. One that is taken out says which
+command line). Spare parts are kept by room, each with a slot for every piece there is and an empty one for every piece
+that is missing to its minimum. One that is taken out says which
 device it went into, and is listed there and with the part.
 
 ### Custom fields
@@ -325,12 +329,13 @@ health, load, power or inlet temperature.
 ### The power chain
 
 The UPSes and utility feeds, the panels they feed, the circuits of each panel with their breakers, and the circuit each
-PDU is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget,
-and the way of each power cable of a device. It says what goes dark and what loses its second feed when a source, a
-panel, a circuit or a PDU fails. A device whose power cables all go through one part, and a part that would be over its
-rating if the other side failed, are issues. A cable into a dead power supply counts as giving no power. The circuits of
-a panel are added many at a time, on the page or with `dcimsum power-chain add circuit PANEL/A1-01 --count 12`, and a
-large chain opens with its panels folded, each with its load and what is over its rating in it.
+PDU is plugged into. The Power page draws them as a one-line diagram, with each part's load against its rating, and
+shows what each rack has left of its budget and the way of each power cable of a device. It says what goes dark and what
+loses its second feed when a source, a panel, a circuit or a PDU fails. A device whose power cables all go through one
+part, and a part that would be over its rating if the other side failed, are issues. A cable into a dead power supply
+counts as giving no power. The circuits of a panel are added many at a time, on the page or with `dcimsum power-chain
+add circuit PANEL/A1-01 --count 12`, and a large chain opens with its panels folded, each with its load and what is over
+its rating in it.
 
 <p>
   <img alt="The Power page of the example: UPS-A and UPS-B on mains with 45 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 54 percent for either UPS, and how many devices it feeds. Below, what each rack draws of its budget." src="assets/screen-power-dark.webp" width="100%">
@@ -423,13 +428,15 @@ turns them off. The audit log has who opened which, who watched and who took ove
 ### Search
 
 `/` or Ctrl+K opens a search from any page: racks and devices by name, serial, address or the value of a custom field,
-cables by their label, power circuits and panels, work orders, spare parts, reservations, what was looked at last, every
-page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are copied with a
-press. The filters of a list are saved under a name, for yourself or for everyone, and are found here too.
+cables by their label or by the device and the port at an end (`leaf-a02 Ethernet5`), power circuits and panels, work
+orders, spare parts, reservations, what was looked at last, every page, and what can be added. Serials, addresses and
+the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list are saved under a
+name, for yourself or for everyone, and are found here too.
 
 Devices that are ticked in a list or in a rack are read, switched, compared, labeled or deleted together, and **Change**
-gives all of them a role, a team, a warranty, tags or a custom field in one go. What is left alone stays as it is on
-each.
+gives all of them a role, a team, a warranty, a credential, tags or a custom field in one go. What is left alone stays
+as it is on each. The ticks hold over the pages of the list, and one press ticks all that its filters leave, up to
+5,000.
 
 ### In any window
 
@@ -490,8 +497,13 @@ of it, with a PostgreSQL of the CloudNativePG operator if there is none yet.
 
 What dcimsum signs in with is sealed in its database with a key that is a file of its own and can be changed, or stays
 in a [HashiCorp Vault or an OpenBao](connections.md#secret-stores), from which it is read every minute. Rules give one
-credential to hundreds of devices. A new password is tried on one of them before it is saved, and the list says what
+credential to hundreds of devices, and one device or many can be given [one of their
+own](connections.md). A new password is tried on one of them before it is saved, and the list says what
 uses each credential and which was not changed for a year.
+
+The address and the certificate or key of what is signed in to are kept from the first time. One that is another later
+is marked, with the old and the new fingerprint drawn and written beside each other, and nothing is sent to it until an
+admin trusts it.
 
 ### History and audit log
 
