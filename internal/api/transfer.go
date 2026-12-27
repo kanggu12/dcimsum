@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -72,6 +73,7 @@ type TableInput struct {
 		// shows the sheet and the guess, and nothing is imported.
 		Mapping importer.Mapping `json:"mapping,omitempty" doc:"For each device field, the index of the column that fills it. Leave it out to see the sheet and the guessed mapping first."`
 		importer.Place
+		NewRoomSite   string `json:"new_room_site,omitempty" doc:"With create_missing: the site of the rooms to make for rows that name a room and no site. Needed when there are several sites."`
 		Mode          string `json:"mode,omitempty" enum:"create,update" default:"create"`
 		DryRun        bool   `json:"dry_run,omitempty"`
 		CreateMissing bool   `json:"create_missing,omitempty"`
@@ -222,7 +224,7 @@ func (s *Server) registerTransfer(api huma.API) {
 		}
 		out.Unused = in.Body.Mapping.Unused(t)
 		d, problems := importer.FromTable(t, in.Body.Mapping, in.Body.Place, custom...)
-		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing, Partly: in.Body.SkipProblems}
+		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing, NewRoomSite: strings.TrimSpace(in.Body.NewRoomSite), Partly: in.Body.SkipProblems}
 		if in.Body.SkipProblems && in.Body.Mapping.Has("name") {
 			// A row with something wrong is left out whole, and not taken in without that value.
 			d.WithoutRows(problems)
@@ -311,7 +313,7 @@ func (s *Server) runImportWith(ctx context.Context, env importer.Env, d *importe
 
 func preview(t *importer.Table, custom []model.CustomField) TablePreview {
 	p := TablePreview{Sheets: t.Sheets, Sheet: t.Sheet, Columns: make([]string, len(t.Columns)), RowCount: len(t.Rows),
-		FirstRow: t.FirstRow, Guess: importer.GuessMapping(t.Columns, custom...), Rows: [][]string{}}
+		FirstRow: t.FirstRow, Guess: t.Guess(custom...), Rows: [][]string{}}
 	for i, c := range t.Columns {
 		p.Columns[i] = cut(c)
 	}

@@ -375,6 +375,9 @@ func TestTools(t *testing.T) {
 	text = do("get_scan", obj{"state": "new"}, `"total":2`)
 	do("add_found", obj{"items": []obj{{"ssh": in(t, text, "items", 0, "ssh", "id"), "name": "first"}}, "dry_run": true}, `"dry_run":true`)
 	do("add_found", obj{"all_new": true, "tags": []string{"found"}, "role": "Compute"}, `"added":2`)
+	do("set_credential", obj{"devices": []string{"found1", "found2"}, "way": "ssh", "credential": "Rack root"}, `"devices":2`)
+	do("set_credential", obj{"devices": []string{"found1", "found2"}, "way": "ssh", "by_rules": true}, `"changed":2`)
+	do("set_credential", obj{"devices": []string{"found1"}, "way": "ssh", "credential": "Rack root"}, `"changed":1`)
 	do("list_devices", obj{"tag": "found"}, `"found1"`, `"found2"`)
 
 	// The installation.

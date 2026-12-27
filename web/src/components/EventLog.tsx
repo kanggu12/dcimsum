@@ -9,6 +9,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { logAt } from "../lib/health";
+import { useMatch } from "../lib/match";
 import { shownOf } from "../lib/pages";
 import { reveal } from "../lib/parts";
 import { ErrorNote } from "./Bits";
@@ -84,6 +85,8 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
     placeholderData: keepPreviousData,
   });
   const g = graph.data;
+  // In a low window the entries are given some of the room of the graph over them.
+  const high = useMatch("(max-height: 760px)") ? 56 : 104;
   const [at, setAt] = usePointer(`${span}${kind}${part}${bad}`);
   const list = useInfiniteQuery({
     ...ask.events(what, span, page),
@@ -120,7 +123,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
       ) : (
         <div className="border-t border-line-soft px-4 pt-3 pb-3 sm:px-5">
           <div className="mb-1.5 min-h-5">{g && <Counts.Names parts={parts} at={at} format={(v) => String(v)} />}</div>
-          <div style={{ height: 104 }}>{g && <Counts title={title} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={104} at={at} onAt={setAt} />}</div>
+          <div style={{ height: high }}>{g && <Counts title={title} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={high} at={at} onAt={setAt} />}</div>
         </div>
       )}
       <ul ref={whole ? log.page.body : undefined} className={`@container border-t border-line ${whole && log.waits ? "opacity-60 transition-opacity" : ""}`}>

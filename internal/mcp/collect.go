@@ -31,7 +31,48 @@ func collectTools() []*tool {
 		define("add_found", "Add found machines",
 			"Records new machines of the last scan as devices.",
 			0, operator, addFound),
+		define("set_credential", "Set the credential of devices",
+			"Chooses the saved credential that devices are signed in to with over SSH, on their BMCs or over SNMP, in place of the one that the rules pick; or, with by_rules, lets the rules pick again. All of them or none.",
+			repeats, admin, setCredential),
 	}
+}
+
+type setCredentialInput struct {
+	Devices    []string `json:"devices" minItems:"1" maxItems:"5000" doc:"The devices, by name or id."`
+	Way        string   `json:"way" enum:"ssh,bmc,snmp,snmp_write" doc:"What it is for: signing in over SSH, to the BMC, or reading or switching over SNMP."`
+	Credential string   `json:"credential,omitempty" doc:"The saved credential, by name or id."`
+	ByRules    bool     `json:"by_rules,omitempty" doc:"Instead: none of their own, so that the rules pick."`
+}
+
+func setCredential(ctx context.Context, c *call, in *setCredentialInput) (any, error) {
+	// None given is a slip as likely as a wish, and would take the credentials of all of them away.
+	if (in.Credential != "") == in.ByRules {
+		return nil, wrong("credential", "Give one of credential and by_rules.")
+	}
+	devs, err := c.devices(ctx, "devices", in.Devices)
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{"purpose": in.Way, "credential_id": 0}
+	if in.Credential != "" {
+		found, err := c.named(ctx, "credential", "credential", "/credentials", in.Credential)
+		if err != nil {
+			return nil, err
+		}
+		body["credential_id"] = found.ID
+	}
+	ids := make([]int64, len(devs))
+	for i, d := range devs {
+		ids[i] = d.ID
+	}
+	body["device_ids"] = ids
+	var out struct {
+		Changed int `json:"changed"`
+	}
+	if err := c.post(ctx, "/devices/credentials", body, &out); err != nil {
+		return nil, err
+	}
+	return map[string]any{"devices": len(ids), "changed": out.Changed}, nil
 }
 
 type collectInput struct {

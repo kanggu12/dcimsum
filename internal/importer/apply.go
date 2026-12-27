@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -25,6 +26,9 @@ type Options struct {
 	// CreateMissing makes the sites, rooms, racks and roles that things in the file name but
 	// that neither the file nor the installation has, instead of refusing those things.
 	CreateMissing bool `json:"create_missing,omitempty"`
+	// NewRoomSite is the site of the rooms that CreateMissing makes for things that name a room and no site: with several
+	// sites none of them goes without saying.
+	NewRoomSite string `json:"-"`
 	// Partly keeps what could be taken in when other things could not.
 	Partly bool `json:"-"`
 	// Lenient is set for another DCIM, whose custom fields are its own: a value that the field here does not take is left
@@ -582,7 +586,7 @@ func (a *applier) roomID(entity, key, site, room string) (int64, error) {
 	}
 	id, err := a.st.RoomIDByName(a.ctx, a.tx, site, room)
 	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
-		siteID, err := a.siteID(entity, key, site)
+		siteID, err := a.siteID(entity, key, cmp.Or(site, a.opts.NewRoomSite))
 		if err != nil || siteID == 0 {
 			return 0, err
 		}

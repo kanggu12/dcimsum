@@ -68,7 +68,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
         // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
         <ul ref={list} className={`grid gap-x-3 border-t border-line-soft px-4 sm:px-5 ${ticketed ? "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto_auto] sm:@max-[480px]:grid-cols-[8px_fit-content(130px)_minmax(0,1fr)_auto]" : "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto] sm:@max-[480px]:grid-cols-[8px_fit-content(130px)_minmax(0,1fr)_auto]"}`}>
           {items.map((i, n) => (
-            <li key={i.id} data-row={i.id} className="col-span-full -mx-4 grid grid-cols-subgrid border-b border-line-soft px-4 sm:-mx-5 sm:px-5 max-lg:last:border-b-0">
+            <li key={i.id} data-row={i.id} className="col-span-full -mx-4 grid grid-cols-subgrid border-b border-line-soft px-4 sm:-mx-5 sm:px-5 last:border-b-0">
               {/* The whole row leads to the issue, by a link that lies over it: its ticket, which leads
                   elsewhere, lies over that one and not in it. */}
               <div className={`relative col-span-full -mx-4 grid grid-cols-subgrid items-center px-4 sm:-mx-5 sm:px-5 hover:bg-[var(--hover)] min-h-9 py-1.5 ${n === items.length - 1 ? "max-sm:pb-3.5" : ""}`}>

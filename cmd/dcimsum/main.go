@@ -355,9 +355,9 @@ Files in and out:
                                         or Ansible
   dcimsum import FILE [--update] [--dry-run] [--create-missing] [--skip-problems]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
-                                        (with --sheet, --site, --room and --map field=column;
-                                        --skip-problems takes the rest when some rows cannot
-                                        come over)
+                                        (with --sheet, --site, --room, --new-room-site and
+                                        --map field=column; --skip-problems takes the rest when
+                                        some rows cannot come over)
   dcimsum import-netbox URL [--token T] [--update] [--dry-run] [--create-missing] [--insecure]
                                         read a NetBox once and take in its sites, racks, devices,
                                         cables and addresses (NETBOX_TOKEN for the token;

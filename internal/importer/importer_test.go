@@ -298,6 +298,42 @@ func TestCreateMissing(t *testing.T) {
 	}
 }
 
+// With several sites a sheet that names rooms and no site says where those to make go: once for all of them, and a row that
+// names a site keeps it.
+func TestSiteOfNewRooms(t *testing.T) {
+	s := openStore(t)
+	run(t, s, &Document{Format: Format, Version: Version, Sites: []Site{{Name: "North"}, {Name: "South"}}, Rooms: []Room{{Site: "South", Name: "Hall A"}}}, Options{})
+	devices := []Device{{Name: "a1", Room: "Hall A", Rack: "R1"}, {Name: "b1", Room: "Hall B", Rack: "R1"}, {Name: "b2", Room: "Hall B", Rack: "R1"}, {Name: "c1", Site: "South", Room: "Hall C", Rack: "R1"}}
+	d := &Document{Format: Format, Version: Version, Devices: devices}
+	if res := run(t, s, d, Options{CreateMissing: true}); res.Applied {
+		t.Fatal("made a room in a site that nobody named")
+	}
+	if res := run(t, s, d, Options{CreateMissing: true, NewRoomSite: "North"}); !res.Applied || res.Counts["room"].Created != 2 {
+		t.Fatalf("%s", asJSON(t, res))
+	}
+	at := map[string]string{}
+	for _, r := range export(t, s).Rooms {
+		at[r.Name] += r.Site
+	}
+	if at["Hall A"] != "South" || at["Hall B"] != "North" || at["Hall C"] != "South" {
+		t.Fatalf("%v", at)
+	}
+}
+
+// "Mounted on" is the face where a row says one, and somebody's own column where it holds days or places.
+func TestGuessByWhatIsInAColumn(t *testing.T) {
+	for in, want := range map[string]bool{"Rear": true, "앞면": true, "": true, "2024-03-01": false, "Rail kit B": false} {
+		table := &Table{Columns: []string{"Name", "Mounted on"}, Rows: [][]string{{"a"}, {"b", in}}}
+		if got := table.Guess().Has("face"); got != want {
+			t.Errorf("%q: taken for the face: %v, want %v", in, got, want)
+		}
+	}
+	// A name that means nothing else is taken as it is, and what is wrong in it is said.
+	if table := (&Table{Columns: []string{"Name", "Face"}, Rows: [][]string{{"a", "north"}}}); !table.Guess().Has("face") {
+		t.Error("a column named Face is not the face")
+	}
+}
+
 // A file written by hand may leave out where racks stand and how big rooms are: new racks are
 // placed in rows and new rooms grow to hold them; a rack or room there already keeps its own.
 // With more than one room, a rack that names none is a problem that says so.

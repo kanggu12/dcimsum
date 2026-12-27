@@ -29,10 +29,11 @@ export function PowerScene({ rooms, racks, tall }: { rooms: S["Room"][]; racks: 
       <section className="panel flex min-h-0 flex-col">
         <h2 className="flex h-[68px] flex-none items-center px-7 text-[22px]">{t("overview.heaviest")}</h2>
         <ul ref={box} className="grid min-h-0 flex-1 grid-flow-col content-start gap-x-14 overflow-hidden border-t border-line-soft px-7" style={{ gridTemplateRows: `repeat(${rows}, ${high}px)`, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-          {shown.map((r) => {
+          {shown.map((r, i) => {
             const over = r.share != null && r.share > 100;
             return (
-              <li key={r.rack_id} className="grid grid-cols-[minmax(0,170px)_minmax(0,1fr)_190px] items-center gap-x-5 border-b border-line-soft">
+              // The last of a column has no line of its own: it lay on the edge of the pane.
+              <li key={r.rack_id} className={`grid grid-cols-[minmax(0,170px)_minmax(0,1fr)_190px] items-center gap-x-5 border-line-soft ${i % rows === rows - 1 || i === shown.length - 1 ? "" : "border-b"}`}>
                 <span className="truncate text-[19px]">
                   {rooms.length > 1 && <span className="mr-2 text-ink-3">{r.room_name}</span>}
                   <span className="mono text-[19px] font-semibold">{r.rack_name}</span>

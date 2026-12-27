@@ -246,6 +246,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `start_scan` | admin | looks for machines on networks |
 | `get_scan` | operator | what the last scan found |
 | `add_found` | operator | records the machines it found |
+| `set_credential` | admin | chooses the saved credential that devices are signed in to with, or lets the rules pick again |
 | `list_gateways` | viewer | the gateways in other networks: whether each is connected, from where, and what is reached through it |
 | `save_gateway` | admin | adds a gateway or changes one; its token is made on the page or with `dcimsum gateways` |
 | `delete_gateway` | admin | deletes a gateway that no access path begins at |

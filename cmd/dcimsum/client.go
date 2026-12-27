@@ -797,6 +797,7 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 	sheet := fs.String("sheet", "", "the sheet of a workbook to read")
 	site := fs.String("site", "", "for a sheet: the site of racks in rows that name none")
 	room := fs.String("room", "", "for a sheet: the room of racks in rows that name none")
+	newSite := fs.String("new-room-site", "", "for a sheet, with --create-missing: the site of the rooms to make for rows that name a room and no site")
 	skip := fs.Bool("skip-problems", false, "for a sheet: leave out the rows that cannot be taken in and take in the rest")
 	var maps mapFlags
 	fs.Var(&maps, "map", "for a sheet: field=column, the column (by name) that fills a field; more than once")
@@ -865,7 +866,7 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	printMapping(stderr, preview.Preview.Columns, mapping)
 	body["mapping"], body["mode"], body["dry_run"], body["create_missing"], body["skip_problems"] = mapping, mode, *dry, *missing, *skip
-	body["site"], body["room"] = *site, *room
+	body["site"], body["room"], body["new_room_site"] = *site, *room, *newSite
 	var out struct {
 		Unused  []int        `json:"unused"`
 		Result  importResult `json:"result"`

@@ -342,6 +342,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   const [missing, setMissing] = useState(false);
   const [site, setSite] = useState("");
   const [room, setRoom] = useState("");
+  const [newSite, setNewSite] = useState("");
   const [skip, setSkip] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [leftOut, setLeftOut] = useState<S["ImportProblem"][]>([]);
@@ -350,11 +351,15 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   // What a passed check was of. Import is on only while everything it reads is as it was then:
   // a flag turned off by hand at each change missed going back and picking another file, and
   // the other file was imported unchecked.
-  const now = JSON.stringify([gen, sheet, mapping, mode, missing, skip, site.trim(), room.trim()]);
+  const now = JSON.stringify([gen, sheet, mapping, mode, missing, skip, site.trim(), room.trim(), newSite]);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const checked = checkedAt === now;
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const roomList = rooms.data?.items ?? [];
+  const sites = useQuery(ask.sites()).data?.items ?? [];
+  // Rooms that the rows name and that are not there yet are made in the site of the row. A sheet that names none is asked for
+  // one where there are several.
+  const asksSite = missing && sites.length > 1 && "room" in mapping && !("site" in mapping);
 
   // read sends the file (and the sheet of a workbook) and gets the columns and the guess.
   const read = async (name: string, data: string, sheetName = "") => {
@@ -398,6 +403,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
             skip_problems: skip,
             site: site.trim() || undefined,
             room: room.trim() || undefined,
+            new_room_site: asksSite && newSite ? newSite : undefined,
           },
         }),
       );
@@ -565,6 +571,11 @@ function SheetImport({ onClose }: { onClose: () => void }) {
                 </Field>
               </div>
             )
+          )}
+          {asksSite && (
+            <Field label={t("transfer.place.made_in")}>
+              {(id) => <Combo id={id} value={newSite} options={[{ value: "", label: <span className="text-ink-2">{t("transfer.place.made_in.none")}</span>, text: "" }, ...sites.map((s) => ({ value: s.name, label: s.name }))]} onChange={(v) => (setNewSite(v), setCheckedAt(null))} />}
+            </Field>
           )}
           {error && (
             <div className="error-text" role="alert">

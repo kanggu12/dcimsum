@@ -87,7 +87,7 @@ function Vital({ to, label, more, figure, children, close }: { to: string; label
   return (
     <li className="border-r border-b border-line-soft">
       <Link to={to} className={`flex h-full flex-col px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 ${close ? "pt-2.5 pb-2" : "min-h-[132px] pt-3.5 pb-4"}`}>
-        <span className="flex items-baseline gap-x-3 whitespace-nowrap text-ink-2">
+        <span className="flex items-baseline gap-x-2 whitespace-nowrap text-ink-2">
           <span className="flex-none">{label}</span>
           {more && <span className="ml-auto min-w-0 truncate text-ink-3 max-sm:hidden">{more}</span>}
         </span>

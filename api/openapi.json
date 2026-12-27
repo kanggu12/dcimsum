@@ -25046,6 +25046,10 @@
             ],
             "type": "string"
           },
+          "new_room_site": {
+            "description": "With create_missing: the site of the rooms to make for rows that name a room and no site. Needed when there are several sites.",
+            "type": "string"
+          },
           "room": {
             "description": "The room of the racks the rows name, for rows with no room; may be left out when there is one.",
             "type": "string"

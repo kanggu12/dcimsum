@@ -64,13 +64,13 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
       )}
       {list.length > 0 && (
         // The rows share out the height of the pane, as far as they still read as one list. Two columns where there is room, and
-        // in each the lights, the numbers and the words stand under each other. The last lines lie on the edge of the pane.
+        // in each the lights, the numbers and the words stand under each other. Under the last of them there is no line: it ran beside the edge of the pane.
         <ul
           className="-mb-px grid max-h-[calc(var(--rows)*46px+1px)] flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[400px]:max-h-[calc(var(--half)*46px+1px)] @min-[400px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
           style={{ gridAutoRows: "minmax(34px, auto)", "--rows": list.length, "--half": Math.ceil(list.length / 2) } as CSSProperties}
         >
           {list.map(({ n, key, to }) => (
-            <li key={key} className="col-span-3 grid grid-cols-subgrid border-b border-line-soft @min-[400px]:odd:border-r">
+            <li key={key} className="col-span-3 grid grid-cols-subgrid border-b border-line-soft last:border-b-0 @min-[400px]:odd:border-r @min-[400px]:nth-last-2:odd:border-b-0">
               {/* The ring of the keyboard is drawn inside the line: the pane clips what is outside it. */}
               <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} className="col-span-full grid grid-cols-subgrid items-center px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 @min-[400px]:@max-[520px]:even:pl-4">
                 {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}

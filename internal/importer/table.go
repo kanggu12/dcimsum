@@ -458,6 +458,30 @@ func GuessMapping(columns []string, custom ...model.CustomField) Mapping {
 	return m
 }
 
+// Guess is the mapping of a table by the names of its columns, and by what is in them where a name can mean two things:
+// "Mounted on" is the face in the form of a device here, and the day or the place in the lists of others.
+func (t *Table) Guess(custom ...model.CustomField) Mapping {
+	m := GuessMapping(t.Columns, custom...)
+	c, ok := m["face"]
+	if !ok || fold(t.Columns[c]) != "mountedon" {
+		return m
+	}
+	filled := false
+	for _, row := range t.Rows {
+		if c >= len(row) || row[c] == "" {
+			continue
+		}
+		if _, ok := faceWords[fold(row[c])]; ok {
+			return m
+		}
+		filled = true
+	}
+	if filled {
+		delete(m, "face")
+	}
+	return m
+}
+
 // Words people write for a kind or a status, in English and Korean.
 var (
 	kindWords = map[string]string{

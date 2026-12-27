@@ -1,4 +1,4 @@
-// What the API can do, beside the tokens that call it: every operation by subject, each opening to
+// What the API can do, beside the tokens that call it (account/Ways.tsx has the first command): every operation by subject, each opening to
 // what it takes and gives and a command that calls it. Read from the description this server
 // answers with, so it is always this version's; the words of the operations are English, as the
 // API's are.
@@ -55,13 +55,6 @@ export default function ApiDocs() {
   if (doc.error && !doc.data) return <ErrorNote error={doc.error} retry={() => doc.refetch()} />;
   return (
     <>
-      {/* The two panes share their rows: a description of one line beside one of two put the boxes
-          out of line. */}
-      <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <CommandPane title={t("apidoc.call")} body={t("apidoc.call.body")} text={`curl -H "Authorization: Bearer $DCIMSUM_TOKEN" \\\n  '${server}/devices'`} />
-        {/* The same for agents and editors, whose clients take an address and the token's header. */}
-        <CommandPane title={t("apidoc.mcp")} body={t("apidoc.mcp.body")} text={`${window.location.origin}${at("/mcp")}\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
-      </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchField label={t("apidoc.search")} text={text} setText={(v) => (setText(v), params.has("offset") && set("offset", ""))} className="w-full" />
         <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none">
@@ -194,19 +187,6 @@ function Fields({ title, note, rows, always }: { title: string; note?: ReactNode
           ))}
         </dl>
       )}
-    </section>
-  );
-}
-
-// CommandPane is a pane with a command to copy. Its three parts are rows of the grid it is in, so that two
-// panes side by side line up.
-function CommandPane({ title, body, text }: { title: string; body: string; text: string }) {
-  return (
-    <section className="panel row-span-3 grid min-w-0 grid-rows-subgrid gap-0 px-4 pt-4 pb-5 sm:px-5">
-      <h2 className="mb-1">{title}</h2>
-      <p className="mb-3 text-ink-2">{body}</p>
-      {/* Line for line as it is copied: broken to fit a phone, the address stood a line below its indent. */}
-      <CodeBlock lines text={text} />
     </section>
   );
 }

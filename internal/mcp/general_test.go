@@ -331,6 +331,7 @@ func TestArguments(t *testing.T) {
 	l.fails(operator, "update_devices", obj{"devices": []string{"cn001", "cn002"}, "serial": "X"}, "one device")
 	l.fails(operator, "update_devices", obj{"devices": []string{"cn001"}})
 	l.fails(operator, "collect_now", obj{}, "one of devices, rack and all")
+	l.fails(admin, "set_credential", obj{"devices": []string{"cn001"}, "way": "ssh"}, "one of credential and by_rules")
 	l.fails(operator, "collect_now", obj{"all": true, "rack": "A01"}, "one of devices, rack and all")
 	l.fails(operator, "add_maintenance", obj{"until": "2h"}, "one of device, rack, room and everything")
 	l.fails(operator, "add_maintenance", obj{"until": "2h", "everything": true, "rack": "A01"}, "one of device, rack, room and everything")

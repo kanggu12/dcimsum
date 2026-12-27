@@ -14,7 +14,7 @@ export default {
     "monitor.spread.step": "{from} to {to}: {n}",
     "monitor.median": "median",
     "monitor.most": "Highest {v}, {name}",
-    "monitor.most.brief": "Highest {v}",
+    "monitor.most.brief": "Max {v}",
     "monitor.of": "of {n}",
     "monitor.and_more": "{name} and {n} more",
     "monitor.more": "and {n} more",
