@@ -119,14 +119,17 @@ export default async function flow(t) {
     const at800 = await lines(page);
     await page.getByRole("button", { name: "Next page" }).click();
     await waitFor(() => page.url().includes(`offset=${at800}`), 3000);
-    const first = await page.locator("main tbody tr[data-row] a").first().innerText();
+    await waitFor(async () => (await page.locator(".pager-range b").innerText()).startsWith(`${at800 + 1}-`), 3000);
+    await sleep(300);
+    const head = () => page.locator("main tbody tr[data-row] a").first().innerText();
+    const first = await head();
     const asked = [];
     page.on("request", (q) => /\/api\/v1\/devices\?/.test(q.url()) && asked.push(q.url()));
     await page.setViewportSize({ width: 1440, height: 1000 });
     await sleep(500);
     const at1000 = await lines(page);
-    const kept = (await page.locator("main tbody").innerText()).includes(first);
-    await t.check("length: a higher window has more on a page, asks for nothing, and what was at its head is still there", at1000 >= at800 + 4 && kept && asked.length === 0, `${at800}, then ${at1000}, ${first} ${kept}, ${asked.length} asked`);
+    const kept = (await head()) === first;
+    await t.check("length: a higher window has more on a page, asks for nothing, and what was at its head still is", at1000 >= at800 + 4 && kept && asked.length === 0, `${at800}, then ${at1000}, ${first} ${kept}, ${asked.length} asked`);
     // Another length, of every list.
     await page.getByRole("button", { name: /^Rows per page/ }).click();
     await page.getByRole("option", { name: "50 per page" }).click();

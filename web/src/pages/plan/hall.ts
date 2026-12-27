@@ -24,7 +24,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
@@ -125,7 +125,7 @@ export function openHall(canvas: HTMLCanvasElement, anyway = false): Hall | null
   }
   gl.outputColorSpace = SRGBColorSpace;
   gl.shadowMap.enabled = true;
-  gl.shadowMap.type = PCFSoftShadowMap;
+  gl.shadowMap.type = PCFShadowMap;
   gl.shadowMap.autoUpdate = false;
 
   const scene = new Scene();
