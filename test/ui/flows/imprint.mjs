@@ -36,6 +36,9 @@ export default async function (t) {
       if (up) await page.mouse.wheel(0, -up);
       for (const name of ["Manage", "Your account"]) {
         await page.getByRole("button", { name, exact: true }).click();
+        // It unrolls from the bar, and until it has, what is asked for at its place is the page behind it.
+        await page.locator(".drop-card").waitFor();
+        await page.locator(".drop-card").evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))));
         await sleep(400);
         const open = await at();
         // The page goes on under it.
