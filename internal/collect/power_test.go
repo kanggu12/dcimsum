@@ -214,6 +214,17 @@ func (e *powerEnv) order(o Order, ids ...int64) map[string]model.PowerAction {
 	return e.actions(job)
 }
 
+// reached waits until a BMC has got an order. That it goes out is written down before it does, so
+// a job that is stopped as soon as that is written may be stopped before anything was sent.
+func (e *powerEnv) reached(b *box) {
+	e.t.Helper()
+	eventually(e.t, func() bool {
+		e.p.mu.Lock()
+		defer e.p.mu.Unlock()
+		return len(b.sent) > 0
+	})
+}
+
 func (e *powerEnv) actions(job int64) map[string]model.PowerAction {
 	e.t.Helper()
 	list, _, err := e.s.ListPowerActions(e.ctx, e.s.Read(), store.PowerActionFilter{JobID: job})
@@ -374,7 +385,7 @@ func TestPowerCanceled(t *testing.T) {
 	first, b1 := e.box("first", PowerOff)
 	b1.stuck = true
 	job := e.start(Order{Action: OrderOn}, first)
-	eventually(t, func() bool { return e.count("SELECT count(*) FROM power_actions WHERE sent_at IS NOT NULL") == 1 })
+	e.reached(b1)
 	second, b2 := e.box("second", PowerOff)
 	later := e.start(Order{Action: OrderOn}, second)
 	eventually(t, func() bool {
@@ -406,7 +417,7 @@ func TestPowerInterrupted(t *testing.T) {
 	dev, b := e.box("node", PowerOn)
 	b.stuck = true
 	job := e.start(Order{Action: OrderShutdown}, dev)
-	eventually(t, func() bool { return e.count("SELECT count(*) FROM power_actions WHERE sent_at IS NOT NULL") == 1 })
+	e.reached(b)
 	e.m.jobs.Shutdown(e.ctx)
 	if a := e.actions(job)["node"]; a.State != PowerInterrupted || a.SentAt == nil {
 		t.Errorf("after a stop: %+v", a)
