@@ -94,6 +94,12 @@ async function run(file, i, turn) {
       // Firefox has no phone to pretend to be: there it is a small window with a touch screen.
       if (kind === "firefox") delete asked.isMobile;
       const ctx = await browser.newContext(asked);
+      // A test that reads an answer on its way may be at it as the page is closed, and is then not to stop the run.
+      const close = ctx.close.bind(ctx);
+      ctx.close = async (...how) => {
+        for (const from of [...ctx.pages(), ctx]) await from.unrouteAll({ behavior: "ignoreErrors" });
+        return close(...how);
+      };
       await ctx.addInitScript(scrollsPromise);
       if (!opts.fit)
         await ctx.addInitScript(() => {
