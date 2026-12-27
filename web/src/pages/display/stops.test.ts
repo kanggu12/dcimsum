@@ -38,7 +38,10 @@ describe("what the screen on the wall shows", () => {
     const many = lookOf(null, [at(5, 14), at(4, 13)], false);
     expect(fresh(many, [at(5, 14), at(3, 12)])).toEqual([]);
     expect(fresh(many, [at(6, 15), at(5, 14)])).toEqual([6]);
-    // What was seen once is no news when it comes back.
+    // What was seen once is no news when it comes back, as one whose acknowledgement was taken back.
     expect(fresh(lookOf(many, [at(6, 15)], true), [at(4, 13)])).toEqual([]);
+    // One that was a warning for a while is critical once more.
+    const back = lookOf(lookOf(null, [at(1, 10), at(2, 11)], true), [at(2, 11)], true, [at(1, 10)]);
+    expect(fresh(back, [at(1, 10), at(2, 11)])).toEqual([1]);
   });
 });

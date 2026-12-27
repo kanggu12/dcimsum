@@ -116,7 +116,7 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
           <div className="mb-2 flex min-h-5 flex-wrap content-start items-center gap-x-4 gap-y-1">
             <Legend lines={inlet} at={at} format={(v) => heat(v)} before={before?.inlet} frame={frame} note={hours >= 1 ? t("place.highest", { n: Math.round(hours) }) : undefined} />
           </div>
-          <Chart title={t("place.inlet")} form="line" hue="heat" warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} frame={frame} lines={inlet} format={heat} at={at} onAt={setAt} before={before?.inlet} {...drag} />
+          <Chart title={t("place.inlet")} height={height} form="line" hue="heat" warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} frame={frame} lines={inlet} format={heat} at={at} onAt={setAt} before={before?.inlet} {...drag} />
         </div>
       )}
     </div>

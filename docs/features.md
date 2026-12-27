@@ -325,9 +325,10 @@ its budget, and the air each of its devices takes in is a strip of its own.
 The dashboard is one window of how everything is doing now: how many devices there are and how many of them have an
 issue, the power, the warmest inlet and the rack space, every device of every rack by health, load, power or inlet
 temperature, the open issues, the last day of power and air, and what else needs a look. Its panes are as high as the
-window leaves them, and in a low one, as on a laptop, they stand closer. **Breakdown** beside it says what all of it is
-made of: the devices by status and type, the racks that run out of units, power or weight, the issues by kind, and the power and air
-of everything or of one room over any time.
+window leaves them. In a low one they stand closer, and on a small laptop what needs a look is one line under the racks
+and the last day of power is left to the **Breakdown**. That says what all of it is made of: the devices by status and
+type, the racks that run out of units, power or weight, the issues by kind, and the power and air of everything or of
+one room over any time.
 
 **Display mode** is the same for a screen on the wall: all of the screen, with figures that are read from the other end
 of the room, the time, and the number of critical issues and warnings in every view. It shows everything at a glance,

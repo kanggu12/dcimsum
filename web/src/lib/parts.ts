@@ -48,7 +48,9 @@ export type Sight = { all: boolean; last: number };
 // inSight is that for parts so high, with so much else on the page: a window that has room for three small ones has all three,
 // and not one with nothing under it. What is there already may go a little over, or what a value more or less makes higher
 // would come and go.
-export function inSight(high: readonly number[], else_: number, first: number, room: number, was: Sight): Sight {
+// hold is once somebody has done something in them: then none of them goes away for having become higher.
+export function inSight(high: readonly number[], else_: number, first: number, room: number, was: Sight, hold = false): Sight {
+  if (hold && was.all) return { all: true, last: high.length - 1 };
   if (else_ + high.reduce((a, b) => a + b, 0) <= room * (was.all ? 1.15 : 1.1)) return { all: true, last: high.length - 1 };
   let [last, sum] = [first, else_ + (high[first] ?? 0)];
   while (last + 1 < high.length) {
@@ -58,6 +60,7 @@ export function inSight(high: readonly number[], else_: number, first: number, r
     if (next > room * (there ? 1.04 : 1) && !(sum <= room * (there ? 0.68 : 0.64) && next <= room * (there ? 1.7 : 1.6))) break;
     [last, sum] = [last + 1, next];
   }
+  if (hold) last = Math.min(high.length - 1, Math.max(last, was.last));
   return { all: false, last };
 }
 

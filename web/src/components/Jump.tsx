@@ -36,14 +36,28 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
   // Before the browser paints, and again with every part that comes: as many of them from that one on as the window has room for.
   const [sight, setSight] = useState<Sight>({ all: false, last: -1 });
   const seen = useRef(sight);
+  // Whether somebody has done something in the parts that are there, since this one was picked.
+  const hold = useRef(false);
+  useLayoutEffect(() => void (hold.current = false), [first, whole]);
+  useEffect(() => {
+    const page = of.current;
+    if (!page) return;
+    const used = () => void (hold.current = true);
+    const on = ["pointerdown", "keydown", "input"] as const;
+    for (const k of on) page.addEventListener(k, used, { passive: true });
+    return () => on.forEach((k) => page.removeEventListener(k, used));
+  }, [of]);
   useLayoutEffect(() => {
     const page = of.current;
     if (whole || !many || !page) return setAside(parts);
     const look = () => {
+      // With all of them there for a moment the page may not be scrolled by it.
+      const y = window.scrollY;
       setAside(parts);
       const { high, else_ } = highOf(parts, page);
-      const now = inSight(high, else_, first, window.innerHeight, seen.current);
+      const now = inSight(high, else_, first, window.innerHeight, seen.current, hold.current);
       setAside(parts, now.all ? 0 : first, now.last);
+      if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
       seen.current = now;
       setSight((was) => (was.all === now.all && was.last === now.last ? was : now));
     };
@@ -53,8 +67,13 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
     const soon = () => (due ||= requestAnimationFrame(() => ((due = 0), look())));
     const size = new ResizeObserver(soon);
     size.observe(page);
-    window.addEventListener("resize", soon);
-    return () => (size.disconnect(), window.removeEventListener("resize", soon), cancelAnimationFrame(due), setAside(parts));
+    // Another window has other parts, but for one that somebody is typing in.
+    const other = () => {
+      hold.current = !!page.querySelector(":focus");
+      soon();
+    };
+    window.addEventListener("resize", other);
+    return () => (size.disconnect(), window.removeEventListener("resize", other), cancelAnimationFrame(due), setAside(parts));
   }, [parts, first, whole, many, of]);
   const wish = (key: string) => {
     if (key === ALL) keep("parts", ALL);

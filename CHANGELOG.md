@@ -5,6 +5,31 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.14.1] - 2026-12-28
+
+The dashboard goes into the window of a small laptop too, and the display mode finds its way back to the view it is to
+show.
+
+### Changed
+
+- In a low window, such as 1366 by 650, what needs a look is one line under the racks and the issues, so that all of the
+  dashboard is seen at once. The last day of power and air is then under **Breakdown**.
+- In the list of devices a collection that failed says why, without the word "Failed" before it, for which the reason
+  was cut.
+
+### Fixed
+
+- A display that stays with one view stayed with everything at a glance when that view was away for a while just as an
+  issue came, as when the network of the machines fails.
+- An issue that was critical, then a warning, and became critical again was not told of a second time on a display.
+- A part of a page that somebody was using went away when it grew, such as the serial output once its first lines came.
+- A page of a list begins where the one before ended. Where the rows are not all as high as each other, as under Drift,
+  a device could be on two pages.
+- When a session ends on a display, the sign-in says that the screen goes on after it, and not that there is something
+  to save.
+- On a display that is moved to a larger screen the racks of more rooms are shown, as many as go in.
+- In the audit log the search has a row of its own up to 1180 px, where its words were cut.
+
 ## [0.14.0] - 2026-12-27
 
 Most pages are seen at once: a list has as many rows as the window has room for, and a long page shows as many of its

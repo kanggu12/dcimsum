@@ -36,13 +36,15 @@ export function step(stops: readonly Stop[], i: number, by: 1 | -1): number {
   return firsts[(at + by + firsts.length) % firsts.length]!;
 }
 
-// Look is what a look at the critical issues has seen: which there were in all this time, whether that was all of them, and
-// when the newest came.
+// Look is what a look at the critical issues has seen: which there were in all
+// this time, whether that was all of them, and when the newest came.
 type Critical = { id: number; opened_at: string };
 export type Look = { ids: ReadonlySet<number>; all: boolean; newest: string };
 
-export function lookOf(was: Look | null, now: readonly Critical[], all: boolean): Look {
-  return { ids: new Set([...(was?.ids ?? []), ...now.map((i) => i.id)]), all, newest: now.reduce((a, i) => (i.opened_at > a ? i.opened_at : a), was?.newest ?? "") };
+// eased are those that are a warning by now: critical once more, they are news again.
+export function lookOf(was: Look | null, now: readonly Critical[], all: boolean, eased: readonly { id: number }[] = []): Look {
+  const less = new Set(eased.map((i) => i.id));
+  return { ids: new Set([...[...(was?.ids ?? [])].filter((id) => !less.has(id)), ...now.map((i) => i.id)]), all, newest: now.reduce((a, i) => (i.opened_at > a ? i.opened_at : a), was?.newest ?? "") };
 }
 
 // fresh is which of them have come since the last look: none at the first, or all there is would be news. Where there were more

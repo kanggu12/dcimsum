@@ -137,6 +137,49 @@ export default async function flow(t) {
     await page.context().close();
   });
 
+  // One that was critical, then a warning, and is critical once more is told of again; and the view that it stays with comes back though
+  // it was away meanwhile, as when the network of the machines fails.
+  await t.step("critical once more, with the view away", async () => {
+    const { page } = await t.open("wall", "/display?show=monitor", { fit: true, ctx: { viewport: { width: 1920, height: 1080 } } });
+    await page.clock.install();
+    let [dead, level, asked] = [false, null, 0];
+    const c = (await api.get("/issues?acked=no&level=critical")).items[0];
+    await page.route(/\/api\/v1\/monitoring\/systems/, async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      await route.fulfill({ response: res, json: dead ? { ...body, items: body.items.map((x) => ({ ...x, answers: false })) } : body });
+    });
+    await page.route(/\/api\/v1\/issues\?/, async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      asked++;
+      const x = { ...c, id: 9_000_002, opened_at: new Date(Date.now() - 3600e3).toISOString(), device_name: "cn778", level };
+      await route.fulfill({ response: res, json: level ? { ...body, items: level === "critical" ? [x, ...body.items] : [...body.items, x], total: body.total + 1 } : body });
+    });
+    await page.goto(`${t.base}/display?show=monitor`);
+    await page.locator("[data-display=monitor] h2").first().waitFor();
+    await sleep(800);
+    const warnings = (await api.get("/issues?acked=no&level=warning")).items;
+    const card = page.getByRole("alert").filter({ hasText: "New critical issue" });
+    const told = [];
+    for (const to of ["critical", "warning", "critical"]) {
+      level = to;
+      dead = true;
+      const was = asked;
+      await api.post(`/issues/${warnings.pop().id}/ack`, { acked: true, note: "" });
+      await waitFor(() => asked > was, 15000);
+      told.push(await waitFor(() => card.isVisible(), to === "critical" ? 6000 : 1500));
+      for (let i = 0; i < 2; i++) (await page.clock.fastForward(15_500), await sleep(400));
+    }
+    await t.check("display: one that is critical once more is told of again", told.join() === "true,false,true", told.join());
+    for (let i = 0; i < 3; i++) (await page.clock.fastForward(15_500), await sleep(500));
+    const without = await scene(page);
+    dead = false;
+    for (let i = 0; i < 3; i++) (await page.clock.fastForward(15_500), await sleep(600));
+    await t.check("display: a view that was away for a while comes back", without === "all" && (await scene(page)) === "monitor", `${without}, then ${await scene(page)}`);
+    await page.context().close();
+  });
+
   // An old one that only moves up as another is acknowledged is no news, and a view that somebody stays with stays when a room comes.
   await t.step("what is no news", async () => {
     const { page } = await t.open("wall", "/display?show=monitor", { fit: true, ctx: { viewport: { width: 1920, height: 1080 } } });

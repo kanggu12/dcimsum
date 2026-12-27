@@ -98,10 +98,10 @@ export default function Display({ me }: { me: S["Me"] }) {
     const critical = issues.items.filter((i) => i.level === "critical");
     const come = fresh(seen.current, critical);
     // The worst come first: where the last of them is none, or there is no more, these are all.
-    seen.current = lookOf(seen.current, critical, critical.length < issues.items.length || issues.total <= issues.items.length);
+    seen.current = lookOf(seen.current, critical, critical.length < issues.items.length || issues.total <= issues.items.length, issues.items.filter((i) => i.level !== "critical"));
     if (!come.length) return;
     setNews({ issue: critical.find((i) => i.id === come[0])!, more: come.length - 1 });
-    if (!every && !home && now.scene !== "all") setHome(now);
+    if (!every && !home && stand.scene !== "all") setHome(stand);
     setStand(stops[0]!);
     setHeld(Date.now() + STAYS);
     if (sound) chime();
@@ -128,8 +128,9 @@ export default function Display({ me }: { me: S["Me"] }) {
   // Of the moment that it is asked in: the line at the foot runs for as long, and began anew with all that was drawn.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const wait = useMemo(() => (turn ? Math.max(turn.in * 1000, held - Date.now()) : 0), [now.scene, now.room, turn?.next, turn?.in, held]);
-  // By its name: while the first answers come in, others take its place among them.
-  const then = turn && stops[turn.next]!;
+  // By its name: while the first answers come in, others take its place among them, and the view to go back to may be away for a
+  // while, as the operating systems are while none of them answers.
+  const then = home && !every ? home : turn && stops[turn.next]!;
   useEffect(() => {
     if (!then) return;
     const id = window.setTimeout(() => {
@@ -235,7 +236,7 @@ export default function Display({ me }: { me: S["Me"] }) {
         full={full}
         onLeave={leave}
       />
-      {again && <SignInAgain me={me} onOther={() => window.location.assign(window.location.href)} onClose={() => setAgain(false)} />}
+      {again && <SignInAgain watching me={me} onOther={() => window.location.assign(window.location.href)} onClose={() => setAgain(false)} />}
     </div>
   );
 }

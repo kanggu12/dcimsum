@@ -32,7 +32,7 @@ function Racks({ rooms: all, racks }: { rooms: S["Room"][]; racks: S["Rack"][] }
   const { t } = useT();
   const devices = useWall(undefined, racks.length > 0).data?.items ?? [];
   const has = all.filter((r) => racks.some((k) => k.room_id === r.id));
-  const of = `${has.map((r) => r.id)} ${racks.length}`;
+  const of = `${has.map((r) => r.id)} ${racks.length} ${window.innerWidth} ${window.innerHeight}`;
   const [most, setMost] = useState({ of: "", n: 0 });
   const n = most.of === of ? most.n : has.length;
   const worst = new Map(has.map((r) => [r.id, 0]));

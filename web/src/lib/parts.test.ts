@@ -26,4 +26,7 @@ test("as many parts as the window has room for", () => {
   // What is there stays while it is a little too high, and does not come for as much.
   expect(inSight([480, 320, 900], 220, 0, 1000, { all: false, last: 1 })).toEqual({ all: false, last: 1 });
   expect(inSight([480, 320, 900], 220, 0, 1000, none)).toEqual({ all: false, last: 0 });
+  // Nor does one go in which somebody has pressed something, however high it becomes.
+  expect(inSight([480, 900, 900], 220, 0, 1000, { all: false, last: 1 }, true)).toEqual({ all: false, last: 1 });
+  expect(inSight([480, 900], 220, 0, 1000, { all: true, last: 1 }, true)).toEqual({ all: true, last: 1 });
 });

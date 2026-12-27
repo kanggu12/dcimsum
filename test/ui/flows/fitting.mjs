@@ -215,6 +215,27 @@ export default async function flow(t) {
     await page.context().close();
   });
 
+  // What somebody has begun to use stays there, though it becomes higher than the window has room for.
+  await t.step("a part that grows under the hand", async () => {
+    const { page } = await t.open("admin", `/devices/${gpu}/bmc`, { fit: true, ctx: { viewport: { width: 1440, height: 900 } } });
+    const line = page.getByRole("navigation", { name: "Parts of this page" });
+    await line.waitFor();
+    await settled(page);
+    await sleep(400);
+    const there = () => page.evaluate(() => [...document.querySelectorAll("main h2")].filter((h) => h.offsetHeight > 0 && !h.closest("[data-aside]")).map((h) => h.textContent));
+    const before = await there();
+    const grow = (px) => page.evaluate((px) => { const all = [...document.querySelectorAll("main section")].filter((x) => x.offsetHeight > 0 && x.querySelector("h2")); all.at(-1).style.minHeight = `${px}px`; }, px);
+    await page.locator("main h2:visible").last().click();
+    await grow(1500);
+    await sleep(600);
+    const held = await there();
+    await t.check("parts: one that somebody has pressed in stays when it grows", before.length > 1 && held.length === before.length, `${before} / ${held}`);
+    await line.getByRole("button").nth(1).click();
+    await sleep(600);
+    await t.check("parts: and another that is picked begins anew", (await there())[0] !== before[0], (await there()).join());
+    await page.context().close();
+  });
+
   await t.step("what an issue leads to", async () => {
     const { page } = await t.open("admin", `/devices/${gpu}`, { fit: true, ctx: { viewport: { width: 1440, height: 900 } } });
     await page.locator('main a[href*="/hardware#"]').first().waitFor();

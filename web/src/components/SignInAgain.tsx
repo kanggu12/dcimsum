@@ -10,7 +10,8 @@ import { useProblemText } from "./Bits";
 import { Field, PasswordField } from "./Fields";
 import { Dialog } from "./Layer";
 
-export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: () => void; onClose: (done?: boolean) => void }) {
+// watching is for a screen that nobody works at: there is nothing on it to save.
+export function SignInAgain({ me, onOther, onClose, watching }: { me: S["Me"]; onOther: () => void; onClose: (done?: boolean) => void; watching?: boolean }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
@@ -83,7 +84,7 @@ export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: ()
       }
     >
       <div className="flex flex-col gap-4 pt-1">
-        <p className="text-ink-2">{t(way ? "session.again.way" : "session.again.body")}</p>
+        <p className="text-ink-2">{t(watching ? (way ? "session.again.watch_way" : "session.again.watch") : way ? "session.again.way" : "session.again.body")}</p>
         {other && (
           <p role="alert" className="flex items-start gap-2.5">
             <span className="dot dot-bad mt-1.5" />
