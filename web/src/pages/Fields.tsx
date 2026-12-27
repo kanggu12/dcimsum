@@ -122,7 +122,8 @@ export default function Fields() {
                         </span>
                       </td>
                       <td className="!py-0" onClick={(e) => e.stopPropagation()}>
-                        <span className="flex gap-1.5">
+                        {/* For a finger they are wider than they look, and stand side by side. */}
+                        <span className="flex gap-1.5 max-sm:pointer-coarse:-mx-2 max-sm:pointer-coarse:gap-0">
                           <button type="button" className="btn btn-quiet btn-icon btn-sm" disabled={i === 0 || order.isPending} onClick={() => move(i, -1)} aria-label={t("fields.up", { name: f.name })} title={t("fields.up", { name: f.name })}>
                             <ChevronUp size={14} />
                           </button>

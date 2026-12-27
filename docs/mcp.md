@@ -111,7 +111,7 @@ clients use to decide when to ask the person at them.
 
 ## Only some of the tools
 
-There are 122 tools, and their descriptions take about 33,000 tokens. Clients that look tools up as they need them do
+There are 123 tools, and their descriptions take about 33,000 tokens. Clients that look tools up as they need them do
 well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
 parts it is to have:
 

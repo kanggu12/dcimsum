@@ -76,7 +76,7 @@ const ALLOW = [
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
   // On a phone what is longer than its field is read by moving in it, as in any form: the names of a device stand two
   // beside each other there, and an address has the whole width.
-  { check: "clip", shot: /^(fields-form(-end)?|models-picked)-360-/, what: /input#\S*\.field/ },
+  { check: "clip", shot: /^(fields-form(-end)?|models-picked|signin-(saml|kinds).*)-360-/, what: /input#\S*\.field/ },
   // The tab that is on is open to its console: the line between the two is not drawn under it.
   { check: "near", shot: /^console-two/, what: /dock-tab.*foot.*section\.dock/ },
   // The day of what a serial port printed stays at the top of its lines while they go by under it, and the

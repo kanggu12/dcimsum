@@ -225,6 +225,29 @@ export default async function (t) {
     await sheet.waitFor({ state: "hidden" });
   });
 
+  // With several sites the rooms that a sheet names, and that are to be made, go to the one that is chosen for them.
+  await t.step("spreadsheet: the site of the rooms to make", async () => {
+    const names = (await api.get("/sites")).items.map((x) => x.name);
+    for (const name of ["Sheet north", "Sheet south"]) if (!names.includes(name)) await api.post("/sites", { name });
+    await page.getByRole("button", { name: "Import a spreadsheet" }).click();
+    await sheet.locator("input[type=file]").setInputFiles(csv("rooms.csv", "name,room,rack,mounted on\nroomed-1,New hall,N1,2024-03-01\n"));
+    await sheet.locator("table").waitFor();
+    await t.check("spreadsheet: a day under Mounted on is not a face", (await sheet.getByText(/^Columns not imported:/).innerText()) === "Columns not imported: mounted on");
+    await sheet.getByRole("button", { name: "Next" }).click();
+    const where = sheet.getByLabel("Site of the new rooms");
+    await sheet.getByRole("switch", { name: /Add missing racks/ }).waitFor();
+    await t.check("spreadsheet: no site is asked for while no room is to be made", (await where.count()) === 0);
+    await sheet.getByRole("switch", { name: /Add missing racks/ }).click();
+    await where.click();
+    await page.getByRole("option", { name: "Sheet south" }).click();
+    await sheet.getByText("No errors. Choose Import to save.").waitFor();
+    await sheet.getByRole("button", { name: "Import", exact: true }).click();
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await sheet.waitFor({ state: "hidden" });
+    const room = (await api.get("/rooms")).items.find((r) => r.name === "New hall");
+    await t.check("spreadsheet: the new room is in the site that was chosen", room?.site_name === "Sheet south", JSON.stringify(room?.site_name));
+  });
+
   // With nothing left to bring in the review says so and why, and there is nothing to press: it said that there were no
   // errors, and then that the import was complete.
   await t.step("spreadsheet: every row left out", async () => {

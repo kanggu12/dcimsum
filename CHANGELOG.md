@@ -7,9 +7,35 @@ date when the release is tagged.
 
 ## [Unreleased]
 
+A sheet of devices can make its rooms in the site you choose, an agent can set the credential of devices, and the pages
+come with a quarter of the font files.
+
+### Added
+
+- A sheet that names rooms which are not there yet and has no column for their site is asked for one, on the page, with
+  `--new-room-site` of `dcimsum import` and as `new_room_site` in the API. With several sites such a sheet could not
+  make its rooms.
+- The MCP tool `set_credential` chooses the saved credential that devices are signed in to with, or lets the rules pick
+  again.
+
+### Changed
+
+- The words of the pages come in one font file. The first visit takes 3 files and 166 KB for its letters in place of 12
+  to 14 files and up to 367 KB, and the letters no longer change their look on the way to another page.
+- How to call the API and how to connect an MCP client stand over the API tokens, and the list of the API has its page
+  to itself.
+- In a low window, such as 1366 by 650, the software of a device and the clusters are seen at once.
+- Somebody who sees some of the rooms finds devices by a word in about half the time.
+- On a phone the pages, the fields of a sheet and the bars at the foot of the window have more room around their
+  buttons.
+
 ### Fixed
 
-- On a phone 360 pixels wide the last letter in the search of the devices was still cut in English.
+- A column "Mounted on" with dates or places in it was taken for the face a device is mounted on.
+- On a phone 360 pixels wide the last letter in the search of the devices was still cut in English, as were the words
+  in the search of the models, and the number of photos lay under a button.
+- On a display that stands upright "Highest" was cut in English.
+- While devices were picked in a long list, a line of the list showed between the two bars under it.
 
 ## [0.14.2] - 2026-12-28
 

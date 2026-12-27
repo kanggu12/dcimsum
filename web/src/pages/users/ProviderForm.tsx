@@ -393,7 +393,7 @@ function LookUp({ provider, dirty }: { provider: S["IdentityProvider"]; dirty: b
     <FormSection title={t("idp.section.look")}>
       <Field label={t("login.username")} hint={dirty ? t("idp.hint.look") : undefined} className="col-span-2">
         {(id) => (
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-2 max-sm:flex-wrap">
             <input
               id={id}
               className="field mono"

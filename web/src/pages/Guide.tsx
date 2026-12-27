@@ -38,7 +38,7 @@ export function Guide({ o }: { o: S["Overview"] }) {
         </span>
         <button
           type="button"
-          className="btn btn-quiet btn-icon btn-sm -mr-2 ml-auto"
+          className="btn btn-quiet btn-icon btn-sm -mr-2 ml-auto pointer-coarse:-my-2"
           aria-label={t("guide.hide")}
           title={t("guide.hide")}
           onClick={() => {

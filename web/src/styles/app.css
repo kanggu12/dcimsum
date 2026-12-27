@@ -1199,7 +1199,8 @@
   /* The sign in a button: 14 px beside words and in a small button, 16 px where it stands alone.
      Even sizes only, as a box of an even height has its middle between two pixels: a sign of 13
      or 15 px stood half a pixel off and looked blurred. */
-  .btn > svg.lucide {
+  .btn > svg.lucide,
+  .btn > [data-here] > svg.lucide {
     width: var(--sign);
     height: var(--sign);
     flex: none;

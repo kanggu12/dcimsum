@@ -501,7 +501,7 @@ Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the
 NetBox or from an openDCIM, which names what it cannot carry over by its openDCIM name and id. A patch panel comes in
 with its paired ports from each of them: a sheet has a column for how many pairs it has, and a NetBox panel whose front
 ports each go to one rear port becomes one with as many pairs. A sheet may say where a device is by its lowest unit or
-by all of them (14-15), the columns nothing is read from are named, and rows that cannot come in can be left out while
+by all of them (14-15) and name rooms that are not there yet, for whose site the page asks, the columns nothing is read from are named, and rows that cannot come in can be left out while
 the rest goes in. A sheet with the models of its devices needs no heights or weights, and the device types of a NetBox
 that are in use come in as [models](#models). [Custom fields](#custom-fields) are columns of a sheet, come in from a
 NetBox and an openDCIM, and are in every file that goes out. The whole record, or one room of it, goes out as one JSON

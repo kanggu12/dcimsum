@@ -75,6 +75,10 @@ dcimsum import servers.csv --room "Hall A" --dry-run
 dcimsum import servers.csv --room "Hall A"
 ```
 
+A list that has the rooms in a column of its own makes those you have not drawn yet with `--create-missing`. With more
+than one site and no column for it, `--new-room-site North` says where they go. The page asks for it once **Add missing
+racks, rooms and roles automatically** is on.
+
 What many of them have in common, a tag, a role or a team, they are given together: narrow the list of devices with its
 filters, tick the box at its head and choose **Select all**. A selection holds over the pages of the list, and one change
 takes up to 5,000 devices.
