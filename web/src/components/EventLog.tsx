@@ -92,7 +92,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
     ? ([["critical", g.critical], ["warning", g.warning], ...(bad ? [] : [["info", g.info]])] as [keyof typeof colourOf, number[]][]).map(([key, values]) => ({ key, label: t(`event.level.${key}`), values, colour: colourOf[key] }))
     : [];
   return (
-    <section ref={box} className={`panel flex min-w-0 scroll-mt-16 flex-col ${led ? "row-marked" : ""} ${className}`} aria-label={title}>
+    <section ref={box} data-log="" className={`panel flex min-w-0 scroll-mt-16 flex-col ${led ? "row-marked" : ""} ${className}`} aria-label={title}>
       <div className="pane-head flex-wrap gap-x-7 gap-y-2 py-2.5">
         <h2>{title}</h2>
         <span className="mr-auto">

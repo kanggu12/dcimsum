@@ -99,7 +99,7 @@ Drag a device to another unit; space, power and weight add up beside it.
 Load, memory, disks and GPUs of every one of them on a page.
 </td>
 <td width="50%" valign="top">
-<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,877 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
+<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,991 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
 <b>Look inside one</b><br>
 Each GPU, disk, fan and power supply, now and over 180 days.
 </td>

@@ -90,8 +90,9 @@ export default async function (t) {
     await api.post("/reservations", { address: "203.0.113.9", name: "Lost one", description: "", device_id: null });
     const { page } = await t.open("admin", "/ip");
     const row = page.locator("tr", { hasText: "203.0.113.9" });
+    await page.getByRole("link", { name: /^Reservations outside\s*1$/ }).click();
     await row.waitFor();
-    await t.check("addresses: a reservation in no network is listed under the networks", (await row.innerText()).includes("Lost one"));
+    await t.check("addresses: a reservation in no network is in a tab beside the networks", (await row.innerText()).includes("Lost one"));
     await row.getByRole("button", { name: "Release 203.0.113.9" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Release" }).click();
     await row.waitFor({ state: "detached" });

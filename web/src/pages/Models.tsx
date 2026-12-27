@@ -205,7 +205,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                       <td className="py-2 whitespace-normal lg:min-w-[240px]">
                         <span className="flex items-center gap-2.5">
                           <span className="flex max-sm:hidden" title={t(`kind.${m.kind}`)}>
-                            <ModelMini kind={m.kind} u={m.height_u} />
+                            <ModelMini kind={m.kind} u={stands(m) ? m.height_u : null} />
                           </span>
                           <KindIcon kind={m.kind} plain className="flex-none text-ink-3 sm:hidden" />
                           <span className="min-w-0 break-words">
