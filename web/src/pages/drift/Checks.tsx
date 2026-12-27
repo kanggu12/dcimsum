@@ -2,30 +2,30 @@
 // whose label has another serial, one there that is not on record. Each is settled from here in
 // the ways the records are set right elsewhere: the serial taken into the record, the device
 // added with the device form, or left as it is. A check that found nothing stands as clean.
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { By, useBy } from "../../components/By";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { Ago } from "../../components/Ago";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../../components/Bits";
-import { Pager } from "../../components/Pager";
 import { DeviceForm } from "../../components/DeviceForm";
 import { Segmented } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
-import { ListBox, ListFoot } from "../../components/ListBox";
+import { ListBox } from "../../components/ListBox";
 import { formatTime, useT } from "../../i18n";
-import { offsetOf, pastEnd } from "../../lib/route";
+import { offsetOf } from "../../lib/route";
 import { ReadSerial, units, VerdictWord, Where } from "../rack/Checked";
 import { DriftTabs } from "./Fleet";
+import { PageFoot, usePaged } from "../../components/Paged";
 
 type Check = S["RackCheck"];
 type Item = S["RackCheckItem"];
 
 // Checks a page shows.
-const PAGE = 40;
+const PIECE = 40;
 
 // setRight is whether a finding of a device missing was set right in the records since: the device
 // moved out of that rack and unit, or deleted.
@@ -67,8 +67,12 @@ export function Checks({ me }: { me: S["Me"] }) {
   const [params, setParams] = useSearchParams();
   const show = params.get("show") === "all" ? "all" : "open";
   const offset = offsetOf(params);
-  const query = { state: "done" as const, unsettled: show === "open" || undefined, limit: PAGE, offset };
-  const list = useQuery({ queryKey: ["rack-checks", query], queryFn: () => call(api.GET("/rack-checks", { params: { query } })), placeholderData: keepPreviousData });
+  const query = { state: "done" as const, unsettled: show === "open" || undefined };
+  const list = usePaged(
+    (at) => queryOptions({ queryKey: ["rack-checks", { ...query, ...at }], queryFn: () => call(api.GET("/rack-checks", { params: { query: { ...query, ...at } } })) }),
+    offset,
+    { piece: PIECE },
+  );
   const arrive = useArrive(!!list.data);
   const [busy, setBusy] = useState<number | null>(null);
   const [adding, setAdding] = useState<{ check: Check; item: Item } | null>(null);
@@ -127,7 +131,7 @@ export function Checks({ me }: { me: S["Me"] }) {
   const total = list.data?.total ?? 0;
   // The last finding of the last page settled leaves the page past the end of the list: on to the one
   // that is the last now, as the other lists do.
-  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
+  const past = list.past;
   const page = (o: number) => setParams({ ...(show === "all" ? { show: "all" } : {}), ...(o ? { offset: String(o) } : {}) }, { replace: true });
   useEffect(() => {
     if (past !== null) page(past);
@@ -192,7 +196,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                   {operator && <th className="hidden w-[1%] sm:table-cell" aria-label={t("action.more")} />}
                 </tr>
               </thead>
-              <tbody className={arrive}>
+              <tbody ref={list.page.body} className={arrive}>
                 {!list.data && <SkeletonRows rows={6} cols={["", "", "", ...(operator ? ["hidden sm:table-cell"] : [])]} />}
                 {(list.data?.items ?? []).map((c) => {
                   const when = (
@@ -275,11 +279,7 @@ export function Checks({ me }: { me: S["Me"] }) {
               </tbody>
             </table>
           </ListBox>
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={page} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={page} />
         </div>
       )}
       {adding && (

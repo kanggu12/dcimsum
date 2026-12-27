@@ -11,8 +11,7 @@ import { withDays } from "../../components/Code";
 import { Combo } from "../../components/Fields";
 import { FaultText, HealthDot } from "../../components/Health";
 import { Sheet, useToast } from "../../components/Layer";
-import { ListBox, ListFoot } from "../../components/ListBox";
-import { MoreRow } from "../../components/Pager";
+import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { TicketLink } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
@@ -21,6 +20,7 @@ import { olderThan, shownOf } from "../../lib/pages";
 import { whyText } from "./words";
 import { ClockTime, DayRow } from "../../components/DayRow";
 import { byDays } from "../../lib/bydays";
+import { LogFoot, useLog } from "../../components/Paged";
 
 const LIMIT = 50;
 const states = ["sent", "waiting", "failed"] as const;
@@ -47,7 +47,8 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
     placeholderData: keepPreviousData,
   });
   const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);
-  const days = useMemo(() => byDays(items, (s) => s.created_at, ctx.tz), [items, ctx.tz]);
+  const page = useLog(items, log, params.toString());
+  const days = useMemo(() => byDays(page.items, (s) => s.created_at, ctx.tz), [page.items, ctx.tz]);
   const arrive = useArrive(!!log.data);
   return (
     <>
@@ -75,7 +76,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
                   <th className="num hidden lg:table-cell">{t("alerts.log.col.tries")}</th>
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={page.page.body} data-of={page.items.length || undefined} className={`${arrive} ${log.isPlaceholderData || page.waits ? "opacity-60 transition-opacity" : ""}`}>
                 {!log.data && <SkeletonRows rows={8} cols={["hidden sm:table-cell", "", "hidden md:table-cell", "", "num hidden lg:table-cell"]} />}
                 {days.map((d) => (
                   <Fragment key={d.key}>
@@ -110,13 +111,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
             </table>
             {log.data && items.length === 0 && <Empty of={channel || state ? "search" : "message"} title={t(channel || state ? "alerts.log.none_match" : "alerts.log.none")} />}
           </ListBox>
-          {log.hasNextPage && (
-            <ListFoot middle>
-              <MoreRow busy={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
-                {t("audit.older")}
-              </MoreRow>
-            </ListFoot>
-          )}
+          <LogFoot log={page} />
         </div>
       )}
       {open && <SendSheet send={open} admin={admin} onClose={() => setOpen(null)} />}

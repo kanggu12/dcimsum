@@ -2,7 +2,7 @@
 // addresses with who has each. "Who has it" is worked out by the server from devices' host and
 // BMC addresses, what collection saw on interfaces, and reservations made here; an address two
 // things claim is a conflict and is red.
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Radar, Trash2, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
@@ -10,14 +10,13 @@ import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { AddressMap, AddressStrip } from "../components/AddressMap";
 import { Empty, ErrorNote, PageHead, lost, Under } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { useFew } from "../components/Few";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { Confirm, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
@@ -25,10 +24,11 @@ import { MAPPED } from "../lib/addressmap";
 import { inNetwork } from "../lib/ip";
 import { useListQuery } from "../lib/listquery";
 import { useMatch } from "../lib/match";
-import { idOf, notThere, pastEnd } from "../lib/route";
+import { idOf, notThere } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { everywhere, mayAt, noneFor } from "../lib/where";
 import { Tabs } from "../components/Tabs";
+import { PageFoot, usePaged } from "../components/Paged";
 
 export default function Addresses({ me, outside }: { me: S["Me"]; outside?: boolean }) {
   const { prefix } = useParams();
@@ -40,7 +40,7 @@ export default function Addresses({ me, outside }: { me: S["Me"]; outside?: bool
 const HUGE = 2 ** 52;
 
 // How many addresses a network's table shows at once: a /16 of a large site has tens of thousands.
-const PAGE = 100;
+const PIECE = 100;
 
 // Use is a network's fill: a bar and "used / size". Nearly full is amber, since that is when
 // someone has to plan the next network.
@@ -326,15 +326,14 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const onlyClashes = params.get("conflicts") === "1";
   // An address and who has it take a third of a wide window: the list goes on beside itself there.
   const [wide, widest] = [useMatch("(min-width: 1700px)"), useMatch("(min-width: 2400px)")];
-  const query = { q: q || undefined, conflicts: onlyClashes || undefined, limit: PAGE, offset };
-  const res = useQuery({
-    queryKey: ["addresses", id, query],
-    queryFn: () => call(api.GET("/prefixes/{id}/addresses", { params: { path: { id }, query } })),
-    enabled: id > 0,
-    placeholderData: keepPreviousData,
-  });
+  const query = { q: q || undefined, conflicts: onlyClashes || undefined };
+  const res = usePaged(
+    (at) => queryOptions({ queryKey: ["addresses", id, { ...query, ...at }], queryFn: () => call(api.GET("/prefixes/{id}/addresses", { params: { path: { id }, query: { ...query, ...at } } })) }),
+    offset,
+    { piece: PIECE, enabled: id > 0, beside: widest ? 3 : wide ? 2 : 1 },
+  );
   // An offset past the end goes to the last page, as on the device list.
-  const past = res.data && !res.isPlaceholderData ? pastEnd(offset, PAGE, res.data.total) : null;
+  const past = res.past;
   useEffect(() => {
     if (past !== null) update({ offset: past }, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -498,7 +497,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
               </colgroup>
             )}
             <AddressHead operator={operator} columns={columns} />
-            <tbody className={`${arrive} ${res.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+            <tbody ref={res.page.body} className={`${arrive} ${res.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
               {items.slice(0, deep).map((first, r) => (
                 <tr key={first.address}>
                   {Array.from({ length: columns }, (_, c) => {
@@ -543,11 +542,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
             />
           )}
         </ListBox>
-        {d.total > PAGE && (
-          <ListFoot>
-            <Pager offset={offset} limit={PAGE} total={d.total} onChange={(o) => update({ offset: o }, true)} />
-          </ListFoot>
-        )}
+        <PageFoot page={res.page} onChange={(o) => update({ offset: o }, true)} />
       </div>
       {editing && <PrefixForm prefix={p} onClose={() => setEditing(false)} onDeleted={() => nav("/ip")} />}
       {reserving !== null && <ReserveForm key={reserving} suggest={reserving || d.first_free} first={d.first_free} prefix={p} onClose={() => setReserving(null)} />}

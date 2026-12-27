@@ -1,7 +1,7 @@
 // The device list: a dense table with its filters in the address bar (a filtered list can be
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, CircleQuestionMark, Diff, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -10,7 +10,6 @@ import { api, call, collectsNothing, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, PowerMark, Status, useProblemText } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DevicesFile } from "../components/DevicesFile";
@@ -42,18 +41,19 @@ import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health
 import { kinds, type Kind } from "../lib/kinds";
 import { allOf, keptIn, pageToggled, settled, toggled, type Picked } from "../lib/picked";
 import { useSought } from "../lib/listquery";
-import { offsetOf, pastEnd } from "../lib/route";
+import { offsetOf } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 import { TicketMark } from "../components/Tickets";
 import { everywhere, noneFor } from "../lib/where";
+import { PageFoot, usePaged } from "../components/Paged";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
-const PAGE = sizes.devices;
+const PIECE = sizes.devices;
 // The most that one change takes (POST /devices/bulk), that a place is looked for at once, and that an address holds for the
 // labels: a proxy refuses one of more than some 8 KB.
 const MOST = 5000;
@@ -161,14 +161,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     warranty_ended: show === "warranty_ended" || undefined,
     support_ended: show === "support_ended" || undefined,
     sort,
-    limit: PAGE,
-    offset,
   };
-  const list = useQuery({
-    ...ask.devices(query),
-    placeholderData: keepPreviousData,
-    enabled: custom.known,
-  });
+  const list = usePaged((at) => ask.devices({ ...query, ...at }), offset, { piece: PIECE, enabled: custom.known });
   // The column and the filter for what clusters say are there once there is a cluster to say it.
   const clusters = useQuery(ask.clusters()).data?.items ?? [];
   const clustered = clusters.length > 0;
@@ -206,18 +200,17 @@ export function Devices({ me }: { me: S["Me"] }) {
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
   const arrive = useArrive(!!list.data);
-  const rows = useRef<HTMLTableSectionElement>(null);
-  useAlive(rows, list.data, `${list.isPlaceholderData} ${params}`);
+  useAlive(list.page.rows, list.data, `${list.isPlaceholderData} ${params}`);
   // What the filters leave, whatever page of it is in sight and in whatever order.
-  const asked = JSON.stringify({ ...query, sort: undefined, limit: undefined, offset: undefined });
+  const asked = JSON.stringify({ ...query, sort: undefined });
   // stillOf are those of the devices that are there and match the filters by now, asked for by their numbers: a few hundred in
   // one address, as a proxy refuses a long one.
   const stillOf = async (ids: number[]) => {
     const parts = Array.from({ length: Math.ceil(ids.length / ASKED) }, (_, i) => ids.slice(i * ASKED, (i + 1) * ASKED));
-    return (await Promise.all(parts.map((id) => call(api.GET("/devices", { params: { query: { ...query, id, sort: undefined, limit: ASKED, offset: undefined } } }))))).flatMap((r) => r.items);
+    return (await Promise.all(parts.map((id) => call(api.GET("/devices", { params: { query: { ...query, id, sort: undefined, limit: ASKED } } }))))).flatMap((r) => r.items);
   };
   // matching is all of it, as many as one change takes.
-  const matching = () => call(api.GET("/devices", { params: { query: { ...query, limit: MOST, offset: undefined } } }));
+  const matching = () => call(api.GET("/devices", { params: { query: { ...query, limit: MOST } } }));
   const askedNow = useRef(asked);
   askedNow.current = asked;
   const everyOne = useMutation({
@@ -251,7 +244,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const filtered = !!(q || status || kind || room || team || power || health || issue || show || cluster || path || gateway || custom.filters.length);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
-  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
+  const past = list.past;
   useEffect(() => {
     if (past !== null) update({ offset: past }, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -661,12 +654,12 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th className="hidden min-[712px]:table-cell">{t("devices.col.seen")}</Th>
                 </tr>
               </thead>
-              <tbody ref={rows} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile.
                     The columns hide at the widths their headings do. */}
                 {!list.data && (
                   <SkeletonRows
-                    rows={12}
+                    rows={list.page.size}
                     cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", moreAt, modelAt, moreAt, moreAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden min-[712px]:table-cell"]}
                   />
                 )}
@@ -847,11 +840,7 @@ export function Devices({ me }: { me: S["Me"] }) {
               />
             )}
           </ListBox>
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={(o) => update({ offset: o }, true)} />
         </div>
       )}
 
@@ -928,7 +917,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={clear} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}
-      {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={everywhere(me, "operator")} onClose={() => setTaking(false)} />}
+      {taking && <DevicesFile query={query} n={total} operator={everywhere(me, "operator")} onClose={() => setTaking(false)} />}
       {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
     </>
   );

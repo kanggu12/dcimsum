@@ -1,7 +1,7 @@
 // The clusters: the Kubernetes, Slurm and Prometheus that are read, each with how its nodes are, and
 // under them the nodes themselves with the device each is. The filters live in the address bar, so
 // that the nodes that are down, or those no device was found for, can be sent as a link.
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -9,25 +9,25 @@ import { ask } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
 import { Parts } from "../components/Mini";
 import { NodeDot, NodeReason, NodeWord } from "../components/NodeState";
 import { Sk, SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { nodePaint, nodeStates, type NodeState } from "../lib/cluster";
 import { useSought } from "../lib/listquery";
-import { offsetOf, pastEnd } from "../lib/route";
+import { offsetOf } from "../lib/route";
 import { ClusterForm } from "./clusters/ClusterForm";
 import { NodeSheet } from "./clusters/NodeSheet";
 import { useWhy } from "./clusters/words";
 import { Since } from "./device/parts";
 import { everywhere, noneFor } from "../lib/where";
+import { PageFoot, usePaged } from "../components/Paged";
 
-const PAGE = 50;
+const PIECE = 50;
 
 export default function Clusters({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -242,14 +242,15 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
     cluster: cluster || undefined,
     unmatched: state === "unmatched" || undefined,
     state: nodeStates.find((s) => s === state),
-    limit: PAGE,
-    offset,
   };
-  const list = useQuery({ queryKey: ["cluster-nodes", query], queryFn: () => call(api.GET("/cluster-nodes", { params: { query } })), placeholderData: keepPreviousData });
+  const list = usePaged(
+    (at) => queryOptions({ queryKey: ["cluster-nodes", { ...query, ...at }], queryFn: () => call(api.GET("/cluster-nodes", { params: { query: { ...query, ...at } } })) }),
+    offset,
+    { piece: PIECE },
+  );
   const items = list.data?.items ?? [];
-  const total = list.data?.total ?? 0;
   const arrive = useArrive(!!list.data);
-  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
+  const past = list.past;
   useEffect(() => {
     if (past !== null) update({ offset: past ? String(past) : null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -315,8 +316,8 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
                   <th>{t("clusters.col.device")}</th>
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-                {(!list.data || waiting) && <SkeletonRows rows={8} cols={cols} />}
+              <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+                {(!list.data || waiting) && <SkeletonRows rows={list.page.size} cols={cols} />}
                 {!waiting &&
                   items.map((n) => {
                     // A cluster that does not answer keeps what it said last, paler; its line says since when.
@@ -360,11 +361,7 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
             </table>
           </ListBox>
           {list.data && !waiting && items.length === 0 && past === null && <p className="px-5 py-8 text-center text-ink-2">{t(filtered ? "clusters.nodes.none" : "clusters.nodes.empty")}</p>}
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o ? String(o) : null })} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={(o) => update({ offset: o ? String(o) : null })} />
         </div>
       )}
       {open && <NodeSheet node={items.find((n) => n.id === open.node.id) ?? open.node} operator={operator} pick={open.pick} onClose={() => setOpen(null)} />}

@@ -11,7 +11,6 @@ import { ask, sizes } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, StatusDot, useProblemText } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { LinksButton, PortCable } from "../components/CableLinks";
 import { FootBar } from "../components/FootBar";
 import { NothingYet } from "../components/NothingYet";
@@ -19,18 +18,18 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
-import { offsetOf, pastEnd } from "../lib/route";
+import { offsetOf } from "../lib/route";
 import { Checks } from "./drift/Checks";
 import { DriftTabs, Duplicates, Outliers } from "./drift/Fleet";
 import { Differs } from "../components/Differs";
+import { PageFoot, usePaged } from "../components/Paged";
 
 type Kind = (typeof driftKinds)[number];
 // Devices a page shows; a device's differences are never split over two pages.
-const PAGE = sizes.drift;
 
 // A line taken is named by its device and the field of the record it goes into.
 const keyOf = (deviceID: number, field: string) => `${deviceID}:${field}`;
@@ -72,11 +71,8 @@ function Records({ me }: { me: S["Me"] }) {
 
   // The server filters and pages by device, in the order of the device names: the page read every
   // difference and a device list cut at 5000 to filter by room, which missed whole rooms.
-  const query = { kind: kind || undefined, room: room || undefined, limit: PAGE, offset };
-  const drift = useQuery({
-    ...ask.drift(query),
-    placeholderData: keepPreviousData,
-  });
+  const query = { kind: kind || undefined, room: room || undefined };
+  const drift = usePaged((at) => ask.drift({ ...query, ...at }), offset, { piece: sizes.drift });
   // The devices of the page, for their place and status.
   const ids = useMemo(() => [...new Set((drift.data?.items ?? []).map((x) => x.device_id))], [drift.data]);
   const devices = useQuery({
@@ -98,9 +94,8 @@ function Records({ me }: { me: S["Me"] }) {
     }
     return [...m.entries()];
   }, [drift.data]);
-  const total = drift.data?.total ?? 0;
   // An offset past the end (the last drift on a page cleared) goes to the last page.
-  const past = drift.data ? pastEnd(offset, PAGE, total) : null;
+  const past = drift.past;
   useEffect(() => {
     if (past !== null) update({ offset: past });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -276,11 +271,11 @@ function Records({ me }: { me: S["Me"] }) {
                     {operator && <th className="hidden w-[1%] sm:table-cell" />}
                   </tr>
                 </thead>
-                <tbody className={arrive}>
+                <tbody ref={drift.page.body} data-of={drift.data?.items.length || undefined} className={arrive}>
                   {/* The first time only: another filter or page keeps the last one meanwhile. */}
                   {!drift.data && (
                     <SkeletonRows
-                      rows={10}
+                      rows={drift.page.size}
                       cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "", "hidden md:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
                     />
                   )}
@@ -416,11 +411,7 @@ function Records({ me }: { me: S["Me"] }) {
               </table>
             </ListBox>
           )}
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o })} />
-            </ListFoot>
-          )}
+          <PageFoot page={drift.page} onChange={(o) => update({ offset: o })} />
         </div>
       )}
 

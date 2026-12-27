@@ -123,7 +123,7 @@ import { PlanMenu, type MenuItem } from "./Menu";
 import { PicturePanel, usePicture } from "./Picture";
 import { densest, legend, look as lookOf, paints, rackStats, scaleOf, slatsOf, teamKinds, type Kind, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
-import { KEY, Legend } from "./Legend";
+import { KEY, Legend, STRIP, UNDER } from "./Legend";
 import { linksOf } from "./links";
 import { SidePanel, type Acts } from "./Panel";
 import { unitsByObject, usePlant } from "./plant";
@@ -423,7 +423,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     if (!room) return true;
     const at = (w: number, h: number) => Math.min((w - 2 * margin) / floor.room.w, (h - 2 * margin) / floor.room.d);
     const high = size.h - toolsBottom - 12;
-    return at(frameW - KEY, high - 48) > at(frameW, high - 104);
+    return at(frameW - KEY, high - STRIP) > at(frameW, high - UNDER);
   }, [room, floor, narrow, editing, size.h, frameW, toolsBottom, margin]);
   // On a phone that lies on its side the tools and the legend stand at the left, one over the other, and the room has all
   // of the height beside them: over and under it they left it a third of that.
@@ -433,7 +433,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     if (!room || !size.w) return null;
     // Under the toolbar, as tall as it is: on a phone it takes two lines.
     const top = lying ? 0 : toolsBottom + 12;
-    const bottom = lying ? 0 : narrow ? 120 : aside ? 48 : 104;
+    const bottom = lying ? 0 : narrow ? 120 : aside ? STRIP : UNDER;
     const v = fit(floor.room, size.w - rail - beside, Math.max(120, size.h - top - bottom), margin);
     // On a phone the paper sits just under the toolbar, since a picked rack's sheet rises
     // over the lower half; on a wider screen it is centred, beside the rail while editing.
@@ -613,7 +613,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     const x0 = view.tx + b.x * view.s;
     const y0 = view.ty + b.y * view.s;
     const right = narrow ? size.w : frameW - PANEL;
-    const foot = narrow ? size.h - window.innerHeight * 0.52 : size.h - 48;
+    const foot = narrow ? size.h - window.innerHeight * 0.52 : size.h - STRIP;
     if (x0 < rail || x0 + b.w * view.s > right || y0 < toolsBottom || y0 + b.d * view.s > foot) glideTo(viewAt(b, view.s));
   };
 
@@ -2038,7 +2038,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   // room between the toolbar and the shortcuts, at the zoom it is at. A room that would fit but
   // is only moved part off the side (as when the side panel opens) does not need it: shown
   // then, it lay over the room's far corner.
-  const showMini = !in3d && !!room && !!view && !narrow && (floor.room.w * view.s > size.w || floor.room.d * view.s > size.h - (lying ? 0 : 76 + 48));
+  const showMini = !in3d && !!room && !!view && !narrow && (floor.room.w * view.s > size.w || floor.room.d * view.s > size.h - (lying ? 0 : 76 + STRIP));
   // The toolbar folds by its own width, not by where the side panel goes: a tablet has room for one
   // line. Editing has more tools: on a tablet two lines of them, and beside the panel of a laptop
   // one line with two of them as signs alone.
@@ -2051,8 +2051,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   // Beside the panel of a small laptop the edit tools are two lines, broken where one group ends:
   // left to wrap, the second line started with the mark between two groups.
   const twoLines = editing && !narrow && frameW - PANEL < 790;
-  // Under the toolbar, and 12 px over the legend, which stands 48 px from the foot.
-  const railHigh = size.h - toolsBottom - 12 - legendHigh - 48 - 12;
+  // Under the toolbar, and 12 px over the legend, which stands on the strip.
+  const railHigh = size.h - toolsBottom - 12 - legendHigh - STRIP - 12;
   const sep = <span className="mx-1 h-5 w-px flex-none bg-[var(--glass-line)]" aria-hidden="true" />;
   // The edit tools, put in one line or two by the width.
   const history = (
@@ -2375,7 +2375,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         {/* Waiting: the paper's place, where the drawing will fit the room under the toolbar
             (the same room left as fitted below), and the legend's bar at its foot. */}
         {(!loaded || (!in3d && !view)) && size.w > 0 && (
-          <SkeletonPaper top={(lying ? 0 : toolsBottom + 12) + margin} bottom={(lying ? 0 : narrow ? 120 : aside ? 48 : 104) + margin} left={beside + margin} right={margin} />
+          <SkeletonPaper top={(lying ? 0 : toolsBottom + 12) + margin} bottom={(lying ? 0 : narrow ? 120 : aside ? STRIP : UNDER) + margin} left={beside + margin} right={margin} />
         )}
         {!room && <SkeletonLegend narrow={narrow} aside={aside} top={toolsBottom + 12} />}
         {room && loaded && size.w > 0 && in3d && (
@@ -2397,7 +2397,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               height={size.h}
               left={beside}
               top={lying ? 12 : toolsBottom + 12}
-              bottom={lying && !panelOpen ? 12 : narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : aside ? 48 : 104}
+              bottom={lying && !panelOpen ? 12 : narrow ? (panelOpen ? Math.round(window.innerHeight * 0.52) : 72) : aside ? STRIP : UNDER}
               maxZoom={zoom3dMax}
               cam={cam}
               setCam={setCam}
@@ -2467,7 +2467,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
                   />
                 )
               }
-              edge={{ right: 0, foot: narrow ? 0 : 36 }}
+              edge={{ right: 0, foot: narrow ? 0 : STRIP - 12 }}
               surface={onSurface}
               handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => (tell(null), !gesture.current && setPen(null)), onDoubleClick, onContextMenu }}
             />
@@ -2705,8 +2705,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
             the last ones drop out whole rather than being cut through a word; in English, while
             editing, four of them dropped out, so the whole list is one press away. */}
         {!narrow && (
-          <div className="glass absolute inset-x-0 bottom-0 flex h-9 items-start border-x-0 border-b-0 px-4 text-xs whitespace-nowrap text-ink-2">
-            {/* The strip's full height inside its top edge: 36 px stood 1 px out of it. */}
+          <div className="glass absolute inset-x-3 bottom-3 flex h-9 items-start rounded-[var(--r-lg)] px-3.5 text-xs whitespace-nowrap text-ink-2">
+            {/* The strip's full height inside its edges: 36 px stood 1 px out of them. */}
             <div className="flex h-full min-w-0 flex-1 flex-wrap content-start items-center gap-x-5 overflow-hidden">
               {/* Each entry is the keys pressed together, then what they do. */}
               {keyRows.map(keyEntry)}

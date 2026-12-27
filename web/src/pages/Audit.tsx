@@ -11,8 +11,7 @@ import { api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox, ListFoot } from "../components/ListBox";
-import { MoreRow } from "../components/Pager";
+import { ListBox } from "../components/ListBox";
 import { Combo, SearchField, Toggle, withGone } from "../components/Fields";
 import { Sheet } from "../components/Layer";
 import { ViewActions, ViewRow } from "../components/Views";
@@ -24,6 +23,7 @@ import { shownOf } from "../lib/pages";
 import { ClockTime, DayRow } from "../components/DayRow";
 import { DeedSign } from "../components/Signs";
 import { byDays } from "../lib/bydays";
+import { LogFoot, useLog } from "../components/Paged";
 
 const LIMIT = sizes.audit;
 const entities = [
@@ -148,7 +148,8 @@ export default function Audit({ me }: { me: S["Me"] }) {
     placeholderData: keepPreviousData,
   });
   const items = useMemo(() => log.data?.pages.flatMap((p) => shownOf(p.items, LIMIT)) ?? [], [log.data]);
-  const days = useMemo(() => byDays(items, (e) => e.at, ctx.tz), [items, ctx.tz]);
+  const page = useLog(items, log, params.toString());
+  const days = useMemo(() => byDays(page.items, (e) => e.at, ctx.tz), [page.items, ctx.tz]);
   const filtered = !!(q || user || entity || action || period);
   // The entries fade in where the skeleton stood, the first time they come (not with a filter).
   const arrive = useArrive(!!log.data);
@@ -221,9 +222,9 @@ export default function Audit({ me }: { me: S["Me"] }) {
                   <th className="hidden sm:table-cell">{t("audit.col.what")}</th>
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={page.page.body} data-of={page.items.length || undefined} className={`${arrive} ${log.isPlaceholderData || page.waits ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: another filter keeps the last entries, dimmed, meanwhile. */}
-                {!log.data && <SkeletonRows rows={12} cols={[{ w: 56 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
+                {!log.data && <SkeletonRows rows={page.page.size} cols={[{ w: 56 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
                 {days.map((d) => (
                   <Fragment key={d.key}>
                     <DayRow day={d.day} cols={4} />
@@ -255,13 +256,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
             </table>
             {log.data && items.length === 0 && <Empty of={filtered ? "search" : "log"} title={filtered ? t("audit.none_match") : t("audit.none")} />}
           </ListBox>
-          {log.hasNextPage && (
-            <ListFoot middle>
-              <MoreRow busy={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
-                {t("audit.older")}
-              </MoreRow>
-            </ListFoot>
-          )}
+          <LogFoot log={page} />
         </div>
       )}
       {open && <Entry entry={open} onClose={() => setOpen(null)} />}

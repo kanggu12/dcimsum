@@ -12,6 +12,7 @@ import { at as path } from "../../lib/base";
 import type { Kind } from "../../lib/console";
 import { toFront } from "../../lib/giveway";
 import { keep, recall } from "../../lib/keep";
+import { useMatch } from "../../lib/match";
 import { useToast } from "../Layer";
 import { useProblemText } from "../Bits";
 import { OwnAccount } from "./Open";
@@ -34,6 +35,8 @@ export const useConsoles = () => useContext(Ctx);
 type Mode = "open" | "min" | "max";
 const BAR = 40;
 const LEAST = 160;
+// How far it is from the edges of the window (sm:mx-3 and sm:mb-3 on it).
+const APART = 12;
 // The window from which two consoles stand beside each other, each with room for 80 characters.
 const TWO = 1400;
 // How long a console whose tab was closed goes on, for who closed it by mistake: as long as the note
@@ -280,14 +283,16 @@ function Dock({ me, tabs, active, beside, setBeside, mode, setMode, show, patch,
   };
   // The page ends above the dock, also where it has a bar of its own at its foot.
   const shown = mode === "min" ? BAR : mode === "max" ? 0 : tall;
+  // It stands clear of the window's edges, but on a phone, which has no room for that.
+  const apart = useMatch("(min-width: 640px)") ? APART : 0;
   useEffect(() => {
-    document.documentElement.style.setProperty("--dock", `calc(${shown}px + env(safe-area-inset-bottom, 0px))`);
+    document.documentElement.style.setProperty("--dock", `calc(${shown ? shown + apart : 0}px + env(safe-area-inset-bottom, 0px))`);
     document.documentElement.style.setProperty("--sill", "0px");
     return () => {
       document.documentElement.style.removeProperty("--dock");
       document.documentElement.style.removeProperty("--sill");
     };
-  }, [shown]);
+  }, [shown, apart]);
 
   const draw = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -325,7 +330,7 @@ function Dock({ me, tabs, active, beside, setBeside, mode, setMode, show, patch,
   return (
     <section
       aria-label={t("console.title")}
-      className={`dock fixed inset-x-0 bottom-0 z-[35] px-[env(safe-area-inset-left,0px)] pb-[env(safe-area-inset-bottom,0px)] flex flex-col ${mode === "max" ? "top-12" : ""} ${mode === "open" ? "max-sm:top-12 max-sm:!h-auto" : ""} ${drawn ? "select-none" : ""}`}
+      className={`dock fixed inset-x-0 bottom-0 z-[35] px-[env(safe-area-inset-left,0px)] sm:mx-3 sm:mb-3 pb-[env(safe-area-inset-bottom,0px)] flex flex-col ${mode === "max" ? "top-12 sm:mt-3" : ""} ${mode === "open" ? "max-sm:top-12 max-sm:!h-auto" : ""} ${drawn ? "select-none" : ""}`}
       style={mode === "max" ? undefined : { height: `calc(${mode === "min" ? BAR : tall}px + env(safe-area-inset-bottom, 0px))` }}
     >
       {mode === "open" && (

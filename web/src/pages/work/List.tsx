@@ -1,28 +1,27 @@
 // The work orders: those to be done first, the soonest first, with how far each is and where. The
 // filters live in the address bar, as on the other lists.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead } from "../../components/Bits";
-import { Pager } from "../../components/Pager";
 import { Segmented, Toggle } from "../../components/Fields";
 import { can } from "../../components/Header";
-import { ListBox, ListFoot } from "../../components/ListBox";
+import { ListBox } from "../../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../../components/Skeleton";
 import { WorkTicket } from "../../components/Tickets";
 import { useT } from "../../i18n";
 import { useAdding } from "../../lib/adding";
 import { useSought } from "../../lib/listquery";
 import { shortTime, spanOf } from "../../lib/quiet";
-import { offsetOf, pastEnd } from "../../lib/route";
+import { offsetOf } from "../../lib/route";
 import { whenOf } from "../../lib/work";
 import { OrderForm } from "./OrderForm";
 import { Sign } from "../../components/Signs";
+import { PageFoot, usePaged } from "../../components/Paged";
 
-const PAGE = sizes.work;
 type Show = "open" | "done" | "all";
 
 // StateWord is a work order's state: a dot as the devices' lights have it, and the word.
@@ -79,16 +78,14 @@ export function WorkList({ me }: { me: S["Me"] }) {
     state: show === "done" ? (["done", "called_off"] as ("done" | "called_off")[]) : undefined,
     mine: mine || undefined,
     rack: rack || undefined,
-    limit: PAGE,
-    offset,
   };
   const rackName = useQuery({ queryKey: ["rack", rack], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id: rack } } })), enabled: rack > 0 });
-  const list = useQuery({ ...ask.work(query), placeholderData: keepPreviousData });
+  const list = usePaged((at) => ask.work({ ...query, ...at }), offset, { piece: sizes.work });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const ticketed = items.some((w) => w.ticket || w.ticket_url);
   const arrive = useArrive(!!list.data);
-  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
+  const past = list.past;
   useEffect(() => {
     if (past !== null) update({ offset: past });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,7 +144,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
                   <th className="w-[1%]">{t("work.field.state")}</th>
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!list.data && <SkeletonRows rows={6} cols={["", "hidden md:table-cell", "hidden lg:table-cell", "hidden sm:table-cell", "hidden sm:table-cell", ""]} />}
                 {items.map((w) => (
                   <tr key={w.id}>
@@ -212,11 +209,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
               />
             )}
           </ListBox>
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o || null })} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={(o) => update({ offset: o || null })} />
         </div>
       )}
       {adding && <OrderForm onClose={() => setAdding(false)} />}

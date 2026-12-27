@@ -19,6 +19,9 @@ import { useTeams } from "../../components/Teams";
 
 // KEY is how wide the card is, with the space to its left and right.
 export const KEY = 244;
+// What the strip of shortcuts takes of the drawing at its foot, with 12 px under it and over it; and with the legend on it.
+export const STRIP = 60;
+export const UNDER = STRIP + 56;
 
 export function Legend({
   aside,
@@ -147,7 +150,7 @@ export function Legend({
       // 14 px between entries and a 150 px chooser, so that the whole legend keeps one line beside
       // the open side panel at 1280. Editing on a phone that lies on its side it is one line, to be pushed along: in two it
       // left the drawing half of its height.
-      className={`glass absolute left-3 flex flex-wrap items-center [scrollbar-width:none] [&>*]:flex-none ${within ? "overflow-y-auto" : "[@media(max-height:480px)]:flex-nowrap [@media(max-height:480px)]:overflow-x-auto [@media(max-height:480px)]:py-1.5"} gap-x-3.5 gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 select-none ${narrow ? "bottom-3" : "bottom-12"}`}
+      className={`glass absolute left-3 flex flex-wrap items-center [scrollbar-width:none] [&>*]:flex-none ${within ? "overflow-y-auto" : "[@media(max-height:480px)]:flex-nowrap [@media(max-height:480px)]:overflow-x-auto [@media(max-height:480px)]:py-1.5"} gap-x-3.5 gap-y-1.5 rounded-[var(--r-lg)] px-3 py-2.5 select-none ${narrow ? "bottom-3" : "bottom-15"}`}
       // The strong glass: the racks' colours under it read as stains through the light one.
       style={{ maxWidth: within ?? "calc(100% - 24px)", maxHeight: within && `calc(100% - ${top + 12}px)`, background: "var(--glass-strong)" }}
     >

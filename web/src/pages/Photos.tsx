@@ -1,25 +1,25 @@
 // Every photo of every rack and device, newest first: what was photographed lately, and where a
 // photo is whose rack nobody remembers. The search, the room and the page are in the address.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { Combo, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
 import { PhotoRows, PhotoTile, PhotoWait } from "../components/photos/Tiles";
 import { PhotoLayer, useShown } from "../components/photos/Viewer";
 import { SkText, useArrive } from "../components/Skeleton";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { useSought } from "../lib/listquery";
-import { offsetOf, pastEnd } from "../lib/route";
+import { offsetOf } from "../lib/route";
 import { inOrder } from "../lib/text";
 import { noneFor } from "../lib/where";
+import { PageFoot, usePaged } from "../components/Paged";
 
-const PAGE = 60;
+const PIECE = 60;
 
 export default function Photos({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -42,11 +42,11 @@ export default function Photos({ me }: { me: S["Me"] }) {
   };
   const [text, setText] = useSought(q, (typed) => update({ q: typed }));
 
-  const query = { q: q || undefined, room_id: room || undefined, rack_id: rack || undefined, device_id: device || undefined, limit: PAGE, offset };
-  const list = useQuery({ queryKey: ["photos", query], queryFn: () => call(api.GET("/photos", { params: { query } })), placeholderData: keepPreviousData });
+  const query = { q: q || undefined, room_id: room || undefined, rack_id: rack || undefined, device_id: device || undefined };
+  const list = usePaged((at) => queryOptions({ queryKey: ["photos", { ...query, ...at }], queryFn: () => call(api.GET("/photos", { params: { query: { ...query, ...at } } })) }), offset, { piece: PIECE });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   // An offset past the end goes to the last page.
-  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, list.data.total) : null;
+  const past = list.past;
   useEffect(() => {
     if (past !== null) update({ offset: past }, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,17 +117,13 @@ export default function Photos({ me }: { me: S["Me"] }) {
           ) : (
             <ListBox>
               <div className={`p-4 pb-3 transition-opacity sm:p-5 sm:pb-4 ${arrive} ${list.isPlaceholderData ? "opacity-60" : ""}`}>
-                <PhotoRows tall>
+                <PhotoRows tall body={list.page.body}>
                   {list.data ? items.map((p) => <PhotoTile key={p.id} photo={p} place={[p.device_name || p.rack_name, many && p.room_name].filter(Boolean).join(", ")} onOpen={() => show(p.id)} />) : Array.from({ length: 18 }, (_, i) => <PhotoWait key={i} i={i} />)}
                 </PhotoRows>
               </div>
             </ListBox>
           )}
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={(o) => update({ offset: o }, true)} />
         </div>
       )}
       <PhotoLayer photos={list.data?.items} operator={can(me, "operator")} />

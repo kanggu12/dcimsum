@@ -623,7 +623,7 @@ export function SkeletonLegend({ narrow, aside, top }: { narrow?: boolean; aside
         ))}
       </div>
     );
-  const foot = narrow === undefined ? "bottom-3 min-[1000px]:bottom-12" : narrow ? "bottom-3" : "bottom-12";
+  const foot = narrow === undefined ? "bottom-3 min-[1000px]:bottom-15" : narrow ? "bottom-3" : "bottom-15";
   return (
     <div className={`glass pointer-events-none absolute left-3 flex items-center gap-4 rounded-[var(--r-lg)] py-2.5 pr-3 pl-3 ${foot}`}>
       {/* The words and the 164 px field, then two entries of the legend. */}
@@ -681,7 +681,7 @@ function SkeletonPlan({ operator }: { operator: boolean }) {
         </div>
         {/* The paper fills the rest, as the plan fits a room under that toolbar: 12 px under it,
             then 28 px round (56 wide), clear of the legend and the shortcuts below. */}
-        <div className={`mx-7 mt-10 mb-[148px] min-h-0 flex-1 min-[1000px]:mr-[46px] min-[1000px]:ml-[290px] min-[1000px]:mt-[58px] min-[1000px]:mb-[94px] ${paperIn}`}>
+        <div className={`mx-7 mt-10 mb-[148px] min-h-0 flex-1 min-[1000px]:mr-[46px] min-[1000px]:ml-[290px] min-[1000px]:mt-[58px] min-[1000px]:mb-[106px] ${paperIn}`}>
           <Paper />
         </div>
       </div>
@@ -694,7 +694,7 @@ function SkeletonPlan({ operator }: { operator: boolean }) {
         <SkeletonLegend aside top={74} />
       </div>
       {/* The strip of shortcuts along the foot, when the plan is wide. */}
-      <div className="glass absolute inset-x-0 bottom-0 hidden h-9 items-center gap-5 border-x-0 border-b-0 px-4 min-[1000px]:flex">
+      <div className="glass absolute inset-x-3 bottom-3 hidden h-9 items-center gap-5 rounded-[var(--r-lg)] px-3.5 min-[1000px]:flex">
         {[90, 70, 60, 90, 80].map((w, i) => (
           <Sk key={i} w={w} h={8} />
         ))}

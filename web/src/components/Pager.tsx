@@ -7,11 +7,14 @@ import { pagesOf } from "../lib/pagenumbers";
 
 // Pager is "51-100 of 640" and the pages by their numbers, the one that is open as a block of ink as in the menu of the
 // bar. At the foot of a list (ListFoot) the two stand at its sides, and the line over them says how far down the list the
-// page is.
-export function Pager({ offset, limit, total, onChange }: { offset: number; limit: number; total: number; onChange: (offset: number) => void }) {
+// page is. children stands beside the rows it says, and always is one that is there for them with a single page as well. open is a list that
+// goes on past what is known of it: there is a next page, and nobody says how many.
+export function Pager({ offset, limit, total, onChange, always, open, children }: { offset: number; limit: number; total: number; onChange: (offset: number) => void; always?: boolean; open?: boolean; children?: ReactNode }) {
   const { t } = useT();
   const page = Math.floor(offset / limit) + 1;
-  const pages = Math.ceil(total / limit);
+  const known = Math.ceil(total / limit);
+  // Past the last that is known there is one more, at the least.
+  const pages = open ? Math.max(known, page + 1) : known;
   const wide = useMatch("(min-width: 640px)");
   const nav = useRef<HTMLElement>(null);
   // Which gap between the numbers is a field now, to type a page into.
@@ -41,24 +44,25 @@ export function Pager({ offset, limit, total, onChange }: { offset: number; limi
     else if (next?.disabled) prev?.focus({ preventScroll: true });
     else if (prev?.disabled) next?.focus({ preventScroll: true });
   }, [page]);
-  if (total <= limit) return null;
+  if (total <= limit && !always) return null;
   // The range in the words of the language, with its figures as the first thing seen of it.
   const range = `${offset + 1}-${Math.min(total, offset + limit)}`;
   const [before, after] = t("pager.range", { from: offset + 1, to: Math.min(total, offset + limit), total }).split(range);
   return (
     <div className="pager">
-      <div className="pager-line" aria-hidden="true" style={{ "--of": pages, "--at": (page - 1) / (pages - 1) } as React.CSSProperties} />
+      <div className="pager-line" hidden={open} aria-hidden="true" style={{ "--of": pages, "--at": pages > 1 ? (page - 1) / (pages - 1) : 0 } as React.CSSProperties} />
       <span className="pager-range">
         {/* On a phone the head of the page alone says how many there are. */}
-        <span className="max-sm:sr-only">{before}</span>
+        {!open && <span className="max-sm:sr-only">{before}</span>}
         <b>{range}</b>
-        <span className="max-sm:sr-only">{after}</span>
+        {!open && <span className="max-sm:sr-only">{after}</span>}
       </span>
-      <nav ref={nav} className="pager-pages" aria-label={t("pager.label")}>
+      {children}
+      <nav ref={nav} hidden={pages < 2} className="pager-pages" aria-label={t("pager.label")}>
         <button type="button" className="pager-step" disabled={page <= 1} onClick={(e) => turn(e, page - 1, "step")} aria-label={t("pager.prev")} title={t("pager.prev")}>
           <ChevronLeft size={16} />
         </button>
-        {pagesOf(page, pages, wide ? 7 : 5).map((p) =>
+        {(open ? [] : pagesOf(page, pages, wide ? 7 : 5)).map((p) =>
           typeof p === "number" ? (
             <button key={p} type="button" className="pager-page" aria-current={p === page ? "page" : undefined} aria-label={t("pager.nth", { page: p })} onClick={(e) => p !== page && turn(e, p, "number")}>
               {p}

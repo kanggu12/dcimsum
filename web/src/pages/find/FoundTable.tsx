@@ -20,8 +20,10 @@ export function FoundTable({
   onAll,
   onToggle,
   onOpen,
+  body,
 }: {
-  machines: Machine[];
+  body: (el: HTMLElement | null) => void;
+  machines: readonly Machine[];
   arrive: string;
   // signed is whether the look had a credential: without one there is no signing in to tell of.
   signed: boolean;
@@ -60,7 +62,7 @@ export function FoundTable({
           {signed && <th className="hidden lg:table-cell">{t("find.col.sign")}</th>}
         </tr>
       </thead>
-      <tbody className={arrive}>
+      <tbody ref={body} className={arrive}>
         {machines.map((m) => {
           const id = idOfMachine(m);
           const model = [m.manufacturer, m.model].filter(Boolean).join(" ");

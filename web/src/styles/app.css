@@ -2254,8 +2254,13 @@
     background: color-mix(in oklab, var(--panel), transparent 6%);
     -webkit-backdrop-filter: blur(36px) saturate(0.6);
     backdrop-filter: blur(36px) saturate(0.6);
-    border-top: 1px solid var(--line-2);
+    border: 1px solid var(--line-2);
     box-shadow: var(--shadow);
+  }
+  @media (max-width: 639px) {
+    .dock {
+      border-width: 1px 0 0;
+    }
   }
   .dock-tabs {
     scrollbar-width: none;
@@ -2500,17 +2505,38 @@
     background: var(--press);
     color: var(--ink);
   }
+  /* While the list goes on under it the foot is a bar of its own, clear of the window's edge and of the pane's. */
   .list-foot {
     position: sticky;
-    bottom: max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px));
+    bottom: calc(max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px)) + var(--apart));
     z-index: 2;
+    --apart: 14px;
   }
-  /* Down to the window's edge, past what a phone keeps there for its own line. */
   .list-foot::before {
     content: "";
     position: absolute;
-    inset: 0 0 calc(-1 * env(safe-area-inset-bottom, 0px));
+    inset: 0;
     z-index: -1;
+    border-radius: 2px;
+  }
+  .list-foot[data-stuck] {
+    border-top-color: transparent;
+  }
+  .list-foot[data-stuck]::before {
+    inset: 0 10px;
+    border: 1px solid var(--line-2);
+  }
+  /* What one does with the rows that are picked (components/FootBar.tsx). */
+  .foot-bar {
+    padding-bottom: calc(var(--sill) + 14px);
+  }
+  .foot-bar-box {
+    border-radius: 2px;
+  }
+  .foot-bar-box > .frame {
+    --side: 16px;
+    max-width: none;
+    padding-inline: var(--side);
   }
   .list-glass::before,
   .list-foot::before {
@@ -2524,7 +2550,7 @@
     box-shadow: var(--stuck);
   }
   .list-foot[data-stuck]::before {
-    box-shadow: var(--stuck-up);
+    box-shadow: var(--shadow);
   }
   /* What turns the pages (components/Pager.tsx): which rows these are, and the pages by their numbers, the open one a block of
      ink as in the menu of the bar. */
@@ -2602,10 +2628,33 @@
      list, as far along as that is down it. */
   .list-foot .pager {
     width: 100%;
-    justify-content: space-between;
+  }
+  .list-foot .pager-pages {
+    margin-left: auto;
+  }
+  .pager-pages[hidden],
+  .list-foot .pager-line[hidden] {
+    display: none;
+  }
+  /* How long a page is: beside the rows it says, without a frame, as it is chosen once. */
+  .field.pager-length {
+    width: auto;
+    height: 28px;
+    min-height: 0;
+    padding-inline: 8px 6px;
+    border-color: transparent;
+    background: none;
+    color: var(--ink-3);
+  }
+  .field.pager-length:hover {
+    background: var(--hover);
+    color: var(--ink);
   }
   .pager-line {
     display: none;
+  }
+  .list-foot[data-stuck] .pager-line {
+    inset-inline: 10px;
   }
   .list-foot .pager-line {
     --part: max(28px, 100% / var(--of));

@@ -3,7 +3,7 @@
 // for a label printer or side by side on A4 sheets. What is chosen is in the address bar, so that
 // the way of a cable can link here with its cables chosen; the size and the paper are remembered
 // by this browser, as they are those of its printer.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Printer, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -19,11 +19,12 @@ import { beside } from "../lib/beside";
 import { keep, recall } from "../lib/keep";
 import { useSought } from "../lib/listquery";
 import { APART, MARGIN, sheetsFor } from "../lib/paper";
+import { PageFoot, usePaged } from "../components/Paged";
 
 type Entity = "cable" | "rack" | "device";
 const entities: Entity[] = ["cable", "rack", "device"];
-// The rows a list shows: more is found by searching.
-const SHOWN = sizes.labels;
+// As many as one press takes of a list.
+const MOST = 500;
 
 // The sizes of the labels most printers and sheets take, in millimeters.
 const presets: [number, number][] = [
@@ -296,11 +297,15 @@ type Row = { id: number; name: string; a: string; b: string };
 // rooms, the devices by their places.
 function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e: Entity) => void; ids: Record<Entity, number[]>; onChoose: (e: Entity, list: number[]) => void; q: string; onQ: (q: string) => void }) {
   const { t } = useT();
+  const qc = useQueryClient();
   const [text, setText] = useSought(q, onQ);
-  const query = { q: q || undefined, limit: SHOWN };
-  const cables = useQuery({ ...ask.labelled.cables(query), enabled: tab === "cable", placeholderData: keepPreviousData });
-  const racks = useQuery({ ...ask.labelled.racks(query), enabled: tab === "rack", placeholderData: keepPreviousData });
-  const devices = useQuery({ ...ask.labelled.devices(query), enabled: tab === "device", placeholderData: keepPreviousData });
+  const query = { q: q || undefined };
+  // Each list has the page that it was left at; another search begins at its first.
+  const [at, setAt] = useState<Partial<Record<Entity, { q: string; offset: number }>>>({});
+  const from = (e: Entity) => (at[e]?.q === q ? at[e].offset : 0);
+  const cables = usePaged((p) => ask.labelled.cables({ ...query, ...p }), from("cable"), { piece: sizes.labels, enabled: tab === "cable" });
+  const racks = usePaged((p) => ask.labelled.racks({ ...query, ...p }), from("rack"), { piece: sizes.labels, enabled: tab === "rack" });
+  const devices = usePaged((p) => ask.labelled.devices({ ...query, ...p }), from("device"), { piece: sizes.labels, enabled: tab === "device" });
   const list = tab === "cable" ? cables : tab === "rack" ? racks : devices;
   const end = (e?: S["CableEnd"] | null, elsewhere?: boolean) => (e ? `${e.device_name} ${e.port}` : t(elsewhere ? "teams.elsewhere.device" : "cables.open_end"));
   const rows: Row[] | undefined =
@@ -309,7 +314,14 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
       : tab === "rack"
         ? racks.data?.items.map((r) => ({ id: r.id, name: r.name, a: r.room_name, b: r.row_label ?? "" }))
         : devices.data?.items.map((d) => ({ id: d.id, name: d.name, a: d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : "", b: d.recorded_serial ?? "" }));
-  const total = list.data?.total ?? 0;
+  const everyOne = useMutation({
+    mutationFn: async () => {
+      const every = { ...query, limit: MOST, offset: 0 };
+      const found = tab === "cable" ? await qc.fetchQuery(ask.labelled.cables(every)) : tab === "rack" ? await qc.fetchQuery(ask.labelled.racks(every)) : await qc.fetchQuery(ask.labelled.devices(every));
+      return { of: tab, ids: found.items.map((x) => x.id) };
+    },
+    onSuccess: (r) => onChoose(r.of, [...new Set([...ids[r.of], ...r.ids])]),
+  });
   const picked = new Set(ids[tab]);
   const all = !!rows?.length && rows.every((r) => picked.has(r.id));
   const some = !!rows?.some((r) => picked.has(r.id));
@@ -318,7 +330,15 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
   return (
     <>
       <div className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:px-5">
+        <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <Segmented value={tab} onChange={onTab} label={t("labels.title")} options={entities.map((e) => ({ value: e, label: ids[e].length ? `${t(`labels.tab.${e}`)} ${ids[e].length}` : t(`labels.tab.${e}`) }))} />
+        {/* The box at the head is of the page: here all that the search leaves. */}
+        {list.page.total > list.page.size && (
+          <button className="btn btn-quiet btn-sm" disabled={everyOne.isPending} onClick={() => everyOne.mutate()}>
+            {t("labels.all_found", { n: Math.min(MOST, list.page.total) })}
+          </button>
+        )}
+        </div>
         <div className="relative">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t(`labels.search.${tab}`)} value={text} onChange={(e) => setText(e.target.value)} aria-label={t(`labels.search.${tab}`)} />
@@ -356,8 +376,8 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
                 {tab === "cable" && <th className="hidden sm:table-cell">{t("cables.col.b")}</th>}
               </tr>
             </thead>
-            <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-              {!rows && <SkeletonRows rows={8} cols={tab === "cable" ? ["!pr-2.5", "", "", "hidden sm:table-cell"] : ["!pr-2.5", "", ""]} />}
+            <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              {!rows && <SkeletonRows rows={list.page.size} cols={tab === "cable" ? ["!pr-2.5", "", "", "hidden sm:table-cell"] : ["!pr-2.5", "", ""]} />}
               {rows?.map((r) => (
                 <tr key={r.id} aria-selected={picked.has(r.id)} onClick={() => flip(r.id)} className="cursor-default">
                   <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
@@ -381,9 +401,9 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
             </tbody>
           </table>
           {rows && rows.length === 0 && <p className="px-4 py-4 text-ink-2 sm:px-5">{t(q ? "labels.none_match" : tab === "rack" ? "overview.no_racks" : `${tab}s.none`)}</p>}
-          {rows && total > rows.length && <p className="border-t border-line px-4 py-3 text-ink-3 sm:px-5">{t("labels.more", { n: total - rows.length })}</p>}
         </ListBox>
       )}
+      <PageFoot page={list.page} onChange={(offset) => setAt((was) => ({ ...was, [tab]: { q, offset } }))} />
     </>
   );
 }

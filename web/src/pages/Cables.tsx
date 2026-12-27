@@ -1,14 +1,13 @@
 // Cables: every recorded cable as a dense table, both ends first, since "what is plugged into
 // this port" is the question people bring here. A cable whose port LLDP sees something else at
 // is marked amber at that end. Filters live in the address bar, like the device list's.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Search, Tag, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { CableForm, CableStatus, Run, WireKind, cableKinds, type CableKind } from "../components/CableForm";
 import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
@@ -16,17 +15,17 @@ import { Combo, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { FollowButton, TraceSheet } from "../components/Trace";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { nearestName } from "../lib/colour";
 import { useSought } from "../lib/listquery";
-import { offsetOf, pastEnd } from "../lib/route";
+import { offsetOf } from "../lib/route";
 import { mayCable, noneFor } from "../lib/where";
 import { CableMap } from "./cables/CableMap";
 import { CableTabs } from "./cables/Tabs";
+import { PageFoot, usePaged } from "../components/Paged";
 
-const PAGE = sizes.cables;
 
 export default function Cables({ me }: { me: S["Me"] }) {
   return useParams().view === "map" ? <CableMap me={me} /> : <CableList me={me} />;
@@ -62,13 +61,10 @@ function CableList({ me }: { me: S["Me"] }) {
   };
   const [text, setText] = useSought(q, (typed) => update({ q: typed }));
 
-  const query = { q: q || undefined, device_id: device || undefined, kind: kind || undefined, id: one || undefined, open: open || undefined, limit: PAGE, offset };
-  const list = useQuery({
-    ...ask.cables(query),
-    placeholderData: keepPreviousData,
-  });
+  const query = { q: q || undefined, device_id: device || undefined, kind: kind || undefined, id: one || undefined, open: open || undefined, };
+  const list = usePaged((at) => ask.cables({ ...query, ...at }), offset, { piece: sizes.cables });
   // An offset past the end goes to the last page, as on the device list.
-  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, list.data.total) : null;
+  const past = list.past;
   useEffect(() => {
     if (past !== null) update({ offset: past }, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,9 +173,9 @@ function CableList({ me }: { me: S["Me"] }) {
                   <th className="w-[1%]" aria-label={t("trace.follow")} />
                 </tr>
               </thead>
-              <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile. */}
-                {!list.data && <SkeletonRows rows={12} cols={["", { cls: "hidden md:table-cell", w: 72 }, "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
+                {!list.data && <SkeletonRows rows={list.page.size} cols={["", { cls: "hidden md:table-cell", w: 72 }, "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
                 {items.map((c) => (
                   <tr
                     key={c.id}
@@ -235,11 +231,7 @@ function CableList({ me }: { me: S["Me"] }) {
               />
             )}
           </ListBox>
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={(o) => update({ offset: o }, true)} />
         </div>
       )}
 

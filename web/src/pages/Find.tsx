@@ -10,7 +10,6 @@ import { By } from "../components/By";
 import { api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, Under } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { Segmented, Toggle } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
@@ -24,9 +23,7 @@ import { FoundTable, foundCols } from "./find/FoundTable";
 import { MachineSheet } from "./find/MachineSheet";
 import { ScanForm } from "./find/ScanForm";
 import { useErrorText } from "./device/parts";
-
-// PAGE is how many machines the list shows at once: a look may find a few thousand.
-const PAGE = 100;
+import { PageFoot, useTurned } from "../components/Paged";
 
 export default function Find({ me }: { me: S["Me"] }) {
   const ctx = useT();
@@ -55,9 +52,8 @@ export default function Find({ me }: { me: S["Me"] }) {
   const machines = useMemo(() => res.data?.machines ?? [], [res.data]);
   const n = counts(machines);
   const list = show ? machines.filter((m) => m.state === show) : machines;
-  // Fewer machines than before (the next look, a filter) leave the page past the end: the first.
-  const from = offset < list.length ? offset : 0;
-  const page = list.slice(from, from + PAGE);
+  // A look may find a few thousand. Fewer than before (the next look, a filter) leave the page past the end: the first.
+  const { items: page, page: turned } = useTurned(list, offset < list.length ? offset : 0);
   const arrive = useArrive(!!res.data);
   // Why there is no machine to list.
   const none =
@@ -150,19 +146,19 @@ export default function Find({ me }: { me: S["Me"] }) {
                   ),
                 }))}
               />
-              <Pager offset={from} limit={PAGE} total={list.length} onChange={setOffset} />
             </div>
           )}
           {!res.data || page.length > 0 ? (
             <ListBox>
               {!res.data ? (
                 <table className="table">
-                  <tbody>
-                    <SkeletonRows rows={8} cols={foundCols} />
+                  <tbody ref={turned.body}>
+                    <SkeletonRows rows={turned.size} cols={foundCols} />
                   </tbody>
                 </table>
               ) : (
                 <FoundTable
+                  body={turned.body}
                   machines={page}
                   arrive={arrive}
                   signed={!!(scan?.ssh_credential_id || scan?.bmc_credential_id || scan?.ssh_credential_name || scan?.bmc_credential_name)}
@@ -182,6 +178,7 @@ export default function Find({ me }: { me: S["Me"] }) {
           ) : (
             <Empty of="search" title={none} />
           )}
+          <PageFoot page={turned} onChange={setOffset} />
         </div>
       )}
 

@@ -3,20 +3,20 @@
 // shows what was asked, how each device went and what the job said at the end.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Square } from "lucide-react";
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { By, useBy } from "../components/By";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, lost, useProblemText, Under } from "../components/Bits";
-import { MoreRow, Pager } from "../components/Pager";
+import { Pager } from "../components/Pager";
 import { SkText, SkeletonRows, SkeletonSections, useArrive } from "../components/Skeleton";
 import { Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { JobProgress, JobState, jobEnded, realFailed, useJobKind } from "../components/Job";
 import { Confirm, useToast } from "../components/Layer";
 import { useOrderWords } from "../components/PowerWords";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { formatTime, useT } from "../i18n";
 import { useAlive } from "../lib/alive";
 import { duration, humanize, isData, lookup } from "../lib/facts";
@@ -28,6 +28,7 @@ import { FixLink, Outcome, Pairs, Section, toldInWords, useErrorText } from "./d
 import { ClockTime, DayRow } from "../components/DayRow";
 import { Sign } from "../components/Signs";
 import { byDays } from "../lib/bydays";
+import { LogFoot, useLog } from "../components/Paged";
 
 export default function Jobs({ me }: { me: S["Me"] }) {
   const { id } = useParams();
@@ -92,7 +93,8 @@ function JobList({ me }: { me: S["Me"] }) {
   // log pages; events about jobs fetch the list again, so progress moves without a reload.
   const jobs = useInfiniteQuery(ask.jobs());
   const items = useMemo(() => jobs.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [], [jobs.data]);
-  const days = useMemo(() => byDays(items, (j) => j.created_at, ctx.tz), [items, ctx.tz]);
+  const log = useLog(items, jobs);
+  const days = useMemo(() => byDays(log.items, (j) => j.created_at, ctx.tz), [log.items, ctx.tz]);
   const running = items.filter((j) => !jobEnded(j.state)).length;
   // Devices held back for an admin to confirm their connection are counted in a column of their
   // own, there only when some job has any.
@@ -100,8 +102,7 @@ function JobList({ me }: { me: S["Me"] }) {
   const nav = useNavigate();
   // The jobs fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!jobs.data);
-  const rows = useRef<HTMLTableSectionElement>(null);
-  useAlive(rows, jobs.data, String(jobs.data?.pages.length));
+  useAlive(log.page.rows, jobs.data, `${jobs.data?.pages.length} ${log.page.start} ${log.page.size}`);
   return (
     <>
       <PageHead
@@ -150,10 +151,10 @@ function JobList({ me }: { me: S["Me"] }) {
                     {operator && <th className="hidden w-[60px] sm:table-cell" />}
                   </tr>
                 </thead>
-                <tbody ref={rows} className={arrive}>
+                <tbody ref={log.page.body} data-of={log.items.length || undefined} className={`${arrive} ${log.waits ? "opacity-60 transition-opacity" : ""}`}>
                   {!jobs.data && (
                     <SkeletonRows
-                      rows={12}
+                      rows={log.page.size}
                       cols={["", "", "hidden sm:table-cell", "num hidden sm:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "num hidden md:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
                     />
                   )}
@@ -220,13 +221,7 @@ function JobList({ me }: { me: S["Me"] }) {
               </table>
             </ListBox>
           )}
-          {jobs.hasNextPage && (
-            <ListFoot middle>
-              <MoreRow busy={jobs.isFetchingNextPage} onClick={() => jobs.fetchNextPage()}>
-                {t("jobs.older")}
-              </MoreRow>
-            </ListFoot>
-          )}
+          <LogFoot log={log} />
           {jobs.data && items.length === 0 && (
             <Empty
               of="log"

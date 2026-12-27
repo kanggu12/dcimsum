@@ -1,27 +1,27 @@
 // The other two parts of the drift page, which compare devices with each other: what looks like
 // one machine recorded twice, and the device that is not like the others of its role and model.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Fragment, useEffect, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, StatusDot } from "../../components/Bits";
-import { Pager } from "../../components/Pager";
 import { SkeletonRows, useArrive, type Col } from "../../components/Skeleton";
 import { Tabs } from "../../components/Tabs";
-import { ListBox, ListFoot } from "../../components/ListBox";
+import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
 import { factLabel, withUnit } from "../../lib/facts";
-import { offsetOf, pastEnd } from "../../lib/route";
+import { offsetOf } from "../../lib/route";
+import { PageFoot, type Turned, usePaged } from "../../components/Paged";
 
 // Groups or lines a page shows.
-const PAGE = 100;
+const PIECE = 100;
 
-const useDuplicates = (offset = 0) =>
-  useQuery({ queryKey: ["fleet", "duplicates", offset], queryFn: () => call(api.GET("/drift/duplicates", { params: { query: { limit: PAGE, offset } } })), placeholderData: keepPreviousData });
-const useOutliers = (offset = 0) =>
-  useQuery({ queryKey: ["fleet", "outliers", offset], queryFn: () => call(api.GET("/drift/outliers", { params: { query: { limit: PAGE, offset } } })), placeholderData: keepPreviousData });
+type Asked = { limit: number; offset: number };
+const first: Asked = { limit: PIECE, offset: 0 };
+const duplicates = (at: Asked = first) => queryOptions({ queryKey: ["fleet", "duplicates", at.offset], queryFn: () => call(api.GET("/drift/duplicates", { params: { query: at } })) });
+const outliers = (at: Asked = first) => queryOptions({ queryKey: ["fleet", "outliers", at.offset], queryFn: () => call(api.GET("/drift/outliers", { params: { query: at } })) });
 
 // DriftTabs are the four parts with how much each holds. The page of the first has its number
 // already and gives it as n, undefined while it waits; the others ask for it here.
@@ -30,8 +30,8 @@ export function DriftTabs(props: { n?: number }) {
   const given = "n" in props;
   const first = useQuery({ queryKey: ["drift", "count"], queryFn: () => call(api.GET("/drift", { params: { query: { limit: 1 } } })), enabled: !given });
   const n = given ? props.n : first.data?.all.items;
-  const twins = useDuplicates().data?.total;
-  const odd = useOutliers().data?.total;
+  const twins = useQuery(duplicates()).data?.total;
+  const odd = useQuery(outliers()).data?.total;
   // What the checks at the racks found and is not settled yet, as the page of that part counts it: the
   // number was of the checks, beside the findings of the others and over "4 to settle".
   const unsettled = useQuery(ask.unsettled()).data?.open;
@@ -51,16 +51,14 @@ export function DriftTabs(props: { n?: number }) {
 }
 
 // useOffset is the page's place in its list, in the address bar, put back when the list shrank.
-function useOffset(total: number | undefined): [number, (o: number) => void] {
-  const [params, setParams] = useSearchParams();
-  const offset = offsetOf(params);
+function useOffset(past: number | null): (o: number) => void {
+  const [, setParams] = useSearchParams();
   const go = (o: number) => setParams(o ? { offset: String(o) } : {}, { replace: true });
-  const past = total === undefined ? null : pastEnd(offset, PAGE, total);
   useEffect(() => {
     if (past !== null) go(past);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
-  return [offset, go];
+  return go;
 }
 
 // Place is where a device stands: its room, rack and unit.
@@ -91,13 +89,14 @@ function Name({ d, to = "" }: { d: S["FleetDevice"]; to?: string }) {
 }
 
 // Part is the frame the two share: the head, the tabs, what the list is of, and the table.
-function Part({ body, list, heads, cols, empty, offset, go, children }: {
+function Part({ body, list, of, heads, cols, empty, go, children }: {
   body: string;
-  list: { data?: { total: number }; error: Error | null; refetch: () => unknown };
+  list: { data?: { total: number }; error: Error | null; refetch: () => unknown; page: Turned };
+  // How many things of the list are drawn, each group of which has a line of its own.
+  of: number;
   heads: ReactNode;
   cols: Col[];
   empty: string;
-  offset: number;
   go: (o: number) => void;
   children: ReactNode;
 }) {
@@ -125,15 +124,11 @@ function Part({ body, list, heads, cols, empty, offset, go, children }: {
             <ListBox>
               <table className="table">
                 <thead>{heads}</thead>
-                <tbody className={arrive}>{list.data ? children : <SkeletonRows rows={8} cols={cols} />}</tbody>
+                <tbody ref={list.page.body} data-of={of || undefined} className={arrive}>{list.data ? children : <SkeletonRows rows={8} cols={cols} />}</tbody>
               </table>
             </ListBox>
           )}
-          {list.data && list.data.total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={list.data.total} onChange={go} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={go} />
         </div>
       )}
     </>
@@ -144,15 +139,15 @@ function Part({ body, list, heads, cols, empty, offset, go, children }: {
 export function Duplicates() {
   const { t } = useT();
   const [params] = useSearchParams();
-  const list = useDuplicates(offsetOf(params));
-  const [offset, go] = useOffset(list.data?.total);
+  const list = usePaged(duplicates, offsetOf(params), { piece: PIECE });
+  const go = useOffset(list.past);
   return (
     <Part
       body={t("drift.duplicates.body")}
       list={list}
       cols={["", "", "hidden sm:table-cell"]}
       empty={t("drift.duplicates.none")}
-      offset={offset}
+      of={list.data?.items.length ?? 0}
       go={go}
       heads={
         <tr>
@@ -194,8 +189,8 @@ export function Duplicates() {
 export function Outliers() {
   const { t, locale } = useT();
   const [params] = useSearchParams();
-  const list = useOutliers(offsetOf(params));
-  const [offset, go] = useOffset(list.data?.total);
+  const list = usePaged(outliers, offsetOf(params), { piece: PIECE });
+  const go = useOffset(list.past);
   // The memory is the only number compared.
   const text = (v: unknown) => (typeof v === "number" ? withUnit(locale, v, "bytes") : String(v));
   const groups = new Map<string, S["Outlier"][]>();
@@ -209,7 +204,7 @@ export function Outliers() {
       list={list}
       cols={["", "hidden sm:table-cell", "", "", "hidden md:table-cell"]}
       empty={t("drift.outliers.none")}
-      offset={offset}
+      of={list.data?.items.length ?? 0}
       go={go}
       heads={
         <tr>

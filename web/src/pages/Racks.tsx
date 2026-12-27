@@ -4,7 +4,7 @@
 // room and the order are in the address bar, as the device list's are.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, MapPinned, Plus, Search, TextCursorInput, X } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
@@ -18,8 +18,7 @@ import { Combo, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox, ListFoot } from "../components/ListBox";
-import { Pager } from "../components/Pager";
+import { ListBox } from "../components/ListBox";
 import { can } from "../components/Header";
 import { AssignTeam, NONE, TeamFilter, TeamMark, useTeams } from "../components/Teams";
 import { ViewActions, ViewRow } from "../components/Views";
@@ -40,6 +39,8 @@ import { useSought } from "../lib/listquery";
 import { inOrder } from "../lib/text";
 import { tooHeavy, weightText } from "../lib/weight";
 import { noneFor, placesFor, racksFor } from "../lib/where";
+import { PageFoot, useTurned } from "../components/Paged";
+import { offsetOf } from "../lib/route";
 
 type RackRow = S["Rack"];
 
@@ -73,7 +74,6 @@ const by = {
 type Col = keyof typeof by;
 
 // How many are drawn at once.
-const PAGE = 100;
 
 // sorted puts racks in the order asked for, and those that are equal in the order of their rooms
 // and names.
@@ -180,10 +180,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [all, room, team, show, q, sort, checked, asked],
   );
-  // All of them are here, and so many are drawn at once: a hall of 800 took as long to draw as the wheel turns three times.
-  // An address past the last page is of the last.
-  const offset = Math.min(Math.max(0, Math.floor((Number(params.get("offset")) || 0) / PAGE) * PAGE), Math.max(0, Math.ceil(rows.length / PAGE) - 1) * PAGE);
-  const page = useMemo(() => rows.slice(offset, offset + PAGE), [rows, offset]);
+  // All of them are here, and a page of them is drawn. An address past the last page is of the last.
+  const { items: page, page: turned } = useTurned(rows, offsetOf(params));
   // Fields that somebody picked as columns are what they came for: the readings make room for them.
   const own = custom.columns.length > 0;
   // The team takes the place of what is looked at the least on a window that has no room for all.
@@ -193,8 +191,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
-  const body = useRef<HTMLTableSectionElement>(null);
-  useAlive(body, all && page, params.toString());
+  useAlive(turned.rows, all && page, `${turned.start} ${params}`);
   const filtered = !!(q || room || team || show || custom.filters.length);
   const clear = () => {
     setText("");
@@ -394,9 +391,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   </Th>
                 </tr>
               </thead>
-              <tbody ref={body} className={arrive}>
+              <tbody ref={turned.body} className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden lg:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
+                  <SkeletonRows rows={turned.size} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden lg:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
                 )}
                 {page.map((r) => {
                   const s = r.stats;
@@ -536,11 +533,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               />
             )}
           </ListBox>
-          {rows.length > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={rows.length} onChange={(o) => update({ offset: o })} />
-            </ListFoot>
-          )}
+          <PageFoot page={turned} onChange={(o) => update({ offset: o })} />
         </div>
       )}
       {chosen.length > 0 && (

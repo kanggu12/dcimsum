@@ -15,9 +15,9 @@ export const thumbOf = (p: S["Photo"]) => at(`/api/v1/photos/${p.id}/thumbnail?v
 export const titleOf = (p: S["Photo"]) => p.caption || p.device_name || p.rack_name;
 
 // PhotoRows is the list. tall is for the page that has nothing else on it.
-export function PhotoRows({ children, className = "", tall = false }: { children: ReactNode; className?: string; tall?: boolean }) {
+export function PhotoRows({ children, className = "", tall = false, body }: { children: ReactNode; className?: string; tall?: boolean; body?: (el: HTMLElement | null) => void }) {
   return (
-    <ul className={`flex flex-wrap gap-x-3 gap-y-4 [--row:104px] ${tall ? "sm:[--row:184px]" : "sm:[--row:148px]"} sm:gap-x-4 sm:gap-y-5 ${className}`}>
+    <ul ref={body} className={`flex flex-wrap gap-x-3 gap-y-4 [--row:104px] ${tall ? "sm:[--row:184px]" : "sm:[--row:148px]"} sm:gap-x-4 sm:gap-y-5 ${className}`}>
       {children}
       {/* Takes what is left of the last row, whose photos would be drawn out over it. */}
       <li aria-hidden="true" className="h-0 flex-[1000_0_0px]" />

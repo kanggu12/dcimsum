@@ -2,14 +2,13 @@
 // and who has seen it. The filters live in the address bar, so a list can be sent as a link.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BellOff, Check, Search, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
-import { Pager } from "../components/Pager";
 import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
 import { Combo, Segmented, Toggle } from "../components/Fields";
@@ -21,7 +20,7 @@ import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { Tickets } from "../components/Tickets";
 import { usePlaceFilter } from "../components/Teams";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
-import { ListBox, ListFoot } from "../components/ListBox";
+import { ListBox } from "../components/ListBox";
 import { TimeFilter } from "../components/TimeBar";
 import { ViewActions, ViewRow } from "../components/Views";
 import { formatNumber, formatTime, useT } from "../i18n";
@@ -31,11 +30,11 @@ import { duration } from "../lib/facts";
 import { allCodes, faultLine, faultName, groups, issueLink, ofIssue, placePath } from "../lib/health";
 import { useSought } from "../lib/listquery";
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
-import { offsetOf, pastEnd } from "../lib/route";
+import { offsetOf } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
 import { mayNear } from "../lib/where";
+import { PageFoot, usePaged } from "../components/Paged";
 
-const PAGE = sizes.issues;
 type State = "open" | "closed" | "all";
 type Level = "" | "critical" | "warning";
 
@@ -86,19 +85,15 @@ export default function Issues({ me }: { me: S["Me"] }) {
   // Asked for by the minute, so that the same question is the same one while the page is drawn again.
   const minute = Math.floor(Date.now() / 60_000) * 60_000;
   const from = range ? Math.round(ends(range, minute)[0]) : undefined;
-  const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, group: (group || undefined) as S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never, told: told || undefined, id: ids.length ? ids : undefined, room: room || undefined, team: team || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
-  const list = useQuery({
-    ...ask.issues(query),
-    placeholderData: keepPreviousData,
-  });
+  const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, group: (group || undefined) as S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never, told: told || undefined, id: ids.length ? ids : undefined, room: room || undefined, team: team || undefined, acked: unseen ? ("no" as const) : undefined, };
+  const list = usePaged((at) => ask.issues({ ...query, ...at }), offset, { piece: sizes.issues });
   const place = usePlaceFilter(room, team, update, false);
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const arrive = useArrive(!!list.data);
   const breathing = useBreath(items.filter((i) => i.level === "critical" && !i.acked_at && !i.closed_at).map((i) => i.id));
-  const rows = useRef<HTMLTableSectionElement>(null);
-  useAlive(rows, list.data, `${list.isPlaceholderData} ${JSON.stringify(query)}`);
-  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
+  useAlive(list.page.rows, list.data, `${list.isPlaceholderData} ${list.page.start} ${JSON.stringify(query)}`);
+  const past = list.past;
   useEffect(() => {
     if (past !== null) update({ offset: past });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -246,7 +241,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   {operator && <th className="sm:w-[136px]" />}
                 </tr>
               </thead>
-              <tbody ref={rows} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
+              <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden min-[1100px]:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const mine = operator && mayNear(me, "operator", i.room_id);
@@ -337,11 +332,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
               />
             )}
           </ListBox>
-          {total > PAGE && (
-            <ListFoot>
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o || null })} />
-            </ListFoot>
-          )}
+          <PageFoot page={list.page} onChange={(o) => update({ offset: o || null })} />
         </div>
       )}
 
