@@ -182,7 +182,7 @@ export default function Display({ me }: { me: S["Me"] }) {
               {now.scene === "power" && <PowerScene rooms={rooms ?? []} racks={racks ?? []} />}
               {now.scene === "monitor" && systems && (
                 <Big by={1.42} className="h-full">
-                  {({ h }) => <Systems rows={systems} limits={limit} room={0} rooms={names} high={h} />}
+                  {({ h }) => <Systems rows={systems} limits={limit} rooms={names} high={h} />}
                 </Big>
               )}
             </div>

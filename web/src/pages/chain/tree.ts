@@ -16,8 +16,9 @@ export const keyOf = (level: string, id: number) => `${level}:${id}`;
 export type Hidden = { panel: number; circuit: number; pdu: number; over: number; would: number };
 
 // Row is a part with how deep it stands in the tree. foldable is one with parts under it, in a tree that
-// folds, and hidden is there while it is folded.
-export type Row = { node: Node; key: string; depth: number; foldable: boolean; hidden?: Hidden };
+// folds, and hidden is there while it is folded. pdu is the one PDU of a circuit that says nothing else than the circuit does:
+// the two are a row, and a rack fed by twelve circuits half as many.
+export type Row = { node: Node; key: string; depth: number; foldable: boolean; hidden?: Hidden; pdu?: Node };
 
 export type Tree = { rows: Row[]; loosePanels: Row[]; loosePDUs: Row[]; folds: boolean };
 
@@ -90,8 +91,9 @@ export function treeRows(nodes: Node[], { folds = new Map(), reach = [], only = 
     // A circuit has a PDU or two, and is never worth folding.
     const foldable = folded && list.length > 0 && n.level !== "circuit";
     const open = !foldable || (folds.get(key) ?? (held.has(key) || opens[n.level]));
-    out.push({ node: n, key, depth, foldable, hidden: open ? undefined : mine });
-    if (open) for (const k of list) walk(k, depth + 1, out);
+    const own = n.level === "circuit" && list.length === 1 && list[0]!.level === "pdu" && troubleOf(list[0]!) === troubleOf(n) ? list[0] : undefined;
+    out.push({ node: n, key, depth, foldable, hidden: open ? undefined : mine, ...(own && { pdu: own }) });
+    if (open && !own) for (const k of list) walk(k, depth + 1, out);
   };
   const tree: Tree = { rows: [], loosePanels: [], loosePDUs: [], folds: folded };
   for (const n of nodes) {
@@ -121,6 +123,9 @@ export function wiresOf(rows: readonly Pick<Row, "depth">[]): Wires[] {
   const top = rows[0]?.depth ?? 0;
   return top === 0 ? out : out.map((w, i) => (rows[i]!.depth === top ? null : w && { ...w, through: w.through.filter((l) => l > top) }));
 }
+
+// isOf is whether a row is of the part with a key: its own, or the PDU that stands in it.
+export const isOf = (r: Row, key: string) => r.key === key || (!!r.pdu && keyOf("pdu", r.pdu.id) === key);
 
 // below is every part under one, itself included: what goes when it fails.
 export function below(nodes: Node[], level: Level, id: number): Set<string> {

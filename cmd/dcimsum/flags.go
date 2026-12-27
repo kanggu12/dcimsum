@@ -4,6 +4,8 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/shell"
 )
 
 // parseFlags parses the flags of fs wherever they stand among args, and gives back the other
@@ -226,9 +228,9 @@ func printUsage(fs *flag.FlagSet) {
 	if words := synopsis[fs.Name()]; words != "" {
 		line += " " + words
 	}
-	fmt.Fprintf(fs.Output(), "Usage: %s [flags]\n\n", line)
+	fmt.Fprint(fs.Output(), shell.Help(fs.Output(), "Usage: "+line+" [flags]\n\n"))
 	if text := about[fs.Name()]; text != "" {
-		fmt.Fprintln(fs.Output(), text+"\n")
+		fmt.Fprintln(fs.Output(), shell.Help(fs.Output(), text)+"\n")
 	}
 	fmt.Fprintln(fs.Output(), "Flags:")
 	fs.PrintDefaults()

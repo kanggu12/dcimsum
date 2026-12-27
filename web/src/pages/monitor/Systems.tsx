@@ -5,7 +5,6 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { S } from "../../api/client";
 import { useWidth } from "../../components/Chart";
-import { EventLog } from "../../components/EventLog";
 import { Segmented } from "../../components/Fields";
 import { Sky } from "../../components/Sky";
 import { ScaleKey } from "../../components/Strip";
@@ -14,6 +13,7 @@ import { beside } from "../../lib/beside";
 import { evenly } from "../../lib/even";
 import { numberText } from "../../lib/facts";
 import { shadeOf, type Shade } from "../../lib/hues";
+import { useWindow } from "../../lib/match";
 import type { RoomNames } from "../../lib/rooms";
 import { spreadOf } from "../../lib/spread";
 import { inOrder } from "../../lib/text";
@@ -37,6 +37,8 @@ const hueOf: Record<Measure, "load" | "room" | "steel"> = { cpu: "load", memory:
 const pct = (v: number) => `${Math.round(v)}%`;
 
 const RANKED = 10;
+// What of the page is not the ranking, and how high one of it is: a low window has fewer of them.
+const rankedIn = ({ h }: { h: number }) => Math.max(5, Math.min(RANKED, Math.floor((h - 580) / 43)));
 // With more racks than this the drawing of them is higher than the window, and the ranking stays in sight beside it.
 const HIGH = 72;
 
@@ -47,7 +49,7 @@ const waitsFor = (r: Row): "cpu" | "memory" | "io" => {
 };
 
 // high is how high it is to be on a screen that nobody sits at (Display.tsx): the figures, the racks and the ranking alone.
-export function Systems({ rows, limits, room, rooms, high }: { rows: Row[]; limits: (key: string) => number | undefined; room: number; rooms: RoomNames; high?: number }) {
+export function Systems({ rows, limits, rooms, high }: { rows: Row[]; limits: (key: string) => number | undefined; rooms: RoomNames; high?: number }) {
   const { t, locale } = useT();
   const go = useNavigate();
   // What was picked is the address's: whoever opens one machine after the other comes back to it.
@@ -102,10 +104,11 @@ export function Systems({ rows, limits, room, rooms, high }: { rows: Row[]; limi
   }, [rows, rooms]);
   const racks = halls.reduce((a, h) => a + h.racks.length, 0);
   const placeOf = (r: Row) => [halls.length > 1 && r.room, r.rack].filter(Boolean).join(" ");
+  const most = useWindow(rankedIn);
   const ranked = useMemo(() => {
     const with_ = answering.filter((r) => valueOf[m](r) != null).sort((a, b) => valueOf[m](b)! - valueOf[m](a)! || inOrder(a.name, b.name));
-    return (least ? with_.reverse() : with_).slice(0, high ? Math.max(4, Math.floor((high - 270) / 46)) : RANKED);
-  }, [rows, m, least, high]);
+    return (least ? with_.reverse() : with_).slice(0, high ? Math.max(4, Math.floor((high - 270) / 46)) : most);
+  }, [rows, m, least, high, most]);
   const silent = rows.filter((r) => !r.answers);
   const row = evenly(there.length);
   return (
@@ -130,8 +133,7 @@ export function Systems({ rows, limits, room, rooms, high }: { rows: Row[]; limi
           })}
         </ul>
       </section>
-      {/* In a wide window the log stands beside both and not under them. */}
-      <div data-flow className={`grid gap-4 ${high ? "grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]" : "lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(320px,3fr)_minmax(0,6fr)]"}`} style={{ minHeight: high && high - 196 }}>
+      <div data-flow className={`grid gap-4 ${high ? "grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]" : "lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]"}`} style={{ minHeight: high && high - 196 }}>
         <section className="panel flex min-w-0 flex-col">
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2>{t("monitor.os.each", { what: t(`monitor.os.${m}`) })}</h2>
@@ -166,7 +168,6 @@ export function Systems({ rows, limits, room, rooms, high }: { rows: Row[]; limi
             })}
           </ol>
         </section>
-        {!high && <EventLog source="os" title={t("monitor.os.log")} room={room} className="lg:max-3xl:col-span-2" />}
       </div>
     </>
   );

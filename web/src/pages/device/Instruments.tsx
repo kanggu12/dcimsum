@@ -13,6 +13,7 @@ import { heatOf, shadeOf } from "../../lib/hues";
 import { FactTable, Toned } from "./Facts";
 import { gaugeRange } from "./looks";
 import { Section } from "./parts";
+import { reveal } from "../../lib/parts";
 
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -28,7 +29,7 @@ function useMarked(fact: string) {
   const { hash } = useLocation();
   const is = rowAt(hash, fact, "name");
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => void ref.current?.scrollIntoView({ block: "center" }), [hash]);
+  useEffect(() => void reveal(ref.current), [hash]);
   return { is, ref: (on: boolean) => (on ? (ref as React.RefObject<never>) : undefined) };
 }
 

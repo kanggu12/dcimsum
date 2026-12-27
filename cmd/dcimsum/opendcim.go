@@ -10,6 +10,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/shell"
 )
 
 // opendcimUsage is the usage of the commands for openDCIMs.
@@ -295,7 +297,7 @@ func opendcimPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, 
 	if _, err := c.ask(method, path, version, in, &got); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%s %s; dcimsum opendcim try %s signs in to it.\n", visible(got.Name), did, strconv.Quote(got.Name))
+	fmt.Fprintf(stdout, "%s %s; %s signs in to it.\n", visible(got.Name), did, shell.Tint(stdout, "dcimsum opendcim try "+strconv.Quote(got.Name)))
 	return nil
 }
 

@@ -5,6 +5,12 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { useT } from "../i18n";
 import { ownSign } from "../i18n/sign";
 import { copyText } from "../lib/copy";
+import { coloured, inWords, type Token } from "../lib/shell";
+
+// Coloured is what is typed in the colours of its parts (lib/shell.ts, .tok in app.css).
+function Coloured({ of }: { of: Token[] }) {
+  return of.map((k, i) => (k.kind ? <span key={i} className={`tok tok-${k.kind}`}>{k.text}</span> : <Fragment key={i}>{k.text}</Fragment>));
+}
 
 // withDays keeps a day in words on one line, with the time that follows it: a browser breaks 2026-12-26 09:00 after
 // each of its dashes.
@@ -34,7 +40,7 @@ export function withCode(text: ReactNode): ReactNode {
     i % 2 ? (
       // An option stays on one line: a browser breaks --public-url after its dashes.
       <code key={i} className={/^-\S{1,30}$/.test(p) ? "code whitespace-nowrap" : "code"}>
-        {p}
+        <Coloured of={inWords(p)} />
       </code>
     ) : (
       <Fragment key={i}>{withDays(p)}</Fragment>
@@ -77,7 +83,7 @@ export function CodeBlock({ text, lines, off, className = "" }: { text: string; 
         className={`${off ? "opacity-40 select-none" : ""} ${lines ? "overflow-x-auto whitespace-pre" : `whitespace-pre-wrap ${text.includes("\n") ? "break-all" : "wrap-anywhere"}`}`}
         {...(more && { tabIndex: 0, role: "group", "aria-label": t("code.block") })}
       >
-        {text}
+        <Coloured of={coloured(text)} />
       </pre>
       <button type="button" disabled={off} className="disabled:opacity-40" onClick={() => void copy()} aria-label={t("action.copy_what", { what: text.includes("\n") ? t("code.block") : text })} title={t(done ? "action.copied" : "action.copy")}>
         {done ? <Check size={14} className="text-ok" /> : <Copy size={14} />}

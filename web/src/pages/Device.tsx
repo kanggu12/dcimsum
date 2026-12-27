@@ -367,7 +367,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
           ))}
       </nav>
 
-      {longTabs.has(tab) && <Jump key={tab} of={part} />}
+      {longTabs.has(tab) && <Jump key={tab} of={part} least={tab === "overview" ? 2 : 3} alone={tab === "trends" ? undefined : `device ${tab}`} />}
       {/* The open tab, faded in where the skeleton's panes stood. */}
       <div ref={part} className={arrive}>
         {tab === "overview" && <OverviewTab />}

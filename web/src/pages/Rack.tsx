@@ -168,6 +168,8 @@ function RackView({ me }: { me: S["Me"] }) {
   // Below the width where front and rear stand side by side each face folds its long runs of
   // free units.
   const narrow = useMatch("(max-width: 1023.98px)");
+  // What else there is of the rack stands beside its drawings there, and all of it is in sight.
+  const aside = useMatch("(min-width: 2200px)");
   const phone = useMatch("(max-width: 639.98px)");
   // A check of this rack at the rack, begun or joined from here.
   const check = useStartCheck(id);
@@ -562,9 +564,9 @@ function RackView({ me }: { me: S["Me"] }) {
       ) : (
         // In a wide window what else there is of the rack stands beside its drawings: across all of it they were slabs.
         <>
-        <Jump of={parts} least={2} />
-        <div ref={parts} className="3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
-          <div data-flow className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+        <Jump of={parts} least={2} alone={aside ? undefined : "rack"} />
+        <div ref={parts} className="flex flex-col gap-4 3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
+          <div data-flow data-view={t("rack.drawing")} className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
             {(["front", "rear"] as const).map((face) => (
               <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
                 <div className="mb-2 flex items-baseline gap-3 pl-7">
@@ -681,11 +683,12 @@ function RackView({ me }: { me: S["Me"] }) {
               </div>
             </aside>
           </div>
-          <div className="min-w-0 3xl:pt-[30px] 3xl:[&>*:first-child]:mt-0">
-            <CustomPane target="rack" values={rack.fields} className="mt-4" />
-            <PhotoPane album={album} className="mt-4" />
-            <TrendPanel rack={id} budget={rack.power_budget_w} className="mt-4" />
-            <Uplinks rack={id} />
+          <div data-views="" className="flex min-w-0 flex-col gap-4 3xl:pt-[30px]">
+            {([["place.title", <TrendPanel key="t" rack={id} budget={rack.power_budget_w} />], ["rack.links", <Uplinks key="l" rack={id} />], ["custom.section", <CustomPane key="c" target="rack" values={rack.fields} />], ["photos.title", <PhotoPane key="p" album={album} />]] as const).map(([name, pane]) => (
+              <div key={name} data-view={t(name)} className="empty:hidden">
+                {pane}
+              </div>
+            ))}
           </div>
         </div>
         </>

@@ -203,13 +203,13 @@ func setupCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return cutShort(err)
 	}
 	if *example {
-		fmt.Fprintln(stdout, "Loaded the example data center. dcimsum remove-example takes it out again.")
+		fmt.Fprintln(stdout, "Loaded the example data center. "+shell.Tint(stdout, "dcimsum remove-example")+" takes it out again.")
 	}
 	fmt.Fprintf(stdout, "\ndcimsum is set up. Open it and sign in as %s:\n\n", *admin)
 	for _, a := range whereToOpen(c, address) {
 		fmt.Fprintf(stdout, "    %s\n", a)
 	}
-	fmt.Fprintf(stdout, "\nOr go on in a terminal:\n\n    %s\n\n", shell.Line("dcimsum", "login", address, "--user", *admin))
+	fmt.Fprintf(stdout, "\nOr go on in a terminal:\n\n    %s\n\n", shell.Tint(stdout, shell.Line("dcimsum", "login", address, "--user", *admin)))
 	return nil
 }
 

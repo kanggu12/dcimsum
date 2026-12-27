@@ -11,6 +11,7 @@ import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { kwTenths } from "../../lib/facts";
 import { keyOf, type Level, type Node } from "./tree";
+import { reveal } from "../../lib/parts";
 
 // useChain is the chain of one room, or of all when room is 0. Its key is the one the server's
 // events name, so a change of a part, a cable or a reading brings it again.
@@ -227,7 +228,7 @@ export function Feeds({ device }: { device: S["Device"] }) {
   // What could not be read of the two, the cords first: either stops the pane.
   const failed = q.error && !q.data ? q : feeder && chain.error && !chain.data ? chain : null;
   useEffect(() => {
-    if (ready && hash === "#feeds") box.current?.scrollIntoView({ block: "start" });
+    if (ready && hash === "#feeds") reveal(box.current, "start");
   }, [ready, hash]);
   const cords = q.data?.cords ?? [];
   const me = feeder ? chain.data?.nodes.find((n) => n.level === "pdu" && n.id === device.id) : undefined;

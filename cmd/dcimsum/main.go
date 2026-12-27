@@ -32,6 +32,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/shell"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 	"github.com/kanggu12/dcimsum/internal/version"
@@ -387,7 +388,7 @@ func main() {
 // run is main with its inputs and outputs given, so that it can be tested.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, shell.Help(stderr, usage))
 		return 2
 	}
 	var err error
@@ -597,9 +598,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			_, err = io.WriteString(stdout, dcimsum.License+"\n"+dcimsum.Notices)
 		}
 	case "help", "-h", "--help":
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, shell.Help(stdout, usage))
 	default:
-		fmt.Fprintf(stderr, "dcimsum: there is no command %q\n\n%s", args[0], usage)
+		fmt.Fprintf(stderr, "dcimsum: there is no command %q\n\n%s", args[0], shell.Help(stderr, usage))
 		return 2
 	}
 	if err == nil {

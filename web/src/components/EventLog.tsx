@@ -17,6 +17,7 @@ import { Combo, Segmented } from "./Fields";
 import { HealthDot } from "./Health";
 import { MoreRow } from "./Pager";
 import { Sk } from "./Skeleton";
+import { LogFoot, useLog } from "./Paged";
 
 type Source = "bmc" | "os";
 type Event = S["DeviceEvent"];
@@ -32,7 +33,7 @@ type Span = (typeof spans)[number];
 
 const colourOf = { critical: "var(--bad-dot)", warning: "var(--warn-dot)", info: "var(--off-dot)" } as const;
 
-export function EventLog({ source, title, device, room, page = 12, span: first = "168", aside, className = "", onOlder }: {
+export function EventLog({ source, title, device, room, page = 12, span: first = "168", aside, className = "", whole }: {
   source: Source;
   title: string;
   // Of one device, whose entries then have no name, or of a room, or of all.
@@ -42,8 +43,8 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   span?: Span;
   aside?: ReactNode;
   className?: string;
-  // onOlder is called when older entries are asked for, which make the log longer than what is beside it.
-  onOlder?: () => void;
+  // whole is a log that is all of its page, which is read a page at a time.
+  whole?: boolean;
 }) {
   const ctx = useT();
   const { t } = ctx;
@@ -88,6 +89,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
     placeholderData: keepPreviousData,
   });
   const items = list.data?.pages.flatMap((p) => shownOf(p.items, page)) ?? [];
+  const log = useLog(items, list, `${source}${span}${kind}${part}${bad}${room ?? 0}`);
   const parts: Part[] = g
     ? ([["critical", g.critical], ["warning", g.warning], ...(bad ? [] : [["info", g.info]])] as [keyof typeof colourOf, number[]][]).map(([key, values]) => ({ key, label: t(`event.level.${key}`), values, colour: colourOf[key] }))
     : [];
@@ -120,7 +122,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
           <div style={{ height: 104 }}>{g && <Counts title={title} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={104} at={at} onAt={setAt} />}</div>
         </div>
       )}
-      <ul className="@container border-t border-line">
+      <ul ref={whole ? log.page.body : undefined} className={`@container border-t border-line ${whole && log.waits ? "opacity-60 transition-opacity" : ""}`}>
         {!list.data &&
           !list.error &&
           [62, 48, 71, 55].map((w, i) => (
@@ -138,13 +140,14 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
         )}
         {list.data && items.length === 0 && <li className="px-4 py-6 text-center text-ink-2 sm:px-5">{t(bad ? "event.none.bad" : "event.none")}</li>}
         {items.some((e) => e.private && !e.message) && <li className="border-t border-line-soft px-4 py-2.5 text-ink-3 first:border-t-0 sm:px-5">{t("event.private")}</li>}
-        {items.map((e) => (
+        {(whole ? log.items : items).map((e) => (
           <Entry key={e.id} event={e} named={!device} time={formatTime(ctx, e.at)} />
         ))}
       </ul>
-      {list.hasNextPage && (
+      {whole && <LogFoot log={log} />}
+      {!whole && list.hasNextPage && (
         <div className="border-t border-line-soft">
-          <MoreRow busy={list.isFetchingNextPage} onClick={() => (list.fetchNextPage(), onOlder?.())}>
+          <MoreRow busy={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
             {t("event.older")}
           </MoreRow>
         </div>

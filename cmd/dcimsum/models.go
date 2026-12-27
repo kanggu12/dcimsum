@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/kanggu12/dcimsum/internal/shell"
 )
 
 // modelPort is a line of a model's ports.
@@ -258,10 +260,10 @@ func modelCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if len(f.From) == 0 && len(f.Likely) == 0 {
-		fmt.Fprintln(stdout, "Nothing is known of it: dcimsum set-model enters what it is like.")
+		fmt.Fprintln(stdout, "Nothing is known of it: "+shell.Tint(stdout, "dcimsum set-model")+" enters what it is like.")
 	}
 	if len(f.Likely) > 0 {
-		fmt.Fprintln(stdout, "\nIt may be one of these of the library, which dcimsum set-model --library says:")
+		fmt.Fprintln(stdout, "\nIt may be one of these of the library, which "+shell.Tint(stdout, "dcimsum set-model --library")+" says:")
 		for _, m := range f.Likely {
 			fmt.Fprintf(stdout, "  %s/%s\n", m.Manufacturer, m.Model)
 		}

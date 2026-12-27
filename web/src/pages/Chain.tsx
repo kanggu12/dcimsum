@@ -12,7 +12,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
-import { MoreRows, STEP, useFew } from "../components/Few";
+import { MoreRows, STEP } from "../components/Few";
 import { Combo, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { ListBox } from "../components/ListBox";
@@ -23,9 +23,10 @@ import { kwTenths } from "../lib/facts";
 import { Failure } from "./chain/Failure";
 import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
 import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
-import { below, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row, wiresOf, type Wires } from "./chain/tree";
+import { below, isOf, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row, wiresOf, type Wires } from "./chain/tree";
 import { everywhere, mayNear, narrow, noneFor } from "../lib/where";
 import { Tabs } from "../components/Tabs";
+import { PageFoot, useTurned } from "../components/Paged";
 
 // What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
 type Open =
@@ -285,7 +286,7 @@ function Tree({
   const gone = useMemo(() => (failing && data ? below(data.nodes, failing.level, failing.id) : new Set<string>()), [failing, data]);
   const all = tree.rows.length + tree.loosePanels.length + tree.loosePDUs.length;
   const [asked, setMost] = useState(DRAWN);
-  const pointed = [...tree.rows, ...tree.loosePanels, ...tree.loosePDUs].findIndex((r) => r.key === at);
+  const pointed = [...tree.rows, ...tree.loosePanels, ...tree.loosePDUs].findIndex((r) => isOf(r, at));
   const most = Math.max(asked, pointed + 1);
   let left = most;
   const lines = (rows: Row[]) => {
@@ -293,7 +294,7 @@ function Tree({
     left -= rows.length;
     const wires = wiresOf(rows);
     return drawn.map((r, i) => (
-      <Line key={r.key} row={r} wires={wires[i]!} folds={tree.folds} onFold={() => onFold(r.key, !!r.hidden)} operator={operator} may={mayPart(r.node)} gone={gone.has(r.key)} chosen={r.key === failKey} pointed={at === r.key} roomName={roomName} onFail={onFail} onOpen={onOpen} />
+      <Line key={r.key} row={r} wires={wires[i]!} folds={tree.folds} onFold={() => onFold(r.key, !!r.hidden)} operator={operator} may={mayPart(r.node)} gone={gone.has(r.key)} chosen={isOf(r, failKey)} pointed={isOf(r, at)} roomName={roomName} onFail={onFail} onOpen={onOpen} />
     ));
   };
   const group = (title: string, rows: Row[]) =>
@@ -396,7 +397,7 @@ function Wired({ wires, depth, past, dark }: { wires: NonNullable<Wires>; depth:
 
 // Line is one part of the tree, set in by how deep it stands.
 function Line({
-  row: { node: n, depth, key, foldable, hidden },
+  row: { node: n, depth, key, foldable, hidden, pdu },
   wires,
   folds,
   onFold,
@@ -434,7 +435,8 @@ function Line({
     if (n.level === "source") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "source", id: n.id }) }, { label: t("chain.add.panel_of", { name: n.name }), icon: Plus, run: () => onOpen({ form: "panel", source: n.id }) });
     if (n.level === "panel") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "panel", id: n.id }) }, { label: t("chain.add.circuit_of", { name: n.name }), icon: Plus, run: () => onOpen({ form: "circuit", panel: n.id }) });
     if (n.level === "circuit") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "circuit", id: n.id }) }, { label: t("chain.plug_of", { name: n.name }), icon: Plus, run: () => onOpen({ plug: { id: n.id, name: n.name } }) });
-    if (n.level === "pdu") actions.push({ label: t("chain.move_of", { name: n.name }), icon: Cable, run: () => onOpen({ move: { id: n.id, name: n.name, circuit: n.parent_id ?? null } }) });
+    const own = pdu ?? (n.level === "pdu" ? n : undefined);
+    if (own) actions.push({ label: t("chain.move_of", { name: own.name }), icon: Cable, run: () => onOpen({ move: { id: own.id, name: own.name, circuit: own.parent_id ?? null } }) });
   }
   const name: ReactNode =
     n.level === "pdu" ? (
@@ -454,7 +456,7 @@ function Line({
   const toName = indent(folds ? 104 : 80, folds ? 76 : 64);
   // The row folds as its sign does, but for the links and buttons in it.
   const press = foldable ? (e: MouseEvent) => !(e.target as Element).closest("a, button") && onFold() : undefined;
-  const where = n.level === "panel" ? roomName(n.room_id) : n.level === "pdu" && n.rack_id ? <Link to={`/racks/${n.rack_id}`} className="mono hover:underline">{n.rack_name}</Link> : null;
+  const where = n.level === "panel" ? roomName(n.room_id) : (pdu ?? n).level === "pdu" && (pdu ?? n).rack_id ? <Link to={`/racks/${(pdu ?? n).rack_id}`} className="mono hover:underline">{(pdu ?? n).rack_name}</Link> : null;
   return (
     <tr ref={self} onClick={press} className={`${foldable ? "cursor-pointer" : ""} ${chosen || pointed ? "bg-[var(--hover)]" : ""} ${gone && !chosen ? "text-ink-2" : ""}`} aria-current={chosen || pointed || undefined}>
       {/* A source with a UPS has its state on a second line, which needs room above and below. */}
@@ -476,6 +478,15 @@ function Line({
           {gone ? <span className="dot dot-bad flex-none self-center" title={t("chain.fail.legend.dark")} /> : <span className="w-2 flex-none" aria-hidden="true" />}
           <span className="w-14 flex-none text-xs text-ink-3 max-sm:w-10">{t(`chain.level.${n.level}`)}</span>
           <span className={`min-w-0 [overflow-wrap:anywhere] ${n.level === "source" ? "font-semibold" : "font-medium"}`}>{name}</span>
+          {/* What is plugged into it, where that is all there is of it. */}
+          {pdu && (
+            <span className="flex min-w-0 items-baseline gap-2 [overflow-wrap:anywhere]">
+              <ChevronRight size={14} className="flex-none self-center text-ink-3" aria-hidden="true" />
+              <Link to={`/devices/${pdu.id}`} className="text-ink-2 hover:text-ink hover:underline">
+                {pdu.name}
+              </Link>
+            </span>
+          )}
           {n.level === "source" && n.side && <span className="tag md:hidden">{n.side}</span>}
         </span>
         {n.ups && (
@@ -511,9 +522,6 @@ function Line({
   );
 }
 
-// RACKS is how many racks are shown at first: those with the least left, which are the ones to look at.
-const RACKS = 100;
-
 // An empty rack without a budget says nothing: it was here with 0 kW, and one whose devices are not read was not.
 const shownRack = (r: S["PowerChain"]["racks"][number]) => r.budget_w != null || r.read > 0;
 
@@ -528,7 +536,9 @@ function Racks({ data, many, bare }: { data?: S["PowerChain"]; many: boolean; ba
         .sort((a, b) => (a.left_w ?? Infinity) - (b.left_w ?? Infinity) || a.rack_name.localeCompare(b.rack_name, undefined, { numeric: true })),
     [data],
   );
-  const { shown, more } = useFew(racks, RACKS);
+  // Those with the least left come first, which are the ones to look at.
+  const [from, setFrom] = useState(0);
+  const { items: shown, page } = useTurned(racks, from);
   if (data && racks.length === 0) return bare ? <div className="panel"><Empty of="racks" title={t("chain.racks.none")} /></div> : null;
   return (
     <section className="panel overflow-clip" aria-label={t("chain.racks")}>
@@ -554,8 +564,8 @@ function Racks({ data, many, bare }: { data?: S["PowerChain"]; many: boolean; ba
                 <th className="text-right">{t("chain.racks.col.left")}</th>
               </tr>
             </thead>
-            <tbody>
-              {!data && <SkeletonRows rows={4} cols={["", ...(many ? ["hidden md:table-cell"] : []), "hidden sm:table-cell", "hidden sm:table-cell", "hidden sm:table-cell", "num"]} />}
+            <tbody ref={page.body}>
+              {!data && <SkeletonRows rows={bare ? page.size : 4} cols={["", ...(many ? ["hidden md:table-cell"] : []), "hidden sm:table-cell", "hidden sm:table-cell", "hidden sm:table-cell", "num"]} />}
               {shown.map((r) => (
                 <tr key={r.rack_id}>
                   <td>
@@ -581,7 +591,7 @@ function Racks({ data, many, bare }: { data?: S["PowerChain"]; many: boolean; ba
           </table>
         </Reach>
       </ListBox>
-      {more}
+      <PageFoot page={page} onChange={setFrom} />
     </section>
   );
 }

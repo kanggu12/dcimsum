@@ -24,6 +24,7 @@ import { isPassive, systemWay } from "../../lib/ways";
 import { FactSections } from "./Facts";
 import { Learned, ofSwitch, SwitchPorts, tellsPorts } from "./SwitchPorts";
 import { CollectState, Section, StaleNote, useDevice, useFacts, useRuns } from "./parts";
+import { reveal } from "../../lib/parts";
 
 // Neighbors are shown in the table of ports, against the cables; the same list again as a table of
 // its own would only repeat it.
@@ -272,7 +273,7 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
   const marked = portAt(useLocation().hash) === p.port;
   const row = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
-    if (marked) row.current?.scrollIntoView({ block: "center" });
+    if (marked) reveal(row.current);
   }, [marked]);
   const c = p.cable;
   const differs = p.state === "differs";

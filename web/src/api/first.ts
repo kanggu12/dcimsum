@@ -25,8 +25,8 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
   // The first pane of a device's hardware is there or not by the answer about its power cords.
   devices: (_, id, _part, tab) => (id ? [get(ask.device(id)), get(ask.rooms()), tab === "hardware" ? get(ask.feeds(id)) : undefined] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
   monitor: (_, _id, side) => {
-    const what = { source: side === "bmc" ? ("bmc" as const) : ("os" as const), bad: true };
-    return [get(ask.rooms()), get(ask.settings()), get(ask.reads()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", side === "bmc" ? 8 : 12))];
+    const what = { source: "os" as const, bad: true };
+    return [get(ask.rooms()), get(ask.settings()), get(ask.reads()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), ...(side === "log" ? [get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", 50))] : [])];
   },
   issues: () => [get(ask.issues({ state: "open", limit: sizes.issues, offset: 0 })), get(ask.rooms()), get(ask.teams())],
   cables: (_, _id, view) => (view ? [] : [get(ask.cables({ limit: sizes.cables, offset: 0 })), get(ask.drift({ kind: "cable" }))]),

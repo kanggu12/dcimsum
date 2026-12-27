@@ -149,7 +149,7 @@ func serviceInstall(args []string, stdout, stderr io.Writer) error {
 		if tried := config.DataOf(homeBehindSudo()); exists(filepath.Join(tried, "dcimsum.db")) {
 			fmt.Fprintf(stdout, "The data of the dcimsum serve you ran before is in %s. The service goes on with it after:\n\n"+
 				"    sudo systemctl stop dcimsum\n    %s\n    %s\n    sudo systemctl start dcimsum\n\n", tried,
-				shell.Line("sudo", "cp", "-a", tried+"/.", c.Data+"/"), shell.Line("sudo", "chown", "-R", service.User+":", c.Data))
+				shell.Tint(stdout, shell.Line("sudo", "cp", "-a", tried+"/.", c.Data+"/")), shell.Tint(stdout, shell.Line("sudo", "chown", "-R", service.User+":", c.Data)))
 		}
 		return nil
 	}
@@ -186,7 +186,7 @@ func newerAtHome(out io.Writer, command string) {
 	}
 	path := filepath.Join(home, ".local", "bin", "dcimsum")
 	if theirs := releaseOf(path); version.Newer(theirs, version.String()) {
-		fmt.Fprintf(out, "%s is newer, dcimsum %s. To run that one: %s\n", path, theirs, shell.Line("sudo", path, command, "install"))
+		fmt.Fprintf(out, "%s is newer, dcimsum %s. To run that one: %s\n", path, theirs, shell.Tint(out, shell.Line("sudo", path, command, "install")))
 	}
 }
 

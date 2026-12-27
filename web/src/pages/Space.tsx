@@ -10,7 +10,10 @@ import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Under } from "../components/Bits";
 import { Segmented, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
+import { MoreRow } from "../components/Pager";
 import { useT } from "../i18n";
+import { useRoom } from "../lib/fit";
+import { useWindow } from "../lib/match";
 import { within } from "../lib/beside";
 import type { Found, Wish } from "../lib/reserve";
 import { addressOf, askedOf, queryOf, reasonsShown, whyText, type Asked } from "../lib/space";
@@ -87,7 +90,7 @@ export default function Space({ me }: { me: S["Me"] }) {
               <ErrorNote error={q.error} retry={() => q.refetch()} />
             </div>
           ) : a ? (
-            <Answer a={a} picked={picked} operator={operator} onTake={setTaking} onSpread={() => set({ spread: true })} onMore={() => setLimit((n) => n + 2 * PAGE)} />
+            <Answer key={key} a={a} picked={picked} operator={operator} onTake={setTaking} onSpread={() => set({ spread: true })} onMore={() => setLimit((n) => n + 2 * PAGE)} />
           ) : (
             <Waiting />
           )}
@@ -103,7 +106,13 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
   const { racks, wish, spread } = a;
   // The racks that do not take them are a choice beside those that do: under them they were four screens down.
   const [no, setNo] = useState(false);
-  const uh = unitOf(racks);
+  // As many as the window has room for, and the others when they are asked for. Racks that take the devices together are all
+  // of the answer.
+  const { body, room } = useRoom();
+  const [all, setAll] = useState(false);
+  const shown = spread || all ? racks : racks.slice(0, room.whole);
+  // Two rows of them go into the window.
+  const uh = useWindow(({ h }) => Math.max(4, Math.min(unitOf(racks), Math.floor(((h - 330) / 2 - 96) / Math.max(20, ...racks.map((r) => r.height_u))))));
   const tall = Math.max(0, ...racks.map((r) => r.height_u)) * uh + 2;
   const refused = a.reasons.reduce((n, r) => n + r.racks, 0);
   if (!a.total && !refused && !racks.length)
@@ -169,8 +178,8 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
         // Lines between the racks and none at the edges: each cell draws its right and its lower one, and the
         // region cuts off those that lie on its edge.
         <div className="@container overflow-hidden">
-          <div className={`-mr-px -mb-px grid ${columns} [&>*]:border-r [&>*]:border-b [&>*]:border-line`}>
-            {racks.map((r, i) => (
+          <div ref={body} className={`-mr-px -mb-px grid ${columns} [&>*]:border-r [&>*]:border-b [&>*]:border-line`}>
+            {shown.map((r, i) => (
               <FoundRack key={r.rack_id} found={r} wish={wish} uh={uh} tall={tall} first={i === 0} spread={spread}>
                 {!spread && acts([r], i === 0)}
               </FoundRack>
@@ -178,11 +187,9 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
           </div>
         </div>
       )}
-      {!spread && !no && a.total > racks.length && (
-        <div className="border-t border-line px-4 py-3 sm:px-5">
-          <button className="btn" onClick={onMore}>
-            {t("space.more")}
-          </button>
+      {!spread && !no && a.total > shown.length && (
+        <div className="border-t border-line">
+          <MoreRow onClick={shown.length < racks.length ? () => setAll(true) : onMore}>{t("space.more")}</MoreRow>
         </div>
       )}
       {a.refused.length > 0 && (no || racks.length === 0) && <Refused a={a} n={refused} wish={wish} />}

@@ -32,6 +32,7 @@ import { looks, type Extra } from "./looks";
 import { Pairs, Section } from "./parts";
 import { Sign } from "../../components/Signs";
 import { useStand } from "../../components/Few";
+import { reveal } from "../../lib/parts";
 
 type Facts = S["DeviceFacts"];
 
@@ -320,7 +321,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
   const marks = rowAt(hash, fact.key, fact.identity);
   const deep = !!marks && rows.findIndex(({ r }) => marks(r)) >= ROWS;
   const marked = useRef<HTMLTableRowElement>(null);
-  useEffect(() => void marked.current?.scrollIntoView({ block: "center" }), [hash]);
+  useEffect(() => void reveal(marked.current), [hash]);
   const visible = all || deep ? rows : rows.slice(0, ROWS);
   const firstMarked = marks ? visible.find(({ r }) => marks(r))?.i : undefined;
   // The first press orders numbers from the highest and words from A; the next turns it round,

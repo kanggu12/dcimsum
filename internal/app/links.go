@@ -56,15 +56,16 @@ func WriteSetupLinks(w io.Writer, c *config.Config, port, code string, program .
 
 // writeSetupLinks is WriteSetupLinks for addresses that are known.
 func writeSetupLinks(w io.Writer, here string, elsewhere []string, code, file, command string) {
-	fmt.Fprintf(w, "\nSet up dcimsum by opening:\n\n    %s/setup?code=%s\n\n", here, code)
+	link := func(at string) string { return shell.Tint(w, at+"/setup?code="+code) }
+	fmt.Fprintf(w, "\nSet up dcimsum by opening:\n\n    %s\n\n", link(here))
 	if len(elsewhere) > 0 {
 		fmt.Fprint(w, "or, in a browser on another machine:\n\n")
 		for _, a := range elsewhere {
-			fmt.Fprintf(w, "    %s/setup?code=%s\n", a, code)
+			fmt.Fprintf(w, "    %s\n", link(a))
 		}
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintf(w, "The code is also in %s. Without a browser, this sets it up in a terminal:\n\n    %s\n\n", file, command)
+	fmt.Fprintf(w, "The code is also in %s. Without a browser, this sets it up in a terminal:\n\n    %s\n\n", file, shell.Tint(w, command))
 }
 
 // setupFlags are the "setup" that finds a server started with c, and the flags for what it does not

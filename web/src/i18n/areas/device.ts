@@ -108,6 +108,8 @@ export default {
     "collect.why.udp_through_jump_host": "SNMP uses UDP, which cannot go through an SSH jump host. A gateway in the network of the device can, or an SNMP address that the dcimsum server reaches directly.",
 
     "detail.compare": "Recorded and collected",
+    "detail.view.now": "Current state",
+    "detail.view.record": "Record",
     "detail.recorded": "Recorded",
     "detail.ssh.copy": "Copy the SSH command",
     "detail.ssh.copied": "Copied: `{command}`",
@@ -397,6 +399,8 @@ export default {
     "collect.why.udp_through_jump_host": "SNMP는 UDP를 사용하므로 SSH 경유 호스트를 거칠 수 없습니다. 장비의 네트워크에 게이트웨이를 두거나, dcimsum 서버에서 직접 접속할 수 있는 SNMP 주소를 입력하세요.",
 
     "detail.compare": "등록값과 수집값",
+    "detail.view.now": "현재 상태",
+    "detail.view.record": "등록 정보",
     "detail.recorded": "등록값",
     "detail.ssh.copy": "SSH 접속 명령 복사",
     "detail.ssh.copied": "복사했습니다: `{command}`",

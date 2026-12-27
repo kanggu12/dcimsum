@@ -8,9 +8,10 @@ import { useMatch } from "./match";
 export const LENGTHS = [25, 50, 100] as const;
 export type Length = "fit" | (typeof LENGTHS)[number];
 
-// The fewest rows of a page, and of tiles: in a window with room for fewer the page goes on below it.
+// The fewest rows of a page, of tiles, and of things that have several rows each: in a window with room for fewer the page goes on below it.
 const LEAST = 6;
 const LEAST_TILES = 2;
+const LEAST_GROUPS = 4;
 // On a phone a list is flicked through, and its window changes its height as it is: a page is as long whatever that is.
 const PHONE = 20;
 // The foot with the pages (ListFoot), where it is not there to be measured.
@@ -84,7 +85,7 @@ export function useRoom(beside = 1): { body: (el: HTMLElement | null) => void; r
     const end = document.querySelector<HTMLElement>(".shell > footer");
     const before = box.top + window.scrollY;
     const after = pane.getBoundingClientRect().bottom - box.bottom - (under ? foot.current : 0) + parseFloat(getComputedStyle(main).paddingBottom) + (end?.offsetHeight ?? 0);
-    const now = roomOf(window.innerHeight, before + after - gap, row.current.high, foot.current, side, tiles ? LEAST_TILES : LEAST);
+    const now = roomOf(window.innerHeight, before + after - gap, row.current.high, foot.current, side, tiles ? LEAST_TILES : lines.length > 1.5 * (Number(el.dataset.of) || lines.length) ? LEAST_GROUPS : LEAST);
     setRoom((was) => (was.whole === now.whole && was.footed === now.footed ? was : now));
   }, [beside]);
   const size = useRef<ResizeObserver | null>(null);

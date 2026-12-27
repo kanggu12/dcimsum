@@ -4,9 +4,9 @@
 import { useWindow } from "./match";
 
 // What stands over the drawing on the page and under it, in pixels: the header bar, the page's
-// head, the row of views, the names of the faces.
-const REST = 246;
-const [LEAST, MOST, FINGER] = [16, 26, 22];
+// head, the row of views, the parts of the page, the names of the faces, and room to the window's edge.
+const REST = 296;
+const [LEAST, MOST, FINGER] = [15, 26, 22];
 
 export const unitFor = (window: { w: number; h: number }, units: number): number =>
   window.w < 1024 ? FINGER : Math.max(LEAST, Math.min(MOST, Math.floor((window.h - REST) / Math.max(1, units))));

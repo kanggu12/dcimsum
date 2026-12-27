@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/shell"
 )
 
 // The chain of power above the PDUs, as the Power page shows and records it: the sources, the
@@ -154,7 +155,7 @@ func chainShow(args []string, stdout, stderr io.Writer) error {
 		return printJSON(stdout, v)
 	}
 	if len(v.Nodes) == 0 {
-		fmt.Fprintln(stdout, "No sources, panels or circuits are recorded. Add them with dcimsum power-chain add.")
+		fmt.Fprintln(stdout, "No sources, panels or circuits are recorded. Add them with "+shell.Tint(stdout, "dcimsum power-chain add")+".")
 		return nil
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -189,13 +190,13 @@ func chainShow(args []string, stdout, stderr io.Writer) error {
 	if v.OneSource > 0 {
 		// The page's word is power cable, and one device is said as one.
 		if v.OneSource == 1 {
-			fmt.Fprintln(stdout, "\n1 device has all its power cables through one part (dcimsum issues power.single_source).")
+			fmt.Fprintln(stdout, "\n1 device has all its power cables through one part ("+shell.Tint(stdout, "dcimsum issues power.single_source")+").")
 		} else {
-			fmt.Fprintf(stdout, "\n%d devices have all their power cables through one part (dcimsum issues power.single_source).\n", v.OneSource)
+			fmt.Fprintf(stdout, "\n%d devices have all their power cables through one part (%s).\n", v.OneSource, shell.Tint(stdout, "dcimsum issues power.single_source"))
 		}
 	}
 	if v.Unplugged > 0 {
-		fmt.Fprintf(stdout, "\n%d PDUs are on no circuit (dcimsum power-chain plug).\n", v.Unplugged)
+		fmt.Fprintf(stdout, "\n%d PDUs are on no circuit (%s).\n", v.Unplugged, shell.Tint(stdout, "dcimsum power-chain plug"))
 	}
 	if len(v.Racks) == 0 {
 		return nil

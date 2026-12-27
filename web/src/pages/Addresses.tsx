@@ -423,6 +423,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
             {p.site_name && <span>{p.site_name}</span>}
             <Use used={p.used} size={p.size} wide />
             {d.conflicts > 0 && <Clashes n={d.conflicts} />}
+            <Wiring prefix={p} />
           </>
         }
         actions={
@@ -451,7 +452,6 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )
         }
       />
-      <Wiring prefix={p} />
       {whole.data && (
         <AddressMap
           prefix={p}
@@ -553,25 +553,19 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
 }
 
 // Wiring is what a machine in the network is set up with: its gateway, resolvers and the range
-// the DHCP server hands out. Nothing when none is on record.
+// the DHCP server hands out, among the facts of the page. Nothing when none is on record.
 function Wiring({ prefix: p }: { prefix: S["Prefix"] }) {
   const { t } = useT();
-  const rows: [string, ReactNode][] = [];
+  const rows: [string, string][] = [];
   if (p.gateway) rows.push([t("ip.gateway"), p.gateway]);
   if (p.dns?.length) rows.push([t("ip.dns"), p.dns.join(", ")]);
   if (p.dhcp_start) rows.push([t("ip.dhcp"), `${p.dhcp_start} - ${p.dhcp_end}`]);
-  if (!rows.length) return null;
-  return (
-    // On a phone the names are a column and the values another; from sm up they run in one line.
-    <dl className="panel mb-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 px-4 py-4 sm:flex sm:flex-wrap sm:gap-x-10 sm:px-5">
-      {rows.map(([name, value]) => (
-        <div key={name} className="contents sm:flex sm:items-baseline sm:gap-3">
-          <dt className="whitespace-nowrap text-ink-3">{name}</dt>
-          <dd className="mono">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return rows.map(([name, value]) => (
+    <span key={name} className="flex items-baseline gap-2">
+      <span className="whitespace-nowrap text-ink-3">{name}</span>
+      <span className="mono text-ink">{value}</span>
+    </span>
+  ));
 }
 
 // AddressHead is the headings of a network's table of addresses, the same waiting and filled.

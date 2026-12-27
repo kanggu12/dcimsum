@@ -25,7 +25,7 @@ export function Uplinks({ rack }: { rack: number }) {
   };
   const { shown, more } = useFew(items, FEW);
   return (
-    <section className="panel mt-4 overflow-hidden" aria-label={t("rack.links")}>
+    <section className="panel overflow-hidden" aria-label={t("rack.links")}>
       <div className="pane-head">
         <h2>{t("rack.links")}</h2>
       </div>

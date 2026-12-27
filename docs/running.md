@@ -289,7 +289,7 @@ dcimsum serve --listen 127.0.0.1:8740 --public-url https://example.com/dcim --tr
 The proxy may pass the path on or take it away: dcimsum answers with it and without it. In nginx that is
 `location /dcim/ { proxy_pass http://127.0.0.1:8740; … }` with the other lines as above, and in Caddy, inside the site:
 
-```
+```caddyfile
 @dcim path /dcim /dcim/*
 reverse_proxy @dcim 127.0.0.1:8740
 ```

@@ -187,6 +187,7 @@
   --room-lo: oklch(0.91 0.02 234);
   --room-hi: oklch(0.43 0.085 237);
   --watt: oklch(0.68 0.085 86);
+  --tok-str: oklch(0.47 0.085 80);
   --watt-lo: oklch(0.93 0.03 88);
   --watt-hi: oklch(0.55 0.08 82);
   /* Weight is steel: a gray that is clearly of the drawing and not the gray of what is off. */
@@ -335,6 +336,7 @@
   --room-lo: oklch(0.31 0.02 235);
   --room-hi: oklch(0.73 0.095 233);
   --watt: oklch(0.9 0.07 90);
+  --tok-str: oklch(0.88 0.075 88);
   --watt-lo: oklch(0.35 0.02 88);
   --watt-hi: oklch(0.94 0.075 91);
   --steel: oklch(0.83 0.01 230);
@@ -437,6 +439,7 @@
   --load-hi: oklch(0.83 0.11 228);
   --room: oklch(0.69 0.15 256);
   --watt: oklch(0.9 0.07 90);
+  --tok-str: oklch(0.88 0.075 88);
   --watt-lo: oklch(0.35 0.02 88);
   --watt-hi: oklch(0.94 0.075 91);
   --steel: oklch(0.83 0.01 230);
@@ -981,6 +984,47 @@
     overflow-wrap: anywhere;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+  }
+  /* The parts of a command (lib/shell.ts): the program in the ice blue, what it is told in ink, its options in steel, and what
+     they are set to in the pale gold. What one puts something of one's own in place of is underlined. */
+  .code,
+  .code-block {
+    --tok-prog: var(--accent);
+    --tok-flag: color-mix(in oklab, var(--accent) 42%, var(--ink-2));
+    --tok-url: color-mix(in oklab, var(--accent) 70%, var(--ink));
+  }
+  .tok-prog,
+  .tok-key {
+    color: var(--tok-prog);
+  }
+  .tok-prog {
+    font-weight: 600;
+  }
+  .tok-sub {
+    font-weight: 500;
+  }
+  .tok-flag {
+    color: var(--tok-flag);
+  }
+  .tok-str,
+  .tok-num,
+  .tok-var {
+    color: var(--tok-str);
+  }
+  .tok-url {
+    color: var(--tok-url);
+  }
+  .tok-own {
+    color: var(--tok-str);
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  .tok-op,
+  .tok-note {
+    color: var(--ink-3);
+  }
+  .tok-note {
+    font-style: italic;
   }
   /* A command by itself has a box, as high as a field where it is one line, and the button that copies it
      at its end. */
@@ -2496,11 +2540,26 @@
   .jump-word:first-child {
     margin-left: -9px;
   }
+  /* The one that is looked at has a face of its own, which stands on the edge of the panes. */
+  .jump[data-alone] .jump-word:first-child {
+    margin-left: 0;
+  }
   .jump-word:hover {
     background: var(--hover);
     color: var(--ink);
   }
-  /* The one that is read, once the page has been gone down. */
+  /* What is out of sight while another part of the page is looked at, and what had nothing but that in it. A section that is
+     alone in its pane has no line over it. */
+  [data-aside],
+  [data-views]:not(:has(> :not([data-aside], :empty))),
+  .panel:has(> section[data-aside]):not(:has(> :not([data-aside]))) {
+    display: none !important;
+  }
+  .panel:has(> section[data-aside]) > section:not([data-aside]):not(.panel > :not([data-aside]) ~ section) {
+    border-top-width: 0;
+  }
+  /* The one that is read, once the page has been gone down, or that is there alone. */
+  .jump[data-alone] .jump-word[aria-current],
   .jump[data-stuck] .jump-word[aria-current] {
     background: var(--press);
     color: var(--ink);

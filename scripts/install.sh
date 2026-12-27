@@ -29,6 +29,9 @@ secure="--proto =https --proto-redir =https --tlsv1.2"
 [ -n "${DCIMSUM_BASE_URL:-}" ] && from="" || from=$secure
 
 say() { printf '%s\n' "$*"; }
+# tint gives a command its colour on a terminal, unless somebody asked for none.
+[ -t 1 ] && [ -z "${NO_COLOR-}" ] && [ "${TERM-dumb}" != dumb ] && tints=1 || tints=
+tint() { if [ -n "$tints" ]; then printf '\033[1;36m%s\033[0m' "$*"; else printf '%s' "$*"; fi; }
 fail() {
   printf 'dcimsum install: %s\n' "$*" >&2
   exit 1
@@ -50,7 +53,7 @@ unit() { [ -d /run/systemd/system ] && [ -e "/etc/systemd/system/$1.service" ]; 
 # there for the gateway alone, and a server beside it is not what an update of that is about.
 start_it() {
   if unit dcimsum-gateway && ! unit dcimsum; then return 0; fi
-  say "start it with: $1 serve"
+  say "start it with: $(tint "$1 serve")"
 }
 
 # keep_running says how dcimsum goes on when the terminal closes and starts with the machine: on
@@ -64,11 +67,11 @@ keep_running() {
   cmd=$(quote "$bin_dir/dcimsum")
   [ "$(id -u)" = 0 ] && [ -z "${SUDO_USER:-}" ] || cmd="sudo $cmd"
   if unit dcimsum; then
-    say "bring the service up to date with: $cmd service install"
+    say "bring the service up to date with: $(tint "$cmd service install")"
   elif ! unit dcimsum-gateway; then
-    say "keep it running with: $cmd service install"
+    say "keep it running with: $(tint "$cmd service install")"
   fi
-  if unit dcimsum-gateway; then say "bring the gateway up to date with: $cmd gateway install"; fi
+  if unit dcimsum-gateway; then say "bring the gateway up to date with: $(tint "$cmd gateway install")"; fi
 }
 
 # get downloads a file of the release into $tmp. A server that is busy for a moment is asked again, and
@@ -263,7 +266,7 @@ install_dcimsum() {
   [ -z "$dir" ] || wrote=$(add_to_path "$dir")
   if [ -n "$wrote" ]; then
     say "added $bin_dir to the PATH in$wrote, for terminals opened from now on"
-    say "in this terminal, first: $(path_now "$dir")"
+    say "in this terminal, first: $(tint "$(path_now "$dir")")"
     start_it dcimsum
   else
     # Quoted, so that a folder with a space in it can be pasted as it is printed.

@@ -31,6 +31,7 @@ import { Outlets } from "./Outlets";
 import { Seat } from "./Seat";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, noWay, useFixLink, Why } from "./parts";
 import { Differs } from "../../components/Differs";
+import { reveal } from "../../lib/parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
 const local = (a: string) => a.startsWith("127.") || a === "::1" || a.toLowerCase().startsWith("fe80:");
@@ -149,9 +150,11 @@ export function OverviewTab() {
 
   return (
     <>
-    <Now />
+    <div data-view={t("detail.view.now")}>
+      <Now />
+    </div>
     {/* What goes from side to side under the two columns is a third one in a wide window. */}
-    <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(340px,3fr)_minmax(0,4fr)]">
+    <div data-flow data-view={t("detail.view.record")} className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(340px,3fr)_minmax(0,4fr)]">
       <div className={`flex min-w-0 flex-col gap-4 ${columns ? "3xl:col-span-2" : ""}`}>
         {/* What a PDU is asked about first. */}
         {d.kind === "pdu" && <Outlets />}
@@ -226,7 +229,9 @@ export function OverviewTab() {
       {differences && !columns && two && <Differences items={drift} wide />}
       {!columns && (racked ? <About wide /> : <Collection wide />)}
     </div>
-    <PhotoPane album={album} className="mt-4" />
+    <div data-view={t("photos.title")}>
+      <PhotoPane album={album} />
+    </div>
     </>
   );
 }
@@ -473,7 +478,7 @@ function LifeRows() {
   // An issue of the warranty or of the model's support leads here.
   const { hash } = useLocation();
   useEffect(() => {
-    if (hash === "#life") document.getElementById("life")?.scrollIntoView({ block: "center" });
+    if (hash === "#life") reveal(document.getElementById("life"));
   }, [hash]);
   return (
     <>

@@ -1,21 +1,49 @@
 // Jump is the parts of a long page in one line at its top, which stays under the header as the page scrolls: what is further
 // down is seen from the first look, with a mark where something is wrong, and is a press away. Where the words do not fit in one
-// line, as on a phone, they are the choices of a field.
+// line, as on a phone, they are the choices of a field. On a page that would be many windows long the parts are looked at one at
+// a time, and all of them where that is asked for.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useT } from "../i18n";
 import { calm } from "../lib/motion";
-import { partAt, partsIn, samePart, type PagePart } from "../lib/parts";
+import { onReveal, partAt, partsIn, samePart, setAside, type PagePart } from "../lib/parts";
 import { useWidth } from "./Chart";
 import { Combo } from "./Fields";
 
 // How tall it is with the room under it: what goes along under the header stops below it (app.css, .jump).
 const HIGH = 40;
 
+// The part that was looked at last on each kind of page: the next machine of a rack is looked at for the same.
+const last = new Map<string, string>();
+const ALL = "\0";
+
 // least is how many parts it takes to be worth it; of is what they are looked for in. While blocks stand in for some of them, it
-// keeps its place.
-export function Jump({ of, least = 3 }: { of: RefObject<HTMLElement | null>; least?: number }) {
+// keeps its place. alone is a page whose parts are looked at one at a time, by its name.
+export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | null>; least?: number; alone?: string }) {
   const { t } = useT();
   const [parts, setParts] = useState<PagePart[]>([]);
+  const [wished, setWished] = useState(() => (alone && last.get(alone)) || "");
+  const whole = !alone || wished === ALL;
+  // One that this page has not is not looked for: its first is shown.
+  const one = whole ? undefined : (parts.find((p) => p.name === wished) ?? parts[0]);
+  const many = parts.length >= least;
+  // Before the browser paints, and again with every part that comes.
+  useLayoutEffect(() => {
+    setAside(parts, many ? one : undefined);
+    return () => setAside(parts, undefined);
+  }, [parts, one, many]);
+  const wish = (name: string) => {
+    if (alone) last.set(alone, name);
+    setWished(name);
+  };
+  // What an address points at is in a part that may be out of sight.
+  useEffect(() => {
+    if (!alone || !of.current) return;
+    const box = of.current;
+    return onReveal(box, (el) => {
+      const p = partsIn(box).find((x) => x.box.contains(el));
+      if (p) setWished((was) => (was === ALL ? was : p.name));
+    });
+  }, [alone, of]);
   const [waits, setWaits] = useState(true);
   const [at, setAt] = useState(0);
   const [stuck, setStuck] = useState(false);
@@ -36,13 +64,14 @@ export function Jump({ of, least = 3 }: { of: RefObject<HTMLElement | null>; lea
   useEffect(() => {
     if (!of.current) return;
     let due = 0;
-    const seen = new MutationObserver(() => {
-      if (waiting.current) return read();
+    const seen = new MutationObserver((what) => {
+      // A part that comes late is put aside before it is seen.
+      if (waiting.current || (alone && what.some((m) => [...m.addedNodes].some((n) => n instanceof Element && (n.matches("section, [data-view]") || n.querySelector("h2")))))) return read();
       due ||= window.setTimeout(() => ((due = 0), read()), 500);
     });
     seen.observe(of.current, { childList: true, subtree: true });
     return () => (seen.disconnect(), window.clearTimeout(due));
-  }, [of, read]);
+  }, [of, read, alone]);
   const line = () => (document.querySelector("header")?.getBoundingClientRect().bottom ?? 48) + HIGH + 24;
   useEffect(() => {
     let due = 0;
@@ -61,6 +90,13 @@ export function Jump({ of, least = 3 }: { of: RefObject<HTMLElement | null>; lea
   }, [parts, box]);
   useLayoutEffect(() => setWide(words.current?.scrollWidth ?? 0), [parts]);
   const go = (i: number) => {
+    if (alone) {
+      wish(i < 0 ? ALL : (parts[i]?.name ?? ""));
+      // From the top of it, where the page was gone down.
+      const box = of.current;
+      if (box) window.scrollTo({ top: Math.min(window.scrollY, Math.max(0, box.getBoundingClientRect().top + window.scrollY - line() + 24)) });
+      return;
+    }
     const p = parts[i];
     if (!p) return;
     window.scrollTo({ top: Math.max(0, p.el.getBoundingClientRect().top + window.scrollY - line() + 4), behavior: calm() ? "auto" : "smooth" });
@@ -75,21 +111,27 @@ export function Jump({ of, least = 3 }: { of: RefObject<HTMLElement | null>; lea
     </>
   );
   const fits = width === 0 || wide <= width;
+  const now = alone ? (whole ? -1 : Math.max(0, parts.indexOf(one!))) : at;
   return (
-    <nav ref={box} aria-label={t("page.parts")} className="jump" data-stuck={stuck || undefined} hidden={!waits && parts.length < least}>
+    <nav ref={box} aria-label={t("page.parts")} className="jump" data-stuck={stuck || undefined} hidden={!waits && !many} data-alone={alone ? "" : undefined}>
       <div ref={words} className={`flex w-max items-center gap-1 ${fits ? "" : "invisible absolute"}`} aria-hidden={!fits || undefined}>
         {parts.map((p, i) => (
-          <button key={i} type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={i === at || undefined} onClick={() => go(i)}>
+          <button key={i} type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={i === now || undefined} onClick={() => go(i)}>
             {said(p)}
           </button>
         ))}
+        {alone && many && (
+          <button type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={whole || undefined} onClick={() => go(-1)}>
+            {t("page.parts.all")}
+          </button>
+        )}
       </div>
       {!fits && (
         <Combo<number>
           label={t("page.parts")}
-          value={at}
+          value={now}
           onChange={go}
-          options={parts.map((p, i) => ({ value: i, label: <span className="flex items-center gap-2">{said(p)}</span>, text: p.name }))}
+          options={[...parts.map((p, i) => ({ value: i, label: <span className="flex items-center gap-2">{said(p)}</span>, text: p.name })), ...(alone ? [{ value: -1, label: <span>{t("page.parts.all")}</span>, text: t("page.parts.all") }] : [])]}
         />
       )}
     </nav>

@@ -4,7 +4,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
-import { EventLog } from "../../components/EventLog";
 import { Figure, Parts } from "../../components/Mini";
 import { StateKey } from "../../components/Strip";
 import { useT } from "../../i18n";
@@ -26,9 +25,8 @@ const NEAREST = 10;
 
 const marginShade = (v: number): Shade => (v < THERE ? { key: "there", css: "var(--bad-dot)" } : v < CLOSE ? { key: "close", css: "var(--warn-dot)" } : shadeOf("air", Math.max(0.25, 1 - v / 70)));
 
-export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
+export function Bmcs({ rows }: { rows: Row[] }) {
   const { t, locale } = useT();
-  const [older, setOlder] = useState(false);
   const heat = useHeat();
   const warmth: Warmth = { low: 15, warm: heat.warm, hot: heat.hot };
   const up = rows.filter((r) => r.answers);
@@ -106,19 +104,17 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
         </ul>
         <Silent items={silent} tab="/history" title={t("monitor.silent.bmc", { n: numberText(locale, silent.length) })} />
       </section>
-      <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] 3xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,5fr)]">
-        <section ref={beside} className={`panel flex min-w-0 flex-col ${older ? "lg:sticky lg:self-start" : ""}`}>
+      <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section ref={beside} className="panel flex min-w-0 flex-col">
           <div className="pane-head">
             <h2 className="mr-auto">{t("monitor.bmc.nearest")}</h2>
           </div>
-          {/* As high as the log beside it, its rows shared out over that, until older entries are asked for. */}
           <ol className="flex grow flex-col border-t border-line-soft px-4 pt-3 pb-4 sm:px-5">
             {nearest.map((r) => (
               <Gauge key={r.id} row={r} degrees={degrees} />
             ))}
           </ol>
         </section>
-        <EventLog source="bmc" title={t("monitor.bmc.log")} room={room} page={8} onOlder={() => setOlder(true)} />
         <Firmware rows={rows} />
       </div>
     </>
@@ -237,7 +233,7 @@ function Firmware({ rows }: { rows: Row[] }) {
     );
   };
   return (
-    <section className="panel @container min-w-0 lg:max-3xl:col-span-2">
+    <section className="panel @container min-w-0">
       <div className="pane-head">
         <h2 className="mr-auto">{t("monitor.bmc.firmware")}</h2>
         <StateKey items={[{ css: ages[0]!, label: t("monitor.bmc.newest") }, { css: ages[3]!, label: t("monitor.bmc.older") }]} />

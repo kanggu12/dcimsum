@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/shell"
 )
 
 // alertsUsage and quietUsage are the usage of commands that have commands of their own.
@@ -64,7 +66,7 @@ func subcommand(name, usage string, args []string, stdout io.Writer) (string, []
 	}
 	switch args[0] {
 	case "-h", "-help", "--help", "help":
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, shell.Help(stdout, usage))
 		return "", nil, flag.ErrHelp
 	}
 	return args[0], args[1:], nil
@@ -488,7 +490,7 @@ func quietCalendar(args []string, stdout, stderr io.Writer) error {
 	case *off:
 		fmt.Fprintln(stdout, "Your calendar address has stopped working.")
 	case !had:
-		fmt.Fprintln(stdout, "You have no calendar address. This makes one: dcimsum quiet calendar --new")
+		fmt.Fprintln(stdout, "You have no calendar address. This makes one: "+shell.Tint(stdout, "dcimsum quiet calendar --new"))
 	case v.UsedAt == nil:
 		fmt.Fprintf(stdout, "You have a calendar address since %s; no program has read it yet.\n", when(*v.CreatedAt))
 	default:

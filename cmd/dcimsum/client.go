@@ -27,6 +27,8 @@ import (
 	"time"
 
 	"golang.org/x/term"
+
+	"github.com/kanggu12/dcimsum/internal/shell"
 )
 
 // clientConfig is where the command line keeps the server and its token, in the user's
@@ -930,7 +932,7 @@ func printImport(w io.Writer, r *importResult, dry bool) error {
 		fmt.Fprintf(w, "Room %s made larger for its new racks: %s x %s m, it was %s x %s m\n", visible(g.Room), metres(g.Width), metres(g.Depth), metres(g.WasWidth), metres(g.WasDepth))
 	}
 	for _, name := range r.NoToken {
-		fmt.Fprintf(w, "Give the secret store %s its token: dcimsum stores set %s --secret-file FILE\n", visible(name), visible(name))
+		fmt.Fprintf(w, "Give the secret store %s its token: %s\n", visible(name), shell.Tint(w, "dcimsum stores set "+visible(name)+" --secret-file FILE"))
 	}
 	for _, p := range r.Problems {
 		field := ""
