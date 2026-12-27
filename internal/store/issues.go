@@ -37,7 +37,10 @@ func recheck(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 // many that are looked at later, only what is wrong with it.
 func recheckFaults(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if later := gatheredOf(ctx); later != nil && rearrangingOf(ctx) == nil {
-		later[deviceID] = later[deviceID]
+		// One that is to be looked at whole stays so.
+		if _, there := later[deviceID]; !there {
+			later[deviceID] = false
+		}
 		return nil
 	}
 	return recheck(ctx, tx, deviceID)
