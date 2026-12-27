@@ -5,12 +5,15 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [Unreleased]
+## [0.14.2] - 2026-12-28
+
+Three small repairs of the lists on a phone.
 
 ### Fixed
 
-- On a phone what is said beside the name of a credential no longer lies over its type, the button of a reservation is
-  whole, and the words in the search of the devices and of the spare parts are not cut.
+- In the list of credentials a mark such as "No password stored" lay over the type of the credential.
+- The button that turns a reservation into devices was cut at the right.
+- The words in the search of the devices and of the spare parts were cut.
 
 ## [0.14.1] - 2026-12-28
 
