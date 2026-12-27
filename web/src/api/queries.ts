@@ -132,8 +132,9 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<unknown> {
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
   device: ["teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space"],
-  // A label says the names and places of what it is stuck on.
-  rack: ["teams", "team", "racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks", "rack-reservations", "space"],
+  // A label says the names and places of what it is stuck on. An issue of the rack itself that somebody acknowledged is a
+  // change of the rack.
+  rack: ["teams", "team", "racks", "rack", "rooms", "devices", "cables", "overview", "issues", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks", "rack-reservations", "space"],
   // Units that are reserved: they count toward what is left of their rack, and one past its day is an issue.
   rack_reservation: ["rack-reservations", "racks", "rack", "space", "issues", "overview", "work-order"],
   // The spare parts are listed under the rooms that keep them, and the panels and the racks' budgets

@@ -66,8 +66,8 @@ export function Dashboard({ me }: { me: S["Me"] }) {
   const ready = !!o.data && settled(rooms) && settled(racks);
   // It fades in where its skeleton stood, when it had to wait.
   const arrive = useArrive(ready);
-  // The day of power was on the one page there was: a link to it is of the breakdown.
-  const view = params.get("view") === "detail" || hash === "#trend" ? "detail" : "now";
+  // The power of any time was on the one page there was: a link to it is of the breakdown.
+  const view = params.get("view") === "detail" || hash === "#trend" || ["h", "from", "room"].some((k) => params.has(k)) ? "detail" : "now";
   const look = (v: "now" | "detail") =>
     setParams((p) => {
       const n = new URLSearchParams(p);

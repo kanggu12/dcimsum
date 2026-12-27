@@ -183,7 +183,8 @@ export default async function (t) {
   });
 
   await t.step("front page", async () => {
-    const { page } = await t.open("admin", "/");
+    // A link of before it had two views, with a time in it.
+    const { page } = await t.open("admin", "/?h=24");
     const pane = page.locator("#trend");
     const strip = pane.locator("svg[data-drawing]").nth(1);
     await strip.waitFor();
@@ -210,23 +211,6 @@ export default async function (t) {
     await page.locator("#trend li a", { hasText: "A05" }).click();
     await page.waitForURL(/\/racks\/\d+$/);
     await t.check("overview: the name of a row leads to the rack", await here(), page.url());
-    errors.push(...page.errors);
-  });
-
-  await t.step("new issues", async () => {
-    const { page } = await t.open("admin", "/?h=168");
-    const bars = page.locator("#trend svg[data-drawing]").last();
-    await bars.waitFor();
-    await bars.scrollIntoViewIfNeeded();
-    const box = await bars.boundingBox();
-    const g = await api.get("/issues/graph?hours=168");
-    const i = g.critical.findIndex((v, k) => v + g.warning[k] > 0);
-    await page.mouse.click(box.x + ((box.width - 56) * (i + 0.5)) / g.count, box.y + box.height - 30);
-    await page.waitForURL(/\/issues\?/);
-    const want = g.critical[i] + g.warning[i];
-    const rows = page.locator("main tbody tr");
-    const there = await waitFor(async () => (await rows.count()) >= want && new URL(page.url()).searchParams.has("from"), 5000);
-    await t.check("overview: a column of new issues leads to the list of that time", there, `${await rows.count()} rows for ${want} that began`);
     errors.push(...page.errors);
   });
 

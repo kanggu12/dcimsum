@@ -398,9 +398,9 @@ export function DeviceForm({
         setStartCircuit(null);
         setForce(false);
         // The next name is a guess: with all of it selected it is kept by going on and replaced
-        // by typing. Once the field has it, that is.
+        // by typing. Once the field has it, that is, and not from whoever has gone on to another field by then.
         nameField.current?.focus();
-        requestAnimationFrame(() => nameField.current?.select());
+        requestAnimationFrame(() => document.activeElement === nameField.current && nameField.current?.select());
         return true;
       }
       ended.current = true;

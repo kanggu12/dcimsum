@@ -294,15 +294,15 @@ export default async function (t) {
   await t.step("the last finding of the last page", async () => {
     // One more check with a finding than a page holds.
     const open = (await api.get("/rack-checks?state=done&unsettled=true&limit=1")).total;
-    for (let i = open; i < 41; i++) {
+    for (let i = open; i < 51; i++) {
       const c = await check(p.rack.id);
       await api.put(`/rack-checks/${c.id}/marks/${there[1].id}`, { verdict: "different", serial: "", note: `n${i}` });
       await api.post(`/rack-checks/${c.id}/end`, { rest: "leave" });
     }
-    const { page } = await t.open("admin", "/drift/checks?offset=40");
+    const { page } = await t.open("admin", "/drift/checks?offset=50");
     await page.getByRole("button", { name: "Leave as is" }).first().click();
     const rows = page.locator("main tbody tr[data-finding]");
-    await t.check("findings: the last one of the last page settled, the page before is shown", await waitFor(async () => (await rows.count()) >= 40 && !/offset/.test(page.url()), 6000), `${await rows.count()} rows at ${page.url()}`);
+    await t.check("findings: the last one of the last page settled, the page before is shown", await waitFor(async () => (await rows.count()) >= 50 && !/offset/.test(page.url()), 6000), `${await rows.count()} rows at ${page.url()}`);
   });
 
   await t.step("a finding the other settled", async () => {

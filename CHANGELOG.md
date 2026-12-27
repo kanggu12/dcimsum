@@ -28,7 +28,8 @@ time. The overview is now a dashboard as high as the window, and has a display m
 
 - **The overview is the dashboard.** How everything is doing now goes into one window, also on a laptop: the figures,
   the racks, the open issues, the last day of power and air, and what else needs a look. What it is made of, by status,
-  type, rack and kind of issue, is under **Breakdown**.
+  type, rack and kind of issue, and the power and air over any time, are under **Breakdown**. How many issues began in
+  each hour is on the Issues page.
 - The page of a device or a rack shows one of its parts at a time, and the next machine of the rack shows the same one.
   **Show all** has them under each other, as before.
 - The jobs, the audit log and the history of alerts are read a page at a time, and no longer grow downward.
@@ -37,6 +38,11 @@ time. The overview is now a dashboard as high as the window, and has a display m
   plan, keeps clear of the window's edges.
 - In the list of devices the usual values are quiet, so that the others stand out, and the type is a sign before the
   name.
+
+### Fixed
+
+- An issue of a rack that somebody acknowledged went from the issues that others had open only when they loaded the page
+  again.
 
 ## [0.13.0] - 2026-12-27
 

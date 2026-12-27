@@ -9,7 +9,7 @@ export const LENGTHS = [25, 50, 100] as const;
 export type Length = "fit" | (typeof LENGTHS)[number];
 
 // The fewest rows of a page, of tiles, and of things that have several rows each: in a window with room for fewer the page goes on below it.
-const LEAST = 6;
+const LEAST = 5;
 const LEAST_TILES = 2;
 const LEAST_GROUPS = 4;
 // On a phone a list is flicked through, and its window changes its height as it is: a page is as long whatever that is.

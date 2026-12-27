@@ -104,7 +104,7 @@ export default async function flow(t) {
     await page.getByRole("button", { name: /^Rows per page/ }).click();
     await page.getByRole("option", { name: "Fit to window" }).click();
     await waitFor(async () => (await page.locator("main tbody tr").count()) < 30, 5000);
-    await t.check("length: until it goes by the window again", (await look(page)).over <= 2, JSON.stringify(await look(page)));
+    await t.check("length: until it goes by the window again", await waitFor(async () => (await look(page)).over <= 2, 3000), JSON.stringify(await look(page)));
     await page.context().close();
   });
 

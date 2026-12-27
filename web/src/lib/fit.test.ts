@@ -10,7 +10,7 @@ describe("how many rows a page has", () => {
     expect(roomOf(100 + 38 * 9, 100, 38, 38)).toEqual({ whole: 9, footed: 8 });
   });
   it("has a few rows in the lowest window", () => {
-    expect(roomOf(300, 330, 38, 45)).toEqual({ whole: 6, footed: 6 });
+    expect(roomOf(300, 330, 38, 45)).toEqual({ whole: 5, footed: 5 });
   });
   it("counts tiles by their rows", () => {
     expect(roomOf(900, 200, 180, 45, 5, 2)).toEqual({ whole: 15, footed: 15 });

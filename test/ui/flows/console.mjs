@@ -511,7 +511,8 @@ export default async function (t) {
     await page.getByRole("option", { name: "Nobody" }).click();
     await page.getByRole("button", { name: "Save" }).click();
     await t.check("who: turned off, the button goes from pages that are open", await waitFor(async () => (await menu(o.page).count()) === 0, 10000));
-    await page.goto(t.base + "/audit?q=console");
+    await page.evaluate(() => localStorage.setItem("dcimsum.rows", "100"));
+    await page.goto(t.base + "/audit");
     await t.check("who: the audit log says it in words", await waitFor(async () => /Opened a console/.test(await page.locator("main").innerText()) && /Took over a console/.test(await page.locator("main").innerText()), 10000));
   });
 
