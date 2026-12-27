@@ -284,7 +284,7 @@ supplies and fans that failed, the logs of the BMCs, and which firmware the mach
 out of an update is seen.
 
 <p>
-  <img alt="The BMCs of 605 machines: 692 kW, 14 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the log of the BMCs over seven days." src="assets/screen-monitor-bmc-dark.webp" width="100%">
+  <img alt="The BMCs of 605 machines: 677 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the log of the BMCs over seven days." src="assets/screen-monitor-bmc-dark.webp" width="100%">
 </p>
 
 <p>
@@ -338,7 +338,7 @@ add circuit PANEL/A1-01 --count 12`, and a large chain opens with its panels fol
 its rating in it.
 
 <p>
-  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 45 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 54 percent for either UPS, and how many devices it feeds. A tab beside it has the 53 racks with what each draws of its budget." src="assets/screen-power-dark.webp" width="100%">
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 46 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 53 percent for either UPS, and how many devices it feeds. A tab beside it has the 53 racks with what each draws of its budget." src="assets/screen-power-dark.webp" width="100%">
 </p>
 
 UPSes and cooling units are devices, read over SNMP: UPSes by UPS-MIB and the lists of APC, Eaton, Vertiv and
@@ -369,7 +369,7 @@ issues and the page of a device have the ticket of each with a link and its stat
 the overview has its number, and the list of devices a mark that leads to it.
 
 <p>
-  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 37 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
+  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 39 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
 </p>
 
 ### Power control

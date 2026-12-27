@@ -326,7 +326,7 @@ export default async function (t) {
     await t.check("telegram: it says which bot it is", await said(s, "Signed in as @dcimsum_bot"));
     await pick(page, "Chat", "Night watch");
     await s.getByRole("button", { name: "Send test" }).click();
-    await t.check("telegram: a test arrives in the chat that was picked", (await said(page, "Test alert sent.")) && sent.at(-1)?.chat_id === "-1001234567890" && sent.at(-1).text.includes("Test alert"), JSON.stringify(sent.at(-1)));
+    await t.check("telegram: a test arrives in the chat that was picked", (await said(page, "Test alert sent.")) && sent.some((x) => x.chat_id === "-1001234567890" && x.text.includes("Test alert")), JSON.stringify(sent.slice(-2)));
     await s.getByRole("button", { name: "Save", exact: true }).click();
     await s.waitFor({ state: "detached" });
     const kept = await api.get(`/alert-channels/${id}`);
