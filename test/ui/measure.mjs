@@ -615,7 +615,8 @@ export function measure() {
     if (!p) continue;
     const pr = p.getBoundingClientRect();
     const by = Math.max(pr.left - r.left, r.right - pr.right, pr.top - r.top, r.bottom - pr.bottom);
-    if (by > 0.75) add("spill", path(e), `sticks ${by.toFixed(1)} px out of ${short(p)}`, r.left, r.top);
+    // A diamond is a square on its corner: what is measured of it is its box, which reaches 1.5 px past.
+    if (by > (e.classList.contains("dot") ? 1.6 : 0.75)) add("spill", path(e), `sticks ${by.toFixed(1)} px out of ${short(p)}`, r.left, r.top);
   }
   for (const l of lines) {
     if (dimmed(l.host) || control(l.host)) continue;

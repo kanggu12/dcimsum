@@ -124,7 +124,7 @@ function Tile({ of, title, body, children }: { of: Subject; title: string; body:
       <div className="flex items-start justify-between gap-4">
         <h2 className="pt-0.5">{title}</h2>
         {/* What goes where, drawn: its foot hangs into the lines of the words, which stay clear of it. */}
-        <span className="-mb-2 flex-none text-ink-2">
+        <span className="mt-1 -mb-3 flex-none text-ink-2">
           <Art of={of} size={40} />
         </span>
       </div>

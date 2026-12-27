@@ -225,7 +225,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
                 {/* The first time only: another filter keeps the last entries, dimmed, meanwhile. */}
                 {!log.data && <SkeletonRows rows={12} cols={[{ w: 56 }, "hidden sm:table-cell", "", "hidden sm:table-cell"]} />}
                 {days.map((d) => (
-                  <Fragment key={d.day}>
+                  <Fragment key={`${d.day} ${d.items[0]!.id}`}>
                     <DayRow day={d.day} cols={4} />
                     {d.items.map((e) => (
                   <tr key={e.id} className="cursor-default" onClick={() => setOpen(e)} tabIndex={0} onKeyDown={(k) => k.key === "Enter" && setOpen(e)}>

@@ -78,7 +78,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
               <tbody className={`${arrive} ${log.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!log.data && <SkeletonRows rows={8} cols={["hidden sm:table-cell", "", "hidden md:table-cell", "", "num hidden lg:table-cell"]} />}
                 {days.map((d) => (
-                  <Fragment key={d.day}>
+                  <Fragment key={`${d.day} ${d.items[0]!.id}`}>
                     <DayRow day={d.day} cols={5} />
                     {d.items.map((s) => (
                   <tr key={s.id} className="cursor-default" onClick={() => setOpen(s)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(s)}>

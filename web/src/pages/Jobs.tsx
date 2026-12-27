@@ -161,7 +161,7 @@ function JobList({ me }: { me: S["Me"] }) {
                       press on the link is the link's alone: the row went there too, and Back
                       then had two entries to go through. */}
                   {days.map((d) => (
-                    <Fragment key={d.day}>
+                    <Fragment key={`${d.day} ${d.items[0]!.id}`}>
                       <DayRow day={d.day} cols={12} />
                       {d.items.map((j) => (
                     <tr key={j.id} data-row={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>

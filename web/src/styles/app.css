@@ -2765,32 +2765,32 @@
     border-bottom-style: dashed;
   }
   /* The steps of a work order: stops on one line, that is broken off over the first and under the last. */
-  .table td.rail {
+  .table td.steps {
     position: relative;
     padding-block: 8px;
     border-bottom-color: transparent;
   }
-  .rail::before,
-  .rail::after {
+  .steps::before,
+  .steps::after {
     content: "";
     position: absolute;
     left: calc(var(--edge, 10px) + 11px);
     width: 1px;
     background: var(--line-2);
   }
-  .rail::before {
+  .steps::before {
     top: 0;
     height: 8px;
   }
-  .rail::after {
+  .steps::after {
     top: 30px;
     bottom: -1px;
   }
-  tr:first-child > .rail::before,
-  tr:last-child > .rail::after {
+  tr:first-child > .steps::before,
+  tr:last-child > .steps::after {
     display: none;
   }
-  .rail-stop {
+  .step-stop {
     display: grid;
     place-items: center;
     width: 22px;
@@ -2802,11 +2802,11 @@
     font-size: 12px;
     line-height: 1;
   }
-  .rail-next {
+  .step-next {
     border-color: var(--ink);
     color: var(--ink);
   }
-  .rail-done {
+  .step-done {
     border-color: var(--ok-dot);
     color: var(--ok);
   }

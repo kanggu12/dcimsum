@@ -399,7 +399,7 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
               {found.data && list.length === 0 && <p className="mt-3 text-ink-3">{q ? t("rack.mount.none_match") : t("rack.mount.none")}</p>}
               {/* The boxes and the heights stand under the ends of the fields, and the tone of the row under
                   the pointer reaches past them. */}
-              <ul className="-mx-2 mt-2 max-h-[280px] overflow-y-auto px-2">
+              <ul className="-mx-2 mt-3 max-h-[280px] overflow-y-auto px-2">
                 {list.map((d) => (
                   <li key={d.id} className="border-b border-line-soft">
                     <label className="relative isolate flex h-9 cursor-pointer items-center gap-2.5 before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:content-[''] hover:before:bg-[var(--hover)]">

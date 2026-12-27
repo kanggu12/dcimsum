@@ -292,8 +292,8 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
               <tr key={s.id}>
                 {/* The number, the step and its buttons all start at the top: a step may take
                     several lines, and its number stands beside its first. */}
-                <td className="rail w-[58px] align-top">
-                  <span className={`rail-stop ${s.done_at ? "rail-done" : s.id === next ? "rail-next" : ""}`}>
+                <td className="steps w-[58px] align-top">
+                  <span className={`step-stop ${s.done_at ? "step-done" : s.id === next ? "step-next" : ""}`}>
                     {s.done_at ? <Check size={12} strokeWidth={2.5} aria-label={String(s.seq)} /> : s.seq}
                   </span>
                 </td>
@@ -358,8 +358,9 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
   return (
     <div className={`min-w-0 ${s.done_at ? "text-ink-2" : ""}`}>
       <div className={`flex flex-wrap items-baseline gap-x-2 ${large ? "text-md" : ""}`}>
-        <span className="flex items-center gap-2 text-ink-3">
-          <Sign of="step" kind={s.kind} />
+        {/* On the line of the words after it: the sign stands by itself in the middle of that. */}
+        <span className="flex items-baseline gap-2 text-ink-3">
+          <Sign of="step" kind={s.kind} className="self-center" />
           {t(`work.step.short.${s.kind}`)}
         </span>
         {s.kind === "note" ? (
