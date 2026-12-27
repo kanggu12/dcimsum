@@ -25,10 +25,15 @@ func TestKeptIsTheSameUntilAWrite(t *testing.T) {
 	hold := make(chan struct{})
 	slow := func(context.Context) (int32, error) {
 		n := calls.Add(1)
-		if n == 1 {
-			<-hold
-		}
+		<-hold
 		return n, nil
+	}
+	started := func(n int32) {
+		for end := time.Now().Add(5 * time.Second); calls.Load() < n; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("worked out %d times, and not a time %d", calls.Load(), n)
+			}
+		}
 	}
 	var wg sync.WaitGroup
 	for range 20 {
@@ -38,27 +43,43 @@ func TestKeptIsTheSameUntilAWrite(t *testing.T) {
 			}
 		})
 	}
-	for calls.Load() == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	time.Sleep(20 * time.Millisecond)
-	if err := st.Write(ctx, func(tx *sql.Tx) error { return st.SetMeta(ctx, tx, "of a test", "1") }); err != nil {
-		t.Fatal(err)
-	}
-	// Those from before still wait.
-	if v, err := k.same(ctx, st, "all", time.Minute, slow); v != 2 || err != nil {
-		t.Errorf("after the write: %d, %v", v, err)
-	}
+	started(1)
 	close(hold)
 	wg.Wait()
-	if v, err := k.same(ctx, st, "all", time.Minute, slow); v != 2 || err != nil || calls.Load() != 2 {
-		t.Errorf("asked again: %d, %v, worked out %d times", v, err, calls.Load())
+	written := func() {
+		t.Helper()
+		if err := st.Write(ctx, func(tx *sql.Tx) error { return st.SetMeta(ctx, tx, "of a test", "1") }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One is being worked out as something is written.
+	written()
+	hold = make(chan struct{})
+	old := hold
+	wg.Go(func() {
+		if v, err := k.same(ctx, st, "all", time.Minute, slow); v != 2 || err != nil {
+			t.Errorf("who asked before the write got %d, %v", v, err)
+		}
+	})
+	started(2)
+	written()
+	at := func(context.Context) (int32, error) { return calls.Add(1), nil }
+	// It does not wait for that one.
+	soon, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if v, err := k.same(soon, st, "all", time.Minute, at); v != 3 || err != nil {
+		t.Errorf("after the write: %d, %v", v, err)
+	}
+	close(old)
+	wg.Wait()
+	if v, err := k.same(ctx, st, "all", time.Minute, at); v != 3 || err != nil {
+		t.Errorf("asked again: %d, %v", v, err)
 	}
 	// A write that came to nothing changed nothing.
 	if err := st.Write(ctx, func(*sql.Tx) error { return context.Canceled }); err == nil {
 		t.Fatal("it was written")
 	}
-	if v, _ := k.same(ctx, st, "all", time.Minute, slow); v != 2 {
+	if v, _ := k.same(ctx, st, "all", time.Minute, at); v != 3 {
 		t.Errorf("after a write that failed: %d", v)
 	}
 }

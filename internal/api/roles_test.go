@@ -122,6 +122,7 @@ var rolesNeeded = map[string]string{
 	"POST /devices/batch":                        operator,
 	"POST /devices/bulk":                         operator,
 	"POST /devices/delete":                       operator,
+	"POST /devices/credentials":                  admin,
 	"GET /devices/export":                        viewer,
 	"POST /devices/move":                         operator,
 	"POST /devices/reach/confirm":                admin,
