@@ -24,6 +24,7 @@ import { kgText } from "../lib/weight";
 import { RackTabs } from "./rack/RackTabs";
 import { DayPicks, EndReservations, FillReservation, ReservationSheet, useExtend, useKeptSheets, useToday } from "./rack/Reservation";
 import { noneFor } from "../lib/where";
+import { ModelMini } from "../components/ModelFace";
 
 const shows = ["mine", "over"] as const;
 
@@ -209,7 +210,16 @@ export default function Reserved({ me }: { me: S["Me"] }) {
                       {/* Units of it that somebody put a device into all the same. */}
                       {r.open_u < (r.height_u ?? 1) && <span className="block text-xs text-warn">{t("reserved.taken", { n: (r.height_u ?? 1) - r.open_u })}</span>}
                     </td>
-                    <td className="hidden text-ink-2 lg:table-cell">{r.devices ? (r.model ? t("reserved.devices", { n: r.devices, model: r.model }) : r.devices) : none}</td>
+                    <td className="hidden text-ink-2 lg:table-cell">
+                      {r.devices ? (
+                        <span className="flex items-center gap-2.5">
+                          <ModelMini kind={r.kind} u={r.device_u} />
+                          {r.model ? t("reserved.devices", { n: r.devices, model: r.model }) : r.devices}
+                        </span>
+                      ) : (
+                        none
+                      )}
+                    </td>
                     <td className="num hidden xl:table-cell">{r.power_w ? `${kwText(locale, r.power_w)} kW` : none}</td>
                     <td className="num hidden xl:table-cell">{r.weight_kg ? `${kgText(locale, r.weight_kg)} kg` : none}</td>
                     <td className="max-md:py-2">

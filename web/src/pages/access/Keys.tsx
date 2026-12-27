@@ -15,6 +15,7 @@ import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "./Credentials";
 import { wayOf } from "../../lib/gateway";
 import { inOrder } from "../../lib/text";
+import { shadesOf } from "../../lib/fingerprint";
 
 type Key = S["HostKey"] | S["TLSPin"];
 type Kind = "host_key" | "tls_pin";
@@ -239,10 +240,29 @@ function FingerprintPair({ trusted, offered, when, className = "" }: { trusted: 
   return (
     <div className={`grid items-baseline gap-x-3 gap-y-1 sm:grid-cols-[116px_minmax(0,400px)] ${className}`}>
       <span className="text-xs text-ink-3">{t("access.fp.trusted")}</span>
-      <Halves value={trusted} />
+      <span className="flex items-center gap-3">
+        <Weave value={trusted} />
+        <Halves value={trusted} />
+      </span>
       <span className="text-xs text-ink-3">{t("access.fp.offered", { when })}</span>
-      <Halves value={offered} className="text-warn" />
+      <span className="flex items-center gap-3">
+        <Weave value={offered} ink="var(--warn-dot)" />
+        <Halves value={offered} className="text-warn" />
+      </span>
     </div>
+  );
+}
+
+// Weave is a fingerprint as a small cloth of 8 by 4: that a key is another one is seen before its letters are read.
+function Weave({ value, ink = "var(--ink-2)" }: { value: string; ink?: string }) {
+  const shades = shadesOf(value);
+  if (!shades.length) return null;
+  return (
+    <svg data-drawing aria-hidden="true" width="39" height="19" viewBox="0 0 39 19" className="flex-none max-sm:hidden">
+      {shades.map((s, i) => (
+        <rect key={i} x={(i % 8) * 5} y={Math.floor(i / 8) * 5} width="4" height="4" style={{ fill: s ? ink : "var(--track)" }} opacity={s ? [0, 0.35, 0.65, 1][s] : 1} />
+      ))}
+    </svg>
   );
 }
 
@@ -261,8 +281,11 @@ function Halves({ value, className = "" }: { value: string; className?: string }
 // it can be compared with the one a server tells, and whole on hover where there is not.
 function Fingerprint({ value }: { value: string }) {
   return (
-    <span className="mono block w-[34vw] max-w-[51ch] truncate text-xs" title={value}>
-      {value}
+    <span className="flex items-center gap-3">
+      <Weave value={value} />
+      <span className="mono block w-[34vw] max-w-[51ch] truncate text-xs" title={value}>
+        {value}
+      </span>
     </span>
   );
 }
