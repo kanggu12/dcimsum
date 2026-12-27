@@ -1,8 +1,7 @@
 // The issues that nobody has said they know of, as many as there is room for, the worst first.
 import type { S } from "../../api/client";
 import { Ago } from "../../components/Ago";
-import { HealthDot } from "../../components/Health";
-import { FaultLine } from "../../components/Health";
+import { FaultLine, HealthDot } from "../../components/Health";
 import { useT } from "../../i18n";
 import { ofIssue } from "../../lib/health";
 import { useSize } from "./Big";

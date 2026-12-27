@@ -1,21 +1,19 @@
-// A room as it stands, turning slowly, and beside it which racks have something wrong. What turns it is the graphics card:
+// A room as it stands, turning slowly, and beside it the open issues in it. What turns it is the graphics card:
 // where there is none it stands still.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ask } from "../../api/ask";
 import type { S } from "../../api/client";
-import { HealthDot } from "../../components/Health";
 import { Figure } from "../../components/Mini";
 import { useT } from "../../i18n";
 import { blank, drawn, type Item } from "../../lib/draft";
-import { numberText } from "../../lib/facts";
 import { useHeat } from "../../lib/heat";
 import { calm } from "../../lib/motion";
-import { inOrder } from "../../lib/text";
-import { look, rackStats, rackTrouble, slatsOf } from "../plan/paint";
+import { look, rackStats, slatsOf } from "../plan/paint";
 import { camHome, Plan3D, type Cam, type Hand } from "../plan/Plan3D";
 import { unitsByObject, usePlant } from "../plan/plant";
 import { useSize } from "./Big";
+import { Issues } from "./Issues";
 
 const asLaid = (i: Item) => i.pos;
 const nothing = () => {};
@@ -87,76 +85,34 @@ export function RoomScene({ id, tall }: { id: number; tall: boolean }) {
           />
         )}
       </div>
-      <Beside racks={(counted ?? []).filter((r) => r.room_id === id)} />
+      <Beside room={id} racks={(counted ?? []).filter((r) => r.room_id === id)} />
     </div>
   );
 }
 
-// Beside is what the racks of the room come to, and those with something wrong.
-function Beside({ racks }: { racks: S["Rack"][] }) {
-  const { t, locale } = useT();
-  const [box, { h }] = useSize<HTMLUListElement>();
+// Beside is what the racks of the room come to, and the open issues in it.
+function Beside({ room, racks }: { room: number; racks: S["Rack"][] }) {
+  const { t } = useT();
+  const issues = useQuery(ask.issues({ state: "open", acked: "no", room, limit: 40 })).data;
   const watts = racks.reduce((a, r) => a + (r.stats?.power_w ?? 0), 0);
   const inlet = racks.reduce<number | null>((a, r) => (r.stats?.inlet_max_c != null && (a === null || r.stats.inlet_max_c > a) ? r.stats.inlet_max_c : a), null);
   const [used, all] = [racks.reduce((a, r) => a + r.used_u, 0), racks.reduce((a, r) => a + r.height_u, 0)];
-  const wrong = racks
-    .filter((r) => rackTrouble(r))
-    .sort((a, b) => Number(rackTrouble(b) === "critical") - Number(rackTrouble(a) === "critical") || (b.stats?.critical ?? 0) - (a.stats?.critical ?? 0) || (b.stats?.warning ?? 0) - (a.stats?.warning ?? 0) || inOrder(a.name, b.name));
-  const ROW = 62;
-  const most = Math.max(1, Math.floor(h / ROW));
-  const shown = wrong.slice(0, most);
-  const high = Math.max(ROW, Math.min(72, Math.floor(h / most)));
-  const figure = (label: string, value: React.ReactNode) => (
-    <div className="flex min-w-0 flex-1 flex-col gap-1 border-r border-line-soft px-6 py-5 last:border-r-0">
+  const figure = (label: string, value: number | null, unit: string, digits = 0) => (
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5 border-r border-line-soft px-6 py-5 last:border-r-0">
       <span className="truncate text-[17px] text-ink-2">{label}</span>
-      {value}
+      {value === null ? <span className="readout text-[32px] leading-8 text-ink-3">-</span> : <Figure value={value} unit={unit} digits={digits} className="text-[32px]" />}
     </div>
   );
-  const big = "text-[32px] leading-10!";
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-5">
       <section className="panel flex flex-none">
-        {figure(t("place.power"), watts > 0 ? <Figure value={watts / 1000} unit="kW" digits={1} className={big} /> : <span className="text-[32px] leading-10 text-ink-3">-</span>)}
-        {figure(t("place.inlet"), inlet !== null ? <Figure value={inlet} unit="°C" digits={1} className={big} /> : <span className="text-[32px] leading-10 text-ink-3">-</span>)}
-        {figure(t("overview.space"), all > 0 ? <Figure value={Math.round((100 * used) / all)} unit="%" className={big} /> : <span className="text-[32px] leading-10 text-ink-3">-</span>)}
+        {figure(t("place.power"), watts > 0 ? watts / 1000 : null, "kW", 1)}
+        {figure(t("place.inlet"), inlet, "°C", 1)}
+        {figure(t("overview.space"), all > 0 ? Math.round((100 * used) / all) : null, "%")}
       </section>
-      <section className="panel flex min-h-0 flex-1 flex-col">
-        <div className="flex h-[68px] flex-none items-center gap-4 px-7">
-          <h2 className="text-[22px]">{t("display.racks")}</h2>
-          {wrong.length > shown.length && h > 0 && <span className="ml-auto text-[18px] text-ink-3">{t("overview.issues.more", { n: wrong.length - shown.length })}</span>}
-        </div>
-        <ul ref={box} className="min-h-0 flex-1 overflow-hidden border-t border-line-soft">
-          {wrong.length === 0 && (
-            <li className="flex h-full items-center justify-center gap-4 text-[20px] text-ink-2">
-              <span className="display-mark">
-                <span className="dot dot-ok" />
-              </span>
-              {t("display.racks.none")}
-            </li>
-          )}
-          {shown.map((r) => (
-            <li key={r.id} className="grid grid-cols-[92px_72px_72px_minmax(0,1fr)] items-center gap-x-3 border-b border-line-soft px-7" style={{ height: high }}>
-              <span className="mono truncate text-[21px] font-semibold">{r.name}</span>
-              {(["critical", "warning"] as const).map((level) => {
-                const n = r.stats?.[level] ?? 0;
-                return (
-                  <span key={level} className="flex items-center gap-3 text-[20px] font-medium tabular-nums">
-                    {n > 0 && (
-                      <>
-                        <span className="display-mark">
-                          <HealthDot state={level} />
-                        </span>
-                        {n}
-                      </>
-                    )}
-                  </span>
-                );
-              })}
-              <span className="text-right text-[18px] text-ink-2 tabular-nums">{r.stats?.power_w != null && `${numberText(locale, r.stats.power_w / 1000, 1)} kW`}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="grid min-h-0 flex-1">
+        <Issues items={issues?.items ?? []} total={issues?.total ?? 0} />
+      </div>
     </div>
   );
 }
