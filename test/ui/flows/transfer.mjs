@@ -210,7 +210,7 @@ export default async function (t) {
     await sheet.getByRole("switch", { name: /Skip what cannot be imported/ }).click();
     await sheet.getByText("2 items skipped").waitFor();
     // One device, and the rack that it needs.
-    await sheet.getByText("things go in, 2 are skipped. Choose Import to save.").waitFor();
+    await sheet.getByText("Skipped: 2. Choose Import to save.").waitFor();
     const grown = await sheet.getByText(/^Room enlarged for the new racks:/).innerText().catch(() => "");
     await t.check("spreadsheet: a room made larger says from what to what", new RegExp(`${room.name} \\(.+ → .+\\)$`).test(grown), grown);
     await sheet.getByRole("button", { name: "Import", exact: true }).click();

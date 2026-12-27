@@ -235,16 +235,17 @@ export default async function flow(t) {
   });
 
   await t.step("a long list among others", async () => {
-    const { page } = await t.open("admin", "/power", { ctx: { viewport: { width: 1280, height: 800 } } });
-    const rows = page.locator("main section", { has: page.getByRole("heading", { name: /^Racks/ }) }).locator("tbody tr");
-    const all = page.getByRole("button", { name: /^Show all \d+$/ });
+    const { page } = await t.open("admin", `/devices/${(await api.get("/devices?q=gpu01")).items[0].id}/hardware`, { ctx: { viewport: { width: 1280, height: 800 } } });
+    const memory = page.locator("#group-memory");
+    const all = memory.getByRole("button", { name: /^Show all \d+$/ }).first();
     await all.waitFor();
+    const rows = memory.locator("table").first().locator("tbody tr");
     const few = await rows.count();
     const n = Number((await all.innerText()).match(/\d+/)[0]);
     await all.click();
     await sleep(200);
-    await t.check("shows its first few, and all of it when asked", few === 12 && n > 15 && (await rows.count()) === n, `${few} of ${n}, then ${await rows.count()}`);
-    const fewer = page.getByRole("button", { name: "Show fewer" });
+    await t.check("shows its first few, and all of it when asked", few < n && n > 15 && (await rows.count()) === n, `${few} of ${n}, then ${await rows.count()}`);
+    const fewer = memory.getByRole("button", { name: "Show fewer" }).first();
     await fewer.scrollIntoViewIfNeeded();
     const was = (await fewer.boundingBox()).y;
     await fewer.click();

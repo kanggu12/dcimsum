@@ -22,18 +22,22 @@ export function Jump({ of, least = 3 }: { of: RefObject<HTMLElement | null>; lea
   const [box, width] = useWidth<HTMLElement>();
   const words = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(0);
+  const waiting = useRef(true);
   const read = useCallback(() => {
     if (!of.current) return;
     const now = partsIn(of.current);
-    setWaits(!!of.current.querySelector(".skeleton"));
+    waiting.current = !!of.current.querySelector(".skeleton");
+    setWaits(waiting.current);
     setParts((was) => (was.length === now.length && was.every((p, i) => samePart(p, now[i]!)) ? was : now));
   }, [of]);
-  // Read with the page as it is drawn, and again as it changes: at most twice a second, as the pages live.
+  // Read with the page as it is drawn, and again as it changes: at most twice a second, as the pages live; but at once while it
+  // waits, or where there are too few parts it went away a moment after the page had come, and all of that moved up.
   useLayoutEffect(read, [read]);
   useEffect(() => {
     if (!of.current) return;
     let due = 0;
     const seen = new MutationObserver(() => {
+      if (waiting.current) return read();
       due ||= window.setTimeout(() => ((due = 0), read()), 500);
     });
     seen.observe(of.current, { childList: true, subtree: true });

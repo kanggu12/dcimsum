@@ -31,6 +31,7 @@ import { mounts, volumesUnder, type Volume } from "../../lib/volumes";
 import { looks, type Extra } from "./looks";
 import { Pairs, Section } from "./parts";
 import { Sign } from "../../components/Signs";
+import { useStand } from "../../components/Few";
 
 type Facts = S["DeviceFacts"];
 
@@ -255,6 +256,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
   const { t, locale } = useT();
   const look = looks[fact.key] ?? {};
   const [all, setAll] = useState(false);
+  const { at: line, stand } = useStand<HTMLButtonElement>();
   const [sort, setSort] = useState<{ key: string; down: boolean } | null>(look.first ? { key: look.first, down: true } : null);
   const [open, setOpen] = useState<number | null>(null);
   const given = rowsOf(value);
@@ -412,7 +414,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
         </ListBox>
       )}
       {given.length > ROWS && !deep && (
-        <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => setAll((a) => !a)}>
+        <button ref={line} className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => (all && stand(), setAll((a) => !a))}>
           {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: given.length })}
         </button>
       )}

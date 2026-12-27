@@ -17,6 +17,7 @@ import { withUnit } from "../../lib/facts";
 import { bits } from "../../lib/format";
 import { findPorts, portsNow, type PortNow } from "../../lib/ports";
 import { Dash, Section, useDevice } from "./parts";
+import { useStand } from "../../components/Few";
 
 // The tables of facts the two sections here stand for.
 export const ofSwitch = new Set(["net.interfaces", "net.traffic", "switch.ports", "switch.port_vlans", "switch.macs", "switch.poe", "switch.poe_watts", "switch.poe_budget_watts"]);
@@ -34,6 +35,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
   const [typed, setTyped] = useState("");
   const [which, setWhich] = useState<"all" | "up" | "down">("all");
   const [all, setAll] = useState(false);
+  const { at: line, stand } = useStand<HTMLButtonElement>();
   const [open, setOpen] = useState("");
   const value = (k: string) => facts.facts.find((f) => f.key === k)?.value;
   const ports = useMemo(() => portsNow(value), [facts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -126,7 +128,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
         </ListBox>
       )}
       {found.length > SHOWN && (
-        <button className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => setAll((a) => !a)}>
+        <button ref={line} className="btn btn-quiet btn-sm mt-1.5 -mb-1 -ml-[9px]" onClick={() => (all && stand(), setAll((a) => !a))}>
           {all ? t("detail.rows.fewer") : t("detail.rows.all", { n: found.length })}
         </button>
       )}

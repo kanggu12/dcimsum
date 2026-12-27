@@ -80,6 +80,7 @@ and one press picks every device that the filters leave.
 - Changing many devices, filling in weights, adding found devices and connecting to openDCIM ask before what was typed
   is lost.
 - Graphs that cannot be read say so in their place.
+- A long table of a device that is folded again leaves its button under the pointer. The page went on to somewhere else.
 
 ## [0.12.0] - 2026-12-27
 

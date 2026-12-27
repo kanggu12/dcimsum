@@ -58,7 +58,7 @@ export default async function (t) {
     await sheet.getByRole("button", { name: "Import", exact: true }).waitFor();
     for (let i = 0; i < 60 && !(await sheet.getByRole("button", { name: "Import", exact: true }).isEnabled()); i++) await page.waitForTimeout(250);
     await sheet.getByRole("button", { name: "Import", exact: true }).click();
-    await t.check("import: done", await said(sheet, /^Imported \d+ things and skipped 1\.$/, 30000));
+    await t.check("import: done", await said(sheet, /^Imported: \d+\. Skipped: 1\.$/, 30000));
     const sw = (await api.get("/devices?q=NRTH-SW01")).items[0];
     await t.check("import: a switch is in its rack and unit", sw?.rack_name === "A01" && sw?.position_u === 42 && sw?.host_ip === "10.10.0.2", JSON.stringify(sw ?? {}).slice(0, 200));
     const kept = (await api.get("/opendcims")).items[0];
