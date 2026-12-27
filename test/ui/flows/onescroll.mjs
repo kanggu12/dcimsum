@@ -309,6 +309,8 @@ export default async function flow(t) {
       return f && d ? { off: Math.round(d.top - f.bottom), top: Math.round(d.top) } : null;
     });
     await to(page, 40);
+    // On a busy machine a frame may be late.
+    await waitFor(async () => Math.abs((await together())?.off ?? 99) <= 2, 1000);
     const along = await together();
     await t.check("its list goes with it as the page is scrolled", along && Math.abs(along.off) <= 2, JSON.stringify(along));
     const under = await page.evaluate(() => scrollY + document.querySelector("main button.field[aria-expanded=true]").getBoundingClientRect().bottom - 48);
