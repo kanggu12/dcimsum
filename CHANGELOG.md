@@ -25,7 +25,7 @@ come with a quarter of the font files.
 - How to call the API and how to connect an MCP client stand over the API tokens, and the list of the API has its page
   to itself.
 - In a low window, such as 1366 by 650, the software of a device and the clusters are seen at once.
-- Somebody who sees some of the rooms finds devices by a word in about half the time.
+- Somebody who sees some of the rooms finds devices by a word that many of them have in about half the time.
 - On a phone the pages, the fields of a sheet and the bars at the foot of the window have more room around their
   buttons.
 
