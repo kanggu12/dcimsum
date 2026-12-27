@@ -19,7 +19,7 @@ export default {
     "devices.file.ansible.body": "YAML, grouped by role, room, rack, status and tag. Accounts and keys are not included.",
     "devices.add": "Add device",
     "devices.search": "Filter by name, address, serial, MAC, tag",
-    "devices.search.fields": "Name, address, serial, MAC, tag",
+    "devices.search.fields": "Name, IP, serial, MAC, tag",
     "devices.none": "No devices yet.",
     "devices.none_match": "No devices match.",
     "devices.clear_filters": "Clear filters",

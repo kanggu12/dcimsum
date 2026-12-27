@@ -5,6 +5,12 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Fixed
+
+- On a phone 360 pixels wide the last letter in the search of the devices was still cut in English.
+
 ## [0.14.2] - 2026-12-28
 
 Three small repairs of the lists on a phone.
