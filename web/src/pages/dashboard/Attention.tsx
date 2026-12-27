@@ -1,4 +1,5 @@
 // What needs a look, each with how many there are of it and the way to them.
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import type { S } from "../../api/client";
 import { can } from "../../components/Header";
@@ -6,9 +7,6 @@ import { HealthDot } from "../../components/Health";
 import { Figure } from "../../components/Mini";
 import { useT } from "../../i18n";
 import { attentionOf, calmOf, tone } from "./attention";
-
-// The rows share out the height of the pane, as far as they still read as one list.
-const ROW = 46;
 
 export function Attention({ o: d, me, high }: { o: S["Overview"]; me: S["Me"]; high?: number }) {
   const { t } = useT();
@@ -33,20 +31,20 @@ export function Attention({ o: d, me, high }: { o: S["Overview"]; me: S["Me"]; h
         </p>
       )}
       {list.length > 0 && (
-        // Two columns where there is room, and in each the lights, the numbers and the words stand under each other. The
+        // The rows share out the height of the pane, as far as they still read as one list. Two columns where there is room, and in each the lights, the numbers and the words stand under each other. The
         // last lines lie on the edge of the pane.
         <ul
-          className="-mb-px grid flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[440px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
-          style={{ gridAutoRows: `minmax(37px, ${ROW}px)` }}
+          className="-mb-px grid max-h-[calc(var(--rows)*46px+1px)] flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[400px]:max-h-[calc(var(--half)*46px+1px)] @min-[400px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
+          style={{ gridAutoRows: "minmax(34px, auto)", "--rows": list.length, "--half": Math.ceil(list.length / 2) } as CSSProperties}
         >
           {list.map(({ n, key, to }) => (
-            <li key={key} className="col-span-3 grid grid-cols-subgrid border-b border-line-soft @min-[440px]:odd:border-r">
+            <li key={key} className="col-span-3 grid grid-cols-subgrid border-b border-line-soft @min-[400px]:odd:border-r">
               {/* The ring of the keyboard is drawn inside the line: the pane clips what is outside it. */}
-              <Link to={to} className="col-span-full grid grid-cols-subgrid items-center px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
+              <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} className="col-span-full grid grid-cols-subgrid items-center px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 @min-[400px]:@max-[520px]:even:pl-4">
                 {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
                 <Figure value={n} className="ml-2.5 justify-self-end text-[16px]" />
                 <span className={`ml-3 truncate ${key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}`} title={t(`${key}.tile`)}>
-                  {t(`${key}.tile`)}
+                  {t(`${key}.short`)}
                 </span>
               </Link>
             </li>

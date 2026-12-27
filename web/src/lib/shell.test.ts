@@ -23,6 +23,11 @@ describe("the colours of a command", () => {
     expect(said("services:\n  dcimsum:\n    image: x # y")).toEqual(["key:services", "op::", "key:dcimsum", "op::", "key:image", "op::", "str: x", "note: # y"]);
     expect(said("Authorization: Bearer <token>")).toEqual(["key:Authorization", "op:: ", "prog:Bearer", "own:<token>"]);
   });
+  it("reads an address with its header, a name that is given, and a place for one's own in any language", () => {
+    expect(said("https://x/mcp\nAuthorization: Bearer $T")).toEqual(["url:https://x/mcp", "key:Authorization", "op:: ", "prog:Bearer", "var:$T"]);
+    expect(said("docker run --name dcimsum-gateway x")).toEqual(["prog:docker", "sub:run", "flag:--name"]);
+    expect(said("dcimsum admin reset-password <사용자>")).toEqual(["prog:dcimsum", "sub:admin", "sub:reset-password", "own:<사용자>"]);
+  });
   it("leaves the names in a sentence as they are", () => {
     expect(inWords("setup-code")).toEqual([{ text: "setup-code", kind: "" }]);
     expect(inWords("--public-url")).toEqual([{ text: "--public-url", kind: "flag" }]);

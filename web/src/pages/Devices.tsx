@@ -201,7 +201,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
   const arrive = useArrive(!!list.data);
-  useAlive(list.page.rows, list.data, `${list.isPlaceholderData} ${params}`);
+  useAlive(list.page.rows, list.data, `${list.isPlaceholderData} ${list.page.start} ${list.page.size} ${params}`);
   // What the filters leave, whatever page of it is in sight and in whatever order.
   const asked = JSON.stringify({ ...query, sort: undefined });
   // stillOf are those of the devices that are there and match the filters by now, asked for by their numbers: a few hundred in

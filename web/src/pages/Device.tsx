@@ -302,7 +302,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
                 <MoreMenu
                   label={t("action.more")}
                   bare="phone"
-                  className="max-sm:order-last"
+                  className="max-sm:order-last max-sm:ml-auto"
                   actions={[
                     { label: t("quiet.title"), icon: BellOff, run: () => setQuiet(true) },
                     ...(hasLimits(d.kind) ? [{ label: t("limits.title"), icon: Gauge, run: () => setLimits(true) }] : []),
@@ -362,12 +362,12 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
               }
             >
               {t(`detail.tab.${x}`)}
-              {x === "overview" && d.drift_count > 0 && <span className="tag tag-warn h-[18px] px-1">{d.drift_count}</span>}
+              {x === "overview" && d.drift_count > 0 && <span className="tag tag-warn h-[18px] px-1 max-sm:-ml-0.5 max-sm:px-[3px]">{d.drift_count}</span>}
             </NavLink>
           ))}
       </nav>
 
-      {longTabs.has(tab) && <Jump key={tab} of={part} least={tab === "overview" ? 1 : 3} alone={tab === "trends" ? undefined : `device ${tab}`} />}
+      {longTabs.has(tab) && <Jump key={tab} of={part} least={tab === "overview" ? 1 : 3} alone={`device ${tab}`} />}
       {/* The open tab, faded in where the skeleton's panes stood. */}
       <div ref={part} className={arrive}>
         {tab === "overview" && <OverviewTab />}

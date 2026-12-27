@@ -92,7 +92,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const total = list.data?.total ?? 0;
   const arrive = useArrive(!!list.data);
   const breathing = useBreath(items.filter((i) => i.level === "critical" && !i.acked_at && !i.closed_at).map((i) => i.id));
-  useAlive(list.page.rows, list.data, `${list.isPlaceholderData} ${list.page.start} ${JSON.stringify(query)}`);
+  useAlive(list.page.rows, list.data, `${list.isPlaceholderData} ${list.page.start} ${list.page.size} ${JSON.stringify(query)}`);
   const past = list.past;
   useEffect(() => {
     if (past !== null) update({ offset: past });

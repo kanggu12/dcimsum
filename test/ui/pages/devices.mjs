@@ -2,9 +2,12 @@
 export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/");
   await page.locator("main h1").waitFor();
+  await page.locator("main .panel h2").nth(1).waitFor();
+  await shot("overview", true);
+  await page.goto(base + "/?view=detail");
   // The racks nearest full come from a list of their own: the picture waits for it.
   await page.getByText(ko ? "공간 사용률이 높은 랙" : "Fullest racks").waitFor();
-  await shot("overview", true);
+  await shot("overview-detail", true);
   // With the example data in, the head says so and leads to where it is removed.
   const example = "**/api/v1/overview";
   await page.route(example, async (r) => {

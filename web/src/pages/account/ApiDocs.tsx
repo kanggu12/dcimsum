@@ -11,10 +11,12 @@ import { Empty, ErrorNote } from "../../components/Bits";
 import { Combo, SearchField } from "../../components/Fields";
 import { Sheet } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
+import { PageFoot, useTurned } from "../../components/Paged";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { curl, fieldsOf, limits, operationsOf, search, typeText, type Doc, type FieldDoc, type Operation } from "../../lib/apidoc";
 import { at } from "../../lib/base";
+import { offsetOf } from "../../lib/route";
 
 const ADDRESS = at("/api/v1/openapi.json");
 
@@ -36,11 +38,16 @@ export default function ApiDocs() {
   const tags = useMemo(() => [...new Set(ops.map((o) => o.tag))].sort(), [ops]);
   const tag = params.get("about") ?? "";
   const found = useMemo(() => search(ops, text).filter((o) => !tag || o.tag === tag), [ops, text, tag]);
+  // By subject, a page at a time: four hundred of them under each other were twenty windows long.
+  const sorted = useMemo(() => tags.flatMap((x) => found.filter((o) => o.tag === x)), [tags, found]);
+  const { items: shown, page } = useTurned(sorted, offsetOf(params));
   const open = ops.find((o) => o.id === params.get("op"));
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, v);
     else next.delete(k);
+    // Another subject begins at its first.
+    if (k === "about") next.delete("offset");
     setParams(next, { replace: true });
   };
   const server = window.location.origin + at("/api/v1");
@@ -56,7 +63,7 @@ export default function ApiDocs() {
         <CommandPane title={t("apidoc.mcp")} body={t("apidoc.mcp.body")} text={`${window.location.origin}${at("/mcp")}\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchField label={t("apidoc.search")} text={text} setText={setText} className="w-full" />
+        <SearchField label={t("apidoc.search")} text={text} setText={(v) => (setText(v), params.has("offset") && set("offset", ""))} className="w-full" />
         <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none">
           <Combo value={tag} onChange={(v) => set("about", v)} options={[{ value: "", label: t("apidoc.any_subject") }, ...tags.map((x) => ({ value: x, label: x, hint: ops.filter((o) => o.tag === x).length }))]} />
         </div>
@@ -75,10 +82,10 @@ export default function ApiDocs() {
                 <th className="hidden sm:table-cell">{t("apidoc.col.role")}</th>
               </tr>
             </thead>
-            <tbody className={arrive}>
+            <tbody ref={page.body} data-of={shown.length || undefined} className={arrive}>
               {!doc.data && <SkeletonRows rows={10} cols={["", "", "hidden md:table-cell", "hidden sm:table-cell"]} />}
               {tags.map((x) => {
-                const list = found.filter((o) => o.tag === x);
+                const list = shown.filter((o) => o.tag === x);
                 return (
                   list.length > 0 && (
                     <Fragment key={x}>
@@ -86,7 +93,7 @@ export default function ApiDocs() {
                         <td colSpan={4} className="!h-10 border-t-0 bg-panel-2">
                           <span className="flex items-center gap-3">
                             <span className="font-medium">{x}</span>
-                            <span className="text-ink-3">{list.length}</span>
+                            <span className="text-ink-3">{found.filter((o) => o.tag === x).length}</span>
                           </span>
                         </td>
                       </tr>
@@ -110,6 +117,7 @@ export default function ApiDocs() {
           </table>
           {doc.data && found.length === 0 && <Empty of="search" title={t("apidoc.none_match")} />}
         </ListBox>
+        <PageFoot page={page} onChange={(offset) => set("offset", offset ? String(offset) : "")} />
       </div>
       {open && doc.data && <OperationSheet doc={doc.data} op={open} server={server} onClose={() => set("op", "")} />}
     </>

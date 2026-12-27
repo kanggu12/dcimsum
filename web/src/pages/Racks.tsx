@@ -191,7 +191,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
-  useAlive(turned.rows, all && page, `${turned.start} ${params}`);
+  useAlive(turned.rows, all && page, `${turned.start} ${turned.size} ${params}`);
   const filtered = !!(q || room || team || show || custom.filters.length);
   const clear = () => {
     setText("");

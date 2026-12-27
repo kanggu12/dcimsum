@@ -630,6 +630,11 @@ func (p *printer) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// To is where it writes, for what goes by whether that is a terminal (internal/shell).
+func (p *printer) To() io.Writer { return p.Writer }
+
+var _ interface{ To() io.Writer } = (*printer)(nil)
+
 // fileOf is the file or the terminal that is printed to, nil when it is neither.
 func fileOf(w io.Writer) *os.File {
 	if p, ok := w.(*printer); ok {

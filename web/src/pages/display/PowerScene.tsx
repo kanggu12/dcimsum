@@ -24,7 +24,7 @@ export function PowerScene({ rooms, racks, tall }: { rooms: S["Room"][]; racks: 
   return (
     <div className="grid h-full grid-rows-[minmax(0,5fr)_minmax(0,4fr)] gap-5">
       {/* On a screen that stands upright what the graphs are of takes two lines. */}
-      <Big by={tall ? 1.4 : 1.5}>{({ h }) => <Lately rooms={rooms} racks={racks} high={h - (tall ? 28 : 0)} />}</Big>
+      <Big by={1.4}>{({ h }) => <Lately rooms={rooms} racks={racks} high={h - (tall ? 28 : 0)} />}</Big>
       <section className="panel flex min-h-0 flex-col">
         <h2 className="flex h-[68px] flex-none items-center px-7 text-[22px]">{t("overview.heaviest")}</h2>
         <ul ref={box} className="grid min-h-0 flex-1 grid-flow-col content-start gap-x-14 overflow-hidden border-t border-line-soft px-7" style={{ gridTemplateRows: `repeat(${rows}, ${high}px)`, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>

@@ -74,7 +74,7 @@ export function NodeWork() {
   };
   const can = me.can_power && !open;
   return (
-    <Section title={t("ops.section")}>
+    <Section name="ops" title={t("ops.section")}>
       <div className="flex flex-col gap-3">
         {again && (
           <div className="flex flex-col gap-2">

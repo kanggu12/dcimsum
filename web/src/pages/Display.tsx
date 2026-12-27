@@ -14,6 +14,7 @@ import { Segmented } from "../components/Fields";
 import { FaultLine, HealthDot } from "../components/Health";
 import { useEscape } from "../components/Layer";
 import { Logo } from "../components/Logo";
+import { useStay } from "../components/Leave";
 import { SignInAgain } from "../components/SignInAgain";
 import { useT } from "../i18n";
 import { formatNumber } from "../i18n";
@@ -27,7 +28,7 @@ import { MonitorScene } from "./display/MonitorScene";
 import { Overall } from "./display/Overall";
 import { PowerScene } from "./display/PowerScene";
 import { RoomScene } from "./display/RoomScene";
-import { after, fresh, scenes, step, stopsOf, turns, type Scene, type Turn } from "./display/stops";
+import { after, fresh, lookOf, scenes, step, stopsOf, turns, where, type Look, type Scene, type Stop, type Turn } from "./display/stops";
 
 // It is laid out for a screen of this size and drawn as much larger or smaller as the window is.
 const WIDE = 1920;
@@ -71,7 +72,8 @@ export default function Display({ me }: { me: S["Me"] }) {
   const rooms = useQuery(ask.rooms()).data?.items;
   const racks = useQuery(ask.racksCounted()).data?.items;
   const settings = useQuery(ask.settings()).data?.items;
-  const systems = useQuery({ ...ask.systems({}), refetchInterval: 15_000 }).data?.items;
+  const read = useQuery({ ...ask.systems({}), refetchInterval: 15_000 });
+  const systems = read.data?.items;
   const issues = useQuery(ask.front()).data;
 
   const stops = useMemo(() => {
@@ -79,49 +81,65 @@ export default function Display({ me }: { me: S["Me"] }) {
     return stopsOf({ rooms: drawn, monitor: !!systems?.some((r) => r.answers), power: !!racks?.some((r) => r.stats?.power_w != null) });
   }, [rooms, racks, systems]);
   const asked = scenes.find((s) => s === params.get("show")) ?? "all";
-  const [at, setAt] = useState(0);
-  // The view of the address, once what there is to show is known.
-  const known = !!rooms && !!racks && !!systems;
-  const begun = useRef(false);
-  useLayoutEffect(() => {
-    if (!known || begun.current) return;
-    begun.current = true;
-    setAt(Math.max(0, stops.findIndex((s) => s.scene === asked)));
-  }, [known, stops, asked]);
-  const now = stops[Math.min(at, stops.length - 1)]!;
+  // The view of the address first, once it is known what there is to show.
+  const known = !!rooms && !!racks && (!!systems || !!read.error);
+  const [stand, setStand] = useState<Stop>({ scene: asked });
+  const at = where(stops, stand);
+  const now = stops[at]!;
 
   // What came since the last look.
-  const [news, setNews] = useState<S["Issue"] | null>(null);
+  const [news, setNews] = useState<{ issue: S["Issue"]; more: number } | null>(null);
   const [held, setHeld] = useState(0);
-  const seen = useRef<ReadonlySet<number> | null>(null);
+  // Where the screen stays with one view, it goes back to that.
+  const [home, setHome] = useState<Stop | null>(null);
+  const seen = useRef<Look | null>(null);
   useEffect(() => {
     if (!issues) return;
     const critical = issues.items.filter((i) => i.level === "critical");
     const come = fresh(seen.current, critical);
-    seen.current = new Set([...(seen.current ?? []), ...critical.map((i) => i.id)]);
+    // The worst come first: where the last of them is none, or there is no more, these are all.
+    seen.current = lookOf(seen.current, critical, critical.length < issues.items.length || issues.total <= issues.items.length);
     if (!come.length) return;
-    setNews(critical.find((i) => i.id === come[0]) ?? null);
-    setAt(0);
+    setNews({ issue: critical.find((i) => i.id === come[0])!, more: come.length - 1 });
+    if (!every && !home && now.scene !== "all") setHome(now);
+    setStand(stops[0]!);
     setHeld(Date.now() + STAYS);
     if (sound) chime();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- by what came alone
   }, [issues]);
+  // A screen that is started by its address hears of the sound there, and a browser that wants a press first has it from any.
+  useEffect(() => {
+    if (!sound) return;
+    readySound();
+    window.addEventListener("pointerdown", readySound);
+    window.addEventListener("keydown", readySound);
+    return () => {
+      window.removeEventListener("pointerdown", readySound);
+      window.removeEventListener("keydown", readySound);
+    };
+  }, [sound]);
   useEffect(() => {
     if (!news) return;
     const id = window.setTimeout(() => setNews(null), NEWS);
     return () => window.clearTimeout(id);
   }, [news]);
 
-  const turn = after(stops, Math.min(at, stops.length - 1), every);
-  const wait = turn ? Math.max(turn.in * 1000, held - Date.now()) : 0;
+  const turn = home && !every ? { next: where(stops, home), in: 0 } : after(stops, at, every);
+  // Of the moment that it is asked in: the line at the foot runs for as long, and began anew with all that was drawn.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const wait = useMemo(() => (turn ? Math.max(turn.in * 1000, held - Date.now()) : 0), [now, turn?.next, turn?.in, held]);
   useEffect(() => {
     if (!turn) return;
-    const id = window.setTimeout(() => setAt(turn.next), wait);
+    const id = window.setTimeout(() => {
+      setStand(stops[turn.next]!);
+      setHome(null);
+    }, wait);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- wait is of the moment it is asked in
   }, [turn?.next, turn?.in, held]);
 
   // An ended session is signed in to again over the page. What it had stays.
+  useStay();
   const [again, setAgain] = useState(false);
   useEffect(() => {
     const told = () => setAgain(true);
@@ -136,15 +154,18 @@ export default function Display({ me }: { me: S["Me"] }) {
   };
   useEscape(leave, !again && !full.on);
   const to = (i: number) => {
-    setAt(i);
+    setStand(stops[i]!);
     setHeld(0);
+    setHome(null);
     const scene = stops[i]!.scene;
     set({ show: scene === "all" ? null : scene });
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (again || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input, [role=listbox], [role=radiogroup], .seg")) return;
+      if (again || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input, [role=listbox]")) return;
       const k = keyOf(e);
+      // The arrows are of what is chosen among there, and the letters of the page.
+      if (k.startsWith("Arrow") && (e.target as HTMLElement).closest("[role=radiogroup], .seg")) return;
       if (k === "ArrowRight") to(step(stops, at, 1));
       else if (k === "ArrowLeft") to(step(stops, at, -1));
       else if (k === "f") full.toggle();
@@ -169,10 +190,10 @@ export default function Display({ me }: { me: S["Me"] }) {
   return (
     <div className="fixed inset-0 overflow-hidden" data-display={now.scene} style={{ cursor: shown ? undefined : "none" }} onPointerMove={touch} onPointerDown={touch}>
       <Desk />
-      <main className="absolute top-0 left-0 origin-top-left" style={{ width: w / by, height: h / by, transform: `scale(${by}) translate(${drift[0]}px, ${drift[1]}px)`, transition: "transform 6s linear" }}>
+      <main className="absolute top-0 left-0 origin-top-left" style={{ width: w / by, height: h / by, transform: `scale(${by})`, translate: `${drift[0]}px ${drift[1]}px`, transition: "translate 6s linear" }}>
         <div className="flex h-full flex-col gap-6 p-10">
-          <Head title={title} o={d} up={up} since={lost.current} />
-          {!d ? (
+          <Head title={title} o={d} up={up} since={lost.current} tall={tall} />
+          {!d || !known ? (
             o.error && <ErrorNote error={o.error} retry={() => o.refetch()} />
           ) : (
             // Nothing in it is pressed, and what is lit under a pointer is not lit here.
@@ -188,13 +209,13 @@ export default function Display({ me }: { me: S["Me"] }) {
             <div className="-my-2 flex h-1 flex-none justify-center gap-2" aria-hidden="true">
               {stops.map((s, i) => (
                 <span key={`${s.scene} ${s.room ?? ""}`} className="h-1 w-14 overflow-hidden bg-[var(--track)]">
-                  {i === at && <span key={`${at} ${wait}`} className="block h-full origin-left bg-[var(--accent)]" style={turn ? { animation: `display-turn ${wait}ms linear both` } : undefined} />}
+                  {i === at && <span key={`${at} ${turn?.next} ${held}`} className="block h-full origin-left bg-[var(--accent)]" style={turn ? { animation: `display-turn ${wait}ms linear both` } : undefined} />}
                 </span>
               ))}
             </div>
           )}
         </div>
-        {news && <News issue={news} />}
+        {news && <News issue={news.issue} more={news.more} />}
       </main>
       <Controls
         shown={shown || again}
@@ -218,7 +239,7 @@ export default function Display({ me }: { me: S["Me"] }) {
 }
 
 // Head says whose installation it is, what is shown, how it is doing in a word, and the time.
-function Head({ title, o, up, since }: { title: string; o?: S["Overview"]; up: boolean; since: number }) {
+function Head({ title, o, up, since, tall }: { title: string; o?: S["Overview"]; up: boolean; since: number; tall: boolean }) {
   const { t, locale, tz } = useT();
   const name = useInfo().data?.name || "dcimsum";
   useTitle(t("display.open"));
@@ -232,7 +253,13 @@ function Head({ title, o, up, since }: { title: string; o?: S["Overview"]; up: b
   };
   const time = { hour: "2-digit", minute: "2-digit", hour12: false } as const;
   const [critical, warning] = [o?.health.critical ?? 0, o?.health.warning ?? 0];
+  const alone = !up && (
+    <span className={`flex h-12 flex-none items-center gap-3 border border-[var(--bad-dot)] bg-[color-mix(in_oklab,var(--bad-dot)_16%,transparent)] px-5 text-[20px] font-medium text-bad ${tall ? "justify-center" : ""}`} role="alert">
+      {t("display.lost", { time: part(time, since ? new Date(since) : clock) })}
+    </span>
+  );
   return (
+    <>
     <header className="flex h-16 flex-none items-center gap-6">
       <span className="flex-none">
         <Logo size={46} />
@@ -241,11 +268,7 @@ function Head({ title, o, up, since }: { title: string; o?: S["Overview"]; up: b
       <span className="h-8 w-px flex-none bg-[var(--line-2)]" aria-hidden="true" />
       <h1 className="min-w-0 truncate text-[26px] leading-9 font-medium text-ink-2">{title}</h1>
       <div className="ml-auto flex flex-none items-center gap-8">
-        {!up && (
-          <span className="flex h-12 items-center gap-3 border border-[var(--bad-dot)] bg-[color-mix(in_oklab,var(--bad-dot)_16%,transparent)] px-5 text-[20px] font-medium text-bad" role="alert">
-            {t("display.lost", { time: part(time, since ? new Date(since) : clock) })}
-          </span>
-        )}
+        {!tall && alone}
         {o && (
           <span className="flex items-center gap-7 text-[22px]">
             {critical + warning === 0 && o.collected > 0 && (
@@ -276,11 +299,14 @@ function Head({ title, o, up, since }: { title: string; o?: S["Overview"]; up: b
         </span>
       </div>
     </header>
+    {/* On a screen that stands upright the head has no room for it. */}
+    {tall && alone}
+    </>
   );
 }
 
 // News is a critical issue that has just come, over all else for a while.
-function News({ issue: i }: { issue: S["Issue"] }) {
+function News({ issue: i, more }: { issue: S["Issue"]; more: number }) {
   const { t } = useT();
   return (
     <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center [animation:fade-in_260ms_ease-out]" role="alert">
@@ -291,6 +317,7 @@ function News({ issue: i }: { issue: S["Issue"] }) {
             <HealthDot state="critical" />
           </span>
           {t("display.new")}
+          {more > 0 && <span className="ml-auto text-ink-2">{t("display.new.more", { n: more })}</span>}
         </p>
         <p className="mt-6 flex flex-wrap items-baseline gap-x-6">
           <span className="text-[64px] leading-[76px] font-semibold tracking-tight">{ofIssue(i)}</span>

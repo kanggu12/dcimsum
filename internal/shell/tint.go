@@ -18,11 +18,17 @@ const (
 	again   = "\x1b[0m"
 )
 
-// tinted is whether what is written to w may have colours: a terminal that shows them, and nobody who asked for none.
+// tinted is whether what is written to w may have colours: a terminal that shows them, and nobody who asked for none. What
+// passes all it is given on to a file says to which.
 func tinted(w io.Writer) bool {
+	if to, ok := w.(interface{ To() io.Writer }); ok {
+		w = to.To()
+	}
 	f, ok := w.(*os.File)
-	return ok && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" && term.IsTerminal(int(f.Fd()))
+	return ok && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" && isTerminal(int(f.Fd()))
 }
+
+var isTerminal = term.IsTerminal
 
 // Tint is a command as it is shown on w.
 func Tint(w io.Writer, command string) string {

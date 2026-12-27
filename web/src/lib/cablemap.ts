@@ -137,7 +137,7 @@ export function draw(devices: Device[], cables: Cable[], width: number, toggled:
   const columns = deepest + (racks.length ? 1 : 0);
   // On a phone the boxes are as narrow as their names allow, for the lines to have some room.
   const hubW = clamp(82, width * 0.18, 200);
-  const rackW = racks.length ? clamp(106, width * 0.26, 300) : 0;
+  const rackW = racks.length ? clamp(98, width * 0.26, 300) : 0;
   // Between the columns, where the lines run. A lone column leaves room for the lines that go
   // out and come back.
   const between = columns > 1 ? (width - deepest * hubW - rackW) / (columns - 1) : 0;

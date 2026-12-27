@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WHOLE, below, treeRows, wiresOf, type Level, type Node } from "./tree";
+import { WHOLE, below, isOf, treeRows, wiresOf, type Level, type Node } from "./tree";
 
 const node = (level: Level, id: number, parent: number | null, more: Partial<Node> = {}): Node => ({ level, id, name: `${level}-${id}`, parent_id: parent, load_w: 0, rated_w: 1000, known: true, measured: false, devices: 0, read: 0, ...more }) as Node;
 
@@ -20,7 +20,13 @@ const keys = (nodes: Node[], o = {}) => treeRows(nodes, o).rows.map((r) => r.key
 describe("the tree of the power chain", () => {
   it("draws a small one whole, each part under the one above it", () => {
     const small = chain(2, 2);
-    expect(keys(small)).toEqual(["source:1", "panel:1", "circuit:1000", "pdu:1000", "circuit:1001", "pdu:1001", "panel:2", "circuit:2000", "pdu:2000", "circuit:2001", "pdu:2001"]);
+    // The one PDU of a circuit stands in its row.
+    expect(keys(small)).toEqual(["source:1", "panel:1", "circuit:1000", "circuit:1001", "panel:2", "circuit:2000", "circuit:2001"]);
+    expect(treeRows(small).rows.map((r) => r.pdu?.id ?? 0)).toEqual([0, 0, 1000, 1001, 0, 2000, 2001]);
+    // Two of them have a row each, and so has one that is in another state than its circuit.
+    expect(keys([...small, node("pdu", 9, 1000)]).slice(2, 5)).toEqual(["circuit:1000", "pdu:1000", "pdu:9"]);
+    small.find((n) => n.level === "pdu" && n.id === 2001)!.worst_w = 1100;
+    expect(keys(small).slice(-2)).toEqual(["circuit:2001", "pdu:2001"]);
     expect(treeRows(small).rows.every((r) => !r.foldable && !r.hidden)).toBe(true);
   });
   it("folds the panels of a large one, and says what is in them", () => {
@@ -32,14 +38,14 @@ describe("the tree of the power chain", () => {
     expect(t.rows.map((r) => r.key)).toEqual(["source:1", "panel:1", "panel:2", "panel:3", "panel:4"]);
     expect(t.rows[2]).toMatchObject({ foldable: true, hidden: { circuit: 40, pdu: 40, over: 1, would: 1 } });
     // One opened by hand shows its circuits, with their PDUs; one folded by hand stays folded.
-    expect(keys(large, { folds: new Map([["panel:3", true]]) }).length).toBe(5 + 80);
+    expect(keys(large, { folds: new Map([["panel:3", true]]) }).length).toBe(5 + 40);
     expect(keys(large, { folds: new Map([["source:1", false]]) })).toEqual(["source:1"]);
   });
   it("opens what stands over a part that is pointed at", () => {
     const large = chain(4, 40);
-    const at = keys(large, { reach: ["pdu:3007"] });
-    expect(at).toContain("pdu:3007");
-    expect(at.length).toBe(5 + 80);
+    const at = treeRows(large, { reach: ["pdu:3007"] }).rows;
+    expect(at.filter((r) => isOf(r, "pdu:3007")).map((r) => r.key)).toEqual(["circuit:3007"]);
+    expect(at.length).toBe(5 + 40);
     expect(keys(large, { reach: ["pdu:99"] }).length).toBe(5);
   });
   it("shows the parts in trouble alone, with what is above them", () => {

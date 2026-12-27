@@ -20,6 +20,7 @@ import { lastOf, type Values } from "../../lib/chart";
 import { kwText, withUnit } from "../../lib/facts";
 import { carriedNow, ownPorts } from "../../lib/traffic";
 import { bits, bytes } from "../../lib/format";
+import { reveal } from "../../lib/parts";
 import { inOrder } from "../../lib/text";
 import { systemWay, ways } from "../../lib/ways";
 import { Since, useDevice, useFacts } from "./parts";
@@ -87,7 +88,7 @@ function Issues() {
       {d.issues.map((i) => {
         const said = i.acked ? seen?.find((x) => x.id === i.id) : undefined;
         return (
-          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 sm:col-span-full sm:grid sm:min-h-12 sm:grid-cols-subgrid sm:px-5">
+          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 sm:col-span-full sm:grid sm:min-h-10 sm:grid-cols-subgrid sm:py-1.5 sm:px-5">
             <HealthDot state={i.level} />
             {/* On a phone the fault has the line for itself, and who can do what stands under it. */}
             <Link to={issuePath(d.id, i, d)} className={`group flex min-w-0 flex-1 items-center gap-1 max-sm:basis-[calc(100%-20px)] ${i.acked ? "text-ink-2" : ""}`}>
@@ -124,7 +125,7 @@ function Nodes() {
   // A fault a cluster reported leads here.
   useEffect(() => {
     // In the first pane, and most often in sight already: brought to the middle, it pushed the name of the device out of it.
-    if (hash === "#nodes") list.current?.scrollIntoView({ block: "nearest" });
+    if (hash === "#nodes") reveal(list.current, "nearest");
   }, [hash]);
   if (d.nodes.length === 0) return null;
   return (

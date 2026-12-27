@@ -36,7 +36,7 @@ const hueOf: Record<Measure, "load" | "room" | "steel"> = { cpu: "load", memory:
 
 export const pct = (v: number) => `${Math.round(v)}%`;
 
-const RANKED = 10;
+const RANKED = 24;
 // What of the page is not the ranking, and how high one of it is: a low window has fewer of them.
 const rankedIn = ({ h }: { h: number }) => Math.max(5, Math.min(RANKED, Math.floor((h - 580) / 43)));
 // With more racks than this the drawing of them is higher than the window, and the ranking stays in sight beside it.
@@ -96,7 +96,7 @@ export function useMeasured(rows: Row[], limits: (key: string) => number | undef
 type Measured = ReturnType<typeof useMeasured>;
 
 // Figures is how the machines are spread over each of the measures, to choose one by.
-export function Figures({ of: { there, m, limitsOf, shadeAs, answering, spreads }, onPick, className = "" }: { of: Measured; onPick?: (m: Measure) => void; className?: string }) {
+export function Figures({ of: { there, m, limitsOf, shadeAs, answering, spreads }, onPick, brief, className = "" }: { of: Measured; onPick?: (m: Measure) => void; brief?: boolean; className?: string }) {
   const { t } = useT();
   const row = evenly(there.length);
   return (
@@ -113,7 +113,7 @@ export function Figures({ of: { there, m, limitsOf, shadeAs, answering, spreads 
               picked={!!onPick && x === m}
               onPick={onPick && (() => onPick(x))}
               figure={s.median != null && <Median value={Math.round(s.median)} unit="%" />}
-              more={top && s.most != null && t("monitor.most", { v: pct(s.most), name: top.name })}
+              more={top && s.most != null && (brief ? t("monitor.most.brief", { v: pct(s.most) }) : t("monitor.most", { v: pct(s.most), name: top.name }))}
               picture={<Columns spread={s} shade={(v) => shadeAs(v, x)} limits={limitsOf[x]} text={pct} label={t(`monitor.os.${x}`)} />}
             />
           );
@@ -243,7 +243,7 @@ function useAside(box: RefObject<HTMLElement | null>, on: boolean, of: unknown) 
 
 // Racks is every machine as a cell in the row of its rack, all cells of one size, so that the eye goes along a rack and
 // down a column alike. The racks stand in as many columns as keep the drawing about as high as the ranking beside it.
-export const Racks = memo(function Racks({ halls, value, shade, onOver, onOpen }: { halls: Hall[]; value: (r: Row) => number | null; shade: (v: number) => Shade; onOver: (r: Row | null) => void; onOpen: (r: Row) => void }) {
+export const Racks = memo(function Racks({ halls, value, shade, onOver, onOpen, bare }: { bare?: boolean; halls: Hall[]; value: (r: Row) => number | null; shade: (v: number) => Shade; onOver: (r: Row | null) => void; onOpen: (r: Row) => void }) {
   const { t } = useT();
   const [box, width] = useWidth<HTMLDivElement>();
   const machines = useMemo(() => new Map(halls.flatMap((h) => h.racks.flatMap((k) => k.machines.map((r) => [r.id, r] as const)))), [halls]);
@@ -267,7 +267,7 @@ export const Racks = memo(function Racks({ halls, value, shade, onOver, onOpen }
   useAside(box, long && width > 0, halls);
   return (
     <div
-      className="grow border-t border-line-soft px-4 pt-4 pb-5 sm:px-5"
+      className={bare ? "" : "grow border-t border-line-soft px-4 pt-4 pb-5 sm:px-5"}
       // One for all the cells: with one of its own for each, a drawing of thousands was the slower for it.
       onPointerOver={(e) => {
         const r = e.pointerType === "touch" ? undefined : under(e);

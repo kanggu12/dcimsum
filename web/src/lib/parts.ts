@@ -29,21 +29,54 @@ export const ASIDE = "data-aside";
 export function partsIn(box: HTMLElement): PagePart[] {
   // What goes together is put together by the page (data-view), and has its name there.
   const views = [...box.querySelectorAll<HTMLElement>("[data-view]")].filter((v) => v.childElementCount > 0 && (v.hasAttribute(ASIDE) || v.offsetHeight > 0));
-  if (views.length) return views.map((v) => ({ el: v, box: v, key: v.dataset.key || v.dataset.view!, name: v.dataset.view!, mark: markIn(v) }));
+  if (views.length) return views.map((v) => ({ el: v, box: v, key: v.dataset.called || v.dataset.view!, name: v.dataset.view!, mark: markIn(v) }));
   return [...box.querySelectorAll<HTMLElement>("h2")]
     .filter((h) => (h.getClientRects().length > 0 || h.closest(`[${ASIDE}]`)) && !h.closest("[role=dialog], .sr-only"))
     .map((h) => {
       const box = h.closest<HTMLElement>("section") ?? h.closest<HTMLElement>(".panel") ?? h;
-      return { el: h, box, key: box.id.replace(/^group-/, "") || nameOf(h), name: nameOf(h), mark: markOf(h) };
+      return { el: h, box, key: box.dataset.called || box.id.replace(/^(group|trend)-/, "") || nameOf(h), name: nameOf(h), mark: markOf(h) };
     })
     .filter((p) => p.name !== "");
 }
 
 export const samePart = (a: PagePart, b: PagePart) => a.el === b.el && a.key === b.key && a.name === b.name && a.mark === b.mark;
 
-// setAside leaves the one part of them in sight, or all with none given.
-export function setAside(parts: readonly PagePart[], one: PagePart | undefined) {
-  for (const p of parts) p.box.toggleAttribute(ASIDE, !!one && p.box !== one.box);
+// Sight is which parts are there together, from the one that is looked at to the last that the window has room for; all is
+// that it has room for every one of them.
+export type Sight = { all: boolean; last: number };
+
+// inSight is that for parts so high, with so much else on the page: a window that has room for three small ones has all three,
+// and not one with nothing under it. What is there already may go a little over, or what a value more or less makes higher
+// would come and go.
+export function inSight(high: readonly number[], else_: number, first: number, room: number, was: Sight): Sight {
+  if (else_ + high.reduce((a, b) => a + b, 0) <= room * (was.all ? 1.15 : 1.1)) return { all: true, last: high.length - 1 };
+  let [last, sum] = [first, else_ + (high[first] ?? 0)];
+  while (last + 1 < high.length) {
+    const there = last + 1 <= was.last;
+    const next = sum + high[last + 1]!;
+    // A window that is a third empty has the next one as well, though it goes on under the foot: better that than nothing there.
+    if (next > room * (there ? 1.04 : 1) && !(sum <= room * (there ? 0.68 : 0.64) && next <= room * (there ? 1.7 : 1.6))) break;
+    [last, sum] = [last + 1, next];
+  }
+  return { all: false, last };
+}
+
+// setAside leaves the parts from one to another in sight, or all with none given.
+export function setAside(parts: readonly PagePart[], first?: number, last = first) {
+  const there = first === undefined ? null : new Set(parts.slice(first, last! + 1).map((p) => p.box));
+  for (const p of parts) p.box.toggleAttribute(ASIDE, !!there && !there.has(p.box));
+}
+
+// highOf is how high each part of a page is with the room under it, all of them in sight, and all else there is on it.
+export function highOf(parts: readonly PagePart[], page: HTMLElement): { high: number[]; else_: number } {
+  const box = parts.map((p) => p.box.getBoundingClientRect());
+  const end = page.getBoundingClientRect().bottom;
+  const main = page.closest<HTMLElement>("main");
+  const foot = (main ? parseFloat(getComputedStyle(main).paddingBottom) : 0) + (document.querySelector<HTMLElement>(".shell > footer")?.offsetHeight ?? 0);
+  return {
+    high: box.map((b, i) => Math.max(0, i + 1 < box.length ? box[i + 1]!.top - b.top : b.bottom - b.top)),
+    else_: box.length ? box[0]!.top + window.scrollY + Math.max(0, end - box.at(-1)!.bottom) + foot : 0,
+  };
 }
 
 // reveal brings something into sight that an address points at, also where its part is not the one that is looked at.

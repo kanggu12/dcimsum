@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useT } from "../i18n";
 import { lengthOf, LENGTHS, useLength, useRoom, type Length } from "../lib/fit";
 import { pastEnd } from "../lib/route";
+import { ErrorNote } from "./Bits";
 import { Combo } from "./Fields";
 import { ListFoot } from "./ListBox";
 import { Pager } from "./Pager";
@@ -66,7 +67,9 @@ export function usePaged<D extends Listed, K extends QueryKey>(of: (asked: Asked
   // The rows of the page before stay, dimmed, until all of the next have come.
   const last = useRef<D | undefined>(undefined);
   if (whole) last.current = now;
-  const data = whole ? now : (last.current ?? (p.two && !two.data ? undefined : now));
+  // One that did not come is said in their place.
+  const failed = (!!one.error && !one.data) || (p.two && !!two.error && !two.data);
+  const data = whole ? now : failed ? undefined : (last.current ?? (p.two && !two.data ? undefined : now));
   // The next page is there before it is asked for.
   const next = start + size;
   const ahead = whole && next < total && next + size > p.from + p.piece * (p.two ? 2 : 1);
@@ -125,7 +128,7 @@ function Longer() {
 
 // useLog is a page of a list that goes back in time and is read by "older than the last": how long it is nobody says. of is
 // what the list is by; another one begins at its newest.
-export function useLog<T>(items: readonly T[], log: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }, of = "") {
+export function useLog<T>(items: readonly T[], log: { hasNextPage: boolean; isFetchingNextPage: boolean; isFetchNextPageError: boolean; error: unknown; fetchNextPage: () => unknown }, of = "") {
   const { body, rows, room } = useRoom();
   const [length] = useLength();
   const [at, setAt] = useState({ of, offset: 0 });
@@ -133,18 +136,24 @@ export function useLog<T>(items: readonly T[], log: { hasNextPage: boolean; isFe
   const asked = at.of === of ? Math.floor(at.offset / size) * size : 0;
   // While older ones are on their way the page before stays.
   const last = Math.max(0, Math.floor((items.length - 1) / size) * size);
-  const waits = asked > last && log.hasNextPage;
+  const failed = log.isFetchNextPageError;
+  const waits = asked > last && log.hasNextPage && !failed;
   const start = Math.min(asked, last);
   const page = useMemo(() => items.slice(start, start + size), [items, start, size]);
   // The next page is there before it is asked for.
-  const short = log.hasNextPage && !log.isFetchingNextPage && items.length > 0 && items.length < asked + 2 * size;
+  const short = log.hasNextPage && !log.isFetchingNextPage && !failed && items.length > 0 && items.length < asked + 2 * size;
   const { fetchNextPage } = log;
   useEffect(() => {
     if (short) void fetchNextPage();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [short, items.length]);
   const turned = { body, rows, start, size, total: items.length, fits: length === "fit" };
-  return { items: page, waits, page: turned, more: log.hasNextPage, turn: (offset: number) => setAt({ of, offset }) };
+  const turn = (offset: number) => {
+    setAt({ of, offset });
+    if (failed && offset > start) void fetchNextPage();
+  };
+  // What could not be asked for is said once somebody wants to see it.
+  return { items: page, waits, page: turned, more: log.hasNextPage, error: failed && asked > last ? log.error : null, retry: () => void fetchNextPage(), turn };
 }
 
 // LogFoot is the foot of such a list: which rows these are, and the way to the newer and to the older ones.
@@ -153,9 +162,16 @@ export function LogFoot({ log }: { log: ReturnType<typeof useLog> }) {
   if (total <= size && !log.more && (fits || total <= LENGTHS[0])) return null;
   return (
     <ListFoot>
-      <Pager offset={start} limit={size} total={total} onChange={log.turn} always open={log.more}>
-        <Longer />
-      </Pager>
+      <div className="min-w-0 flex-1">
+        {log.error != null && (
+          <div className="-mx-4 mb-2 border-b border-line-soft sm:-mx-5">
+            <ErrorNote error={log.error} retry={log.retry} bare />
+          </div>
+        )}
+        <Pager offset={start} limit={size} total={total} onChange={log.turn} always open={log.more}>
+          <Longer />
+        </Pager>
+      </div>
     </ListFoot>
   );
 }

@@ -14,7 +14,7 @@ export function Tabs({ items, label, pairs }: { items: Tab[]; label: string; pai
   if (pairs)
     return (
       <nav aria-label={label} className="mb-4">
-        <div className="grid grid-cols-2 sm:flex sm:items-center sm:gap-6 sm:border-b sm:border-line">
+        <div className="grid grid-cols-[repeat(2,minmax(max-content,1fr))] sm:flex sm:items-center sm:gap-6 sm:border-b sm:border-line">
           {items.map((i) => (
             <NavLink
               key={i.to}

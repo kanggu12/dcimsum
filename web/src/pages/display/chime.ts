@@ -13,7 +13,14 @@ export function ready() {
 }
 
 export function chime() {
-  if (!audio || audio.state !== "running") return;
+  if (!audio) return;
+  if (audio.state === "running") return play(audio);
+  // Put to sleep with the screen, say. One that wakes much later has nothing new to tell.
+  const [asleep, from] = [audio, Date.now()];
+  void asleep.resume().then(() => Date.now() - from < 2000 && play(asleep), () => {});
+}
+
+function play(audio: AudioContext) {
   const at = audio.currentTime + 0.02;
   for (const [n, hz] of [880, 659.25, 880, 659.25].entries()) {
     const [tone, loud] = [audio.createOscillator(), audio.createGain()];

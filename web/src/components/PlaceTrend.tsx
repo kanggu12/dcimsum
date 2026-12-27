@@ -94,10 +94,12 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
   const budgets: Limit[] = budget ? [{ value: budget, level: "critical", always: true, label: t("trends.limit.budget", { value: kw(budget) }) + of }] : [];
   const drag = { onSpan: ranged?.onSpan, onBack: ranged?.onBack };
   const quiet = q.isPlaceholderData ? "opacity-70 transition-opacity" : "";
+  const column = `min-w-0 ${stacked ? "" : "lg:row-span-2 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid"}`;
   return (
-    <div className={`grid gap-x-10 gap-y-5 ${quiet} ${stacked ? "" : "lg:grid-cols-2"}`}>
-      <div className="min-w-0">
-        <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+    <div className={`grid gap-x-10 gap-y-5 ${quiet} ${stacked ? "" : "lg:grid-cols-2 lg:gap-y-0"}`}>
+      {/* What the two are of may take two lines in one of them: the graphs begin and end on the same lines all the same. */}
+      <div className={column}>
+        <div className="mb-2 flex min-h-5 flex-wrap content-start items-center gap-x-4 gap-y-1">
           {/* Its points are averages: the last one is not what the rack draws this moment, which its
               own page and the plan say beside it. */}
           <Legend lines={watts} at={at} format={(v) => kw(v)} before={before?.watts} frame={frame} note={hours >= 1 ? t("place.average", { n: Math.round(hours) }) : undefined} />
@@ -108,10 +110,10 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
         <Chart title={t("place.power")} form="columns" hue="watt" frame={frame} lines={watts} peak={g.peak} limits={budgets} format={kw} height={height} from0 at={at} onAt={setAt} before={before?.watts} {...drag} />
       </div>
       {beside ? (
-        <div className="min-w-0">{beside({ at, onAt: setAt })}</div>
+        <div className={column}>{beside({ at, onAt: setAt })}</div>
       ) : (
-        <div className="min-w-0">
-          <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+        <div className={column}>
+          <div className="mb-2 flex min-h-5 flex-wrap content-start items-center gap-x-4 gap-y-1">
             <Legend lines={inlet} at={at} format={(v) => heat(v)} before={before?.inlet} frame={frame} note={hours >= 1 ? t("place.highest", { n: Math.round(hours) }) : undefined} />
           </div>
           <Chart title={t("place.inlet")} form="line" hue="heat" warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} frame={frame} lines={inlet} format={heat} at={at} onAt={setAt} before={before?.inlet} {...drag} />
@@ -153,7 +155,8 @@ export function useRackHeat(racks: S["Rack"][], many: boolean, ranged?: Ranged, 
 
 // RackHeat is those rows as strips. The name of a row leads to the rack, and a cell to the rack at that
 // time: a few hours round it, as what led to it is what one goes there for. tall is how high the strips are with their axis.
-export function RackHeat({ heat, at, onAt, ranged, tall }: { heat: ReturnType<typeof useRackHeat>; at: number | null; onAt: (i: number | null) => void; ranged?: Ranged; tall?: number }) {
+// plain is for where little room is: how many racks are left out is said by who asks then.
+export function RackHeat({ heat, at, onAt, ranged, tall, plain }: { heat: ReturnType<typeof useRackHeat>; at: number | null; onAt: (i: number | null) => void; ranged?: Ranged; tall?: number; plain?: boolean }) {
   const { t, locale } = useT();
   const go = useNavigate();
   const limits = useHeat();
@@ -169,11 +172,11 @@ export function RackHeat({ heat, at, onAt, ranged, tall }: { heat: ReturnType<ty
   };
   return (
     <>
-      <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="mb-2 flex min-h-5 flex-wrap content-start items-center gap-x-4 gap-y-1">
         <span className="text-ink-3">{t("place.racks")}</span>
-        {at === null && <span className="text-ink-3">{t("place.highest", { n: Math.max(1, Math.round(g.step / 3_600_000)) })}</span>}
+        {at === null && !plain && <span className="text-ink-3">{t("place.highest", { n: Math.max(1, Math.round(g.step / 3_600_000)) })}</span>}
         <ScaleKey shade={(v) => heatOf(v, warmth)} from={15} to={limits.hot + 5} text={(v) => `${v} °C`} limits={[limits.warm, limits.hot]} />
-        {left > 0 && (
+        {left > 0 && !plain && (
           <Link to="/racks?sort=-inlet" className="ml-auto text-ink-3 hover:text-ink">
             {t("place.racks.more", { n: left })}
           </Link>
@@ -196,7 +199,7 @@ function DevicesHeat({ rack, ranged, at, onAt, heat }: { rack: number; ranged: R
   const around = (from: number, to: number) => `from=${Math.round(from - 2 * 3_600_000)}&to=${Math.round(Math.min(Date.now(), to + 2 * 3_600_000))}`;
   return (
     <>
-      <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="mb-2 flex min-h-5 flex-wrap content-start items-center gap-x-4 gap-y-1">
         <span className="text-ink-3">{t("place.each")}</span>
         <ScaleKey shade={(v) => heatOf(v, warmth)} from={15} to={limits.hot + 5} text={(v) => `${v} °C`} limits={[limits.warm, limits.hot]} />
       </div>

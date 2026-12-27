@@ -33,6 +33,7 @@ export default {
     "devices.col.support": "Supported until",
 
     "overview.spares_low.tile": "Spare parts below minimum",
+    "overview.spares_low.short": "Spares running low",
 
     "spares.title": "Spare parts",
     "spares.count": "{n} parts",
@@ -132,6 +133,7 @@ export default {
     "devices.col.support": "지원 종료일",
 
     "overview.spares_low.tile": "최소 수량보다 적은 예비 부품",
+    "overview.spares_low.short": "예비 부품 부족",
 
     "spares.title": "예비 부품",
     "spares.count": "{n}종",

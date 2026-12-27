@@ -223,14 +223,14 @@ export function Learned() {
   });
   if (list.error && !list.data)
     return (
-      <Section title={t("detail.net.macs")}>
+      <Section name="macs" title={t("detail.net.macs")}>
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       </Section>
     );
   // Nothing learned: no section, as there is none for the other tables a switch does not have.
   if (list.data && list.data.total === 0 && !q) return null;
   return (
-    <Section title={t("detail.net.macs")} extra={list.data && t("detail.net.macs.n", { n: list.data.total })}>
+    <Section name="macs" title={t("detail.net.macs")} extra={list.data && t("detail.net.macs.n", { n: list.data.total })}>
       <div data-filters className="mb-3 flex flex-wrap items-center gap-2.5">
         <SearchField
           label={t("detail.net.macs.search")}

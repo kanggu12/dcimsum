@@ -97,14 +97,24 @@ export default async function flow(t) {
     await sleep(2000);
     // The example's own may still be coming in.
     const quiet = await waitFor(async () => (await page.getByRole("alert").count()) === 0, 40000);
+    // What is heard is counted, as nobody listens here.
+    await page.addInitScript(() => {
+      window.notes = 0;
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...a) {
+        window.notes++;
+        return start.apply(this, a);
+      };
+    });
     await page.goto(`${t.base}/display?show=power&sound=1`);
     await page.locator("[data-display=power] h2").first().waitFor();
     await sleep(800);
+    await page.mouse.click(900, 500);
     let more = null;
     await page.route(/\/api\/v1\/issues\?/, async (route) => {
       const res = await route.fetch();
       const body = await res.json();
-      more = { ...body.items.find((i) => i.level === "critical"), id: 9_000_001, device_name: "cn777", rack_name: "A07" };
+      more = { ...body.items.find((i) => i.level === "critical"), id: 9_000_001, opened_at: new Date().toISOString(), device_name: "cn777", rack_name: "A07" };
       await route.fulfill({ response: res, json: { ...body, items: [more, ...body.items], total: body.total + 1 } });
     });
     // Anything that changes an issue has it asked for again.
@@ -113,7 +123,58 @@ export default async function flow(t) {
     const card = page.getByRole("alert").filter({ hasText: "New critical issue" });
     await t.check("display: a critical issue that comes in is shown over all of it", quiet && (await waitFor(() => card.isVisible(), 15000)) && (await card.innerText()).includes("cn777"), more ? await card.innerText().catch(() => "") : "not asked");
     await t.check("display: with the whole behind it", (await scene(page)) === "all", await scene(page));
+    const line = await card.locator(".display-fault > *").evaluate((e) => [e.clientHeight, e.scrollHeight, parseFloat(getComputedStyle(e).lineHeight)]);
+    await t.check("display: with all of what it is", line[0] >= line[2] - 1 && line[1] <= line[0] + 1, line.join());
+    await t.check("display: and heard", (await page.evaluate(() => window.notes)) === 4, String(await page.evaluate(() => window.notes)));
     await t.check("display: for a while", await waitFor(async () => (await card.count()) === 0, 17000));
+    await t.check("display: then the view it stays with comes back", await waitFor(async () => (await scene(page)) === "power", 30000), await scene(page));
+    await page.context().close();
+  });
+
+  // An old one that only moves up as another is acknowledged is no news, and a view that somebody stays with stays when a room comes.
+  await t.step("what is no news", async () => {
+    const { page } = await t.open("wall", "/display?show=monitor", { fit: true, ctx: { viewport: { width: 1920, height: 1080 } } });
+    await page.locator("[data-display=monitor] h2").first().waitFor();
+    await sleep(800);
+    const site = (await api.get("/rooms")).items[0].site_id;
+    const room = await api.post("/rooms", { site_id: site, name: "Annex", width_mm: 6000, depth_mm: 6000, tile_mm: 600 });
+    await api.post("/racks", { room_id: room.id, name: "Z01" });
+    await sleep(3500);
+    await t.check("display: a view that it stays with stays when a room comes", (await scene(page)) === "monitor", await scene(page));
+    await page.context().close();
+  });
+
+  // Many rooms: the wall says how many it leaves out, and nothing of it is over another pane.
+  await t.step("more rooms than go in", async () => {
+    const { page } = await t.open("wall", "/", { fit: true, ctx: { viewport: { width: 1920, height: 1080 } } });
+    const many = (path, more) =>
+      page.route((u) => u.pathname === `/api/v1${path}`, async (route) => {
+        const res = await route.fetch();
+        const body = await res.json();
+        const items = [...body.items];
+        for (let n = 1; n < 12; n++) items.push(...body.items.slice(0, more).map((x) => ({ ...x, id: x.id + n * 10000, name: x.name, ...(x.room_id ? { room_id: x.room_id + n * 10000 } : {}) })));
+        await route.fulfill({ response: res, json: { ...body, items, total: items.length } });
+      });
+    await many("/rooms", 50);
+    await many("/racks", 50);
+    await page.goto(`${t.base}/display`);
+    await page.getByText(/more rooms/).waitFor({ timeout: 10000 }).catch(() => {});
+    await sleep(1500);
+    const over = await cut(page);
+    await t.check("display: of many rooms it shows those that go in, and says how many others there are", (await page.getByText(/^\d+ more rooms$/).count()) === 1 && over.length === 0, over.join("; "));
+    await page.context().close();
+  });
+
+  await t.step("a session that ends", async () => {
+    const { page } = await t.open("wall", "/display", { fit: true, ctx: { viewport: { width: 1920, height: 1080 } } });
+    await page.locator("[data-display] h2").first().waitFor();
+    await sleep(800);
+    await page.context().clearCookies();
+    const form = page.getByRole("dialog").filter({ hasText: "Sign in" });
+    await t.check("display: a session that ends is asked for over what is there", (await waitFor(() => form.isVisible(), 40000)) && (await page.locator("[data-display] h2").count()) > 0, page.url());
+    await form.getByLabel("Password", { exact: true }).fill(password);
+    await form.getByRole("button", { name: "Sign in" }).click();
+    await t.check("display: and goes on once somebody signed in", await waitFor(async () => (await form.count()) === 0 && (await page.locator("[data-display] h2").count()) > 0, 10000));
     await page.context().close();
   });
 
@@ -124,6 +185,11 @@ export default async function flow(t) {
     await t.server.stop();
     const said = page.getByRole("alert").filter({ hasText: "No connection to the server since" });
     await t.check("display: it says that what it shows is no longer now, and since when", await waitFor(() => said.isVisible(), 20000), await page.locator("[data-display] header").innerText());
+    // On a screen that stands upright it has a line of its own, or the time went out of the window.
+    await page.setViewportSize({ width: 1080, height: 1920 });
+    await sleep(500);
+    const right = await page.locator("[data-display] header time").evaluate((e) => innerWidth - e.getBoundingClientRect().right);
+    await t.check("display: also on one that stands upright, with the time beside it", (await said.isVisible()) && right >= 20, String(right));
     await t.server.start();
     await t.check("display: until the server is back", await waitFor(async () => (await said.count()) === 0, 30000));
     await page.context().close();

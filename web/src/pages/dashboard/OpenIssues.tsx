@@ -33,7 +33,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
   const rest = (q.data?.total ?? 0) - items.length;
   const ticketed = items.some((i) => i.tickets.length > 0);
   return (
-    <section className="panel flex min-w-0 flex-col" style={{ minHeight: high }}>
+    <section className="panel @container flex min-w-0 flex-col" style={{ minHeight: high }}>
       <div className="pane-head">
         <Link to="/issues?acked=no" className="group flex items-center gap-1 hover:text-ink">
           <h2>{t("overview.issues")}</h2>
@@ -62,7 +62,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
       ) : (
         // The names take the width of the longest, so that the fault has what is left of the row. The
         // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
-        <ul ref={list} className={`grid gap-x-3 border-t border-line-soft px-4 sm:px-5 ${ticketed ? "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto_auto]" : "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]"}`}>
+        <ul ref={list} className={`grid gap-x-3 border-t border-line-soft px-4 sm:px-5 ${ticketed ? "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto_auto] sm:@max-[480px]:grid-cols-[8px_fit-content(130px)_minmax(0,1fr)_auto]" : "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto] sm:@max-[480px]:grid-cols-[8px_fit-content(130px)_minmax(0,1fr)_auto]"}`}>
           {items.map((i, n) => (
             <li key={i.id} data-row={i.id} className="col-span-full -mx-4 grid grid-cols-subgrid border-b border-line-soft px-4 sm:-mx-5 sm:px-5 max-lg:last:border-b-0">
               {/* The whole row leads to the issue, by a link that lies over it: its ticket, which leads
@@ -75,7 +75,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
                   <span className={`font-medium ${!i.device_id && i.rack_id ? "mono" : ""}`}>{ofIssue(i)}</span>
                   {/* Where to walk to, beside the name. */}
                   {i.device_id > 0 && i.rack_name && (
-                    <span className="mono ml-2 text-xs text-ink-3">
+                    <span className="mono ml-2 text-xs text-ink-3 sm:@max-[480px]:hidden">
                       {i.rack_name}
                       {i.position_u != null && ` U${i.position_u}`}
                     </span>
@@ -87,7 +87,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
                   <FaultLine fault={i} />
                 </span>
                 {ticketed && (
-                  <span className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2">
+                  <span className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2 sm:@max-[480px]:hidden">
                     <Tickets list={i.tickets} short className="relative z-[1]" />
                   </span>
                 )}

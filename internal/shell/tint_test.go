@@ -2,6 +2,8 @@ package shell
 
 import (
 	"bytes"
+	"io"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -16,6 +18,34 @@ func TestTintIsForTerminals(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	if got := Help(&b, "Usage: dcimsum serve"); got != "Usage: dcimsum serve" {
+		t.Errorf("%q", got)
+	}
+}
+
+// passes is what gives all it is given on, as what counts the errors of the output does (cmd/dcimsum).
+type passes struct{ io.Writer }
+
+func (p passes) To() io.Writer { return p.Writer }
+
+func TestTintIsForATerminalBehindAnother(t *testing.T) {
+	was := isTerminal
+	defer func() { isTerminal = was }()
+	isTerminal = func(int) bool { return true }
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm")
+	f, err := os.CreateTemp(t.TempDir(), "tty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if got := Tint(passes{f}, "dcimsum setup"); !colours.MatchString(got) {
+		t.Errorf("no colour in %q", got)
+	}
+	if got := Tint(passes{&bytes.Buffer{}}, "dcimsum setup"); got != "dcimsum setup" {
+		t.Errorf("%q", got)
+	}
+	t.Setenv("NO_COLOR", "1")
+	if got := Tint(passes{f}, "dcimsum setup"); got != "dcimsum setup" {
 		t.Errorf("%q", got)
 	}
 }

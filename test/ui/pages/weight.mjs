@@ -46,7 +46,7 @@ export async function run({ page, base, ids, width, ko, shot }) {
   await page.locator("table tbody tr").first().waitFor();
   await shot("weight-racks");
   await page.goto(base + "/");
-  await page.getByText(L("Racks over their weight limit", "최대 하중을 초과한 랙")).waitFor();
+  await page.getByText(L("Over weight limit", "하중 초과 랙")).waitFor();
   await shot("weight-overview", true);
   await page.goto(`${base}/plan/${ids.hall}`);
   await page.locator(`[data-key="rack:${at.over}"]`).waitFor();

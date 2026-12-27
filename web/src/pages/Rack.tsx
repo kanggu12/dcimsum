@@ -32,6 +32,7 @@ import { useMatch } from "../lib/match";
 import { kwText, numberText } from "../lib/facts";
 import { inkOf, toneOf, useHeat } from "../lib/heat";
 import { keyOf } from "../lib/keys";
+import { reveal } from "../lib/parts";
 import { fitRack, inWay, othersIn } from "../lib/rackfit";
 import { finds, said, sumUp, views, type View } from "../lib/rackview";
 import { keptBlocks, ofRack, spanOf, type Kept } from "../lib/reserve";
@@ -155,6 +156,18 @@ function RackView({ me }: { me: S["Me"] }) {
   };
   const set = (name: string, v: string | null) => setAll({ [name]: v });
   const setView = (v: View) => set("view", v === "model" ? null : v);
+  // The drawing says it, also where another part of the page is looked at: pressed in the head, or asked for by an address.
+  const drawing = useRef<HTMLDivElement>(null);
+  const [showing, setShowing] = useState(0);
+  const show = (v: View) => {
+    setView(v);
+    setShowing((n) => n + 1);
+  };
+  const led = view !== "model" && !params.has("part");
+  useEffect(() => {
+    if (rack && (showing > 0 || led)) reveal(drawing.current, "nearest");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each press, and for the address that the page came with
+  }, [showing, !!rack]);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [hot, setHot] = useState<number | null>(null);
@@ -394,17 +407,17 @@ function RackView({ me }: { me: S["Me"] }) {
             {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: numberText(locale, sum.inlet, 1) })}</span>}
             {/* What needs a look, and only when something does. */}
             {sum.critical > 0 && (
-              <button type="button" className="text-bad hover:underline" onClick={() => setView("issues")}>
+              <button type="button" className="text-bad hover:underline" onClick={() => show("issues")}>
                 {t("rack.critical", { n: sum.critical })}
               </button>
             )}
             {sum.warning > 0 && (
-              <button type="button" className="text-warn hover:underline" onClick={() => setView("issues")}>
+              <button type="button" className="text-warn hover:underline" onClick={() => show("issues")}>
                 {t("rack.warning", { n: sum.warning })}
               </button>
             )}
             {sum.drift > 0 && (
-              <button type="button" className="text-warn hover:underline" onClick={() => setView("drift")}>
+              <button type="button" className="text-warn hover:underline" onClick={() => show("drift")}>
                 {t("rack.drift", { n: sum.drift })}
               </button>
             )}
@@ -566,7 +579,7 @@ function RackView({ me }: { me: S["Me"] }) {
         <>
         <Jump of={parts} least={2} alone={aside ? undefined : "rack"} />
         <div ref={parts} className="flex flex-col gap-4 3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
-          <div data-flow data-view={t("rack.drawing")} data-key="drawing" className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+          <div ref={drawing} data-flow data-view={t("rack.drawing")} data-called="drawing" className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
             {(["front", "rear"] as const).map((face) => (
               <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
                 <div className="mb-2 flex items-baseline gap-3 pl-7">
@@ -685,7 +698,7 @@ function RackView({ me }: { me: S["Me"] }) {
           </div>
           <div data-views="" className="flex min-w-0 flex-col gap-4 3xl:pt-[30px]">
             {([["place.title", <TrendPanel key="t" rack={id} budget={rack.power_budget_w} />], ["rack.links", <Uplinks key="l" rack={id} />], ["custom.section", <CustomPane key="c" target="rack" values={rack.fields} />], ["photos.title", <PhotoPane key="p" album={album} />]] as const).map(([name, pane]) => (
-              <div key={name} data-view={t(name)} data-key={name.split(".")[0] === "place" ? "power" : name.split(".")[1] === "links" ? "links" : name.split(".")[0]} className="empty:hidden">
+              <div key={name} data-view={t(name)} data-called={name.split(".")[0] === "place" ? "power" : name.split(".")[1] === "links" ? "links" : name.split(".")[0]} className="empty:hidden">
                 {pane}
               </div>
             ))}

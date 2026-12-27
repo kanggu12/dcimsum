@@ -2540,9 +2540,17 @@
   .jump-word:first-child {
     margin-left: -9px;
   }
-  /* The one that is looked at has a face of its own, which stands on the edge of the panes. */
-  .jump[data-alone] .jump-word:first-child {
-    margin-left: 0;
+  /* Where one is looked at at a time they stand in one frame, whose edge is that of the panes under it. */
+  .jump[data-alone] > .jump-words {
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: var(--panel);
+  }
+  .jump[data-alone] .jump-word {
+    margin: 0;
+    padding: 0 12px;
+    border-radius: 0;
   }
   .jump-word:hover {
     background: var(--hover);
@@ -2550,15 +2558,20 @@
   }
   /* What is out of sight while another part of the page is looked at, and what had nothing but that in it. A section that is
      alone in its pane has no line over it. */
-  [data-aside],
-  [data-views]:not(:has(> :not([data-aside], :empty))),
-  .panel:has(> section[data-aside]):not(:has(> :not([data-aside]))) {
-    display: none !important;
+  @media not print {
+    [data-aside],
+    [data-views]:not(:has(> :not([data-aside], :empty))),
+    .panel:has(> section[data-aside]):not(:has(> :not([data-aside]))) {
+      display: none !important;
+    }
   }
   .panel:has(> section[data-aside]) > section:not([data-aside]):not(.panel > :not([data-aside]) ~ section) {
     border-top-width: 0;
   }
   /* The one that is read, once the page has been gone down, or that is there alone. */
+  .jump-word[data-seen] {
+    color: var(--ink);
+  }
   .jump[data-alone] .jump-word[aria-current],
   .jump[data-stuck] .jump-word[aria-current] {
     background: var(--press);
@@ -2579,11 +2592,23 @@
     border-radius: 2px;
   }
   .list-foot[data-stuck] {
-    border-top-color: transparent;
+    border-top-color: transparent !important;
   }
+  /* It closes the pane while the rows go on under it, and what would be seen of them below it is covered: the tops of letters. */
   .list-foot[data-stuck]::before {
-    inset: 0 10px;
+    inset: 0 -1px;
     border: 1px solid var(--line-2);
+  }
+  .list-foot[data-stuck]::after {
+    content: "";
+    position: absolute;
+    inset: 100% -1px auto;
+    z-index: -2;
+    height: calc(max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px)) + var(--apart) + 1px);
+    background: var(--desk);
+  }
+  .panel:has(> .list-foot[data-stuck]) {
+    overflow-clip-margin: 1px;
   }
   /* The screen on a wall (pages/Display.tsx). A light is as large as the words beside it. */
   .display-mark {
@@ -2599,6 +2624,7 @@
     font-size: inherit;
   }
   .display-fault > * {
+    max-height: none !important;
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;

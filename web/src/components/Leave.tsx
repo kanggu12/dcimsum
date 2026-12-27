@@ -62,8 +62,18 @@ export function LeaveBlocker() {
   return null;
 }
 
-// hasWork is whether something that is not saved is open.
-export const hasWork = () => guards.some((g) => g.blocks());
+// useStay is for a page that stays where it is when the session has ended, though nothing is open in it: a screen that nobody
+// sits at would show a form to sign in, and nothing of how it was.
+let stays = 0;
+export function useStay() {
+  useEffect(() => {
+    stays++;
+    return () => void stays--;
+  }, []);
+}
+
+// hasWork is whether something that is not saved is open, or a page that stays.
+export const hasWork = () => stays > 0 || guards.some((g) => g.blocks());
 
 // askLeave asks the questions of what is open with work not saved, the top one first, as a
 // navigation does, and says whether the person chose to leave. For what takes the pages away

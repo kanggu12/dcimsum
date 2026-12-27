@@ -55,10 +55,12 @@ export function useRuns(id: number) {
 // (in its scroller, or in a fact table's frame around that) ends on the table's last rule, so it
 // has 20 px under it: the title's capitals stand about as far from the top, and the words of any
 // other last line as far from the foot.
-export function Section({ title, extra, children, id }: { title: ReactNode; extra?: ReactNode; children: ReactNode; id?: string }) {
+// name is what the address calls it where it is the part that is looked at (components/Jump.tsx).
+export function Section({ title, extra, children, id, name }: { title: ReactNode; extra?: ReactNode; children: ReactNode; id?: string; name?: string }) {
   return (
     <section
       id={id}
+      data-called={name}
       className="group/section border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>div:last-child>table:last-child]:pb-5 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 side:grid side:grid-cols-[200px_minmax(0,1fr)] side:gap-6"
     >
       <div className="mb-3 side:mb-0 side:group-has-[[data-filters]]/section:mt-2">

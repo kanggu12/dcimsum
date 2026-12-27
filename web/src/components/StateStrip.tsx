@@ -30,7 +30,8 @@ export function StateStrip({ timeline: g, at, onAt, onSpan, onBack, names }: { t
   return (
     <>
       <div className="mb-2 flex min-h-7 flex-wrap items-center gap-x-5 gap-y-1">
-        <h2>{t("state.title")}</h2>
+        {/* No part of its own: which times the graphs are of is read off it, whichever of them are in sight. */}
+        <h2 data-part="">{t("state.title")}</h2>
         <StateKey items={key.map((c) => ({ css: paint[c], label: t(`state.${c}`) }))} />
       </div>
       <Strip title={t("state.title")} frame={frame} rows={rows} shade={shade} format={say} at={at} onAt={onAt} onSpan={onSpan} onBack={onBack} names={names} solid />

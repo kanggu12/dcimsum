@@ -150,11 +150,11 @@ export function OverviewTab() {
 
   return (
     <>
-    <div data-view={t("detail.view.now")} data-key="now">
+    <div data-view={t("detail.view.now")} data-called="now">
       <Now />
     </div>
     {/* What goes from side to side under the two columns is a third one in a wide window. */}
-    <div data-flow data-view={t("detail.view.record")} data-key="record" className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(340px,3fr)_minmax(0,4fr)]">
+    <div data-flow data-view={t("detail.view.record")} data-called="record" className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(340px,3fr)_minmax(0,4fr)]">
       <div className={`flex min-w-0 flex-col gap-4 ${columns ? "3xl:col-span-2" : ""}`}>
         {/* What a PDU is asked about first. */}
         {d.kind === "pdu" && <Outlets />}
@@ -229,7 +229,7 @@ export function OverviewTab() {
       {differences && !columns && two && <Differences items={drift} wide />}
       {!columns && (racked ? <About wide /> : <Collection wide />)}
     </div>
-    <div data-view={t("photos.title")} data-key="photos">
+    <div data-view={t("photos.title")} data-called="photos">
       <PhotoPane album={album} />
     </div>
     </>
@@ -240,7 +240,7 @@ export function OverviewTab() {
 const recordRow = "grid grow content-center items-baseline gap-x-3 border-t border-line px-4 [&>*]:py-2 grid-cols-2 sm:grid-cols-[minmax(0,9fr)_minmax(0,16fr)_minmax(0,16fr)] sm:px-5";
 
 // Names and values of a panel: in one column, or in as many as fit where it goes from side to side.
-const pairs = (wide?: boolean) => `grid items-baseline grid-cols-[136px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 ${wide ? "@min-[640px]:grid-cols-[repeat(2,136px_minmax(0,1fr))] @min-[1100px]:grid-cols-[repeat(3,136px_minmax(0,1fr))]" : ""}`;
+const pairs = (wide?: boolean) => `grid items-baseline grid-cols-[112px_minmax(0,1fr)] sm:grid-cols-[136px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 ${wide ? "@min-[640px]:grid-cols-[repeat(2,136px_minmax(0,1fr))] @min-[1100px]:grid-cols-[repeat(3,136px_minmax(0,1fr))]" : ""}`;
 // The pane of such a list: under the two columns, or the third beside them.
 const aside = "@container min-w-0 lg:col-span-full 3xl:col-span-1 3xl:col-start-3 3xl:row-start-1";
 

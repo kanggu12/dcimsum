@@ -1,4 +1,5 @@
 // All of it at a glance: the four figures, the wall of the racks, what else needs a look, and the issues.
+import { useState } from "react";
 import type { S } from "../../api/client";
 import { HealthDot } from "../../components/Health";
 import { Figure } from "../../components/Mini";
@@ -25,15 +26,31 @@ export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"
   );
 }
 
-// Racks is the wall, by the health of the devices.
-function Racks({ rooms, racks }: { rooms: S["Room"][]; racks: S["Rack"][] }) {
+// Racks is the wall, by the health of the devices. Where not all of the rooms go into it, those are there that have the most
+// wrong in them, in their order, and how many others there are is said.
+function Racks({ rooms: all, racks }: { rooms: S["Room"][]; racks: S["Rack"][] }) {
   const { t } = useT();
   const devices = useWall(undefined, racks.length > 0).data?.items ?? [];
+  const has = all.filter((r) => racks.some((k) => k.room_id === r.id));
+  const of = `${has.map((r) => r.id)} ${racks.length}`;
+  const [most, setMost] = useState({ of: "", n: 0 });
+  const n = most.of === of ? most.n : has.length;
+  const worst = new Map(has.map((r) => [r.id, 0]));
+  const roomOf = new Map(racks.map((k) => [k.id, k.room_id]));
+  for (const d of devices) {
+    const room = roomOf.get(d.rack_id);
+    if (room !== undefined && (d.health === "critical" || d.health === "warning")) worst.set(room, (worst.get(room) ?? 0) + (d.health === "critical" ? 1000 : 1));
+  }
+  const first = new Set([...has].sort((a, b) => worst.get(b.id)! - worst.get(a.id)!).slice(0, n).map((r) => r.id));
+  const rooms = has.filter((r) => first.has(r.id));
   return (
     <section className="panel flex min-h-0 flex-1 flex-col px-7 pb-6">
-      <h2 className="flex h-[68px] flex-none items-center text-[22px]">{t("overview.rooms")}</h2>
-      <Big by={1.5} className="flex-1">
-        {({ h }) => (racks.length ? <Wall rooms={rooms} racks={racks} devices={devices} by="health" high={h} loose /> : <p className="text-ink-2">{t("overview.no_racks")}</p>)}
+      <div className="flex h-[68px] flex-none items-center justify-between gap-6">
+        <h2 className="text-[22px]">{t("overview.rooms")}</h2>
+        {n < has.length && <span className="text-[18px] text-ink-2">{t("display.racks.more", { n: has.length - n })}</span>}
+      </div>
+      <Big by={1.5} className="flex-1" onOver={(times) => n > 1 && setMost({ of, n: Math.max(1, Math.min(n - 1, Math.ceil(n / times))) })}>
+        {({ h }) => (racks.length ? <Wall rooms={rooms} racks={racks.filter((k) => first.has(k.room_id))} devices={devices} by="health" high={h} loose /> : <p className="text-ink-2">{t("overview.no_racks")}</p>)}
       </Big>
     </section>
   );

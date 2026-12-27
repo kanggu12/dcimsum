@@ -165,7 +165,7 @@ try {
   await page.getByRole("button", { name: "Skip" }).click();
   await shot(page, "setup-ready");
   await page.getByRole("button", { name: "Open dcimsum" }).click();
-  await page.getByRole("heading", { name: "Overview" }).waitFor();
+  await page.getByRole("heading", { name: "Dashboard" }).waitFor();
   await shot(page, "overview-empty");
 
   // ---- Credentials, a rule for each way of collecting, and a path through the jump host.
@@ -291,11 +291,11 @@ try {
   // ---- The overview, and 15 seconds on it: nothing may go wrong after the success either.
   begin("success, then 15 seconds");
   await page.goto(base + "/");
-  await page.getByRole("heading", { name: "Overview" }).waitFor();
+  await page.getByRole("heading", { name: "Dashboard" }).waitFor();
   await shot(page, "overview");
   await page.waitForTimeout(15_000);
   await page.reload();
-  await page.getByRole("heading", { name: "Overview" }).waitFor();
+  await page.getByRole("heading", { name: "Dashboard" }).waitFor();
   await shot(page, "overview-15s");
 
   // ---- A restart: the session, the devices and the trusted keys stay, and collecting again

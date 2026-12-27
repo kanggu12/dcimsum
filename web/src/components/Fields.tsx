@@ -372,7 +372,7 @@ export function Segmented<V extends string>({ value, options, onChange, label, m
           aria-checked={o.value === value}
           tabIndex={i === Math.max(0, on) ? 0 : -1}
           onClick={() => onChange(o.value)}
-          className={`tap h-7 border-y-2 border-t-transparent transition-colors duration-150 ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
+          className={`tap h-7 border-y-2 border-t-transparent transition-colors duration-150 [&_.tag]:h-[18px] [&_.tag]:px-1.5 [&_.tag]:leading-4 ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
         >
           {o.label}
         </button>

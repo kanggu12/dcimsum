@@ -36,7 +36,14 @@ export function Lately({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack
           <h2>{t("place.title")}</h2>
           <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
         </Link>
-        {top > 0 && <span className="ml-auto text-ink-3">{t("place.top", { kw: kwText(locale, top) })}</span>}
+        <span className="ml-auto flex items-baseline gap-4 text-ink-3">
+          {top > 0 && <span>{t("place.top", { kw: kwText(locale, top) })}</span>}
+          {heat.rows.length > 0 && heat.left > 0 && (
+            <Link to="/racks?sort=-inlet" className="hover:text-ink max-sm:hidden">
+              {t("place.racks.more", { n: heat.left })}
+            </Link>
+          )}
+        </span>
       </div>
       {failed ? (
         <ErrorNote bare error={failed.error} retry={() => failed.refetch()} />
@@ -46,7 +53,7 @@ export function Lately({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack
         <div className="px-4 pt-1 pb-4 sm:px-5">
           {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
               there instead: the strips of racks left half the pane empty. */}
-          <PlaceTrend place={{}} height={tall} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat heat={heat} tall={tall} {...p} />} />
+          <PlaceTrend place={{}} height={tall} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat plain heat={heat} tall={tall} {...p} />} />
         </div>
       )}
     </section>

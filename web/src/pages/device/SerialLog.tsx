@@ -86,7 +86,7 @@ export function SerialLog() {
   const state = !d.serial_log ? t("serial.off") : !record || (!record.on && !record.error_class) ? t("serial.starting") : record.on ? t("serial.on") : why(record.error_class) || record.error;
   const any = !!first?.from;
   return (
-    <Section title={t("serial.title")}>
+    <Section name="serial" title={t("serial.title")}>
       {/* Without the field its buttons are the highest of the row, and its words stand on the title's line. */}
       <div className={`flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2.5 ${any ? "" : "side:-mt-[3px]"}`} data-filters={any ? "" : undefined}>
         {any && <SearchField label={t("serial.search")} text={text} setText={setText} className="flex-1 max-sm:basis-full" />}

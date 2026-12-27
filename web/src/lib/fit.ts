@@ -59,7 +59,7 @@ export function useRoom(beside = 1): { body: (el: HTMLElement | null) => void; r
   const phone = useMatch("(max-width: 639px)");
   const [room, setRoom] = useState<Room>(() => roomOf(window.innerHeight, REST, ROW, FOOT));
   const at = useRef<HTMLElement | null>(null);
-  const row = useRef({ wide: 0, high: 0 });
+  const row = useRef({ wide: 0, high: 0, side: 0 });
   const foot = useRef(FOOT);
   const measure = useCallback(() => {
     const el = at.current;
@@ -73,13 +73,19 @@ export function useRoom(beside = 1): { body: (el: HTMLElement | null) => void; r
     // Tiles stand in columns, or in lines as many as each has room for.
     const tiles = style.display === "grid" || style.display === "flex";
     const deep = tiles ? new Set(lines.map((l) => Math.round(l.getBoundingClientRect().top))).size : lines.length;
-    const side = style.display === "grid" ? style.gridTemplateColumns.split(" ").length : tiles ? Math.max(1, Math.floor(lines.length / deep)) : beside;
+    // Of tiles of many widths the last line is most often not full, and is not counted. How many a line has holds while the list is
+    // as wide, or two pages of other tiles would each make the other.
+    const last = tiles ? lines.filter((l) => Math.abs(l.getBoundingClientRect().top - lines.at(-1)!.getBoundingClientRect().top) < 2).length : 0;
+    const seen = deep > 1 ? Math.max(1, Math.floor((lines.length - last) / (deep - 1))) : lines.length;
+    const same = row.current.wide === Math.round(box.width) && row.current.side > 0;
+    const side = style.display === "grid" ? style.gridTemplateColumns.split(" ").length : tiles ? (same ? Math.min(row.current.side, deep > 1 ? seen : row.current.side) : seen) : beside;
     const gap = tiles ? parseFloat(style.rowGap) || 0 : 0;
     // The rows of a list are as high as each other but for one here and there: what they are in the middle. What was measured
     // holds while the list is as wide and nothing is over the window by it, or each page would begin elsewhere.
     // Where the things of the list stand in groups under a line of their own, each has its part of those lines (data-of).
     const high = tiles ? (box.height + gap) / deep : box.height / (Number(el.dataset.of) || lines.length);
-    if (row.current.wide !== Math.round(box.width) || high > row.current.high + 2 / lines.length) row.current = { wide: Math.round(box.width), high };
+    if (row.current.wide !== Math.round(box.width) || high > row.current.high + 2 / lines.length) row.current = { wide: Math.round(box.width), high, side: row.current.side };
+    row.current.side = side;
     const under = pane.querySelector<HTMLElement>(":scope > .list-foot");
     if (under) foot.current = under.offsetHeight - 1;
     const end = document.querySelector<HTMLElement>(".shell > footer");

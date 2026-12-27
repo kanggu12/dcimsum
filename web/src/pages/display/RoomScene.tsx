@@ -73,6 +73,7 @@ export function RoomScene({ id, tall }: { id: number; tall: boolean }) {
             top={12}
             bottom={12}
             maxZoom={1}
+            letters={1.8}
             cam={cam}
             setCam={setCam}
             hand={hand}

@@ -77,6 +77,16 @@ const ALLOW = [
 ];
 
 const browser = await playwright[process.env.BROWSER || "chromium"].launch();
+// A long page is photographed whole here, with all of its parts: how it stands in the window, a part at a time and with as many
+// rows as fit, is what pages/fitted.mjs asks for.
+const plain = browser.newContext.bind(browser);
+browser.newContext = async (o) => {
+  const ctx = await plain(o);
+  await ctx.addInitScript(() => {
+    for (const [k, v] of [["parts", "all"], ["rows", "50"]]) if (localStorage.getItem(`dcimsum.${k}`) === null) localStorage.setItem(`dcimsum.${k}`, v);
+  });
+  return ctx;
+};
 let shots = 0;
 const measured = [];
 async function shot(page, name, full = false) {

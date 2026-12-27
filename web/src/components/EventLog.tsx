@@ -10,6 +10,7 @@ import type { S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { logAt } from "../lib/health";
 import { shownOf } from "../lib/pages";
+import { reveal } from "../lib/parts";
 import { ErrorNote } from "./Bits";
 import { usePointer } from "./Chart";
 import { Counts, type Part } from "./Counts";
@@ -71,7 +72,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   const [part, setPart] = useState(led && !kind ? led : "");
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (led) box.current?.scrollIntoView({ block: "start" });
+    if (led) reveal(box.current, "start");
   }, [led]);
   // Of all machines most entries are of no matter: a start, somebody who signed in. Of one they tell its story.
   const shown = device ? "all" : "bad";
@@ -94,7 +95,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
     ? ([["critical", g.critical], ["warning", g.warning], ...(bad ? [] : [["info", g.info]])] as [keyof typeof colourOf, number[]][]).map(([key, values]) => ({ key, label: t(`event.level.${key}`), values, colour: colourOf[key] }))
     : [];
   return (
-    <section ref={box} data-log="" className={`panel flex min-w-0 scroll-mt-16 flex-col ${led ? "row-marked" : ""} ${className}`} aria-label={title}>
+    <section ref={box} data-called="log" data-log="" className={`panel flex min-w-0 scroll-mt-16 flex-col ${led ? "row-marked" : ""} ${className}`} aria-label={title}>
       <div className="pane-head flex-wrap gap-x-7 gap-y-2 py-2.5">
         <h2>{title}</h2>
         <span className="mr-auto">

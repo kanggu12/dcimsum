@@ -18,7 +18,7 @@ const put = (out: Token[], text: string, kind: Kind) => {
 
 // valueOf colours what stands for something: an address, a place for one's own, a variable, or words in quotes.
 function value(out: Token[], text: string, plain: Kind) {
-  for (const part of text.split(/(<[\w .:/-]+>|\$\{[^}]*\}|\$\([^)]*\)|\$\w+|https?:\/\/[^\s"'<>]+)/)) {
+  for (const part of text.split(/(<[\p{L}\w .:/-]+>|\$\{[^}]*\}|\$\([^)]*\)|\$\w+|https?:\/\/[^\s"'<>]+)/u)) {
     if (!part) continue;
     put(out, part, /^<.*>$/.test(part) ? "own" : part.startsWith("$") ? "var" : /^https?:/.test(part) ? "url" : plain);
   }
@@ -29,7 +29,7 @@ export function shell(text: string): Token[] {
   // What the next word is: a command, the word that says what it is to do, or any other.
   let next: "command" | "verb" | "word" = "command";
   // Words in quotes, a comment, what goes between two commands, room, and any other word with what it holds in quotes.
-  const parts = text.matchAll(/(\s+)|(#[^\n]*)|(\\(?=\n|$)|&&|\|\||[|;&]|\d?>>?|<(?=\s))|((?:"[^"]*"|'[^']*'|\$\([^)]*\)|\$\{[^}]*\}|<[\w .:/-]+>|\\.|[^\s|;&"'])+|.)/gs);
+  const parts = text.matchAll(/(\s+)|(#[^\n]*)|(\\(?=\n|$)|&&|\|\||[|;&]|\d?>>?|<(?=\s))|((?:"[^"]*"|'[^']*'|\$\([^)]*\)|\$\{[^}]*\}|<[\p{L}\w .:/-]+>|\\.|[^\s|;&"'])+|.)/gsu);
   let begins = true;
   for (const m of parts) {
     const [all, room, note, op] = m;
@@ -63,7 +63,8 @@ export function shell(text: string): Token[] {
           put(out, "=", "op");
           value(out, word.slice(cut + 1), "str");
         }
-        if (next === "verb" && !/^-/.test(word)) next = "word";
+        // What comes after an option may be of that: a name that is given is no word of the program.
+        next = "word";
       } else if (/^["']/.test(word)) {
         value(out, word, "str");
       } else if (next === "verb" && /^[a-z][\w-]*$/.test(word)) {
@@ -105,6 +106,17 @@ const yaml = (text: string): Token[] => {
 
 // coloured is the text in its parts, by what it is.
 export function coloured(text: string): Token[] {
+  // An address and the headers that go with it, a line each.
+  const lines = text.split("\n");
+  if (lines.length > 1 && lines.every((l) => /^(https?:\/\/\S+|[A-Z][A-Za-z-]*: \S.*)$/.test(l))) {
+    const out: Token[] = [];
+    lines.forEach((l, i) => {
+      if (i) put(out, "\n", "");
+      if (/^http/.test(l)) value(out, l, "");
+      else for (const k of coloured(l)) put(out, k.text, k.kind);
+    });
+    return out;
+  }
   if (/^\s*[{[]/.test(text)) return json(text);
   const head = /^([A-Z][A-Za-z-]*)(: )(\w+)?(.*)$/s.exec(text);
   if (head && !text.includes("\n")) {

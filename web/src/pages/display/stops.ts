@@ -14,6 +14,13 @@ export function stopsOf(has: { rooms: number[]; monitor: boolean; power: boolean
   return [{ scene: "all" }, ...has.rooms.map((room) => ({ scene: "rooms" as const, room })), ...(has.monitor ? [{ scene: "monitor" as const }] : []), ...(has.power ? [{ scene: "power" as const }] : [])];
 }
 
+// where is the place of a view among them: a room that is gone has the first of them in its place, and a view that is not there
+// the whole. Which one it is goes by its name, as a room that comes would push the others on.
+export function where(stops: readonly Stop[], s: Stop): number {
+  const i = stops.findIndex((x) => x.scene === s.scene && x.room === s.room);
+  return i >= 0 ? i : Math.max(0, stops.findIndex((x) => x.scene === s.scene));
+}
+
 // after is which comes after the one at i, and in how many seconds; none where the screen stays.
 export function after(stops: readonly Stop[], i: number, every: Turn): { next: number; in: number } | null {
   if (every) return stops.length > 1 ? { next: (i + 1) % stops.length, in: every } : null;
@@ -29,7 +36,17 @@ export function step(stops: readonly Stop[], i: number, by: 1 | -1): number {
   return firsts[(at + by + firsts.length) % firsts.length]!;
 }
 
-// fresh is which of the critical issues have come since the last look: none at the first, or all there is would be news.
-export function fresh(was: ReadonlySet<number> | null, now: readonly { id: number }[]): number[] {
-  return was ? now.filter((i) => !was.has(i.id)).map((i) => i.id) : [];
+// Look is what a look at the critical issues has seen: which there were in all this time, whether that was all of them, and
+// when the newest came.
+type Critical = { id: number; opened_at: string };
+export type Look = { ids: ReadonlySet<number>; all: boolean; newest: string };
+
+export function lookOf(was: Look | null, now: readonly Critical[], all: boolean): Look {
+  return { ids: new Set([...(was?.ids ?? []), ...now.map((i) => i.id)]), all, newest: now.reduce((a, i) => (i.opened_at > a ? i.opened_at : a), was?.newest ?? "") };
+}
+
+// fresh is which of them have come since the last look: none at the first, or all there is would be news. Where there were more
+// than were asked for, one that moves up as another is acknowledged has been there all along.
+export function fresh(was: Look | null, now: readonly Critical[]): number[] {
+  return was ? now.filter((i) => !was.ids.has(i.id) && (was.all || i.opened_at > was.newest)).map((i) => i.id) : [];
 }

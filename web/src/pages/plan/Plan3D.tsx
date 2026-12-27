@@ -146,7 +146,10 @@ export function Plan3D({
   onNotes,
   plant,
   sought,
+  letters = 1,
 }: {
+  // letters is how many times as large the names in it are as on a page.
+  letters?: number;
   room: S["Room"];
   items: Item[];
   posOf: (i: Item) => Pos;
@@ -938,7 +941,7 @@ export function Plan3D({
     if (!still) return;
     const { to } = lensNow();
     // The size of a tag on the screen: its name in letters of one width, and the number beside it.
-    const sizeOf = (g: Tag) => ({ w: textWidth(g.name, g.rack ? 6.7 : 6.2) + (g.note ? textWidth(g.note, 6.2) + 5 : 0) + (g.rack ? 8 : 12), h: g.rack ? 16 : 18 });
+    const sizeOf = (g: Tag) => ({ w: letters * (textWidth(g.name, g.rack ? 6.7 : 6.2) + (g.note ? textWidth(g.note, 6.2) + 5 : 0) + (g.rack ? 8 : 12)), h: letters * (g.rack ? 16 : 18) });
     // Racks and the units standing in the room (a unit with no label is named by its kind).
     const racks: Tag[] = [];
     const units: Tag[] = [];
@@ -1153,7 +1156,7 @@ export function Plan3D({
               className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-baseline gap-1 rounded-xs leading-4 ${
                 g.rack ? "cabinet px-1" : "px-1.5 py-px"
               } ${g.picked && !g.rack ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "bg-[var(--bay)] text-ink" : `bg-[var(--block)] ${g.row ? "font-semibold text-ink" : "text-ink-2"}`}`}
-              style={{ left: g.x, top: g.y, ...(g.rack && (g.picked || g.plate) ? { background: g.picked ? "#f2f2f2" : g.plate, color: "#0b0b0c" } : {}) }}
+              style={{ left: g.x, top: g.y, ...(letters === 1 ? {} : { transform: `translate(-50%, -50%) scale(${letters})`, translate: "none" }), ...(g.rack && (g.picked || g.plate) ? { background: g.picked ? "#f2f2f2" : g.plate, color: "#0b0b0c" } : {}) }}
             >
               {/* A rack's name is an identifier, in mono; a unit's is words. */}
               <span className={`whitespace-nowrap ${g.rack ? "mono text-[11px] font-medium" : "text-[11px]"}`}>{g.name}</span>

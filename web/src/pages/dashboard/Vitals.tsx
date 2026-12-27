@@ -14,7 +14,8 @@ type Rack = S["Rack"];
 // Vitals is how everything is doing in four figures, each with its picture: how many devices and
 // what state they are in, what they draw with the day behind it, the warmest air with the limits
 // on its scale, and the units that are taken.
-export function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
+// close is with the picture of each beside it, in a low window.
+export function Vitals({ o, racks, close }: { o: S["Overview"]; racks: Rack[]; close?: boolean }) {
   const { t, locale } = useT();
   const limits = useHeat();
   const day = usePlaceGraph({}, 24).data;
@@ -32,7 +33,7 @@ export function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
   return (
     <section className="panel @container overflow-hidden lg:col-span-full">
       <ul data-flow className={`-mr-px -mb-px grid ${evenly(4).grid}`}>
-        <Vital to="/devices" label={t("overview.devices")} more={ill > 0 ? t("overview.ill", { n: ill }) : undefined} figure={<Figure value={o.devices} className={HERO} />}>
+        <Vital close={close} to="/devices" label={t("overview.devices")} more={ill > 0 ? t("overview.ill", { n: ill }) : undefined} figure={<Figure value={o.devices} className={HERO} />}>
           <Parts
             height={28}
             parts={[
@@ -43,19 +44,19 @@ export function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
             ]}
           />
         </Vital>
-        <Vital to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={powered ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None />}>
+        <Vital close={close} to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={powered ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None />}>
           {!powered && !top && <Unread />}
           {day && (powered || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
         </Vital>
-        <Vital to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("place.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
+        <Vital close={close} to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("place.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
           {hottest == null && <Unread />}
           {hottest != null && (
-            <div className="-mt-3 -mb-4">
+            <div className={close ? "-my-3" : "-mt-3 -mb-4"}>
               <Warm value={hottest} warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} text={(v) => `${v}°`} />
             </div>
           )}
         </Vital>
-        <Vital to="/racks?sort=-units" label={t("overview.space")} more={o.units_total ? t("overview.units", { used: o.units_used, total: o.units_total }) : undefined} figure={o.units_total ? <Figure value={Math.round(share)} unit="%" className={HERO} /> : <None />}>
+        <Vital close={close} to="/racks?sort=-units" label={t("overview.space")} more={o.units_total ? t("overview.units", { used: o.units_used, total: o.units_total }) : undefined} figure={o.units_total ? <Figure value={Math.round(share)} unit="%" className={HERO} /> : <None />}>
           {o.units_total > 0 && <Blocks share={share} limit={90} rows={3} />}
         </Vital>
       </ul>
@@ -81,16 +82,25 @@ function Unread() {
   return <span className="flex h-7 items-center text-ink-3">{t("overview.unread")}</span>;
 }
 
-function Vital({ to, label, more, figure, children }: { to: string; label: string; more?: string; figure: ReactNode; children: ReactNode }) {
+function Vital({ to, label, more, figure, children, close }: { to: string; label: string; more?: string; figure: ReactNode; children: ReactNode; close?: boolean }) {
   return (
     <li className="border-r border-b border-line-soft">
-      <Link to={to} className="flex h-full min-h-[132px] flex-col px-4 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
+      <Link to={to} className={`flex h-full flex-col px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 ${close ? "pt-2.5 pb-2" : "min-h-[132px] pt-3.5 pb-4"}`}>
         <span className="flex flex-wrap items-baseline gap-x-3 text-ink-2">
           {label}
           {more && <span className="ml-auto truncate text-ink-3 max-sm:hidden">{more}</span>}
         </span>
-        <span className="block">{figure}</span>
-        <span className="mt-auto block pt-2.5">{children}</span>
+        {close ? (
+          <span className="flex items-center gap-6">
+            <span className="flex-none">{figure}</span>
+            <span className="block min-w-0 flex-1">{children}</span>
+          </span>
+        ) : (
+          <>
+            <span className="block">{figure}</span>
+            <span className="mt-auto block pt-2.5">{children}</span>
+          </>
+        )}
       </Link>
     </li>
   );

@@ -93,7 +93,7 @@ function Control({ live }: { live: boolean }) {
   const light = (on: boolean) => give([d], { action: on ? "identify_on" : "identify_off" }).catch((e) => toast(problem(e), "bad"));
   const offers = (action: string) => !s || s.actions.includes(action);
   return (
-    <Section title={t("bmcctl.title")} extra={open ? t("power.going", { what: what(open) }) : undefined}>
+    <Section name="control" title={t("bmcctl.title")} extra={open ? t("power.going", { what: what(open) }) : undefined}>
       {/* A button in nearly every row: 10 px between those over each other, as between any two edges. */}
       <dl className="grid gap-y-4 pb-1">
         {live &&
@@ -245,7 +245,7 @@ function Last() {
   });
   if (!list.data?.items.length) return null;
   return (
-    <Section title={t("bmcctl.log")} extra={list.data.total > LAST ? t("bmcctl.log.extra", { n: LAST }) : undefined}>
+    <Section name="orders" title={t("bmcctl.log")} extra={list.data.total > LAST ? t("bmcctl.log.extra", { n: LAST }) : undefined}>
       <ListBox of="" className="-mx-2.5">
         <table className="table">
           <thead>

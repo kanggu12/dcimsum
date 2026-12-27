@@ -17,7 +17,7 @@ export function seenAt(box: HTMLElement): { look: () => void; end: () => void } 
     mark(box, "data-stuck", at.top < BAR && at.bottom > BAR);
     // At rest it ends where its pane does.
     const foot = footOf();
-    if (foot) mark(foot, "data-stuck", foot.parentElement!.getBoundingClientRect().bottom > low + 2);
+    if (foot) mark(foot, "data-stuck", foot.parentElement!.getBoundingClientRect().bottom > low + 0.5);
   };
   const measure = () => {
     const head = table?.querySelector("thead")?.offsetHeight ?? 0;

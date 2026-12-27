@@ -7,14 +7,14 @@ import { ofIssue } from "../../lib/health";
 import { useSize } from "./Big";
 
 // A row is no lower than this, and all of them share out what is left.
-const ROW = 66;
+const ROW = 88;
 
 export function Issues({ items, total }: { items: S["Issue"][]; total: number }) {
   const { t } = useT();
   const [box, { h }] = useSize<HTMLUListElement>();
   const most = Math.max(1, Math.floor(h / ROW));
   const shown = items.slice(0, most);
-  const high = Math.max(ROW, Math.min(90, Math.floor(h / most)));
+  const high = Math.max(ROW, Math.min(108, Math.floor(h / most)));
   return (
     <section className="panel flex min-h-0 min-w-0 flex-col">
       <div className="flex h-[68px] flex-none items-center gap-4 px-7">
@@ -31,25 +31,25 @@ export function Issues({ items, total }: { items: S["Issue"][]; total: number })
           </li>
         )}
         {shown.map((i) => (
-          <li key={i.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-4 border-b border-line-soft px-7" style={{ height: high }}>
+          <li key={i.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-4 border-b border-line-soft px-7 last:border-b-0" style={{ height: high }}>
             <span className="display-mark">
               <HealthDot state={i.level} />
             </span>
             <span className="min-w-0">
-              <span className="flex items-baseline gap-3 leading-7">
-                <span className={`truncate text-[21px] font-semibold ${!i.device_id && i.rack_id ? "mono" : ""}`}>{ofIssue(i)}</span>
+              <span className="flex items-baseline gap-3 leading-8">
+                <span className={`truncate text-[26px] font-semibold ${!i.device_id && i.rack_id ? "mono" : ""}`}>{ofIssue(i)}</span>
                 {i.device_id > 0 && i.rack_name && (
-                  <span className="mono flex-none text-[16px] text-ink-3">
+                  <span className="mono flex-none text-[19px] text-ink-3">
                     {i.rack_name}
                     {i.position_u != null && ` U${i.position_u}`}
                   </span>
                 )}
               </span>
-              <span className="display-fault block text-[17px] leading-6">
+              <span className="display-fault mt-0.5 block text-[21px] leading-7">
                 <FaultLine fault={i} />
               </span>
             </span>
-            <span className="text-[17px] text-ink-3">
+            <span className="self-start pt-1 text-[19px] text-ink-3">
               <Ago at={i.opened_at} />
             </span>
           </li>

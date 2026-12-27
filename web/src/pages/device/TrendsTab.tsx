@@ -30,6 +30,7 @@ import { SkeletonSections } from "../../components/Skeleton";
 import { useForecast, useRanged, useTimeline } from "./Now";
 import { outletNumber } from "./Outlets";
 import { useDevice, useFacts } from "./parts";
+import { reveal } from "../../lib/parts";
 
 // Every metric with a graph here, for the one question that fetches them all.
 const metrics = [
@@ -78,7 +79,7 @@ export function TrendsTab() {
   const { hash } = useLocation();
   const ready = !!q.data;
   useEffect(() => {
-    if (ready && hash) document.getElementById(`trend-${hash.slice(1)}`)?.scrollIntoView({ block: "start" });
+    if (ready && hash) reveal(document.getElementById(`trend-${hash.slice(1)}`), "start");
   }, [ready, hash]);
 
   const by = useMemo(() => {

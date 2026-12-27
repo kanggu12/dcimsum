@@ -61,40 +61,40 @@ export function Instruments({ value, catalog }: { value: (key: string) => unknow
   return (
     <>
       {asTable && fact ? (
-        <Section title={factLabel(t, "bmc.sensors")} extra={<><span className="block">{n(sensors)}</span><span className="mt-2 block">{toggle}</span></>}>
+        <Section name="sensors" title={factLabel(t, "bmc.sensors")} extra={<><span className="block">{n(sensors)}</span><span className="mt-2 block">{toggle}</span></>}>
           <FactTable fact={fact} value={sensors} bare />
         </Section>
       ) : (
         <>
           {temps.length > 0 && (
-            <Section title={t("bmc.temps")} extra={extra("temps", temps)}>
+            <Section name="temps" title={t("bmc.temps")} extra={extra("temps", temps)}>
               <Temperatures rows={temps} />
             </Section>
           )}
           {fans.length > 0 && (
-            <Section title={fans.every((r) => r.unit === "percent") ? t("bmc.fans") : `${t("bmc.fans")} (RPM)`} extra={extra("fans", fans)}>
+            <Section name="fans" title={fans.every((r) => r.unit === "percent") ? t("bmc.fans") : `${t("bmc.fans")} (RPM)`} extra={extra("fans", fans)}>
               <Fans rows={fans} />
             </Section>
           )}
         </>
       )}
       {psus.length > 0 && (
-        <Section title={factLabel(t, "bmc.psus")} extra={n(psus)}>
+        <Section name="psus" title={factLabel(t, "bmc.psus")} extra={n(psus)}>
           <Supplies rows={psus} />
         </Section>
       )}
       {!asTable && volts.length > 0 && (
-        <Section title={t("bmc.volts")} extra={extra("volts", volts)}>
+        <Section name="volts" title={t("bmc.volts")} extra={extra("volts", volts)}>
           <Voltages rows={volts} />
         </Section>
       )}
       {!asTable && rest.length > 0 && fact && (
-        <Section title={t(drawn.size ? "bmc.rest" : "fact.bmc.sensors")} extra={extra("rest", rest)}>
+        <Section name="rest" title={t(drawn.size ? "bmc.rest" : "fact.bmc.sensors")} extra={extra("rest", rest)}>
           <FactTable fact={fact} value={rest} bare />
         </Section>
       )}
       {slots.length > 0 && (
-        <Section title={t("bmc.parts")}>
+        <Section name="parts" title={t("bmc.parts")}>
           {/* The names of the parts stand in the middle of their buttons: the first is on the line of the section's. */}
           <div className="-mt-1 flex flex-col gap-4">
             {slots.map((s) => (

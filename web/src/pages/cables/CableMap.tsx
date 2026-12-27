@@ -468,7 +468,7 @@ function Cabling({ drawing, cables, devices, picked, may, me, alone, followed, o
             <X size={16} />
           </button>
         </div>
-        <div className="-mx-4 max-h-[216px] overflow-auto border-t border-line lg:-mx-6">
+        <div className="-mx-[var(--side)] max-h-[216px] overflow-auto border-t border-line">
           <table className="table">
             <tbody>
               {list.map((c) => {

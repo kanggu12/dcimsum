@@ -154,4 +154,66 @@ export default async function flow(t) {
     await t.check("parts: what an address points at is brought into sight", await waitFor(() => page.locator("#feeds").isVisible(), 6000), `${issue?.code} ${await heads()}`);
     await page.context().close();
   });
+
+  await t.step("the drawing of a rack, asked for from another part", async () => {
+    const id = (await api.get("/racks")).items.find((r) => r.name === "A07").id;
+    const { page } = await t.open("admin", `/racks/${id}?part=power`, { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
+    await page.getByRole("navigation", { name: "Parts of this page" }).waitFor();
+    await settled(page);
+    const drawing = page.locator('[data-called="drawing"]');
+    const was = await drawing.isVisible();
+    await page.getByRole("button", { name: /critical|with a warning/ }).first().click();
+    await t.check("parts: the drawing comes when its issues are asked for", !was && (await waitFor(() => drawing.isVisible(), 4000)) && /view=issues/.test(page.url()), `${was} ${page.url()}`);
+    await page.goto(`${t.base}/devices/${gpu}/network`);
+    await page.getByRole("navigation", { name: "Parts of this page" }).waitFor();
+    await settled(page);
+    await page.goto(`${t.base}/racks/${id}?view=drift`);
+    await t.check("parts: and when an address asks for it", await waitFor(() => drawing.isVisible(), 6000), page.url());
+    await page.context().close();
+  });
+
+  await t.step("what an issue leads to", async () => {
+    const { page } = await t.open("admin", "/issues", { fit: true, ctx: { viewport: { width: 1440, height: 900 } } });
+    await page.locator("main tbody tr").first().waitFor();
+    const to = await page.evaluate(() => [...document.querySelectorAll('main tbody a[href*="/hardware#"]')].map((a) => a.getAttribute("href")).find((h) => /gpu|dimm|drive|psu/.test(h)));
+    await page.goto(t.base + to.replace("#", "?part=feeds#"));
+    await settled(page);
+    const marked = page.locator("main .row-marked, main [data-marked]").first();
+    await t.check("parts: what an issue leads to is in sight and marked, whatever part was looked at before", (await waitFor(() => marked.isVisible(), 6000)) && page.url().endsWith(to.slice(to.indexOf("#"))), `${to} ${page.url()}`);
+    await page.context().close();
+  });
+
+  await t.step("a piece that does not come", async () => {
+    const { page } = await t.open("admin", "/devices", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
+    await page.locator("main tbody tr[data-row]").first().waitFor();
+    await settled(page);
+    const fails = (what) => page.route(what, (route) => route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ status: 422, title: "Unprocessable Entity", detail: "no", code: "invalid" }) }));
+    const older = (u) => u.pathname === "/api/v1/devices" && Number(u.searchParams.get("offset")) >= 50;
+    await fails(older);
+    await page.goto(`${t.base}/devices?offset=60`);
+    const again = page.locator("main").getByRole("button", { name: "Try again" }).or(page.locator("main").getByRole("button", { name: "Retry" })).first();
+    await t.check("length: a page that could not be asked for says so", await waitFor(() => again.isVisible(), 8000), await page.locator("main").innerText());
+    await page.unroute(older);
+    await again.click();
+    await t.check("length: and comes when it is asked for again", await waitFor(async () => (await lines(page)) > 5, 8000));
+
+    let asked = 0;
+    const past = (u) => u.pathname === "/api/v1/audit" && u.searchParams.size > 1;
+    page.on("request", (q) => past(new URL(q.url())) && asked++);
+    await fails(past);
+    await page.goto(`${t.base}/audit`);
+    await page.locator("main tbody tr[tabindex]").first().waitFor();
+    for (let i = 0; i < 12 && !(await again.isVisible()); i++) {
+      const next = page.getByRole("button", { name: "Next page" });
+      if (await next.isDisabled()) break;
+      await next.click();
+      await sleep(500);
+    }
+    await sleep(1500);
+    await t.check("log: an older page that could not be asked for says so, and is not asked for on and on", (await again.isVisible()) && asked > 0 && asked < 8, `asked ${asked} times`);
+    await page.unroute(past);
+    await again.click();
+    await t.check("log: and comes when it is asked for again", await waitFor(async () => !(await again.isVisible()) && (await page.locator("main tbody tr[tabindex]").count()) > 2, 8000));
+    await page.context().close();
+  });
 }
