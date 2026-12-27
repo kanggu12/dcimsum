@@ -191,7 +191,7 @@ export default async function (t) {
     const found = page.locator("[role=option], [data-found]").filter({ hasText: "cn02" }).first();
     await t.check("fields: a search for a value finds the device", await waitFor(() => found.isVisible()));
     await page.goto(`${t.base}/fields`);
-    await t.check("fields: who may only look does not define them", await waitFor(async () => (await page.getByRole("button", { name: "Add field" }).count()) === 0 && !(await page.getByRole("heading", { name: "Custom fields" }).count())), page.url());
+    await t.check("fields: who may only look does not define them", (await waitFor(() => page.getByText("Your account does not have access to this page.").isVisible())) && (await page.getByRole("button", { name: "Add field" }).count()) === 0, page.url());
   });
 
   await t.step("many devices at once", async () => {
