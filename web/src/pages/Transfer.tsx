@@ -509,7 +509,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
                       {nameOf(f) ?? t(`transfer.field.${f}`)}
                       {f === "name" && <span className="ml-1 text-bad">*</span>}
                     </td>
-                    <td className="py-1">
+                    <td className="py-1 pointer-coarse:py-2.5">
                       <Combo
                         value={c ?? -1}
                         options={options}

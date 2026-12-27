@@ -103,7 +103,7 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
       )}
       <ul className="-mx-1 max-h-[420px] overflow-y-auto px-1">
         {groups.map((g, i) => (
-          <li key={g.key} className="flex min-h-12 items-center gap-3 border-b border-line-soft py-1.5">
+          <li key={g.key} className="flex min-h-12 items-center gap-3 border-b border-line-soft py-1.5 pointer-coarse:py-2.5">
             <label htmlFor={`weigh-${i}`} className="min-w-0 flex-1 break-words">
               {/* Word by word, so that a model's name breaks between its words, not at its hyphen. */}
               {g.name.split(" ").map((w, j) => (

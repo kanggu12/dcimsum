@@ -252,8 +252,9 @@ export function PhotoPane({ album: a, className = "" }: { album: Album; classNam
                 <Camera size={14} /> {t("photos.shoot")}
               </button>
             )}
-            <button type="button" className="btn btn-sm" onClick={a.pick}>
-              <ImagePlus size={14} /> {t("photos.add")}
+            {/* On a phone the words of the first are what it is for there, and the title keeps its number. */}
+            <button type="button" className={`btn btn-sm ${touch() ? "btn-icon-phone" : ""}`} aria-label={t("photos.add")} onClick={a.pick}>
+              <ImagePlus size={14} /> <span className={touch() ? "max-sm:hidden" : ""}>{t("photos.add")}</span>
             </button>
           </span>
         )}
