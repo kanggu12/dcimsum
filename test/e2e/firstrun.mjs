@@ -256,7 +256,8 @@ try {
   }
   async function collect(name, want) {
     begin(`collect ${name}`);
-    await page.goto(`${base}/devices/${ids[name]}`);
+    // How the last collection went stands with what is on record, which is a part of the page of its own.
+    await page.goto(`${base}/devices/${ids[name]}?part=record`);
     await page.getByRole("button", { name: "Collect now" }).first().click();
     const panel = page.locator("section", { has: page.getByRole("heading", { name: "Collection", exact: true }) });
     for (const [source, outcome] of want) {
@@ -284,7 +285,7 @@ try {
 
   // The keys and certificates seen are trusted, each where it was reached from.
   begin("keys");
-  await page.goto(base + "/access/keys");
+  await page.goto(base + "/access/keys?of=tls");
   await page.getByText("bmc-rf3").first().waitFor();
   await shot(page, "keys");
 

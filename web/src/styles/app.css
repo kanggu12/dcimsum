@@ -2640,6 +2640,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Which part it is comes before the rest of what is said of it. */
+  .display-fault > * > :last-child:not(:first-child) {
+    min-width: 0 !important;
+  }
   .display-news .display-fault > * {
     flex-wrap: wrap !important;
   }

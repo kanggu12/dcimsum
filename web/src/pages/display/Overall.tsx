@@ -15,7 +15,7 @@ export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"
     <div className={`grid h-full gap-5 ${tall ? "grid-rows-[minmax(0,3fr)_minmax(0,2fr)]" : "grid-cols-[minmax(0,19fr)_minmax(0,10fr)]"}`}>
       <div className="flex min-h-0 min-w-0 flex-col gap-5">
         {/* As large as leaves the four in one line. */}
-        <Big by={tall ? 1.23 : 1.46} className={`flex-none ${tall ? "h-[188px]" : "h-[222px]"}`}>
+        <Big by={tall ? 1.23 : 1.36} className={`flex-none ${tall ? "h-[188px]" : "h-[207px]"}`}>
           {() => <Vitals o={o} racks={racks} />}
         </Big>
         <Racks rooms={rooms} racks={racks} />

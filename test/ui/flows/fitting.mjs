@@ -173,9 +173,9 @@ export default async function flow(t) {
   });
 
   await t.step("what an issue leads to", async () => {
-    const { page } = await t.open("admin", "/issues", { fit: true, ctx: { viewport: { width: 1440, height: 900 } } });
-    await page.locator("main tbody tr").first().waitFor();
-    const to = await page.evaluate(() => [...document.querySelectorAll('main tbody a[href*="/hardware#"]')].map((a) => a.getAttribute("href")).find((h) => /gpu|dimm|drive|psu/.test(h)));
+    const { page } = await t.open("admin", `/devices/${gpu}`, { fit: true, ctx: { viewport: { width: 1440, height: 900 } } });
+    await page.locator('main a[href*="/hardware#"]').first().waitFor();
+    const to = await page.evaluate(() => [...document.querySelectorAll('main a[href*="/hardware#"]')].map((a) => a.getAttribute("href")).find((h) => /gpu|dimm|drive|psu/.test(h)));
     await page.goto(t.base + to.replace("#", "?part=feeds#"));
     await settled(page);
     const marked = page.locator("main .row-marked, main [data-marked]").first();

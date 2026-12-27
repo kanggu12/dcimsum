@@ -100,7 +100,7 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await go(`/power?at=pdu:${at.pdu}`, "main tbody tr[aria-current]");
   await page.locator("main tbody tr[aria-current]").getByRole("button", { name: L("More", "더 보기") }).click();
   // Of the PDU: it stands in the row of its circuit.
-  await page.getByRole("menuitem", { name: L("Change circuit", "회로 변경") }).first().click();
+  await page.getByRole("menuitem", { name: L(/^Change the circuit/, /회로 변경$/) }).first().click();
   await page.getByRole("alertdialog").waitFor();
   await take("chain-move");
   await page.keyboard.press("Escape");

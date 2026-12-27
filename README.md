@@ -82,7 +82,7 @@ Docker Compose and the rest.
 <table>
 <tr>
 <td width="50%" valign="top">
-<img alt="The dashboard: the devices, power, warmest inlet and rack space in four figures, every device of every rack colored by health, the open issues, the last day of power and air, and what else needs a look." src="docs/assets/readme-dash-dark.webp" width="100%"><br>
+<img alt="The dashboard: the devices, power, warmest inlet and rack space in four figures, every device of a room's racks colored by health, the open issues, the last day of power and air, and what else needs a look." src="docs/assets/readme-dash-dark.webp" width="100%"><br>
 <b>See all of it at once</b><br>
 A dashboard as high as your window, with every device in its rack.
 </td>
@@ -111,7 +111,7 @@ Drag a device to another unit; space, power and weight add up beside it.
 Load, memory, disks and GPUs of every one of them on a page.
 </td>
 <td width="50%" valign="top">
-<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,991 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
+<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,818 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
 <b>Look inside one</b><br>
 Each GPU, disk, fan and power supply, now and over 180 days.
 </td>

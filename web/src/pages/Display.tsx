@@ -127,16 +127,18 @@ export default function Display({ me }: { me: S["Me"] }) {
   const turn = home && !every ? { next: where(stops, home), in: 0 } : after(stops, at, every);
   // Of the moment that it is asked in: the line at the foot runs for as long, and began anew with all that was drawn.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const wait = useMemo(() => (turn ? Math.max(turn.in * 1000, held - Date.now()) : 0), [now, turn?.next, turn?.in, held]);
+  const wait = useMemo(() => (turn ? Math.max(turn.in * 1000, held - Date.now()) : 0), [now.scene, now.room, turn?.next, turn?.in, held]);
+  // By its name: while the first answers come in, others take its place among them.
+  const then = turn && stops[turn.next]!;
   useEffect(() => {
-    if (!turn) return;
+    if (!then) return;
     const id = window.setTimeout(() => {
-      setStand(stops[turn.next]!);
+      setStand(then);
       setHome(null);
     }, wait);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- wait is of the moment it is asked in
-  }, [turn?.next, turn?.in, held]);
+  }, [now.scene, now.room, then?.scene, then?.room, turn?.in, held]);
 
   // An ended session is signed in to again over the page. What it had stays.
   useStay();

@@ -11,7 +11,7 @@ same example.
 - [Data and access](#data-and-access)
 
 <p>
-  <img alt="The dashboard of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health, and beside it the open issues with the device, rack and unit of each. Below, the last day of power and of the air at each rack, and what else needs a look." src="assets/screen-overview-dark.webp" width="100%">
+  <img alt="The dashboard of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it the 48 racks of Hall A with each device in its units, colored by health, and beside it the open issues with the device, rack and unit of each. Below, the last day of power and of the air at each rack, and what else needs a look." src="assets/screen-overview-dark.webp" width="100%">
 </p>
 
 ## Rooms and racks
@@ -284,11 +284,11 @@ supplies and fans that failed, the logs of the BMCs, and which firmware the mach
 out of an update is seen.
 
 <p>
-  <img alt="The BMCs of 605 machines: 677 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the log of the BMCs over seven days." src="assets/screen-monitor-bmc-dark.webp" width="100%">
+  <img alt="The BMCs of 605 machines: 713 kW, 6 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the firmware versions of each model." src="assets/screen-monitor-bmc-dark.webp" width="100%">
 </p>
 
 <p>
-  <img alt="The BMC of the GPU server gpu03: its temperatures on one scale with their limits, six fans, four power supplies by their load, the voltages in their bands, and its memory modules, GPUs and drives as slots, of which the sixth GPU is critical." src="assets/screen-device-bmc-dark.webp" width="100%">
+  <img alt="The BMC of the GPU server gpu03: its temperatures on one scale with their limits, six fans, four power supplies by their load, and the voltages in their bands. Over them the parts of the page by name, with a red mark at the one where a GPU is critical." src="assets/screen-device-bmc-dark.webp" width="100%">
 </p>
 
 A device has the same two as tabs. **BMC** draws its temperatures on one scale with their limits, its fans, power
@@ -338,11 +338,11 @@ with the most wrong in them are shown. When the server cannot be reached the scr
 [one can start with it by itself](guide.md#put-it-on-a-screen).
 
 <p>
-  <img alt="The display mode on a large screen: the installation's name and the time, 111 devices, 84 kilowatts, 33.1 degrees and 22 percent of the rack space in large figures, every rack of two rooms with its devices colored by health, five more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
+  <img alt="The display mode on a large screen: the installation's name and the time, 763 devices, 720 kilowatts, 35 degrees and 70 percent of the rack space in large figures, the 48 racks of Hall A with their devices colored by health, one more room named beside it, four more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
 </p>
 
 <p>
-  <img alt="The last 24 hours of the GPU server gpu023: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
+  <img alt="The last 24 hours of the GPU server gpu02: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
 </p>
 
 ### The power chain
@@ -357,7 +357,7 @@ add circuit PANEL/A1-01 --count 12`, and a large chain opens with its panels fol
 its rating in it.
 
 <p>
-  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 46 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 53 percent for either UPS, and how many devices it feeds. A tab beside it has the 53 racks with what each draws of its budget." src="assets/screen-power-dark.webp" width="100%">
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 43 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 56 percent for either UPS, and how many devices it feeds. A tab beside it has the 53 racks with what each draws of its budget." src="assets/screen-power-dark.webp" width="100%">
 </p>
 
 UPSes and cooling units are devices, read over SNMP: UPSes by UPS-MIB and the lists of APC, Eaton, Vertiv and
