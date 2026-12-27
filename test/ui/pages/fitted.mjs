@@ -7,25 +7,29 @@ export async function run({ page, base, ids, shot }) {
     await page.locator("main h1").first().waitFor();
     await page.locator("main .panel").first().waitFor();
   };
-  await go("/");
-  await parts("one", "fit");
-  await shot("fitted-dashboard", true);
-  await go("/?view=detail");
-  await shot("fitted-dashboard-detail", true);
-  const { items } = await (await page.request.get(`${base}/api/v1/devices?limit=1&q=gpu`)).json();
-  const seen = items[0];
-  for (const tab of ["", "/hardware", "/software", "/network", "/bmc"]) {
-    await go(`/devices/${seen.id}${tab}`);
-    await shot(`fitted-device${tab.replace("/", "-")}`, true);
+  try {
+    await go("/");
+    await parts("one", "fit");
+    await shot("fitted-dashboard", true);
+    await go("/?view=detail");
+    await shot("fitted-dashboard-detail", true);
+    const { items } = await (await page.request.get(`${base}/api/v1/devices?limit=1&q=gpu`)).json();
+    const seen = items[0];
+    for (const tab of ["", "/hardware", "/software", "/network", "/bmc"]) {
+      await go(`/devices/${seen.id}${tab}`);
+      await shot(`fitted-device${tab.replace("/", "-")}`, true);
+    }
+    await go(`/racks/${ids.racks[0]}`);
+    await shot("fitted-rack", true);
+    for (const [name, path] of [["devices", "/devices"], ["cables", "/cables"], ["issues", "/issues"], ["audit", "/audit"]]) {
+      await go(path);
+      await page.locator("main tbody tr").first().waitFor();
+      await shot(`fitted-${name}`, true);
+    }
+  } finally {
+    // The areas after this one have all of the parts, also where this one stopped.
+    await page.goto(base + "/");
+    await page.locator("main h1").first().waitFor();
+    await parts("all", "50");
   }
-  await go(`/racks/${ids.racks[0]}`);
-  await shot("fitted-rack", true);
-  for (const [name, path] of [["devices", "/devices"], ["cables", "/cables"], ["issues", "/issues"], ["audit", "/audit"]]) {
-    await go(path);
-    await page.locator("main tbody tr").first().waitFor();
-    await shot(`fitted-${name}`, true);
-  }
-  await page.goto(base + "/");
-  await page.locator("main h1").first().waitFor();
-  await parts("all", "50");
 }

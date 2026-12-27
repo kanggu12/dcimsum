@@ -226,7 +226,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
                       <Until r={r} today={today} />
                     </td>
                     {operator && (
-                      <td onClick={(e) => e.stopPropagation()}>
+                      <td className="max-sm:!pl-0" onClick={(e) => e.stopPropagation()}>
                         <button className="btn btn-sm btn-icon-phone whitespace-nowrap" onClick={() => setFilling(r)} aria-label={`${t("reserved.fill")}: ${r.name}`}>
                           <Server size={14} /> <span className="max-sm:hidden">{t("reserved.fill")}</span>
                         </button>

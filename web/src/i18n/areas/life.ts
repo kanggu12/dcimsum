@@ -39,7 +39,7 @@ export default {
     "spares.count": "{n} parts",
     "spares.count_one": "1 part",
     "spares.short": "{n} below minimum",
-    "spares.search": "Filter by name, manufacturer, part number, place",
+    "spares.search": "Name, manufacturer, part number, place",
     "spares.only_short": "Below minimum only",
     "spares.add": "Add spare part",
     "spares.none": "No spare parts on record. Add the parts each server room keeps, how many, and where.",

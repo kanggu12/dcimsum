@@ -5,6 +5,13 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Fixed
+
+- On a phone what is said beside the name of a credential no longer lies over its type, the button of a reservation is
+  whole, and the words in the search of the devices and of the spare parts are not cut.
+
 ## [0.14.1] - 2026-12-28
 
 The dashboard goes into the window of a small laptop too, and the display mode finds its way back to the view it is to

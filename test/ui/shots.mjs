@@ -36,6 +36,12 @@ const ALLOW = [
   { check: "near", shot: /overview/, what: /grid-cols-subgrid.*\(foot\).*section\.panel.*\(foot\)/ },
   // A pane that is a table has the table's own room at its sides, as below.
   { check: "pad", what: /left (10|20), right 10 \((left|right) set by th\)/ },
+  // On a phone what stands by a name is under it, over the room of the next column, whose words begin at the top.
+  { check: "spill", shot: /-360-/, what: /span\.name-by > span\.tag/ },
+  // The button under a table of volumes has a ground only while the pointer is on it.
+  { check: "near", shot: /^status-volumes-360/, what: /btn-quiet/ },
+  // Two sums in a line over the sensors, and room under them on a phone, where they fold.
+  { check: "pad", shot: /^fitted-device-bmc-360/, what: /top set by dt/ },
   // The steps of a work order are a line of stops in their column, which begin a little under the line of the row.
   { check: "near", shot: /^alerts-work/, what: /step-stop/ },
   // The page goes on under the shade of a sheet, to its foot.
@@ -85,7 +91,7 @@ const ALLOW = [
   // Where the bar has no room for a notice it hangs from the bar's foot for some seconds, over the page and the head of
   // what is open on it, as the bar's menus do.
   { check: "layer", what: /div\[role=status\] > div\.toast/ },
-  { check: "covered", shot: /^toast/, what: /is under div(\[role=status\] > div)?\.toast/ },
+  { check: "covered", shot: /^(toast|drift-taken)/, what: /is under div(\[role=status\] > div)?\.toast/ },
   // The first line of what a BMC is told to do has a button in it, in the middle of the line of its section's name.
   { check: "pad", shot: /^(monitor-device|(fitted-)?device-bmc|status-bmc|console-kept|power-bmc|ops-)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
   // A quiet button has a ground only while the pointer is on it, wider than its words, which stand on the panel's line.

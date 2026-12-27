@@ -2965,6 +2965,13 @@
     align-items: center;
     gap: 8px;
   }
+  /* On a phone the example in a search has all the room that there is beside its sign. */
+  @media (max-width: 639px) {
+    input.field.pl-8 {
+      padding-right: 4px !important;
+      padding-left: 28px !important;
+    }
+  }
   @media (max-width: 639px) {
     .name {
       display: flex;
@@ -2975,6 +2982,15 @@
     .table td:has(> .name),
     .table td:has(> .name > .name-by) {
       min-width: 104px;
+    }
+    /* What stands by the name is under it there and may be wider than its column: the others begin at the top, clear of it. */
+    .table tr:has(.name-by > .tag) > td {
+      padding-block: 10px;
+      vertical-align: top;
+    }
+    .table tr:has(.name-by > .tag) > td > .name:only-child,
+    .table tr:has(.name-by > .tag) > td > .signed > .name {
+      padding-block: 0;
     }
     .table td > .name:only-child,
     .table td > .signed > .name {
