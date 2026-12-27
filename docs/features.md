@@ -325,15 +325,16 @@ its budget, and the air each of its devices takes in is a strip of its own.
 The dashboard is one window of how everything is doing now: how many devices there are and how many of them have an
 issue, the power, the warmest inlet and the rack space, every device of every rack by health, load, power or inlet
 temperature, the open issues, the last day of power and air, and what else needs a look. Its panes are as high as the
-window leaves them, on a laptop as on a large monitor. **Breakdown** beside it says what all of it is made of: the
-devices by status and type, the racks that run out of units, power or weight, the issues by kind, and the power and air
+window leaves them, and in a low one, as on a laptop, they stand closer. **Breakdown** beside it says what all of it is
+made of: the devices by status and type, the racks that run out of units, power or weight, the issues by kind, and the power and air
 of everything or of one room over any time.
 
 **Display mode** is the same for a screen on the wall: all of the screen, with figures that are read from the other end
 of the room, the time, and the number of critical issues and warnings in every view. It shows everything at a glance,
 each room in 3D, turning slowly where the machine has a graphics card, the operating systems, or the power, and stays
 with one or goes from one to the next every 15, 30 or 60 seconds. A new critical issue comes up over all of it, with a
-sound if you want one, and when the server cannot be reached the screen says since when. The screen is kept awake, and
+sound if you want one, and the view that was there comes back after it. Where a site has more rooms than go in, those
+with the most wrong in them are shown. When the server cannot be reached the screen says since when. The screen is kept awake, and
 [one can start with it by itself](guide.md#put-it-on-a-screen).
 
 <p>
@@ -471,8 +472,9 @@ page then goes on below the window, with the head of the list under the menu and
 window.
 
 Nothing stands under a list that grows, where nobody would come to see it: what belongs beside it is a tab. A page of
-several parts, as that of a server or a rack, shows one of them at a time, named in a line under the menu with a mark
-where something is wrong. **Show all** has them under each other.
+several parts, as that of a server or a rack, names them in a line under the menu, with a mark where something is wrong.
+It begins at the one you pick and has as many of the next ones as the window has room for; **Show all** has all of them
+under each other.
 
 A page comes in over the one before it, and going back leads to where the page and its list were. The window is all that
 scrolls.

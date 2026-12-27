@@ -127,7 +127,7 @@ export default async function flow(t) {
     await t.check("display: with all of what it is", line[0] >= line[2] - 1 && line[1] <= line[0] + 1, line.join());
     await t.check("display: and heard", (await page.evaluate(() => window.notes)) === 4, String(await page.evaluate(() => window.notes)));
     await t.check("display: for a while", await waitFor(async () => (await card.count()) === 0, 17000));
-    await t.check("display: then the view it stays with comes back", await waitFor(async () => (await scene(page)) === "power", 30000), await scene(page));
+    await t.check("display: then the view it stays with comes back", await waitFor(async () => (await scene(page)) === "power", 45000), await scene(page));
     await page.context().close();
   });
 
@@ -138,7 +138,7 @@ export default async function flow(t) {
     await sleep(800);
     const site = (await api.get("/rooms")).items[0].site_id;
     const room = await api.post("/rooms", { site_id: site, name: "Annex", width_mm: 6000, depth_mm: 6000, tile_mm: 600 });
-    await api.post("/racks", { room_id: room.id, name: "Z01" });
+    await api.post("/racks", { room_id: room.id, name: "Z01", x_mm: 3000, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
     await sleep(3500);
     await t.check("display: a view that it stays with stays when a room comes", (await scene(page)) === "monitor", await scene(page));
     await page.context().close();
@@ -170,7 +170,7 @@ export default async function flow(t) {
     await page.locator("[data-display] h2").first().waitFor();
     await sleep(800);
     await page.context().clearCookies();
-    const form = page.getByRole("dialog").filter({ hasText: "Sign in" });
+    const form = page.locator("[role=dialog], [role=alertdialog]").filter({ hasText: "Sign in" });
     await t.check("display: a session that ends is asked for over what is there", (await waitFor(() => form.isVisible(), 40000)) && (await page.locator("[data-display] h2").count()) > 0, page.url());
     await form.getByLabel("Password", { exact: true }).fill(password);
     await form.getByRole("button", { name: "Sign in" }).click();

@@ -3,7 +3,7 @@
 // line, as on a phone, they are the choices of a field. On a page that would be many windows long the parts are looked at one at
 // a time with those after it that the window has room for, and all of them where that is asked for.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "../i18n";
 import { forget, keep, recall } from "../lib/keep";
 import { calm } from "../lib/motion";
@@ -27,7 +27,6 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
   // Which it is stands in the address, so that a link leads to it and it is there when the page is read again.
   const [params] = useSearchParams();
   const lead = useNavigate();
-  const here = useLocation();
   const wished = alone ? (params.get("part") ?? (recall("parts") === ALL ? ALL : (last.get(alone) ?? ""))) : "";
   const whole = !alone || wished === ALL;
   // One that this page has not is not looked for: its first is shown.
@@ -63,6 +62,8 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
       forget("parts");
       last.set(alone!, key);
     }
+    // As the address is by now: what else was asked for in the same moment may not have been drawn yet.
+    const here = window.location;
     const n = new URLSearchParams(here.search);
     n.set("part", key);
     // What an address points at stands behind the #, and stays marked.

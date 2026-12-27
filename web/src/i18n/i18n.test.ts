@@ -14,6 +14,12 @@ describe("words", () => {
       expect(ko).toEqual(en);
     }
   });
+  it("has a short name for all that the dashboard names", () => {
+    const keys = new Set(Object.values(areas).flatMap((a) => Object.keys(a.en)));
+    const long = [...keys].filter((k) => /^overview\..+\.tile$/.test(k));
+    expect(long.length).toBeGreaterThan(8);
+    expect(long.filter((k) => !keys.has(k.replace(/tile$/, "short")))).toEqual([]);
+  });
   it("uses no key in two areas", () => {
     const seen = new Set<string>();
     for (const a of areas) {

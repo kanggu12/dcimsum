@@ -54,7 +54,7 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   const go = async (path) => {
     await page.goto(base + path);
     await page.locator("main h1").first().waitFor();
-    await page.locator("main [data-drawing]").first().waitFor();
+    await page.locator("main [data-drawing]").locator("visible=true").first().waitFor();
     await page.waitForFunction(() => !document.querySelector("main .skeleton"), null, { timeout: 30000 });
     await page.mouse.move(0, 0);
     await page.waitForTimeout(600);

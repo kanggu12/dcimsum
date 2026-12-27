@@ -119,6 +119,7 @@ export default {
     "audit.entity.netbox": "NetBox",
     "audit.action.run": "Imported",
     "overview.netboxes_failing.tile": "NetBoxes that are not imported",
+    "overview.netboxes_failing.short": "NetBox imports failing",
   },
   ko: {
     "netbox.title": "NetBox 연동",
@@ -237,5 +238,6 @@ export default {
     "audit.entity.netbox": "NetBox",
     "audit.action.run": "가져옴",
     "overview.netboxes_failing.tile": "가져오지 못한 NetBox",
+    "overview.netboxes_failing.short": "가져오지 못한 NetBox",
   },
 };

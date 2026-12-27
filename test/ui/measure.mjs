@@ -1224,6 +1224,8 @@ export function measure() {
   for (const row of live) {
     const foot = row.matches("[data-foot]");
     if (!(foot || row.matches("[role=radiogroup], main nav > div")) || dimmed(row) || !/flex/.test(cs(row).display)) continue;
+    // One in a frame of its own stands where that does.
+    if (drawnSides(row).left.line) continue;
     const first = [...row.children].find((c) => shown(c));
     if (!first || (foot && !first.matches(".btn-quiet"))) continue;
     // Beside its name it has no edge to stand on: what is before it on the line has that.

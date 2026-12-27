@@ -7,8 +7,8 @@ date when the release is tagged.
 
 ## [0.14.0] - 2026-12-27
 
-Each page is seen at once: a list has as many rows as the window has room for, and a long page shows its parts one at a
-time. The overview is now a dashboard as high as the window, and has a display mode for a screen on the wall.
+Most pages are seen at once: a list has as many rows as the window has room for, and a long page shows as many of its
+parts. The overview is now a dashboard as high as the window, and has a display mode for a screen on the wall.
 
 ### Added
 
@@ -26,13 +26,14 @@ time. The overview is now a dashboard as high as the window, and has a display m
 
 ### Changed
 
-- **The overview is the dashboard.** How everything is doing now goes into one window, also on a laptop: the figures,
-  the racks, the open issues, the last day of power and air, and what else needs a look. What it is made of, by status,
+- **The overview is the dashboard.** How everything is doing now goes into one window, and on a small laptop nearly so:
+  the figures, the racks, the open issues, the last day of power and air, and what else needs a look. What it is made of, by status,
   type, rack and kind of issue, and the power and air over any time, are under **Breakdown**. How many issues began in
   each hour is on the Issues page.
-- The page of a device or a rack shows one of its parts at a time, and the next machine of the rack shows the same one.
-  **Show all** has them under each other, as before.
-- The jobs, the audit log and the history of alerts are read a page at a time, and no longer grow downward.
+- The page of a device or a rack begins at the part you pick, with as many of the next ones as the window has room for,
+  and the next machine of the rack begins at the same one. **Show all** has all of them under each other, as before.
+- The jobs, the audit log, the history of alerts and the API reference are read a page at a time, and no longer grow
+  downward.
 - A circuit and the one PDU on it are one row on the Power page.
 - What stands at the foot of the window, such as the actions for selected rows, the consoles and the shortcuts of a
   plan, keeps clear of the window's edges.

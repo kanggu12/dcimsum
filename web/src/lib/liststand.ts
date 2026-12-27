@@ -35,7 +35,9 @@ export function seenAt(box: HTMLElement): { look: () => void; end: () => void } 
         for (const [name, v] of [["--from", top], ["--run", run], ["--to", top + run], ["--wide", table.offsetWidth]] as const) box.style.setProperty(name, `${v}px`);
       }
     }
-    low = atFootFrom();
+    const foot = footOf();
+    // As far over the window's foot as it stands there (app.css).
+    low = foot ? window.innerHeight - (parseFloat(getComputedStyle(foot).bottom) || 0) : atFootFrom();
     stands();
   };
   // Looked at again a moment after the last of a movement: told of it, WebKit still says where the pane was before, and with
