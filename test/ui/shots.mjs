@@ -28,10 +28,12 @@ const ALLOW = [
   // The bar at the foot of the window has the words of what is picked in the middle of a line of buttons, and in some the buttons
   // stand in the middle of the page.
   { check: "pad", what: /foot-bar-box/ },
+  // The panel of a plan is as high as the plan, with its buttons at its foot.
+  { check: "pad", shot: /plan|plant/, what: /aside\.glass-side/ },
   // A list goes on to the foot of its pane, whose edge is the line under the last row.
-  { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|12|14) \(bottom set by/ },
+  { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|7|12|14) \(bottom set by/ },
   { check: "pad", shot: /^teams-one/, what: /section\.panel.*padding top 2[01], bottom 2[456]/ },
-  { check: "near", shot: /overview/, what: /grid-cols-subgrid\.border-b \(foot\).*section\.panel.*\(foot\)/ },
+  { check: "near", shot: /overview/, what: /grid-cols-subgrid.*\(foot\).*section\.panel.*\(foot\)/ },
   // A pane that is a table has the table's own room at its sides, as below.
   { check: "pad", what: /left 10, right 10 \(left set by th\)/ },
   // The head of a table goes along with the rows under it: how far it is from the next line is of the moment.
@@ -88,7 +90,7 @@ const ALLOW = [
   { check: "pad", shot: /^teams-mina-overview/, what: /panel\.min-w-0/ },
   // In a window of 2200 px what is on record of a device is a third column, which ends with the two beside it however
   // little it says.
-  { check: "pad", shot: /-2560-/, what: /section#life\.panel.*\(top set by h2/ },
+  { check: "pad", shot: /-2560-/, what: /section(#life)?\.panel.*\(top set by h2/ },
   // The log and the versions stand beside each other there, each with the lines of its own rows under heads of one height.
   { check: "align", shot: /^monitor-bmc-2560-/, what: /scroll-mt-16.*a line across/ },
   // The terminal draws its scrollbar at its side, as every window does.

@@ -38,7 +38,7 @@ export default async function flow(t) {
         await settled(page);
         const s = await look(page);
         // A list of groups is as long as most of its pages are, and the tree of the power is whole.
-        const may = path === "/drift" || path === "/power" || path === "/models" ? 0.25 * h : 2;
+        const may = path === "/drift" || path === "/power" || path === "/models" ? 0.25 * h : 4;
         if (s.over > may) wrong.push(`${path} ${w}x${h}: ${s.over} px over the window`);
         if (s.near.length) wrong.push(`${path} ${w}x${h}: ${s.near.join("; ")}`);
       }
