@@ -8,12 +8,36 @@ import { Figure } from "../../components/Mini";
 import { useT } from "../../i18n";
 import { attentionOf, calmOf, tone } from "./attention";
 
-export function Attention({ o: d, me, high }: { o: S["Overview"]; me: S["Me"]; high?: number }) {
+// strip is all of it in one line across the page, for a window that has no room for a pane.
+export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["Me"]; high?: number; strip?: boolean }) {
   const { t } = useT();
   const list = attentionOf(d, me);
   // A collection that was tried and failed is said by its own line: "nothing collected yet" beside it was not so.
   const nothingSeen = d.collected === 0 && d.failing === 0;
   const says = nothingSeen ? "overview.nothing_seen" : calmOf(list, true) ? "overview.calm" : "";
+  if (strip)
+    return (
+      <section className="panel overflow-hidden lg:col-span-full" aria-label={t("overview.attention")} style={{ minHeight: high }}>
+        {list.length === 0 ? (
+          <p className="flex h-12 items-center justify-center gap-2.5 text-ink-2">
+            <span className={`dot flex-none ${nothingSeen ? "" : "dot-ok"}`} />
+            {t(says || "overview.calm")}
+          </p>
+        ) : (
+          <ul className="-mr-px -mb-px grid" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${list.length > 8 ? 190 : 150}px, 1fr))` }}>
+            {list.map(({ n, key, to }) => (
+              <li key={key} className="border-r border-b border-line-soft">
+                <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2.5 px-3.5 whitespace-nowrap hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+                  {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot flex-none ${tone(key)}`} />}
+                  <Figure value={n} className="text-[16px]" />
+                  <span className="min-w-0 truncate text-ink-2">{t(`${key}.short`)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
   return (
     <section className="panel @container flex min-w-0 flex-col overflow-hidden" style={{ minHeight: high }}>
       <div className="pane-head">
@@ -31,8 +55,8 @@ export function Attention({ o: d, me, high }: { o: S["Overview"]; me: S["Me"]; h
         </p>
       )}
       {list.length > 0 && (
-        // The rows share out the height of the pane, as far as they still read as one list. Two columns where there is room, and in each the lights, the numbers and the words stand under each other. The
-        // last lines lie on the edge of the pane.
+        // The rows share out the height of the pane, as far as they still read as one list. Two columns where there is room, and
+        // in each the lights, the numbers and the words stand under each other. The last lines lie on the edge of the pane.
         <ul
           className="-mb-px grid max-h-[calc(var(--rows)*46px+1px)] flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[400px]:max-h-[calc(var(--half)*46px+1px)] @min-[400px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
           style={{ gridAutoRows: "minmax(34px, auto)", "--rows": list.length, "--half": Math.ceil(list.length / 2) } as CSSProperties}

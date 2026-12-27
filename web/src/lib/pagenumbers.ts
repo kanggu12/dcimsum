@@ -3,6 +3,15 @@
 // the pointer; most is how many there is room for, five or seven.
 export type Gap = "before" | "after";
 
+// standing is which page of how many one is that begins at offset. Where the rows of one page are higher than those of the next it
+// has fewer of them, and the pages are counted from the one that is open: what is before it and what is after it, in pages as
+// long as it is. at is where another one begins.
+export function standing(offset: number, limit: number, total: number): { page: number; pages: number; at: (page: number) => number } {
+  const page = offset > 0 ? Math.max(1, Math.round(offset / limit)) + 1 : 1;
+  const pages = page + Math.max(0, Math.ceil((total - offset - limit) / limit));
+  return { page, pages, at: (to) => (to <= 1 ? 0 : Math.max(0, offset + (to - page) * limit)) };
+}
+
 export function pagesOf(page: number, pages: number, most: 5 | 7): (number | Gap)[] {
   const from = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   if (pages <= most) return from(1, pages);

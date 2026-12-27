@@ -31,6 +31,11 @@ import { Guide } from "./Guide";
 // picture of a figure stands beside it, and the rest is as close as it still reads.
 const ROOMY = { figures: 152, gap: 16, rows: [{ weight: 57, least: 252 }, { weight: 43, least: 228 }] };
 const CLOSE = { figures: 88, gap: 12, rows: [{ weight: 57, least: 252 }, { weight: 43, least: 192 }] };
+// Lower still, as on a small laptop, what needs a look is one line, and the last day of power and air is with the rest of the
+// breakdown: with a row of its own it was under the foot of the window, where nobody saw that there is more.
+const LOW = { figures: 88, gap: 12, rows: [{ weight: 1, least: 252 }, { weight: 0, least: 49 }] };
+// So much of the last row may be under the foot before that.
+const UNDER = 40;
 const need = ({ figures, gap, rows }: typeof ROOMY) => figures + 2 * gap + rows.reduce((a, r) => a + r.least, 0);
 // With no more racks than this the wall takes half the width.
 const FEW = 10;
@@ -39,15 +44,16 @@ const grid = "grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-cols-[minm
 // useRows is how high the two rows are, and nothing where the panes stand one under the other, each as high as it is. The
 // upper one is as high as the wall in it is drawn, in whole pixels for each of the units of the highest rack; the lower one has
 // what that leaves.
-function useRows(at: React.RefObject<HTMLElement | null>, units: number): { upper?: number; lower?: number; close: boolean } {
+function useRows(at: React.RefObject<HTMLElement | null>, units: number): { upper?: number; lower?: number; close: boolean; low: boolean } {
   const rest = useRest(at);
   const beside = useMatch("(min-width: 1024px)");
-  if (!beside) return { close: false };
+  if (!beside) return { close: false, low: false };
   const close = rest < need(ROOMY);
-  const { figures, gap, rows } = close ? CLOSE : ROOMY;
+  const low = rest < need(CLOSE) - UNDER;
+  const { figures, gap, rows } = low ? LOW : close ? CLOSE : ROOMY;
   const [upper, lower] = shareOf(rest - figures - gap, gap, rows) as [number, number];
   const wall = OVER + snapped(upper - OVER, units, rows[0]!.least - OVER);
-  return { upper: wall, lower: Math.max(rows[1]!.least, upper + lower - wall), close };
+  return { upper: wall, lower: low ? LOW.rows[1]!.least : Math.max(rows[1]!.least, upper + lower - wall), close, low };
 }
 
 export function Dashboard({ me }: { me: S["Me"] }) {
@@ -140,7 +146,7 @@ export function Dashboard({ me }: { me: S["Me"] }) {
         </div>
       ) : (
         <Now panes={panes} few={rackList.length <= FEW} units={Math.max(1, ...rackList.map((r) => r.height_u))}>
-          {(upper, lower, close) => (
+          {(upper, lower, close, low) => (
             <>
               <Vitals o={d} racks={rackList} close={close} />
               {failed ? (
@@ -151,8 +157,8 @@ export function Dashboard({ me }: { me: S["Me"] }) {
                 <Halls rooms={roomList} racks={rackList} high={upper} />
               )}
               <OpenIssues me={me} failed={d.by_status.failed ?? 0} high={upper} />
-              <Lately rooms={roomList} racks={rackList} high={lower} />
-              <Attention o={d} me={me} high={lower} />
+              {!low && <Lately rooms={roomList} racks={rackList} high={lower} />}
+              <Attention o={d} me={me} high={lower} strip={low} />
             </>
           )}
         </Now>
@@ -162,11 +168,11 @@ export function Dashboard({ me }: { me: S["Me"] }) {
 }
 
 // Now is the panes of the view as high as the window leaves.
-function Now({ panes, few, units = 42, children }: { panes: React.RefObject<HTMLDivElement | null>; few?: boolean; units?: number; children: (upper?: number, lower?: number, close?: boolean) => ReactNode }) {
-  const { upper, lower, close } = useRows(panes, units);
+function Now({ panes, few, units = 42, children }: { panes: React.RefObject<HTMLDivElement | null>; few?: boolean; units?: number; children: (upper?: number, lower?: number, close?: boolean, low?: boolean) => ReactNode }) {
+  const { upper, lower, close, low } = useRows(panes, units);
   return (
     <div ref={panes} data-flow className={`${few ? "grid lg:grid-cols-2" : grid} ${close ? "gap-3" : "gap-4"}`}>
-      {children(upper, lower, close)}
+      {children(upper, lower, close, low)}
     </div>
   );
 }
@@ -205,7 +211,7 @@ function Waiting({ actions, detail }: { actions: ReactNode; detail: boolean }) {
         </div>
       ) : (
         <Now panes={panes}>
-          {(upper, lower, close) => (
+          {(upper, lower, close, low) => (
             <>
               {/* The four figures, each with its picture under it. */}
               <section className="panel @container overflow-hidden lg:col-span-full">
@@ -240,8 +246,8 @@ function Waiting({ actions, detail }: { actions: ReactNode; detail: boolean }) {
                 "max-lg:order-1",
               )}
               {pane(t("overview.issues"), upper, lines(upper ? Math.floor((upper - 54) / 37) : 6))}
-              {pane(t("place.title"), lower, <div className="px-4 pt-7 sm:px-5"><Sk h={lower ? lower - 106 : 160} /></div>, "max-lg:order-1")}
-              {pane(t("overview.attention"), lower, lines(lower ? Math.floor((lower - 54) / 37) : 5))}
+              {!low && pane(t("place.title"), lower, <div className="px-4 pt-7 sm:px-5"><Sk h={lower ? lower - 106 : 160} /></div>, "max-lg:order-1")}
+              {low ? <section className="panel lg:col-span-full" style={{ minHeight: lower }} /> : pane(t("overview.attention"), lower, lines(lower ? Math.floor((lower - 54) / 37) : 5))}
             </>
           )}
         </Now>

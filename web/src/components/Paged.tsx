@@ -50,7 +50,9 @@ export function usePaged<D extends Listed, K extends QueryKey>(of: (asked: Asked
   // How long a page is goes by how many there are, which the answer before said.
   const [known, setKnown] = useState(0);
   const size = lengthOf(length, room, known || Infinity);
-  const start = Math.floor(offset / size) * size;
+  // Where the address says, and not where a page of this length would begin: the page before may have been longer, and what ended
+  // it was here once more.
+  const start = offset;
   const p = pieceOf(start, size, piece, known);
   const one = useQuery({ ...of({ limit: p.piece, offset: p.from }), enabled, placeholderData: keepPreviousData } as UseQueryOptions<D, Error, D, K>);
   const two = useQuery({ ...of({ limit: p.piece, offset: p.from + p.piece }), enabled: enabled && p.two, placeholderData: keepPreviousData } as UseQueryOptions<D, Error, D, K>);
@@ -93,7 +95,7 @@ export function useTurned<T>(all: readonly T[], offset: number): { items: readon
   const { body, rows, room } = useRoom();
   const [length] = useLength();
   const size = lengthOf(length, room, all.length);
-  const start = pastEnd(Math.floor(offset / size) * size, size, all.length) ?? Math.floor(offset / size) * size;
+  const start = pastEnd(offset, size, all.length) ?? offset;
   const items = useMemo(() => all.slice(start, start + size), [all, start, size]);
   return { items, page: { body, rows, start, size, total: all.length, fits: length === "fit" } };
 }
@@ -133,12 +135,12 @@ export function useLog<T>(items: readonly T[], log: { hasNextPage: boolean; isFe
   const [length] = useLength();
   const [at, setAt] = useState({ of, offset: 0 });
   const size = lengthOf(length, room, log.hasNextPage ? Infinity : items.length);
-  const asked = at.of === of ? Math.floor(at.offset / size) * size : 0;
-  // While older ones are on their way the page before stays.
-  const last = Math.max(0, Math.floor((items.length - 1) / size) * size);
+  const asked = at.of === of ? at.offset : 0;
   const failed = log.isFetchNextPageError;
-  const waits = asked > last && log.hasNextPage && !failed;
-  const start = Math.min(asked, last);
+  const there = asked < items.length || asked === 0;
+  const waits = !there && log.hasNextPage && !failed;
+  // While older ones are on their way the page before stays.
+  const start = there ? asked : Math.max(0, Math.min(asked - size, items.length - 1));
   const page = useMemo(() => items.slice(start, start + size), [items, start, size]);
   // The next page is there before it is asked for.
   const short = log.hasNextPage && !log.isFetchingNextPage && !failed && items.length > 0 && items.length < asked + 2 * size;
@@ -153,7 +155,7 @@ export function useLog<T>(items: readonly T[], log: { hasNextPage: boolean; isFe
     if (failed && offset > start) void fetchNextPage();
   };
   // What could not be asked for is said once somebody wants to see it.
-  return { items: page, waits, page: turned, more: log.hasNextPage, error: failed && asked > last ? log.error : null, retry: () => void fetchNextPage(), turn };
+  return { items: page, waits, page: turned, more: log.hasNextPage, error: failed && !there ? log.error : null, retry: () => void fetchNextPage(), turn };
 }
 
 // LogFoot is the foot of such a list: which rows these are, and the way to the newer and to the older ones.

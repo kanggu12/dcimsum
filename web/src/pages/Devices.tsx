@@ -794,11 +794,10 @@ export function Devices({ me }: { me: S["Me"] }) {
                         ) : d.collect_enabled === false ? (
                           <span className="text-ink-3">{t("devices.not_collected")}</span>
                         ) : seen.failed ? (
-                          // The reason in words beside it, smaller: a list of failures that
-                          // all say "Failed" sends someone into each to learn which is which.
-                          <span className="block max-w-[106px] truncate text-bad min-[1664px]:max-w-[110px]" title={seen.error ? `${t("devices.failed")}: ${errorText(seen.error)}` : undefined}>
-                            {t("devices.failed")}
-                            {seen.error && <span className="text-[12px]">: {errorText(seen.error)}</span>}
+                          // Why, in red: a list of failures that all say "Failed" sends someone into each to learn which is
+                          // which, and with both words the reason was cut.
+                          <span className="block max-w-[112px] truncate text-bad" title={seen.error ? `${t("devices.failed")}: ${errorText(seen.error)}` : undefined}>
+                            {seen.error ? errorText(seen.error) : t("devices.failed")}
                           </span>
                         ) : seen.at ? (
                           <span className="text-ink-3" title={seen.at}>

@@ -72,6 +72,46 @@ export default async function flow(t) {
     await page.context().close();
   });
 
+  // On a small laptop what needs a look is a line, and all of it is in the window; the last day of power is with the breakdown.
+  await t.step("the dashboard in a low window", async () => {
+    const { page } = await t.open("admin", "/", { fit: true, ctx: { viewport: { width: 1366, height: 650 } } });
+    const wrong = [];
+    for (const [w, h, low] of [[1366, 650, true], [1440, 720, true], [1440, 800, false], [1536, 730, true]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(t.base);
+      await page.locator("main h1").first().waitFor();
+      await settled(page);
+      await sleep(300);
+      const s = await look(page);
+      const line = await page.getByRole("region", { name: "Needs attention" }).count();
+      if (s.over > 45 || (line === 1) !== low) wrong.push(`${w}x${h}: ${s.over} px over, ${line ? "a line" : "a pane"}`);
+    }
+    await t.check("fitting: the dashboard goes into the window of a small laptop", wrong.length === 0, wrong.join(" | "));
+    await page.context().close();
+  });
+
+  // The pages of a list whose rows are not all as high as each other: each device is on one of them.
+  await t.step("no device on two pages", async () => {
+    const all = new Set((await api.get("/drift?limit=500")).items.map((x) => x.device_id)).size;
+    for (const [w, h] of [[1440, 800], [1366, 650]]) {
+      const { page } = await t.open("admin", "/drift", { fit: true, ctx: { viewport: { width: w, height: h } } });
+      await page.locator("main tbody tr").nth(2).waitFor();
+      const seen = [];
+      for (let i = 0; i < 40; i++) {
+        await settled(page);
+        seen.push(...(await page.evaluate(() => [...document.querySelectorAll('main tbody a[href^="/devices/"]')].map((a) => /^\/devices\/\d+$/.exec(a.getAttribute("href"))?.[0]).filter(Boolean))).filter((x, k, a) => a.indexOf(x) === k));
+        const next = page.getByRole("button", { name: "Next page" });
+        if (!(await next.isVisible()) || (await next.isDisabled())) break;
+        const range = await page.locator(".pager-range").innerText();
+        await next.click();
+        await waitFor(async () => (await page.locator(".pager-range").innerText()) !== range, 5000);
+      }
+      const twice = seen.filter((x, i) => seen.indexOf(x) !== i);
+      await t.check(`length: each device with a difference is on one page (${w}x${h})`, twice.length === 0 && seen.length === all, `${seen.length} of ${all}, twice: ${twice}`);
+      await page.context().close();
+    }
+  });
+
   await t.step("how long a page is", async () => {
     const { page } = await t.open("admin", "/devices", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
     await page.locator("main tbody tr[data-row]").first().waitFor();

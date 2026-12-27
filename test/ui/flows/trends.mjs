@@ -222,8 +222,10 @@ export default async function (t) {
     await t.check("a UPS says its charge, its time left and its load on its first tab", said && /UPS load/.test(text) && /Time on battery left/.test(text) && /UPS output power/.test(text), text.slice(0, 200));
     await page.goto(`${t.base}/devices/${id("ups-b")}/trends`);
     await page.locator("#trend-battery svg[data-drawing]").first().waitFor();
-    const battery = await page.locator("#trend-battery").innerText();
-    await t.check("a UPS: the time it ran on its battery is on its graphs", /On battery/.test(battery) && /UPS on battery/.test(battery), battery.replaceAll("\n", " ").slice(0, 160));
+    // The issue is on the graphs once it was asked for as well.
+    let battery = "";
+    const marked = await waitFor(async () => /UPS on battery/.test((battery = await page.locator("#trend-battery").innerText())), 8000);
+    await t.check("a UPS: the time it ran on its battery is on its graphs", marked && /On battery/.test(battery), battery.replaceAll("\n", " ").slice(0, 160));
     await page.goto(`${t.base}/devices/${id("ups-b")}/hardware`);
     const facts = await waitFor(async () => /Mains/.test(await page.locator("main").innerText()), 5000);
     const words = await page.locator("main").innerText();

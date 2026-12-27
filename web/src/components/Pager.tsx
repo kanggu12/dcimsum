@@ -3,7 +3,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react"
 import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { useMatch } from "../lib/match";
-import { pagesOf } from "../lib/pagenumbers";
+import { pagesOf, standing } from "../lib/pagenumbers";
 
 // Pager is "51-100 of 640" and the pages by their numbers, the one that is open as a block of ink as in the menu of the
 // bar. At the foot of a list (ListFoot) the two stand at its sides, and the line over them says how far down the list the
@@ -11,8 +11,7 @@ import { pagesOf } from "../lib/pagenumbers";
 // goes on past what is known of it: there is a next page, and nobody says how many.
 export function Pager({ offset, limit, total, onChange, always, open, children }: { offset: number; limit: number; total: number; onChange: (offset: number) => void; always?: boolean; open?: boolean; children?: ReactNode }) {
   const { t } = useT();
-  const page = Math.floor(offset / limit) + 1;
-  const known = Math.ceil(total / limit);
+  const { page, pages: known, at } = standing(offset, limit, total);
   // Past the last that is known there is one more, at the least.
   const pages = open ? Math.max(known, page + 1) : known;
   const wide = useMatch("(min-width: 640px)");
@@ -25,7 +24,7 @@ export function Pager({ offset, limit, total, onChange, always, open, children }
   const go = (to: number, how: "step" | "number") => {
     held.current = how;
     setAsked("");
-    onChange((Math.max(1, Math.min(pages, to)) - 1) * limit);
+    onChange(at(Math.max(1, Math.min(pages, to))));
   };
   const turn = (e: MouseEvent<HTMLButtonElement>, to: number, how: "step" | "number") => {
     const has = document.activeElement === e.currentTarget;

@@ -420,7 +420,7 @@ export function SearchField({ label, text, setText, className = "flex-1" }: { la
   return (
     <div className={`relative min-w-0 sm:w-auto sm:max-w-[300px] sm:flex-[1_1_200px] ${className}`}>
       <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-      <input className="field pl-8" placeholder={label} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} spellCheck={false} />
+      <input className="field pl-8 max-sm:placeholder:tracking-tight" placeholder={label} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} spellCheck={false} />
     </div>
   );
 }
