@@ -29,13 +29,13 @@ import { Guide } from "./Guide";
 
 // The four figures are so high; under them two rows of panes share what is left of the window. In a low one, as on a laptop, the
 // picture of a figure stands beside it, and the rest is as close as it still reads.
-const ROOMY = { figures: 152, gap: 16, rows: [{ weight: 57, least: 252 }, { weight: 43, least: 228 }] };
-const CLOSE = { figures: 88, gap: 12, rows: [{ weight: 57, least: 252 }, { weight: 43, least: 192 }] };
+const ROOMY = { figures: 152, gap: 16, rows: [{ weight: 57, least: 254 }, { weight: 43, least: 228 }] };
+const CLOSE = { figures: 86, gap: 12, rows: [{ weight: 57, least: 254 }, { weight: 43, least: 192 }] };
 // Lower still, as on a small laptop, what needs a look is one line, and the last day of power and air is with the rest of the
 // breakdown: with a row of its own it was under the foot of the window, where nobody saw that there is more.
-const LOW = { figures: 88, gap: 12, rows: [{ weight: 1, least: 252 }, { weight: 0, least: 49 }] };
+const LOW = { figures: 86, gap: 12, rows: [{ weight: 1, least: 254 }, { weight: 0, least: 49 }] };
 // So much of the last row may be under the foot before that.
-const UNDER = 40;
+const UNDER = 30;
 const need = ({ figures, gap, rows }: typeof ROOMY) => figures + 2 * gap + rows.reduce((a, r) => a + r.least, 0);
 // With no more racks than this the wall takes half the width.
 const FEW = 10;

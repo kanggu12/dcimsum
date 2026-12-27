@@ -50,7 +50,7 @@ export default async function flow(t) {
   await t.step("the dashboard, and the parts of the longest pages", async () => {
     const { page } = await t.open("admin", "/", { fit: true, ctx: { viewport: { width: 1920, height: 945 } } });
     const wrong = [];
-    for (const [path, may] of [["/", 0.04], ["/?view=detail", 0.35], [`/racks/${rack}`, 0.1], [`/devices/${gpu}`, 0.2], [`/devices/${gpu}/bmc`, 0.1], [`/devices/${gpu}/software`, 0.1], ["/monitor/os", 0.1], ["/monitor/bmc", 0.1]]) {
+    for (const [path, may] of [["/", 0.002], ["/?view=detail", 0.35], [`/racks/${rack}`, 0.1], [`/devices/${gpu}`, 0.2], [`/devices/${gpu}/bmc`, 0.1], [`/devices/${gpu}/software`, 0.1], ["/monitor/os", 0.1], ["/monitor/bmc", 0.1]]) {
       await page.goto(t.base + path);
       await page.locator("main h1").first().waitFor();
       await settled(page);
@@ -84,7 +84,7 @@ export default async function flow(t) {
       await sleep(300);
       const s = await look(page);
       const line = await page.getByRole("region", { name: "Needs attention" }).count();
-      if (s.over > 45 || (line === 1) !== low) wrong.push(`${w}x${h}: ${s.over} px over, ${line ? "a line" : "a pane"}`);
+      if (s.over > 2 || (line === 1) !== low) wrong.push(`${w}x${h}: ${s.over} px over, ${line ? "a line" : "a pane"}`);
     }
     await t.check("fitting: the dashboard goes into the window of a small laptop", wrong.length === 0, wrong.join(" | "));
     await page.context().close();

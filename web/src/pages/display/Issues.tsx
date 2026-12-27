@@ -9,7 +9,9 @@ import { useSize } from "../../lib/size";
 // A row is no lower than this, and all of them share out what is left.
 const ROW = 88;
 
-export function Issues({ items, total }: { items: S["Issue"][]; total: number }) {
+// of is nothing until it was asked for: that there are none is said once that is known.
+export function Issues({ of }: { of?: { items: S["Issue"][]; total: number } }) {
+  const { items, total } = of ?? { items: [], total: 0 };
   const { t } = useT();
   const [box, { h }] = useSize<HTMLUListElement>();
   const most = Math.max(1, Math.floor(h / ROW));
@@ -22,7 +24,7 @@ export function Issues({ items, total }: { items: S["Issue"][]; total: number })
         {total > shown.length && h > 0 && <span className="ml-auto text-[18px] text-ink-3">{t("overview.issues.more", { n: total - shown.length })}</span>}
       </div>
       <ul ref={box} className="min-h-0 flex-1 overflow-hidden border-t border-line-soft">
-        {items.length === 0 && (
+        {of && items.length === 0 && (
           <li className="flex h-full items-center justify-center gap-4 text-[22px] text-ink-2">
             <span className="display-mark">
               <span className="dot dot-ok" />

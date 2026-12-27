@@ -10,7 +10,7 @@ export function useRest(at: RefObject<HTMLElement | null>, guess = 250): number 
     if (!el || !main) return;
     const measure = () => {
       const under = parseFloat(getComputedStyle(main).paddingBottom) + (document.querySelector<HTMLElement>(".shell > footer")?.offsetHeight ?? 0);
-      setRest(Math.floor(window.innerHeight - el.getBoundingClientRect().top - window.scrollY - under));
+      setRest(Math.floor(window.innerHeight - topOf(el) - under));
     };
     measure();
     // What stands over it may take another line.
@@ -20,6 +20,13 @@ export function useRest(at: RefObject<HTMLElement | null>, guess = 250): number 
     return () => (size.disconnect(), window.removeEventListener("resize", measure));
   }, [at]);
   return rest;
+}
+
+// topOf is how far down the page something is laid out: where it is seen may be a few pixels off while the page comes in.
+function topOf(el: HTMLElement): number {
+  let y = 0;
+  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+  return y;
 }
 
 // shareOf divides so high a place among rows of panes with a gap between them, by weight and none lower than its least.

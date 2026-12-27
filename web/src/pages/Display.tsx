@@ -201,7 +201,7 @@ export default function Display({ me }: { me: S["Me"] }) {
           ) : (
             // Nothing in it is pressed, and what is lit under a pointer is not lit here.
             <div key={`${now.scene} ${now.room ?? ""}`} inert className={`min-h-0 flex-1 [animation:fade-in_500ms_ease-out] ${up ? "" : "opacity-50 transition-opacity"}`}>
-              {now.scene === "all" && <Overall o={d} me={me} rooms={rooms ?? []} racks={racks ?? []} issues={issues ?? { items: [], total: 0 }} tall={tall} />}
+              {now.scene === "all" && <Overall o={d} me={me} rooms={rooms ?? []} racks={racks ?? []} issues={issues} tall={tall} />}
               {now.scene === "rooms" && <RoomScene id={now.room!} tall={tall} />}
               {now.scene === "power" && <PowerScene rooms={rooms ?? []} racks={racks ?? []} tall={tall} />}
               {now.scene === "monitor" && systems && <MonitorScene rows={systems} limits={limit} rooms={names} tall={tall} />}
@@ -289,7 +289,7 @@ function Head({ title, o, up, since, tall }: { title: string; o?: S["Overview"];
                     <span className="display-mark">
                       <HealthDot state={level} />
                     </span>
-                    <span className="text-ink-2">{t(`health.${level}`)}</span>
+                    <span className={tall ? "sr-only" : "text-ink-2"}>{t(`health.${level}`)}</span>
                     <span className="readout text-[28px] leading-none">{formatNumber(locale, n)}</span>
                   </span>
                 ),
@@ -297,7 +297,7 @@ function Head({ title, o, up, since, tall }: { title: string; o?: S["Overview"];
           </span>
         )}
         <span className="flex items-center gap-6">
-          <span className="text-[22px] text-ink-2">{part({ month: "long", day: "numeric", weekday: "long" })}</span>
+          <span className="text-[22px] text-ink-2">{part(tall ? { month: "short", day: "numeric", weekday: "short" } : { month: "long", day: "numeric", weekday: "long" })}</span>
           <time className="readout text-[46px] leading-none tabular-nums">{part(time)}</time>
         </span>
       </div>

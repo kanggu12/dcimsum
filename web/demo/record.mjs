@@ -89,7 +89,8 @@ export async function record(address, header) {
   // Each of these goes from page to page. It is a window of the first one, and has its server.
   const windows = [];
   for (let i = 0; i < AT_ONCE; i++) windows.push((await Promise.all([context.waitForEvent("page"), first.evaluate(() => void window.open("about:blank"))]))[0]);
-  let left = ["/", ...menu];
+  // The menu leads to all but the screen on a wall, whose views ask for things of their own.
+  let left = ["/", ...menu, "/display", ...["rooms", "monitor", "power"].map((v) => `/display?show=${v}`)];
   for (const last of [false, true]) {
     const found = new Set();
     const queue = [...new Set(left)].filter((p) => !visited.has(p));

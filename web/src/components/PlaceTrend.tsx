@@ -54,8 +54,10 @@ export const peakOf = (g: Pick<S["PlaceGraph"], "watts" | "peak">) => Math.max(0
 // beside is what stands beside the power instead of the warmest inlet, under the same pointer, and
 // height that of the power's graph, so that the times of the two stand in one line. budget is the
 // power a rack may draw.
-export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
+export function PlaceTrend({ place, ranged, stacked, height, beside, budget, plain }: {
   place: PlaceOf;
+  // plain is without how many devices the sum is of, where there is room for one line only.
+  plain?: boolean;
   // ranged is the time of the page; without it, it is the last day, and nothing can be dragged out.
   ranged?: Ranged;
   stacked?: boolean;
@@ -104,7 +106,7 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
               own page and the plan say beside it. */}
           <Legend lines={watts} at={at} format={(v) => kw(v)} before={before?.watts} frame={frame} note={hours >= 1 ? t("place.average", { n: Math.round(hours) }) : undefined} />
           {at !== null && g.peak[at] != null && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, g.peak[at]!) })}</span>}
-          <span className="text-ink-3">{howRead(t, locale, g, i, !!place.rack)}</span>
+          {!plain && <span className="text-ink-3">{howRead(t, locale, g, i, !!place.rack)}</span>}
           {budgets.length > 0 && <LimitNames limits={budgets} within={plotScale({ lines: watts, limits: budgets, form: "columns", from0: true, before: before?.watts, peak: g.peak })} />}
         </div>
         <Chart title={t("place.power")} form="columns" hue="watt" frame={frame} lines={watts} peak={g.peak} limits={budgets} format={kw} height={height} from0 at={at} onAt={setAt} before={before?.watts} {...drag} />

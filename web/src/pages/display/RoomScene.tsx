@@ -95,6 +95,8 @@ export function RoomScene({ id, tall }: { id: number; tall: boolean }) {
 function Beside({ room, racks }: { room: number; racks: S["Rack"][] }) {
   const { t } = useT();
   const issues = useQuery(ask.issues({ state: "open", acked: "no", room, limit: 40 })).data;
+  // Those of all rooms are there already: until this room's have come, the ones of them that are of it.
+  const front = useQuery(ask.front()).data?.items.filter((i) => i.room_id === room);
   const watts = racks.reduce((a, r) => a + (r.stats?.power_w ?? 0), 0);
   const inlet = racks.reduce<number | null>((a, r) => (r.stats?.inlet_max_c != null && (a === null || r.stats.inlet_max_c > a) ? r.stats.inlet_max_c : a), null);
   const [used, all] = [racks.reduce((a, r) => a + r.used_u, 0), racks.reduce((a, r) => a + r.height_u, 0)];
@@ -112,7 +114,7 @@ function Beside({ room, racks }: { room: number; racks: S["Rack"][] }) {
         {figure(t("overview.space"), all > 0 ? Math.round((100 * used) / all) : null, "%")}
       </section>
       <div className="grid min-h-0 flex-1">
-        <Issues items={issues?.items ?? []} total={issues?.total ?? 0} />
+        <Issues of={issues ?? (front?.length ? { items: front, total: front.length } : undefined)} />
       </div>
     </div>
   );

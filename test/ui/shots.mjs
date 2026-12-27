@@ -31,11 +31,15 @@ const ALLOW = [
   // The panel of a plan is as high as the plan, with its buttons at its foot.
   { check: "pad", shot: /plan|plant/, what: /aside\.glass-side/ },
   // A list goes on to the foot of its pane, whose edge is the line under the last row.
-  { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|7|12|14) \(bottom set by/ },
+  { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|7|12|14|16)(, left \d+, right \d+)? \(bottom set by/ },
   { check: "pad", shot: /^teams-one/, what: /section\.panel.*padding top 2[01], bottom 2[456]/ },
   { check: "near", shot: /overview/, what: /grid-cols-subgrid.*\(foot\).*section\.panel.*\(foot\)/ },
   // A pane that is a table has the table's own room at its sides, as below.
-  { check: "pad", what: /left 10, right 10 \(left set by th\)/ },
+  { check: "pad", what: /left (10|20), right 10 \((left|right) set by th\)/ },
+  // The steps of a work order are a line of stops in their column, which begin a little under the line of the row.
+  { check: "near", shot: /^alerts-work/, what: /step-stop/ },
+  // The page goes on under the shade of a sheet, to its foot.
+  { check: "covered", shot: /^fields-form/, what: /is under div\.fixed\.inset-x-0\.top-12\.bottom-0/ },
   // The head of a table goes along with the rows under it: how far it is from the next line is of the moment.
   { check: "near", what: /thead > tr \(rule\) \/ tbody > tr \(rule\)/ },
   // A table that is wider than its pane is pushed sideways in it, and fades out at the edge.
@@ -83,7 +87,7 @@ const ALLOW = [
   { check: "layer", what: /div\[role=status\] > div\.toast/ },
   { check: "covered", shot: /^toast/, what: /is under div(\[role=status\] > div)?\.toast/ },
   // The first line of what a BMC is told to do has a button in it, in the middle of the line of its section's name.
-  { check: "pad", shot: /^(monitor-device|(fitted-)?device-bmc|status-bmc|console-kept|power-bmc|ops-bmc)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
+  { check: "pad", shot: /^(monitor-device|(fitted-)?device-bmc|status-bmc|console-kept|power-bmc|ops-)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
   // A quiet button has a ground only while the pointer is on it, wider than its words, which stand on the panel's line.
   { check: "near", shot: /^status-hardware-360/, what: /btn-quiet.*left/ },
   // Somebody of one team can see three racks and no more, which are not drawn wider than a rack is.

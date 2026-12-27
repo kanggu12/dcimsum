@@ -91,6 +91,9 @@ function strip(b: Block, side: Side, deep: number): Point3[] {
 
 type Tag = { key: string; x: number; y: number; name: string; note?: string; tone?: string; plate?: string; picked: boolean; rack: boolean; row?: boolean };
 
+// timesOf is how many times as large the name of something is drawn: that of a rack no larger than its place in the row.
+const timesOf = (letters: number, g: Tag) => (g.rack ? Math.min(letters, 1.4) : letters);
+
 // Colours are the app's, named as in its CSS. A canvas knows no variables, so each is read once
 // through an element that wears it: one among the page's colours, one among a cabinet's
 // graphite. They are read again when the theme changes.
@@ -941,7 +944,7 @@ export function Plan3D({
     if (!still) return;
     const { to } = lensNow();
     // The size of a tag on the screen: its name in letters of one width, and the number beside it.
-    const sizeOf = (g: Tag) => ({ w: letters * (textWidth(g.name, g.rack ? 6.7 : 6.2) + (g.note ? textWidth(g.note, 6.2) + 5 : 0) + (g.rack ? 8 : 12)), h: letters * (g.rack ? 16 : 18) });
+    const sizeOf = (g: Tag) => ({ w: timesOf(letters, g) * (textWidth(g.name, g.rack ? 6.7 : 6.2) + (g.note ? textWidth(g.note, 6.2) + 5 : 0) + (g.rack ? 8 : 12)), h: timesOf(letters, g) * (g.rack ? 16 : 18) });
     // Racks and the units standing in the room (a unit with no label is named by its kind).
     const racks: Tag[] = [];
     const units: Tag[] = [];
@@ -992,6 +995,9 @@ export function Plan3D({
       kept.length = 0;
       taken.length = 0;
       racks.filter((g) => g.picked).forEach(put);
+      // On a screen on the wall nobody points at a rack to have its name: those with something wrong have theirs, as far as they
+      // go in, and the rows after them.
+      if (letters > 1) racks.filter((g) => g.plate).forEach(put);
       for (const row of rowsOf(items, posOf)) {
         const b = row.box;
         const h = Math.max(...solids.filter((s) => s.item.rack && s.x0 >= b.x && s.x1 <= b.x + b.w && s.y0 >= b.y && s.y1 <= b.y + b.d).map((s) => s.h), 0);
@@ -1038,7 +1044,7 @@ export function Plan3D({
     // lensNow reads the view, whose every change makes still false first, and the room's size,
     // which another person may change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [still, solids, items, posOf, looks, selected, left, top, bottom, t, locale, plant, room.width_mm, room.depth_mm]);
+  }, [still, solids, items, posOf, looks, selected, left, top, bottom, t, locale, plant, room.width_mm, room.depth_mm, letters]);
 
   // Only a rack's number is what the legend's line about numbers speaks of.
   const noted = tags.some((g) => g.rack && !!g.note);
@@ -1156,7 +1162,7 @@ export function Plan3D({
               className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-baseline gap-1 rounded-xs leading-4 ${
                 g.rack ? "cabinet px-1" : "px-1.5 py-px"
               } ${g.picked && !g.rack ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "bg-[var(--bay)] text-ink" : `bg-[var(--block)] ${g.row ? "font-semibold text-ink" : "text-ink-2"}`}`}
-              style={{ left: g.x, top: g.y, ...(letters === 1 ? {} : { transform: `translate(-50%, -50%) scale(${letters})`, translate: "none" }), ...(g.rack && (g.picked || g.plate) ? { background: g.picked ? "#f2f2f2" : g.plate, color: "#0b0b0c" } : {}) }}
+              style={{ left: g.x, top: g.y, ...(letters === 1 ? {} : { transform: `translate(-50%, -50%) scale(${timesOf(letters, g)})`, translate: "none" }), ...(g.rack && (g.picked || g.plate) ? { background: g.picked ? "#f2f2f2" : g.plate, color: "#0b0b0c" } : {}) }}
             >
               {/* A rack's name is an identifier, in mono; a unit's is words. */}
               <span className={`whitespace-nowrap ${g.rack ? "mono text-[11px] font-medium" : "text-[11px]"}`}>{g.name}</span>

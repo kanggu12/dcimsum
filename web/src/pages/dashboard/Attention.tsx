@@ -25,10 +25,10 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
           </p>
         ) : (
           // Each as wide as its words, and all of them share what is left.
-          <ul className="-mr-px -mb-px flex flex-wrap">
+          <ul className={`-mr-px -mb-px flex ${list.length > 8 ? "flex-wrap" : ""}`}>
             {list.map(({ n, key, to }) => (
               <li key={key} className="min-w-0 flex-auto border-r border-b border-line-soft">
-                <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2 px-3 whitespace-nowrap hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+                <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2 px-2.5 whitespace-nowrap hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                   {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot flex-none ${tone(key)}`} />}
                   <Figure value={n} className="text-[16px]" />
                   <span className="min-w-0 truncate text-ink-2">{t(`${key}.short`)}</span>

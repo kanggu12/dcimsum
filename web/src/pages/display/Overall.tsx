@@ -10,7 +10,7 @@ import { Vitals } from "../dashboard/Vitals";
 import { Big } from "./Big";
 import { Issues } from "./Issues";
 
-export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"]; me: S["Me"]; rooms: S["Room"][]; racks: S["Rack"][]; issues: { items: S["Issue"][]; total: number }; tall: boolean }) {
+export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"]; me: S["Me"]; rooms: S["Room"][]; racks: S["Rack"][]; issues?: { items: S["Issue"][]; total: number }; tall: boolean }) {
   return (
     <div className={`grid h-full gap-5 ${tall ? "grid-rows-[minmax(0,3fr)_minmax(0,2fr)]" : "grid-cols-[minmax(0,19fr)_minmax(0,10fr)]"}`}>
       <div className="flex min-h-0 min-w-0 flex-col gap-5">
@@ -21,7 +21,7 @@ export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"
         <Racks rooms={rooms} racks={racks} />
         <More o={o} me={me} />
       </div>
-      <Issues items={issues.items} total={issues.total} />
+      <Issues of={issues} />
     </div>
   );
 }

@@ -15,7 +15,7 @@ type Rack = S["Rack"];
 // a texture and not a picture.
 const WALL = 120;
 // What of its pane is not the wall: the head, and the room over and under it.
-export const OVER = 72;
+export const OVER = 74;
 
 // Halls is the wall of racks with the ways to look at it. What was looked at last is kept. high is how high its pane is to be,
 // which its racks are drawn for; with more of them than go into that it is higher.

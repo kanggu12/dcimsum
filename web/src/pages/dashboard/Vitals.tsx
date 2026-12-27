@@ -51,7 +51,8 @@ export function Vitals({ o, racks, close }: { o: S["Overview"]; racks: Rack[]; c
         <Vital close={close} to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("overview.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
           {hottest == null && <Unread />}
           {hottest != null && (
-            <div className={close ? "-my-3" : "-mt-3 -mb-4"}>
+            // Its numbers end on the line that the pictures beside it end on.
+            <div className={close ? "-my-3" : "-mt-4"}>
               <Warm value={hottest} warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} text={(v) => `${v}°`} />
             </div>
           )}
@@ -92,7 +93,8 @@ function Vital({ to, label, more, figure, children, close }: { to: string; label
         </span>
         {close ? (
           <span className="flex items-center gap-6">
-            <span className="flex-none">{figure}</span>
+            {/* The digits have room over and under them to turn in, which the line does not need. */}
+            <span className="-my-2 flex-none">{figure}</span>
             <span className="block min-w-0 flex-1">{children}</span>
           </span>
         ) : (

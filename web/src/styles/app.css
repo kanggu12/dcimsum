@@ -2799,9 +2799,6 @@
   .pager-line {
     display: none;
   }
-  .list-foot[data-stuck] .pager-line {
-    inset-inline: 10px;
-  }
   .list-foot .pager-line {
     --part: max(28px, 100% / var(--of));
     position: absolute;

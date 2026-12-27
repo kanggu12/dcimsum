@@ -16,7 +16,7 @@ type Rack = S["Rack"];
 
 // How many racks have a strip at the most, and what of the pane is not the graph: its head, what the graphs are of and its foot.
 const MOST = 14;
-const OVER = 102;
+const OVER = 105;
 
 // Lately is the last day of it, as high as its pane is to be: the page of the numbers in full has any other time.
 export function Lately({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack[]; high?: number }) {
@@ -53,7 +53,7 @@ export function Lately({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack
         <div className={`px-4 pt-1 pb-4 sm:px-5 ${high ? "" : "sm:pb-5"}`}>
           {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
               there instead: the strips of racks left half the pane empty. */}
-          <PlaceTrend place={{}} height={tall} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat plain heat={heat} tall={tall} {...p} />} />
+          <PlaceTrend plain place={{}} height={tall} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat plain heat={heat} tall={tall} {...p} />} />
         </div>
       )}
     </section>
