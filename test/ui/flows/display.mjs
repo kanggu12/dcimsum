@@ -54,7 +54,9 @@ export default async function flow(t) {
     await page.keyboard.press("ArrowRight");
     await t.check("display: the arrow keys go through the views", await waitFor(async () => (await scene(page)) === "rooms", 3000), await scene(page));
     if (await page.evaluate(() => !!document.fullscreenElement)) await page.evaluate(() => document.exitFullscreen());
-    await sleep(200);
+    // Until it has left it, which takes WebKit a while: Escape is of the full screen for as long.
+    await waitFor(() => page.evaluate(() => !document.fullscreenElement), 5000);
+    await sleep(400);
     await page.keyboard.press("Escape");
     await t.check("display: Escape leads back to the dashboard", await waitFor(() => new URL(page.url()).pathname === "/", 4000), page.url());
     await page.context().close();
