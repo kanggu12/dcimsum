@@ -1,7 +1,7 @@
 // Words used all over: the menu, buttons, states, and the server's error codes.
 export default {
   en: {
-    "nav.overview": "Overview",
+    "nav.overview": "Dashboard",
     "nav.plan": "Floor plan",
     "nav.racks": "Racks",
     "nav.devices": "Devices",
@@ -260,7 +260,7 @@ export default {
     "cal.today": "Today",
   },
   ko: {
-    "nav.overview": "개요",
+    "nav.overview": "대시보드",
     "nav.plan": "도면",
     "nav.racks": "랙",
     "nav.devices": "장비",

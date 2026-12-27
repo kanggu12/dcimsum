@@ -18,7 +18,7 @@ type Asks = (Promise<void> | undefined)[];
 
 // The pages by the first part of their address, each without a filter, as the menu opens it.
 const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string) => Asks> = {
-  "": () => [get(ask.overview()), get(ask.rooms()), get(ask.racksCounted()), get(ask.wall()), get(ask.reads())],
+  "": () => [get(ask.overview()), get(ask.rooms()), get(ask.racksCounted()), get(ask.wall()), get(ask.reads()), get(ask.front())],
   plan: (_, id) => (id ? [get(ask.room(id)), get(ask.racksIn(id)), get(ask.objectsIn(id)), get(ask.devicesIn(id)), get(ask.roles())] : [get(ask.sites()), get(ask.rooms()), get(ask.racks()), get(ask.objects())]),
   racks: (me, id) => (id ? [get(ask.rack(id)), get(ask.devicesOf(id)), get(ask.roles())] : [get(ask.racksCounted()), get(ask.racksChecked()), get(ask.teams()), get(ask.fields()), get(ask.settings()), can(me, "operator") ? get(ask.rooms()) : undefined]),
   power: () => [get(ask.chain()), get(ask.rooms())],

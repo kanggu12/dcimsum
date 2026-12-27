@@ -400,7 +400,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const filtered = !!q || onlyClashes;
   const empty = items.length === 0 && !filtered;
   // Down the first column and then the next, as a directory is read. A short list stays in one.
-  const columns = items.length <= 12 ? 1 : widest ? 3 : wide ? 2 : 1;
+  const columns = d.total <= 12 ? 1 : widest ? 3 : wide ? 2 : 1;
   const deep = Math.ceil(items.length / columns);
   const longest = Math.max(12, ...items.map((a) => a.address.length));
 

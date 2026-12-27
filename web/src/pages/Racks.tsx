@@ -290,7 +290,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               <MapPinned size={14} /> {t("racks.find_place")}
             </Link>
             {/* The power and the air of the room that is chosen, or of all, over time. */}
-            <Link to={room ? `/?room=${room}#trend` : "/#trend"} className="btn max-sm:[&>svg]:hidden">
+            <Link to={room ? `/?view=detail&room=${room}#trend` : "/?view=detail#trend"} className="btn max-sm:[&>svg]:hidden">
               <ChartColumn size={14} /> {t("detail.tab.trends")}
             </Link>
             <Link to={room ? `/photos?room=${room}` : "/photos"} className="btn max-sm:[&>svg]:hidden">

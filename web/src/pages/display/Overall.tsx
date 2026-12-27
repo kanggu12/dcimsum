@@ -1,0 +1,71 @@
+// All of it at a glance: the four figures, the wall of the racks, what else needs a look, and the issues.
+import type { S } from "../../api/client";
+import { HealthDot } from "../../components/Health";
+import { Figure } from "../../components/Mini";
+import { Wall, useWall } from "../../components/Wall";
+import { useT } from "../../i18n";
+import { attentionOf, calmOf, tone } from "../dashboard/attention";
+import { Vitals } from "../dashboard/Vitals";
+import { Big } from "./Big";
+import { Issues } from "./Issues";
+
+export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"]; me: S["Me"]; rooms: S["Room"][]; racks: S["Rack"][]; issues: { items: S["Issue"][]; total: number }; tall: boolean }) {
+  return (
+    <div className={`grid h-full gap-5 ${tall ? "grid-rows-[minmax(0,3fr)_minmax(0,2fr)]" : "grid-cols-[minmax(0,19fr)_minmax(0,10fr)]"}`}>
+      <div className="flex min-h-0 min-w-0 flex-col gap-5">
+        <Big by={1.46} className="h-[222px] flex-none">
+          {() => <Vitals o={o} racks={racks} />}
+        </Big>
+        <Racks rooms={rooms} racks={racks} />
+        <More o={o} me={me} />
+      </div>
+      <Issues items={issues.items} total={issues.total} />
+    </div>
+  );
+}
+
+// Racks is the wall, by the health of the devices.
+function Racks({ rooms, racks }: { rooms: S["Room"][]; racks: S["Rack"][] }) {
+  const { t } = useT();
+  const devices = useWall(undefined, racks.length > 0).data?.items ?? [];
+  return (
+    <section className="panel flex min-h-0 flex-1 flex-col px-7 pb-6">
+      <h2 className="flex h-[68px] flex-none items-center text-[22px]">{t("overview.rooms")}</h2>
+      <Big by={1.5} className="flex-1">
+        {({ h }) => (racks.length ? <Wall rooms={rooms} racks={racks} devices={devices} by="health" high={h} loose /> : <p className="text-ink-2">{t("overview.no_racks")}</p>)}
+      </Big>
+    </section>
+  );
+}
+
+// More is what needs a look besides the issues, a number each.
+function More({ o, me }: { o: S["Overview"]; me: S["Me"] }) {
+  const { t } = useT();
+  const list = attentionOf(o, me);
+  const seen = o.collected > 0 || o.failing > 0;
+  const rest = list.filter(({ key }) => key !== "overview.critical" && key !== "overview.warning").slice(0, 5);
+  return (
+    <section className="panel flex h-[136px] flex-none overflow-hidden">
+      {rest.length === 0 ? (
+        <p className="flex flex-1 items-center justify-center gap-4 px-7 text-[20px] text-ink-2">
+          {calmOf(list, seen) && (
+            <span className="display-mark">
+              <span className="dot dot-ok" />
+            </span>
+          )}
+          {t(seen ? "overview.calm.short" : "overview.nothing_seen")}
+        </p>
+      ) : (
+        rest.map(({ n, key }) => (
+          <div key={key} className="flex min-w-0 flex-1 flex-col justify-center gap-2 border-r border-line-soft px-7 last:border-r-0">
+            <span className="flex items-center gap-4">
+              <span className="display-mark">{key === "overview.warning" ? <HealthDot state="warning" /> : <span className={`dot ${tone(key)}`} />}</span>
+              <Figure value={n} className="text-[36px] leading-10!" />
+            </span>
+            <span className="line-clamp-2 text-[17px] leading-6 text-ink-2">{t(`${key}.tile`)}</span>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}

@@ -72,7 +72,7 @@ function Records({ me }: { me: S["Me"] }) {
   // The server filters and pages by device, in the order of the device names: the page read every
   // difference and a device list cut at 5000 to filter by room, which missed whole rooms.
   const query = { kind: kind || undefined, room: room || undefined };
-  const drift = usePaged((at) => ask.drift({ ...query, ...at }), offset, { piece: sizes.drift });
+  const drift = usePaged((at) => ask.drift({ ...query, ...at }), offset, { piece: sizes.drift, by: (x) => x.device_id });
   // The devices of the page, for their place and status.
   const ids = useMemo(() => [...new Set((drift.data?.items ?? []).map((x) => x.device_id))], [drift.data]);
   const devices = useQuery({
@@ -271,7 +271,7 @@ function Records({ me }: { me: S["Me"] }) {
                     {operator && <th className="hidden w-[1%] sm:table-cell" />}
                   </tr>
                 </thead>
-                <tbody ref={drift.page.body} data-of={drift.data?.items.length || undefined} className={arrive}>
+                <tbody ref={drift.page.body} data-of={page.length || undefined} className={arrive}>
                   {/* The first time only: another filter or page keeps the last one meanwhile. */}
                   {!drift.data && (
                     <SkeletonRows

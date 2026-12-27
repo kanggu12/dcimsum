@@ -1,0 +1,58 @@
+// What needs a look, each with how many there are of it and the way to them.
+import { Link } from "react-router";
+import type { S } from "../../api/client";
+import { can } from "../../components/Header";
+import { HealthDot } from "../../components/Health";
+import { Figure } from "../../components/Mini";
+import { useT } from "../../i18n";
+import { attentionOf, calmOf, tone } from "./attention";
+
+// The rows share out the height of the pane, as far as they still read as one list.
+const ROW = 46;
+
+export function Attention({ o: d, me, high }: { o: S["Overview"]; me: S["Me"]; high?: number }) {
+  const { t } = useT();
+  const list = attentionOf(d, me);
+  // A collection that was tried and failed is said by its own line: "nothing collected yet" beside it was not so.
+  const nothingSeen = d.collected === 0 && d.failing === 0;
+  const says = nothingSeen ? "overview.nothing_seen" : calmOf(list, true) ? "overview.calm" : "";
+  return (
+    <section className="panel @container flex min-w-0 flex-col overflow-hidden" style={{ minHeight: high }}>
+      <div className="pane-head">
+        <h2>{t("overview.attention")}</h2>
+        {nothingSeen && can(me, "admin") && (
+          <Link to="/access" className="btn btn-sm ml-auto">
+            {t("detail.state.access")}
+          </Link>
+        )}
+      </div>
+      {says && (
+        <p className={`flex items-baseline gap-2.5 px-4 pb-4 text-ink-2 sm:px-5 ${list.length ? "" : "flex-1 items-center justify-center"}`}>
+          <span className={`dot flex-none ${nothingSeen ? "" : "dot-ok"}`} />
+          {t(says)}
+        </p>
+      )}
+      {list.length > 0 && (
+        // Two columns where there is room, and in each the lights, the numbers and the words stand under each other. The
+        // last lines lie on the edge of the pane.
+        <ul
+          className="-mb-px grid flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[440px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
+          style={{ gridAutoRows: `minmax(37px, ${ROW}px)` }}
+        >
+          {list.map(({ n, key, to }) => (
+            <li key={key} className="col-span-3 grid grid-cols-subgrid border-b border-line-soft @min-[440px]:odd:border-r">
+              {/* The ring of the keyboard is drawn inside the line: the pane clips what is outside it. */}
+              <Link to={to} className="col-span-full grid grid-cols-subgrid items-center px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
+                {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
+                <Figure value={n} className="ml-2.5 justify-self-end text-[16px]" />
+                <span className={`ml-3 truncate ${key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}`} title={t(`${key}.tile`)}>
+                  {t(`${key}.tile`)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -2364,7 +2364,7 @@
     white-space: nowrap;
   }
   .table td {
-    height: 36px;
+    height: 38px;
     padding: 0 10px;
     border-bottom: 1px solid var(--line-soft);
     white-space: nowrap;
@@ -2525,6 +2525,37 @@
   .list-foot[data-stuck]::before {
     inset: 0 10px;
     border: 1px solid var(--line-2);
+  }
+  /* The screen on a wall (pages/Display.tsx). A light is as large as the words beside it. */
+  .display-mark {
+    display: inline-flex;
+    flex: none;
+    zoom: 1.8;
+  }
+  .display-fault :is(span, code) {
+    font-size: inherit;
+  }
+  .display-fault > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .display-news {
+    border-color: color-mix(in oklab, var(--bad-dot) 70%, var(--glass-line));
+    animation: display-news 1.6s ease-in-out 4;
+  }
+  @keyframes display-news {
+    50% {
+      box-shadow:
+        0 0 0 1px var(--bad-dot),
+        0 0 80px -8px color-mix(in oklab, var(--bad-dot) 60%, transparent);
+    }
+  }
+  @keyframes display-turn {
+    from {
+      transform: scaleX(0);
+    }
   }
   /* What one does with the rows that are picked (components/FootBar.tsx). */
   .foot-bar {

@@ -24,7 +24,9 @@ export function useWall(room?: number, on = true) {
 
 type Over = { d: WallDevice; rack: S["Rack"]; room: string; x: number; y: number };
 
-export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks: S["Rack"][]; devices: WallDevice[]; by: Measure }) {
+// high is how high it is to be, for its units to be as high as go into that; loose is one that is drawn larger than it is laid
+// out.
+export function Wall({ rooms, racks, devices, by, high, loose }: { rooms: S["Room"][]; racks: S["Rack"][]; devices: WallDevice[]; by: Measure; high?: number; loose?: boolean }) {
   const { t, locale } = useT();
   const go = useNavigate();
   const [box, width] = useWidth<HTMLDivElement>();
@@ -38,7 +40,7 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
     return m;
   }, [devices]);
   const most = useMemo(() => mostOf(devices), [devices]);
-  const size = sizeOf(width, halls);
+  const size = sizeOf(width, halls, high, loose);
   const find = new Map(devices.map((d) => [d.id, d]));
 
   // What is critical and nobody has said they know of. One that people marked failed is known.

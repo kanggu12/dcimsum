@@ -124,8 +124,8 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
 const ROWS = 14;
 
 // useRackHeat is the warmest inlet of each rack over a time, the last day without one: a row for each
-// of the warmest, in the order they stand in, and how many racks are left out.
-export function useRackHeat(racks: S["Rack"][], many: boolean, ranged?: Ranged, room?: number) {
+// of the warmest, in the order they stand in, and how many racks are left out. most is how many rows there is room for.
+export function useRackHeat(racks: S["Rack"][], many: boolean, ranged?: Ranged, room?: number, most = ROWS) {
   const query = ranged ? queryOf(ranged.range) : { hours: 24 };
   const read = useQuery({
     queryKey: ["graph", "racks", "inlet", query, room ?? 0],
@@ -144,15 +144,15 @@ export function useRackHeat(racks: S["Rack"][], many: boolean, ranged?: Ranged, 
     // The warmest of them, in the order the racks stand in.
     return all
       .sort((a, b) => b.top - a.top)
-      .slice(0, ROWS)
+      .slice(0, Math.min(ROWS, most))
       .sort((a, b) => inOrder(a.label, b.label));
-  }, [g, racks, many]);
+  }, [g, racks, many, most]);
   return { g, failed: unread(read), rows, left: g ? g.racks.length - rows.length : 0, height: rows.length ? besideOf(rows.length) : undefined };
 }
 
 // RackHeat is those rows as strips. The name of a row leads to the rack, and a cell to the rack at that
-// time: a few hours round it, as what led to it is what one goes there for.
-export function RackHeat({ heat, at, onAt, ranged }: { heat: ReturnType<typeof useRackHeat>; at: number | null; onAt: (i: number | null) => void; ranged?: Ranged }) {
+// time: a few hours round it, as what led to it is what one goes there for. tall is how high the strips are with their axis.
+export function RackHeat({ heat, at, onAt, ranged, tall }: { heat: ReturnType<typeof useRackHeat>; at: number | null; onAt: (i: number | null) => void; ranged?: Ranged; tall?: number }) {
   const { t, locale } = useT();
   const go = useNavigate();
   const limits = useHeat();
@@ -178,7 +178,7 @@ export function RackHeat({ heat, at, onAt, ranged }: { heat: ReturnType<typeof u
           </Link>
         )}
       </div>
-      <Strip title={t("place.racks")} tall={besideOf(rows.length)} frame={frame} rows={rows} shade={(v) => heatOf(v, warmth)} of={`${limits.warm} ${limits.hot}`} format={text} at={at} onAt={onAt} onSpan={ranged?.onSpan} onBack={ranged?.onBack} onCell={(rack, from, to) => void go(`/racks/${rack}?${around(from, to)}#trend`)} />
+      <Strip title={t("place.racks")} tall={tall ?? besideOf(rows.length)} frame={frame} rows={rows} shade={(v) => heatOf(v, warmth)} of={`${limits.warm} ${limits.hot}`} format={text} at={at} onAt={onAt} onSpan={ranged?.onSpan} onBack={ranged?.onBack} onCell={(rack, from, to) => void go(`/racks/${rack}?${around(from, to)}#trend`)} />
     </>
   );
 }

@@ -46,7 +46,8 @@ const waitsFor = (r: Row): "cpu" | "memory" | "io" => {
   return v === r.stall_io ? "io" : v === r.stall_memory ? "memory" : "cpu";
 };
 
-export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (key: string) => number | undefined; room: number; rooms: RoomNames }) {
+// high is how high it is to be on a screen that nobody sits at (Display.tsx): the figures, the racks and the ranking alone.
+export function Systems({ rows, limits, room, rooms, high }: { rows: Row[]; limits: (key: string) => number | undefined; room: number; rooms: RoomNames; high?: number }) {
   const { t, locale } = useT();
   const go = useNavigate();
   // What was picked is the address's: whoever opens one machine after the other comes back to it.
@@ -103,8 +104,8 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
   const placeOf = (r: Row) => [halls.length > 1 && r.room, r.rack].filter(Boolean).join(" ");
   const ranked = useMemo(() => {
     const with_ = answering.filter((r) => valueOf[m](r) != null).sort((a, b) => valueOf[m](b)! - valueOf[m](a)! || inOrder(a.name, b.name));
-    return (least ? with_.reverse() : with_).slice(0, RANKED);
-  }, [rows, m, least]);
+    return (least ? with_.reverse() : with_).slice(0, high ? Math.max(4, Math.floor((high - 270) / 46)) : RANKED);
+  }, [rows, m, least, high]);
   const silent = rows.filter((r) => !r.answers);
   const row = evenly(there.length);
   return (
@@ -130,7 +131,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
         </ul>
       </section>
       {/* In a wide window the log stands beside both and not under them. */}
-      <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(320px,3fr)_minmax(0,6fr)]">
+      <div data-flow className={`grid gap-4 ${high ? "grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]" : "lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(320px,3fr)_minmax(0,6fr)]"}`} style={{ minHeight: high && high - 196 }}>
         <section className="panel flex min-w-0 flex-col">
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2>{t("monitor.os.each", { what: t(`monitor.os.${m}`) })}</h2>
@@ -144,7 +145,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
         <section ref={beside} className={`panel flex min-w-0 flex-col ${racks > HIGH ? "lg:sticky lg:self-start" : ""}`}>
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2 className="mr-auto">{t("monitor.ranked")}</h2>
-            <Segmented value={least ? "least" : "most"} onChange={(v) => keep("order", v === "least" ? v : null)} label={t("monitor.ranked")} options={[{ value: "most", label: t("monitor.ranked.most") }, { value: "least", label: t("monitor.ranked.least") }]} />
+            {!high && <Segmented value={least ? "least" : "most"} onChange={(v) => keep("order", v === "least" ? v : null)} label={t("monitor.ranked")} options={[{ value: "most", label: t("monitor.ranked.most") }, { value: "least", label: t("monitor.ranked.least") }]} />}
           </div>
           {/* As high as the drawing beside it, its rows shared out over that as far as they still read as one list. */}
           <ol className="flex grow flex-col border-t border-line-soft px-4 pt-3 pb-4 sm:px-5">
@@ -165,7 +166,7 @@ export function Systems({ rows, limits, room, rooms }: { rows: Row[]; limits: (k
             })}
           </ol>
         </section>
-        <EventLog source="os" title={t("monitor.os.log")} room={room} className="lg:max-3xl:col-span-2" />
+        {!high && <EventLog source="os" title={t("monitor.os.log")} room={room} className="lg:max-3xl:col-span-2" />}
       </div>
     </>
   );

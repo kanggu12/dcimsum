@@ -1,0 +1,61 @@
+// The issues that nobody has said they know of, as many as there is room for, the worst first.
+import type { S } from "../../api/client";
+import { Ago } from "../../components/Ago";
+import { HealthDot } from "../../components/Health";
+import { FaultLine } from "../../components/Health";
+import { useT } from "../../i18n";
+import { ofIssue } from "../../lib/health";
+import { useSize } from "./Big";
+
+// A row is no lower than this, and all of them share out what is left.
+const ROW = 66;
+
+export function Issues({ items, total }: { items: S["Issue"][]; total: number }) {
+  const { t } = useT();
+  const [box, { h }] = useSize<HTMLUListElement>();
+  const most = Math.max(1, Math.floor(h / ROW));
+  const shown = items.slice(0, most);
+  const high = Math.max(ROW, Math.min(90, Math.floor(h / most)));
+  return (
+    <section className="panel flex min-h-0 min-w-0 flex-col">
+      <div className="flex h-[68px] flex-none items-center gap-4 px-7">
+        <h2 className="text-[22px]">{t("overview.issues")}</h2>
+        {total > shown.length && h > 0 && <span className="ml-auto text-[18px] text-ink-3">{t("overview.issues.more", { n: total - shown.length })}</span>}
+      </div>
+      <ul ref={box} className="min-h-0 flex-1 overflow-hidden border-t border-line-soft">
+        {items.length === 0 && (
+          <li className="flex h-full items-center justify-center gap-4 text-[22px] text-ink-2">
+            <span className="display-mark">
+              <span className="dot dot-ok" />
+            </span>
+            {t("overview.issues.none")}
+          </li>
+        )}
+        {shown.map((i) => (
+          <li key={i.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-4 border-b border-line-soft px-7" style={{ height: high }}>
+            <span className="display-mark">
+              <HealthDot state={i.level} />
+            </span>
+            <span className="min-w-0">
+              <span className="flex items-baseline gap-3 leading-7">
+                <span className={`truncate text-[21px] font-semibold ${!i.device_id && i.rack_id ? "mono" : ""}`}>{ofIssue(i)}</span>
+                {i.device_id > 0 && i.rack_name && (
+                  <span className="mono flex-none text-[16px] text-ink-3">
+                    {i.rack_name}
+                    {i.position_u != null && ` U${i.position_u}`}
+                  </span>
+                )}
+              </span>
+              <span className="display-fault block text-[17px] leading-6">
+                <FaultLine fault={i} />
+              </span>
+            </span>
+            <span className="text-[17px] text-ink-3">
+              <Ago at={i.opened_at} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

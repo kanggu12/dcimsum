@@ -63,6 +63,8 @@ export const ask = {
   reads: () => queryOptions({ queryKey: ["monitoring", "reads"], queryFn: () => call(api.GET("/monitoring/reads")), staleTime: Infinity }),
   // What the lights on the fronts in a rack go by (components/Lamps.tsx): asked for again now and then, not with each read.
   activity: (rack: number) => queryOptions({ queryKey: ["monitoring", "activity", rack], queryFn: () => call(api.GET("/monitoring/activity", { params: { query: { rack } } })), staleTime: 60_000, refetchInterval: 60_000 }),
+  // The worst of what nobody has said they know of: as many as the largest screen has room for, so that all ask the same.
+  front: () => queryOptions({ queryKey: ["issues", { front: true }], queryFn: () => call(api.GET("/issues", { params: { query: { acked: "no", limit: 40 } } })) }),
   issues: (query: QueryOf<"/issues">) => queryOptions({ queryKey: ["issues", query], queryFn: () => call(api.GET("/issues", { params: { query } })) }),
   cables: (query: QueryOf<"/cables">) => queryOptions({ queryKey: ["cables", query], queryFn: () => call(api.GET("/cables", { params: { query } })) }),
   drift: (query: QueryOf<"/drift">) => queryOptions({ queryKey: ["drift", query], queryFn: () => call(api.GET("/drift", { params: { query } })) }),

@@ -32,8 +32,17 @@ export function pieceOf(start: number, size: number, piece: number, total: numbe
   return { from, piece: each, two: start + size > from + each && total > from + each };
 }
 
+// ofPage is so many of the items from the one at from; or, where by says what each is of, all that are of so many such.
+export function ofPage<T>(items: readonly T[], from: number, size: number, by?: (item: T) => unknown): readonly T[] {
+  if (!by) return items.slice(from, from + size);
+  const at = new Map<unknown, number>();
+  for (const item of items) if (!at.has(by(item))) at.set(by(item), at.size);
+  return items.filter((item) => at.get(by(item))! >= from && at.get(by(item))! < from + size);
+}
+
 // usePaged asks for the page at offset. of is the question of a piece, which is as large as the page asks for first (first.ts).
-export function usePaged<D extends Listed, K extends QueryKey>(of: (asked: Asked) => UseQueryOptions<D, Error, D, K>, offset: number, { piece, enabled = true, beside }: { piece: number; enabled?: boolean; beside?: number }) {
+// by is for a list that the server counts by what its items are of: the devices, of the differences of each.
+export function usePaged<D extends Listed, K extends QueryKey>(of: (asked: Asked) => UseQueryOptions<D, Error, D, K>, offset: number, { piece, enabled = true, beside, by }: { piece: number; enabled?: boolean; beside?: number; by?: (item: D["items"][number]) => unknown }) {
   const qc = useQueryClient();
   const { body, rows, room } = useRoom(beside);
   const [length] = useLength();
@@ -50,8 +59,9 @@ export function usePaged<D extends Listed, K extends QueryKey>(of: (asked: Asked
   const whole = !!one.data && !one.isPlaceholderData && (!p.two || (!!two.data && !two.isPlaceholderData));
   const now = useMemo<D | undefined>(() => {
     if (!one.data) return undefined;
-    const items = [...one.data.items, ...(p.two && two.data ? two.data.items : [])].slice(start - p.from, start - p.from + size);
+    const items = ofPage([...one.data.items, ...(p.two && two.data ? two.data.items : [])] as D["items"][number][], start - p.from, size, by);
     return { ...one.data, items };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [one.data, two.data, p.two, p.from, start, size]);
   // The rows of the page before stay, dimmed, until all of the next have come.
   const last = useRef<D | undefined>(undefined);

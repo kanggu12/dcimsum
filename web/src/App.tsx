@@ -32,7 +32,7 @@ import { first } from "./api/first";
 import { useInfo, useMe } from "./api/queries";
 import { Login, Setup, useSetup } from "./pages/Start";
 import { useRest } from "./pages/setup/rest";
-import { Overview } from "./pages/Overview";
+import { Dashboard } from "./pages/Dashboard";
 import { Devices } from "./pages/Devices";
 import { signedOut, type S } from "./api/client";
 import { askLeave, hasWork, LeaveBlocker } from "./components/Leave";
@@ -57,6 +57,7 @@ const Photos = later<Mine>(() => import("./pages/Photos"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Find = later<Mine>(() => import("./pages/Find"));
 const Compare = later<Mine>(() => import("./pages/Compare"));
+const Display = later<Mine>(() => import("./pages/Display"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine & { outside?: boolean }>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
@@ -217,17 +218,18 @@ function routerOnce() {
 function SignedIn() {
   const me = useMe().data;
   const path = useLocation().pathname;
-  const alone = path.startsWith("/console/") || path.startsWith("/screen/");
+  const alone = path.startsWith("/console/") || path.startsWith("/screen/") || path === "/display";
   if (!me) return null;
   // Another person at this window has pages of their own, and nothing of what the last one had open.
   if (!alone) return <Shell key={me.user.id} me={me} />;
-  // A console in a window of its own has nothing of the app around it.
+  // A console in a window of its own, and the screen on a wall, have nothing of the app around them.
   return (
     <Broken whole>
       <JobWatch>
         <Routes>
           <Route path="/console/:id" element={<ConsoleWindow me={me} />} />
           <Route path="/screen/:id" element={<ScreenWindow me={me} />} />
+          <Route path="/display" element={<Display me={me} />} />
         </Routes>
       </JobWatch>
     </Broken>
@@ -356,7 +358,7 @@ function Shell({ me }: { me: S["Me"] }) {
         <div key={section} className="page-in">
           <Broken at={pathname}>
             <Routes>
-              <Route path="/" element={<Overview me={me} />} />
+              <Route path="/" element={<Dashboard me={me} />} />
               <Route path="/plan" element={<Plan me={me} />} />
               <Route path="/plan/:room" element={<Plan me={me} />} />
               <Route path="/racks" element={<Racks me={me} />} />

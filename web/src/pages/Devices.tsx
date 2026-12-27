@@ -173,8 +173,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const life = show === "warranty_within" || show === "warranty_month" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
   const warranties = useQuery(ask.warranties());
   const days = warranties.data?.days ?? 90;
-  // With a cluster there is room for the kind, which the filter over the list says too, only past a laptop.
-  const kindAt = clustered ? "hidden min-[1900px]:table-cell" : "hidden min-[1664px]:table-cell";
+  // The sign before the name says the kind as well, and in words it is there only where there is room to spare.
+  const kindAt = "hidden min-[2400px]:table-cell";
   // What is wrong takes what the others leave, and about 430 px at the most: in a large window the eye lost the row between
   // a name and what is said of it. All of the columns share the rest.
   const issueWide = "w-full min-[1900px]:w-[23%] 3xl:w-[19%] min-[2800px]:w-[14%]";
@@ -194,7 +194,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const roomHot = useMatch(`(min-width: ${Math.min(1536 + taken, 2000)}px)`);
   const at = (col: string, room: boolean, from: string) => (room || sort === col || sort === `-${col}` ? from : "hidden");
   const busyAt = (col: "cpu" | "memory" | "disk") => at(col, room3, "hidden xl:table-cell");
-  const hotAt = (col: "gpu" | "inlet") => at(col, roomHot, "hidden 2xl:table-cell");
+  // Most machines have none: a column of dashes takes room only in a large window, or while the list goes by it.
+  const hotAt = (col: "gpu" | "inlet") => at(col, roomHot, col === "gpu" && sort !== "gpu" && sort !== "-gpu" ? "hidden min-[2200px]:table-cell" : "hidden 2xl:table-cell");
   const wattsAt = at("power", roomWatts, clustered ? "hidden min-[1400px]:table-cell" : "hidden min-[1360px]:table-cell");
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
@@ -675,7 +676,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                           {/* How it is doing: what is wrong in words on the light. */}
                           <HealthDot state={d.health} title={[t(`health.${d.health}`), ...d.issues.map((i) => faultLine(t, locale, i))].join("\n")} />
                           {/* What it is, in a sign: in words where there is room for the column. */}
-                          <KindIcon kind={d.kind} className="text-ink-3 max-sm:hidden 2xl:hidden" />
+                          <KindIcon kind={d.kind} className="text-ink-3 max-sm:hidden min-[2400px]:hidden" />
                           {/* A name may be a hundred letters long, and pushed every column out of sight. */}
                           <Link to={`/devices/${d.id}`} title={d.name.length > 24 ? d.name : undefined} className="max-w-[36vw] truncate font-medium hover:underline sm:max-w-[240px]" onClick={(e) => e.stopPropagation()}>
                             {d.name}
@@ -716,8 +717,8 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Wrong d={d} first={issue} />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
-                          a line of green dots. */}
-                      <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : "text-ink-2"}`}>
+                          a line of green dots. What nearly all are in is the quietest. */}
+                      <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : d.status === "active" ? "text-ink-3" : "text-ink"}`}>
                         {/* One long word of a few takes no room from what is wrong with all the others. */}
                         <span className="block truncate max-[1439px]:max-w-[92px]" title={t(`status.${d.status}`)}>
                           {t(`status.${d.status}`)}
@@ -800,7 +801,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                             {seen.error && <span className="text-[12px]">: {errorText(seen.error)}</span>}
                           </span>
                         ) : seen.at ? (
-                          <span className="text-ink-2" title={seen.at}>
+                          <span className="text-ink-3" title={seen.at}>
                             <TimeAgo iso={seen.at} />
                           </span>
                         ) : (

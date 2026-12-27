@@ -43,7 +43,7 @@ export function DeviceNodes({ nodes }: { nodes: S["DeviceNode"][] }) {
     .join("\n");
   return (
     // A line high also where only the light is: it stood over the middle of its row.
-    <span title={title} className={`flex h-5 w-fit items-center gap-2 whitespace-nowrap ${state === "down" ? "text-bad" : state === "firing" ? "text-warn" : "text-ink-2"}`}>
+    <span title={title} className={`flex h-5 w-fit items-center gap-2 whitespace-nowrap ${state === "down" ? "text-bad" : state === "firing" ? "text-warn" : state === "ready" ? "text-ink-3" : "text-ink"}`}>
       <NodeDot state={state} />
       <span className="hidden min-[1480px]:inline" aria-hidden="true">
         {t(`node.state.${state}`)}

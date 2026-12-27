@@ -78,8 +78,10 @@ export function linesOf<R extends { name: string; row_label?: string }>(racks: r
 // sizeOf is how wide a rack and how high a unit is drawn: as large as lets every rack stand in one
 // row, between what can still be pressed and what is still a rack and not a slab. Past that the
 // racks go on in a second line, and row is how many stand in the longest. It ends with the pane: what
-// rounding the racks left over goes between them. one is whether the rooms all stand beside each other.
-export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number; gap: number; row: number; one: boolean } {
+// rounding the racks left over goes between them. one is whether the rooms all stand beside each other. high is how high all of
+// it is to be: a unit is then as high as goes into that, in whole pixels but for a wall that is drawn larger than it is laid
+// out (loose).
+export function sizeOf(width: number, rooms: WallRoom[], high?: number, loose = false): { w: number; u: number; gap: number; row: number; one: boolean } {
   const n = rooms.reduce((a, r) => a + r.racks.length, 0);
   if (!n || !width) return { w: 0, u: 0, gap: 0, row: 0, one: true };
   let gap = n > 40 ? 4 : 6;
@@ -104,9 +106,34 @@ export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number
     if (w < widest && all - gap < 1 && linesAt(width, rooms, w, all) === lines) gap = all;
     row = most;
   }
+  const one = linesAt(width, rooms, w, gap) === 1;
   const u = n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6;
-  return { w, u: Math.max(u, Math.min(u + 3, Math.round(w / 16))), gap, row, one: linesAt(width, rooms, w, gap) === 1 };
+  return { w, u: high && one ? unitIn(high, rooms, row, loose) : Math.max(u, Math.min(u + 3, Math.round(w / 16))), gap, row, one };
 }
+
+// unitIn is the highest unit with which the lines of racks of every room go into so high a wall: 3 px at the least, and no
+// more than makes a rack three times as high as it is wide in a large window.
+function unitIn(high: number, rooms: WallRoom[], row: number, loose: boolean): number {
+  const over = (r: WallRoom) => {
+    const lines = linesOf(r.racks, row);
+    return { fixed: NAME + lines.length * FOOT + (lines.length - 1) * LINES, units: lines.reduce((a, l) => a + Math.max(...l.map((k) => k.height_u)), 0) };
+  };
+  const least = Math.min(...rooms.map(over).map(({ fixed, units }) => (high - fixed) / Math.max(1, units)));
+  return Math.max(3, Math.min(MOST, loose ? Math.floor(least * 4) / 4 : Math.floor(least)));
+}
+const MOST = 12;
+
+// snapped is the height about so high into which racks of so many units go in one line without a rest, no lower than least.
+export function snapped(high: number, units: number, least: number): number {
+  const over = NAME + FOOT;
+  const u = Math.max(3, Math.min(MOST, Math.round((high - over) / Math.max(1, units))));
+  const at = (k: number) => over + units * k;
+  return at(u) < least && u < MOST ? at(Math.min(MOST, Math.ceil((least - over) / Math.max(1, units)))) : at(u);
+}
+// The name of a room over its racks, that of a rack under it, and the room between two lines of them.
+const NAME = 30;
+const FOOT = 24;
+const LINES = 16;
 export const ROOM_GAP = 36;
 
 // linesAt is in how many lines the rooms stand, one beside the other as far as they go.

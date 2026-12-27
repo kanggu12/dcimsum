@@ -15,11 +15,13 @@ export function Sky({ by = "data-id", find, urgent = none, rank, className = "" 
     if (find) return find;
     const el = sky.current!;
     const b = el.getBoundingClientRect();
+    // On a screen on a wall all of it is drawn larger than it is laid out.
+    const large = b.width / el.offsetWidth || 1;
     // All of them in one go: looked for one at a time, those that are not in a hall of a thousand took a scan of it each.
     const of = new Map([...(el.parentElement?.querySelectorAll(`[${by}]`) ?? [])].map((c) => [c.getAttribute(by), c]));
     return (id) => {
       const a = of.get(String(id))?.getBoundingClientRect();
-      return a?.width ? { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height } : null;
+      return a?.width ? { x: (a.left - b.left) / large, y: (a.top - b.top) / large, w: a.width / large, h: a.height / large } : null;
     };
   };
   useEffect(() => place(sky.current!, () => look.current()), []);
