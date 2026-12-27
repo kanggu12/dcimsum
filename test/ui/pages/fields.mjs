@@ -100,7 +100,7 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   await page.getByRole("button", { name: L("Add field", "항목 추가") }).first().click();
   await sheet.getByLabel(L("Name", "이름"), { exact: true }).fill(L("Business unit", "비용 부서 (KRW)"));
   await sheet.getByLabel(L("Kind", "종류"), { exact: true }).click();
-  await page.getByRole("option", { name: L("Choice", "선택"), exact: true }).click();
+  await page.getByRole("option", { name: L("Choice", "목록에서 선택"), exact: true }).click();
   await take("fields-add");
   // All twenty, in the form and on the page of one device.
   await go(`/devices/${at.gpu}`);

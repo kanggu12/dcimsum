@@ -22,6 +22,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
     // Words, or the element itself when the same words are on the page too.
     const el = typeof text === "string" ? page.getByText(text, { exact: true }).first() : text;
     await el.waitFor();
+    // The menu of a phone is longer than its screen.
+    await el.scrollIntoViewIfNeeded();
     const r = await el.evaluate((e) => {
       let layer = e;
       for (let p = e; p && p !== document.body; p = p.parentElement) {

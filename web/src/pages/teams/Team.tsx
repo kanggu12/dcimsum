@@ -102,7 +102,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
             <div className="overflow-x-auto">
               {list.length > 0 ? (
                 // Its rows are as high as those of the people beside it, and the last of both ends without a rule.
-                <table className="table [&_tr:last-child>td]:border-b-0">
+                <table className="table [&_td]:h-[43px] [&_tr:last-child>td]:border-b-0">
                   <tbody>
                     {shown.map((r) => (
                       <tr key={r.id} className="cursor-pointer" onClick={() => go(`/racks/${r.id}`)}>
@@ -166,7 +166,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               )}
               <ul className="flex flex-col">
                 {x.members.map((m) => (
-                  <li key={m.user_id} className="flex min-h-[42px] items-center gap-3 border-b border-line-soft last:border-b-0">
+                  <li key={m.user_id} className="flex min-h-[43px] items-center gap-3 border-b border-line-soft last:border-b-0">
                     <Plate name={m.display_name || m.username} role={m.role} />
                     <span className="min-w-0 flex-1 truncate">
                       {m.display_name || m.username}
