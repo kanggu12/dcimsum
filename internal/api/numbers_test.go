@@ -34,6 +34,12 @@ func TestNumbersThatAreNone(t *testing.T) {
 		}
 	}
 	a.do("GET", "/space?weight_kg=NaN", nil).want(t, 422)
+	// Hours that have not begun: a sum of times that ran over the end of all numbers asked for the memory of 285 million years.
+	for _, path := range []string{"/teams/usage", "/teams/usage/export"} {
+		for _, q := range []string{"from=9223372036854775806&to=9223372036854775807", "from=4102444800000&to=4102448400000"} {
+			a.do("GET", path+"?"+q, nil).want(t, 422)
+		}
+	}
 	a.do("GET", "/health", nil).want(t, 200)
 }
 

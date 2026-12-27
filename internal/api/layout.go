@@ -239,6 +239,13 @@ func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit
 		b.AddObjects[i].RoomID = w.room
 		id, err := w.s.store.CreateRoomObject(ctx, tx, &b.AddObjects[i])
 		if err != nil {
+			// Which of them it is, as one whose device is gone can come without it.
+			var fe *store.FieldError
+			if errors.As(err, &fe) {
+				one := *fe
+				one.Field = fmt.Sprintf("add_objects[%d].%s", i, fe.Field)
+				return nil, &one
+			}
 			return nil, err
 		}
 		w.objects = append(w.objects, id)

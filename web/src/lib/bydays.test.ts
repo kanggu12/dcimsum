@@ -16,3 +16,11 @@ test("rows are put together by their days, in their order", () => {
   ]);
   expect(byDays([], (x: string) => x, "UTC")).toEqual([]);
 });
+
+test("a day keeps its key as rows come over it", () => {
+  const keys = (...at: string[]) => byDays(at, (x) => x, "UTC").map((d) => d.key);
+  expect(keys("2026-12-27T03:00:00Z", "2026-12-26T03:00:00Z")).toEqual(["2026-12-27", "2026-12-26"]);
+  expect(keys("2026-12-27T05:00:00Z", "2026-12-27T03:00:00Z", "2026-12-26T03:00:00Z")).toEqual(["2026-12-27", "2026-12-26"]);
+  // One day twice, as in a list by another order: each has a key of its own.
+  expect(keys("2026-12-27T05:00:00Z", "2026-12-26T03:00:00Z", "2026-12-27T03:00:00Z")).toEqual(["2026-12-27 1", "2026-12-26", "2026-12-27"]);
+});

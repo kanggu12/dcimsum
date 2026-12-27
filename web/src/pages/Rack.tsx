@@ -59,6 +59,7 @@ import { WeightDialog } from "./rack/WeightDialog";
 import { useMover, useMoves, type Over } from "./rack/move";
 import { mayAt, useMeAt } from "../lib/where";
 import { OfTeam } from "../components/Teams";
+import { Jump } from "../components/Jump";
 
 const none: S["Device"][] = [];
 
@@ -262,6 +263,7 @@ function RackView({ me }: { me: S["Me"] }) {
   const devicesWaiting = !devsQ.data && !devsQ.error;
   // What stood as blocks fades in when the devices come.
   const arrive = useArrive(!devicesWaiting);
+  const parts = useRef<HTMLDivElement>(null);
 
   // The device form a person is typing in stays when the rack goes away meanwhile: the error
   // takes the page's place, the form keeps its place by its key, and the rack field says the
@@ -559,12 +561,14 @@ function RackView({ me }: { me: S["Me"] }) {
         />
       ) : (
         // In a wide window what else there is of the rack stands beside its drawings: across all of it they were slabs.
-        <div className="3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
+        <>
+        <Jump of={parts} least={2} />
+        <div ref={parts} className="3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
           <div data-flow className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
             {(["front", "rear"] as const).map((face) => (
               <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
                 <div className="mb-2 flex items-baseline gap-3 pl-7">
-                  <h2>{t(`rack.${face}`)}</h2>
+                  <h2 data-part={face === "front" ? t("rack.drawing") : ""}>{t(`rack.${face}`)}</h2>
                   {/* How much is free is known once the devices are. */}
                   {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: freeOn(face) })}</span>}
                 </div>
@@ -684,6 +688,7 @@ function RackView({ me }: { me: S["Me"] }) {
             <Uplinks rack={id} />
           </div>
         </div>
+        </>
       )}
 
       {chosen.length > 0 && (

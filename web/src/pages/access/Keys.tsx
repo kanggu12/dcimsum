@@ -16,6 +16,8 @@ import type { ListQ } from "./Credentials";
 import { wayOf } from "../../lib/gateway";
 import { inOrder } from "../../lib/text";
 import { shadesOf } from "../../lib/fingerprint";
+import { useSearchParams } from "react-router";
+import { Segmented } from "../../components/Fields";
 
 type Key = S["HostKey"] | S["TLSPin"];
 type Kind = "host_key" | "tls_pin";
@@ -42,8 +44,31 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
   // The same address behind two jump hosts is two machines, so the jump hosts are part of where.
   const where = (k: Key) => (k.via ? t("access.keys.where_via", { where: `${k.address}:${k.port}`, via: wayOf(k) }) : `${k.address}:${k.port}`);
 
+  // One of the two at a time: the certificates stood under a list as long as there are machines. With nothing wrong but among the
+  // certificates, those come first.
+  const [params, setParams] = useSearchParams();
+  const off = (l: ListQ<Key>) => (l.data?.items ?? []).filter((k) => k.state === "changed").length;
+  const of = params.get("of") ?? (off(hostKeys) === 0 && off(pins) > 0 ? "tls" : "ssh");
+  const pick = (title: string, l: ListQ<Key>) => (
+    <span className="flex items-center gap-1.5">
+      {title}
+      {off(l) > 0 ? <span className="tag tag-bad">{off(l)}</span> : l.data && <span className="text-xs text-ink-3">{l.data.items.length}</span>}
+    </span>
+  );
   return (
-    <div className="flex flex-col gap-6">
+    <>
+      <div className="mb-3">
+        <Segmented
+          label={t("access.tab.keys")}
+          value={of}
+          onChange={(v) => setParams({ of: v }, { replace: true })}
+          options={[
+            { value: "ssh", label: pick(t("access.keys.ssh"), hostKeys) },
+            { value: "tls", label: pick(t("access.keys.tls"), pins) },
+          ]}
+        />
+      </div>
+      {of === "ssh" ? (
       <KeyTable
         title={t("access.keys.ssh")}
         list={hostKeys}
@@ -53,6 +78,7 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
         admin={admin}
         onAct={(key, what) => setAct({ kind: "host_key", key, what })}
       />
+      ) : (
       <KeyTable
         title={t("access.keys.tls")}
         list={pins}
@@ -62,6 +88,7 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
         admin={admin}
         onAct={(key, what) => setAct({ kind: "tls_pin", key, what })}
       />
+      )}
       {act && (
         <Confirm
           title={t(`access.keys.${act.what}.title`, { where: where(act.key) })}
@@ -97,7 +124,7 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -124,11 +151,7 @@ function KeyTable({
   // The keys fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
   return (
-    <section>
-      <h2 className="mb-3 flex items-baseline gap-2">
-        {title}
-        {list.data && <span className="text-xs font-normal text-ink-3">{items.length}</span>}
-      </h2>
+    <section aria-label={title}>
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (

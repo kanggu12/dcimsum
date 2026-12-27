@@ -12,6 +12,7 @@ either, and what it changes is in the audit log with the token's name.
 - [Over standard input and output](#over-standard-input-and-output)
 - [Over HTTP](#over-http)
 - [Roles and reading only](#roles-and-reading-only)
+- [Only some of the tools](#only-some-of-the-tools)
 - [Tools](#tools)
 - [The rest of the API](#the-rest-of-the-api)
 - [Answers](#answers)
@@ -108,6 +109,21 @@ With only the tools that read, `api_call` takes operations that read and no othe
 whether it only reads, whether it takes something away or stops something, and whether it reaches machines, which
 clients use to decide when to ask the person at them.
 
+## Only some of the tools
+
+There are 122 tools, and their descriptions take about 33,000 tokens. Clients that look tools up as they need them do
+well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
+parts it is to have:
+
+| | |
+|---|---|
+| Over HTTP | `https://dcim.example.net/mcp?tools=devices,issues` |
+| Over standard input and output | `dcimsum mcp --tools devices,issues` |
+
+The parts are `devices`, `racks`, `power`, `photos`, `network`, `issues`, `work`, `clusters`, `collection`, `import` and
+`system`. `get_overview`, `search` and the three tools for [the rest of the API](#the-rest-of-the-api) are always there,
+so that nothing is out of reach. This is about room and not about rights, which are the token's.
+
 ## Tools
 
 Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack's name that two rooms have is written
@@ -115,10 +131,10 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 
 | Tool | Role | What it does |
 |---|---|---|
-| **Looking** | | |
+| **Looking** | | always offered |
 | `get_overview` | viewer | counts of the whole installation, its sites and rooms |
 | `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cables by their label or by a device and its port, power circuits and panels, work orders, spare parts, reservations and teams |
-| **Devices** | | |
+| **Devices** | | part `devices` |
 | `list_devices` | viewer | devices by place, team, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
 | `compare_devices` | viewer | two to eight devices beside each other, with what is not alike |
@@ -130,43 +146,50 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `update_devices` | operator | changes their record |
 | `move_devices` | operator | moves them to other units or racks, or out of their racks |
 | `delete_devices` | operator | deletes them |
-| **Models** | | |
+| **Models** | | part `devices` |
 | `list_models` | viewer | the models devices are recorded with: height, weight, power, the days each is sold and supported until, and what its devices lack; or the models of the library that have some words |
 | `get_model` | viewer | all that is known of one model, by the name people or the machine itself use for it, with its ports |
 | `update_model` | operator | enters what a model is like, once for all its devices |
 | `fill_model_devices` | operator | puts what is known of a model into the devices of it that lack it, or says which those are |
-| **Spare parts** | | |
+| **Custom fields** | | part `devices` |
 | `list_fields` | viewer | the custom fields of devices and racks: their keys, names, kinds, units and choices, and how many have a value |
 | `save_field` | admin | adds a custom field, or changes one: its name, its choices, what has it; a choice with another name gets it everywhere |
 | `delete_field` | admin | deletes a custom field, with its values where that is said |
+| **Spare parts** | | part `devices` |
 | `list_spares` | viewer | the spare parts kept in each room, those with fewer than the minimum to keep, and when parts were taken out and into which device |
 | `save_spare` | operator | starts keeping a spare part in a room, or changes one |
 | `move_spares` | operator | takes spare parts out, into a device or not, or puts them back |
 | `delete_spare` | operator | stops keeping a spare part |
-| **Racks** | | |
+| **Racks** | | part `racks` |
 | `list_racks` | viewer | racks with their space, power, weight, warmest inlet and health |
 | `get_rack` | viewer | what is in a rack, its free units, those reserved and the links out of it |
 | `add_racks` | operator | adds racks to a room |
 | `update_racks` | operator | changes racks |
-| **Teams** | | |
+| **Teams** | | part `racks` |
 | `list_teams` | viewer | the teams with what they have: racks, devices, units, power and health; or what the devices of each drew and took in a month |
 | `save_team` | admin | adds a team, or changes its name, mark, description or members |
 | `give_to_team` | operator | gives racks and devices to a team, or takes them from the one they are of |
-| **A place for new devices** | | |
+| **A place for new devices** | | part `racks` |
 | `find_free_space` | viewer | racks that take new devices, with the units they go into, what is left of the rack after them and whether its circuits hold when one side fails; and why the others do not |
 | `list_reservations` | viewer | the units reserved for something that is to come, whom for and until when |
 | `reserve_units` | operator | reserves units, in one rack or several |
 | `update_reservation` | operator | moves a reservation, changes it or gives it another day |
 | `end_reservations` | operator | lets the units go |
-| **Power chain** | | |
+| **The power chain** | | part `power` |
 | `get_power_chain` | viewer | the sources, panels, circuits and PDUs with their load against their rating, left out while nothing was read, and what each rack has left of its budget |
 | `what_if_power_fails` | viewer | what goes dark and what is down to one feed when a source, panel, circuit or PDU fails, and the load that moves |
 | `get_power_feeds` | viewer | where each power cable of a device leads: PDU and outlet, circuit, panel and source, and which of its power supplies are out |
 | `get_plant` | viewer | the UPSes, cooling units and room sensors with what each says: on battery, charge and minutes left; supply and return air, fans, a leak and alarms; temperature, humidity, water, smoke and doors |
-| **Photos** | | |
+| **Switching power** | | part `power` |
+| `get_power` | operator | the power state, boot device and light, as the BMC says now, who was signed in to the device when it was last collected, its nodes in the clusters, and the PDU outlets its power cables go to |
+| `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC; with `drain`, the nodes are taken out of work first, and with `put_back` put back once the device is on again; with `via` `outlets`, through the PDU outlets of its power cables, and `outlet` switches one outlet of a PDU |
+| `set_boot_device` | the same | what a machine starts from next |
+| `set_identify_light` | the same | the light that tells a device from its neighbors |
+| `put_back_nodes` | the same | puts back into work the cluster nodes that dcimsum took out before switching their devices off |
+| **Photos** | | part `photos` |
 | `list_photos` | viewer | the photos of racks and devices, the last one added first |
 | `show_photo` | viewer | one of them as a picture, with a long side of 480 pixels |
-| **Network** | | |
+| **Cables and addresses** | | part `network` |
 | `list_cables` | viewer | the cables on record |
 | `trace_cables` | viewer | what is at a device's ports, or the way to another device |
 | `add_cables` | operator | records cables |
@@ -175,7 +198,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `reserve_address` | operator | reserves an address, or the first free one |
 | `release_address` | operator | gives a reserved one back |
 | `follow_cable` | viewer | the way of a cable through the patch panels, from end to end |
-| **Faults and alerts** | | |
+| **Faults and alerts** | | part `issues` |
 | `list_issues` | viewer | what is wrong, worst first, with the tickets that were opened for it |
 | `count_issues` | viewer | how many issues began and ended over time, to see when things went wrong |
 | `monitor_systems` | viewer | how busy each machine is and what it waits for, as its operating system says |
@@ -192,7 +215,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `preview_alert_channel` | admin | what a channel would have told of late, and how a message of it reads |
 | `list_limits` | viewer | the rooms and devices with limits of their own |
 | `set_limits` | operator | gives one limits of its own, or takes them away |
-| **Work orders** | | |
+| **Work orders** | | part `work` |
 | `list_work_orders` | viewer | work to be done at the racks, the soonest first, with how far each is |
 | `get_work_order` | viewer | one with its steps, and what changed in the records since each was planned |
 | `add_work_order` | operator | adds one, with its steps |
@@ -201,7 +224,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `add_work_step` | operator | plans one more step, or an install step for each of several new devices; a cable may go to a device that a step puts in, and a move can plan the steps for its cables |
 | `do_work_step` | operator | marks a step done, which makes its change in the records |
 | `undo_work_step` | operator | takes a done step back: a note, or a move or a connect while the records are as it left them |
-| **Rack checks** | | |
+| **Rack checks** | | part `work` |
 | `list_rack_checks` | viewer | checks of racks done at the racks, with what each found |
 | `racks_checked` | viewer | when each rack was last checked with every device marked, and which are past the days of the setting |
 | `get_rack_check` | viewer | one with every mark, and the devices still to mark |
@@ -212,11 +235,11 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `end_rack_check` | operator | ends a check, keeping who, when and what it found; the devices not marked are marked as recorded, or left not marked, which makes the check partial |
 | `delete_rack_check` | operator | deletes a check that is being done |
 | `settle_rack_finding` | operator | puts a finding into the records, or leaves it as it is |
-| **Clusters** | | |
+| **Clusters** | | part `clusters` |
 | `list_clusters` | viewer | the Kubernetes, Slurm and Prometheus that are read, and how their nodes are |
 | `list_cluster_nodes` | viewer | their nodes with the device each is, the state, since when and why |
 | `match_cluster_node` | operator | says which device a node is, or that it is none |
-| **Collection and discovery** | | |
+| **Collection and discovery** | | part `collection` |
 | `collect_now` | operator | reads devices now |
 | `get_job` | viewer | how a collection, a scan or a power order goes |
 | `check_connection` | operator | whether a device's SSH and BMC ports answer |
@@ -226,27 +249,21 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `list_gateways` | viewer | the gateways in other networks: whether each is connected, from where, and what is reached through it |
 | `save_gateway` | admin | adds a gateway or changes one; its token is made on the page or with `dcimsum gateways` |
 | `delete_gateway` | admin | deletes a gateway that no access path begins at |
-| **SNMP devices of other makers** | | |
+| **SNMP devices of other makers** | | part `collection` |
 | `list_snmp_definitions` | operator | how devices are read that dcimsum has no list for, one with its entries, and what an object can be |
 | `walk_snmp` | admin | what a device answers below a place in its tree, 200 values at a time |
 | `try_snmp_definition` | admin | what came back for each entry of a definition, stored or not, and what it was read as |
 | `save_snmp_definition` | admin | adds a definition, or changes the one of that name |
 | `delete_snmp_definition` | admin | deletes one |
-| **Power** | | |
-| `get_power` | operator | the power state, boot device and light, as the BMC says now, who was signed in to the device when it was last collected, its nodes in the clusters, and the PDU outlets its power cables go to |
-| `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC; with `drain`, the nodes are taken out of work first, and with `put_back` put back once the device is on again; with `via` `outlets`, through the PDU outlets of its power cables, and `outlet` switches one outlet of a PDU |
-| `set_boot_device` | the same | what a machine starts from next |
-| `set_identify_light` | the same | the light that tells a device from its neighbors |
-| `put_back_nodes` | the same | puts back into work the cluster nodes that dcimsum took out before switching their devices off |
-| **NetBox** | | |
+| **NetBox** | | part `import` |
 | `list_netboxes` | admin | the NetBoxes that are followed, and how their last runs went |
 | `preview_netbox` | admin | what the next run would create, change, keep and refuse |
 | `run_netbox` | admin | reads one now and says what that did |
-| **openDCIM** | | |
+| **openDCIM** | | part `import` |
 | `list_opendcims` | admin | the openDCIMs things are taken in from, and when each was last taken in |
 | `preview_opendcim` | admin | what taking one in would create, change and refuse, and what comes over with a change |
 | `import_opendcim` | admin | takes in an openDCIM's data centers, cabinets, devices and connections, and says what that did |
-| **The installation** | | |
+| **The installation** | | part `system` |
 | `list_audit` | operator | who changed what, and when |
 | `list_users` | admin | the users, their roles and where these hold |
 | `get_settings` | viewer | the settings and what each is for |
@@ -254,7 +271,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `list_servers` | viewer | the servers that work on the database together, which of them leads and which are gone |
 | `list_backups` | admin | the copies of the database |
 | `make_backup` | admin | makes one |
-| **The API** | | |
+| **The rest of the API** | | always offered |
 | `api_search` | viewer | finds operations of the API by words |
 | `api_describe` | viewer | one operation with its parameters and schemas |
 | `api_call` | viewer | calls one; the operation has a role of its own |

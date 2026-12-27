@@ -149,7 +149,7 @@ function Form({ row, maker, model, list, onClose }: { row?: ModelRow; maker: str
   const twice = adding && !!sameModel(list, f.manufacturer.trim(), f.model.trim())?.id;
   const state = useSave({
     version: row?.version || undefined,
-    form: { start, value: f, set: setF, from: ((c: S["StoredModel"]) => shapeOf(c, c)) as (p: never) => In },
+    form: { start, value: f, set: setF, from: ((c: S["StoredModel"]) => shapeOf(c, c)) as (p: never) => In, of: [["library_manufacturer", "library_model"]] },
     run: async (version, f) => {
       const body = bodyOf(f);
       const id = row?.id ?? sameModel(list, body.manufacturer, body.model)?.id ?? 0;

@@ -228,7 +228,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
   };
   const state = useSave({
     version: store?.version,
-    form: { start, value: f, set: setF, from: (s: Store) => shape(s) },
+    form: { start, value: f, set: setF, from: (s: Store) => shape(s), asks: true },
     run: (version, f) => {
       const body = bodyOf(f);
       return store ? call(api.PUT("/secret-stores/{id}", { params: { path: { id: store.id } }, body, headers: ifMatch(version) })) : call(api.POST("/secret-stores", { body }));

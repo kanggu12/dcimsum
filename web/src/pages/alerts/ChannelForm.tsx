@@ -113,7 +113,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
   };
   const state = useSave({
     version: channel?.version,
-    form: { start, value: f, set: setF, from: (c: S["AlertChannel"]) => shape(c, locale) },
+    form: { start, value: f, set: setF, from: (c: S["AlertChannel"]) => shape(c, locale), asks: true },
     run: (version, f) => {
       const body = bodyOf({ ...f, existing: f.existing && asks }, !!channel);
       return channel ? call(api.PUT("/alert-channels/{id}", { params: { path: { id: channel.id } }, body, headers: ifMatch(version) })) : call(api.POST("/alert-channels", { body }));

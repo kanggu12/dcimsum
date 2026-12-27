@@ -84,7 +84,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
   };
   const state = useSave({
     version: cluster?.version,
-    form: { start, value: f, set: setF, from: (c: S["Cluster"]) => shape(c) },
+    form: { start, value: f, set: setF, from: (c: S["Cluster"]) => shape(c), asks: true },
     run: (version, f) => {
       const body = bodyOf(f);
       return cluster ? call(api.PUT("/clusters/{id}", { params: { path: { id: cluster.id } }, body, headers: ifMatch(version) })) : call(api.POST("/clusters", { body }));

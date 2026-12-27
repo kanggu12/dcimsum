@@ -33,8 +33,8 @@ func (s *Server) usageSpan(t *UsageTime) (from, to time.Time, err error) {
 		if t.To != 0 {
 			to = time.UnixMilli(t.To).In(zone)
 		}
-		if !from.Before(to) {
-			return from, to, fieldProblem("from", "invalid", "The start has to be before the end.")
+		if !from.Before(to) || from.After(now) {
+			return from, to, fieldProblem("from", "invalid", "The start has to be before the end, and not after now.")
 		}
 		if to.Sub(from) > maxGraphSpan {
 			return from, to, fieldProblem("from", "invalid", "It covers ten years at most.")

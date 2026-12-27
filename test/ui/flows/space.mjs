@@ -35,7 +35,10 @@ export default async function (t) {
     await page.getByLabel("Power each").fill("800");
     const cells = page.locator("[data-found]");
     await t.check("find: the one rack with room and power is found", await waitFor(async () => (await page.getByRole("heading", { name: "1 rack takes them" }).count()) === 1 && (await cells.count()) === 1 && (await cells.first().getAttribute("data-found")) === "A01"), await page.locator("[data-answer]").innerText().catch(() => ""));
+    // Beside those that do, and not under them.
+    await page.getByRole("radio", { name: /racks do not$/ }).click();
     const no = await page.getByRole("region", { name: "Racks that do not take them" }).innerText();
+    await page.getByRole("radio", { name: "1 rack takes them" }).click();
     await t.check("find: the others say why, in numbers", /A02[\s\S]*needs 6\.4 kW, 3 kW of its budget left/.test(no) && /A03[\s\S]*needs 16 U, 6 U free/.test(no), no);
     const url = new URL(page.url());
     await t.check("find: what is asked is in the address", url.search === "?count=8&u=2&w=800", url.search);

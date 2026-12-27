@@ -59,7 +59,7 @@ const PAGE = sizes.devices;
 const MOST = 5000;
 const PLACED = 100;
 const LABELLED = 1000;
-const NONE: ReadonlySet<number> = new Set();
+const ASKED = 500;
 
 export function Devices({ me }: { me: S["Me"] }) {
   const { t, locale } = useT();
@@ -210,6 +210,12 @@ export function Devices({ me }: { me: S["Me"] }) {
   useAlive(rows, list.data, `${list.isPlaceholderData} ${params}`);
   // What the filters leave, whatever page of it is in sight and in whatever order.
   const asked = JSON.stringify({ ...query, sort: undefined, limit: undefined, offset: undefined });
+  // stillOf are those of the devices that are there and match the filters by now, asked for by their numbers: a few hundred in
+  // one address, as a proxy refuses a long one.
+  const stillOf = async (ids: number[]) => {
+    const parts = Array.from({ length: Math.ceil(ids.length / ASKED) }, (_, i) => ids.slice(i * ASKED, (i + 1) * ASKED));
+    return (await Promise.all(parts.map((id) => call(api.GET("/devices", { params: { query: { ...query, id, sort: undefined, limit: ASKED, offset: undefined } } }))))).flatMap((r) => r.items);
+  };
   // matching is all of it, as many as one change takes.
   const matching = () => call(api.GET("/devices", { params: { query: { ...query, limit: MOST, offset: undefined } } }));
   const askedNow = useRef(asked);
@@ -223,23 +229,23 @@ export function Devices({ me }: { me: S["Me"] }) {
   // now is what is selected as it is now: what is on other pages is read again, for its versions and for what is gone.
   const now = async (): Promise<Picked<S["Device"]>> => {
     if ([...selected.keys()].every((id) => items.some((d) => d.id === id))) return selected;
-    const left = keptIn(selected, (await matching()).items);
+    const left = keptIn(selected, await stillOf([...selected.keys()]));
     setSelected(left);
+    if (left.size < selected.size) toast(t("devices.selected.gone", { n: selected.size - left.size }), "info");
     return left;
   };
   // A device that left the list (deleted elsewhere, or filtered out by a change) leaves the
   // selection too: a bulk action went on to name it, and was refused for a device not shown.
-  const seen = useRef({ asked: "", page: "", total: 0, here: new Set<number>() });
+  const seen = useRef({ asked: "", total: 0 });
   useEffect(() => {
     if (!list.data || list.isPlaceholderData) return;
     const was = seen.current;
-    const inSight = `${sort} ${offset}`;
-    seen.current = { asked, page: inSight, total: list.data.total, here: new Set(list.data.items.map((d) => d.id)) };
+    seen.current = { asked, total: list.data.total };
     // Another filter asks for other things: the selection starts again. Another page or order does not.
     if (was.asked !== asked) return;
-    const { picked, ask } = settled(selected, list.data.items, list.data.total < was.total, was.page === inSight ? was.here : NONE);
+    const { picked, ask } = settled(selected, list.data.items, list.data.total < was.total);
     if (picked !== selected) setSelected(picked);
-    if (ask) void matching().then((r) => setSelected((s) => keptIn(s, r.items)), () => {});
+    if (ask) void stillOf([...picked.keys()]).then((l) => setSelected((s) => new Map([...s].filter(([id]) => !picked.has(id) || l.some((d) => d.id === id)))), () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each answer
   }, [list.data, list.isPlaceholderData]);
   const filtered = !!(q || status || kind || room || team || power || health || issue || show || cluster || path || gateway || custom.filters.length);
@@ -918,7 +924,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       )}
 
       {deleting && <DeleteDevices devices={chosenOnes} onClose={() => setDeleting(false)} onDeleted={clear} />}
-      {changing && <ChangeMany devices={chosenOnes} fields={custom.fields} save={(set) => bulk.mutateAsync(set)} onClose={() => setChanging(false)} />}
+      {changing && <ChangeMany devices={chosenOnes} fields={custom.fields} save={(set) => bulk.mutateAsync(set)} onDone={clear} onClose={() => setChanging(false)} />}
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={clear} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}

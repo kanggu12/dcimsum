@@ -73,7 +73,7 @@ export default async function (t) {
     db.close();
     await page.goto(t.base + "/jobs");
     await page.locator("main table").waitFor();
-    const rows = page.locator("main tbody tr");
+    const rows = page.locator("main tbody tr:not(.row-group)");
     const older = page.getByRole("button", { name: "Show older" });
     await older.click();
     await waitFor(async () => (await rows.count()) === 200, 5000);

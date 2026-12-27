@@ -63,6 +63,11 @@ func (s *Server) Handler(api http.Handler, publicURL string) http.Handler {
 			return
 		}
 		c.readOnly = me.Role == viewer
+		var err error
+		if c.parts, err = PartsOf(r.URL.Query().Get("tools")); err != nil {
+			answerHTTP(w, http.StatusBadRequest, failed(nil, codeRequest, err.Error()))
+			return
+		}
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMessage))
 		if err != nil {
 			var large *http.MaxBytesError

@@ -79,6 +79,10 @@ func TestStoresAndCredentials(t *testing.T) {
 	says("WHAT", "credentials", "uses", "wide")
 	says("wide is used for ssh on 1 device that had another.", "credentials", "use", "wide", "--device", "cn001")
 	says("wide is used for ssh on 0 devices that had another.", "credentials", "use", "wide", "--device", "cn001")
+	if _, err := c.do(http.MethodPost, "/credentials", map[string]any{"name": "root 100% sure", "kind": "ssh_password", "username": "root", "secret": "made-up-password"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	says("root 100% sure is used for ssh on 1 device that had another.", "credentials", "use", "root 100% sure", "--device", "cn001")
 	says("The rules give a credential for ssh again to 1 device.", "credentials", "use", "--rules", "--for", "ssh", "--device", "cn001")
 	fails("is a credential for ssh, and not for bmc", "credentials", "use", "wide", "--for", "bmc", "--device", "cn001")
 	fails("goes with --for", "credentials", "use", "--rules", "--device", "cn001")

@@ -23,6 +23,10 @@ and one press picks every device that the filters leave.
   that take it.
 - The search finds a cable by a device and its port, such as `leaf-a02 Ethernet5`, also in `dcimsum search` and over
   MCP.
+- A page longer than the window has its parts in a line under the header, with a mark at each where something is wrong:
+  the GPUs of a server are one press away and no longer six screens. On a phone they are the choices of a field.
+- An MCP client may ask for the tools about some things alone, with `/mcp?tools=devices,issues` or `dcimsum mcp
+  --tools`: all 122 are more than some clients take.
 - Where the SSH console of a device does not open, the ways through its BMC are offered: the serial port and the screen.
 - An import says how much goes in and how much is skipped, and is not offered when nothing would.
 
@@ -34,6 +38,10 @@ and one press picks every device that the filters leave.
   one-line diagram, an access path as its stops, the steps of a work order as stops on a line. A host key or a
   certificate has its fingerprint drawn, so that another one is seen before it is read. A user has a plate with their
   letters that says by its face what they may do.
+- **Nothing stands under a list that grows.** What each rack draws against its budget is a tab of **Power**, with the
+  number of those over it. The certificates of BMCs have a place beside the host keys, the racks that do not take new
+  devices beside those that do, and reserved addresses of no network a tab.
+- An MCP tool that is called with the wrong arguments says which it takes, and the server says where to begin.
 - The audit log, the job history and the history of alerts are divided by days.
 - In drift, only the part of a collected value that is unlike the recorded one stands out.
 - An empty list has a picture of what belongs in it, and the menus have the signs of their pages.
@@ -55,6 +63,7 @@ and one press picks every device that the filters leave.
 
 - A reading that is no number, or a graph asked for over an impossible span, could end the server or leave a page that
   did not open. Such values are left out, and a fault while an answer is worked out ends that answer alone.
+- The use of teams asked for at the end of all time took the memory of the server until it ended.
 - With several servers on one MySQL or MariaDB whose clock goes by a place with summer time, another server took the
   lead on the night it ends, and open consoles were cut.
 - The preview of an alert channel left out a day on which the clocks go forward in the hour that its schedule begins

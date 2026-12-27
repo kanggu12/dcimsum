@@ -235,8 +235,10 @@ async function flow(t, api, server) {
     await sleep(500);
     await t.check("an operator sees what was found and no form", (await o.locator("main form").count()) === 0 && (await o.getByText(/^The server restarted/).isVisible()));
     const v = (await t.open("vera", "/devices/find")).page;
-    await v.waitForURL((u) => u.pathname === "/devices");
-    await t.check("a viewer is taken to the list, without the way in", (await v.getByRole("link", { name: "Discover devices" }).count()) === 0);
+    await t.check("a viewer is told that it is not theirs, at its address", await waitFor(async () => (await v.locator("main").getByText("Your account does not have access to this page.").count()) === 1 && new URL(v.url()).pathname === "/devices/find"));
+    await v.goto(t.base + "/devices");
+    await v.locator("main h1").waitFor();
+    await t.check("and the list has no way in", (await v.getByRole("link", { name: "Discover devices" }).count()) === 0);
     await t.check("no page broke", o.errors.length + v.errors.length + page.errors.length === 0, [...o.errors, ...v.errors, ...page.errors].join("; "));
   });
 }

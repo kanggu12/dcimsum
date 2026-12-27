@@ -18,7 +18,7 @@ import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
 import { Pulse } from "../components/Pulse";
 import { peakOf, PlaceTrend, RackHeat, unread, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
-import { Sk, SkText, useArrive } from "../components/Skeleton";
+import { Sk, SkText, useArrive, SkJump } from "../components/Skeleton";
 import { TimeBar, useRange } from "../components/TimeBar";
 import { useWall, Wall, WallKey } from "../components/Wall";
 import { Tickets } from "../components/Tickets";
@@ -41,6 +41,7 @@ import { Guide } from "./Guide";
 import { FirstRoom, Floor } from "./plan/FirstRoom";
 import { rackTrouble } from "./plan/paint";
 import { everywhere, mayAt, narrow } from "../lib/where";
+import { Jump } from "../components/Jump";
 
 // The kinds of issue that have a line of their own among what needs a look, and are not counted twice.
 const counted = new Set(["rack.power_over", "rack.weight_over", "cluster.unreachable", "netbox.failed", "alert.failed", "spare.low"]);
@@ -94,6 +95,7 @@ export function Overview({ me }: { me: S["Me"] }) {
   const columns = useWindow(({ w }) => kindColumns(w));
   // It fades in where its skeleton stood, when it had to wait.
   const arrive = useArrive(ready);
+  const panes = useRef<HTMLDivElement>(null);
   if (o.error && !o.data)
     return (
       <>
@@ -186,8 +188,9 @@ export function Overview({ me }: { me: S["Me"] }) {
       />
       {/* The example has its accounts and its devices: there is nothing to set up in it. */}
       {admin && !hasExample && <Guide o={d} />}
+      <Jump of={panes} />
       {/* In a wide window the four panes of the middle stand in one row, and the day of power under them. */}
-      <div data-flow className="grid gap-4 lg:grid-cols-2 min-[2440px]:grid-cols-4">
+      <div ref={panes} data-flow className="grid gap-4 lg:grid-cols-2 min-[2440px]:grid-cols-4">
         <Vitals o={d} racks={rackList} />
         {roomsError ? (
           <section className="panel p-5 lg:col-span-full">
@@ -927,6 +930,7 @@ function OverviewSkeleton() {
     <div role="status" aria-live="polite">
       <span className="sr-only">{t("loading")}</span>
       <PageHead title={t("overview.title")} />
+      <SkJump />
       <div className="grid gap-4 lg:grid-cols-2 min-[2440px]:grid-cols-4">
         {/* The four figures, each with its picture under it. */}
         <section className="panel @container overflow-hidden lg:col-span-full">

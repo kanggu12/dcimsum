@@ -1581,12 +1581,20 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         n = countOf(rest);
       }
       const send = (body: typeof r.body) => call(api.POST("/rooms/{id}/layout", { params: { path: { id: roomId } }, body }));
-      const out = await send(r.body).catch((e) => {
-        // The device that an object brought back stood for was deleted since, or is of another kind: the object comes alone.
-        const alone = e instanceof ApiError && e.field("device_id") ? untied(r.body) : undefined;
-        if (alone) return send(alone);
-        throw e;
-      });
+      // The device that an object brought back stood for was deleted since, or is of another kind: that object comes alone, and
+      // the others with theirs.
+      const sent = async (body: typeof r.body, alone = 0): Promise<Awaited<ReturnType<typeof send>>> => {
+        try {
+          const out = await send(body);
+          if (alone > 0) toast(t("plan.untied", { n: alone }), "info");
+          return out;
+        } catch (e) {
+          const less = e instanceof ApiError ? untied(body, e.problem.fields?.[0]?.field) : undefined;
+          if (!less) throw e;
+          return sent(less, alone + 1);
+        }
+      };
+      const out = await sent(r.body);
       // The answer is the room's racks and objects as saved: shown at once, before the event
       // that tells every page arrives.
       qc.setQueryData(["racks", { room: roomId }], { items: out.racks, total: out.racks.length });

@@ -31024,6 +31024,16 @@
               "minimum": 0,
               "type": "integer"
             }
+          },
+          {
+            "description": "Name only those that have a credential of their own.",
+            "explode": false,
+            "in": "query",
+            "name": "own",
+            "schema": {
+              "description": "Name only those that have a credential of their own.",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {

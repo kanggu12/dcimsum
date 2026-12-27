@@ -516,7 +516,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
       {/* 12 px between the parts, and up to 20 on a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
       <div className="frame flex h-full items-center gap-[clamp(12px,calc(12px+(100vw-1280px)/20),20px)]">
-        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink sm:flex-none" title={info?.name}>
+        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink sm:flex-none" title={info?.name} aria-label={gone ? `${info?.name || "dcimsum"}, ${t("nav.overview")}` : undefined}>
           {/* The mark is drawn 2.5 units into its box: pulled back by as much, its baskets stand on the
               page's left edge, over the title. */}
           <span className="-ml-[2.5px] flex-none">

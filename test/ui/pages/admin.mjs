@@ -381,7 +381,7 @@ export async function run({ page, base, width, ko, shot }) {
     const cur = await (await page.request.get(base + `/api/v1/users/${made.users.riley.id}`)).json();
     await page.request.put(base + `/api/v1/users/${cur.id}`, {
       headers: { "X-CSRF-Token": await csrf(page, base), "Content-Type": "application/json", "If-Match": `"${cur.version}"` },
-      data: { display_name: "Riley Operator (night)", role: cur.role, disabled: cur.disabled },
+      data: { display_name: `Riley Operator (${Date.now() % 1000})`, role: cur.role, disabled: cur.disabled },
     });
     await sheet.getByRole("button", { name: L("Save", "저장") }).click();
     await dialog.waitFor();

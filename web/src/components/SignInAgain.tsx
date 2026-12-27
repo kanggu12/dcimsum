@@ -18,6 +18,8 @@ export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: ()
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // other is who came back from the provider in this one's place.
+  const [other, setOther] = useState("");
   // Everything that was refused meanwhile is asked for again.
   const back = async () => {
     await qc.invalidateQueries();
@@ -42,7 +44,7 @@ export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: ()
     const look = () => {
       if (document.visibilityState !== "visible") return;
       void call(api.GET("/auth/me")).then(
-        (now) => now.user.id === me.user.id && void back(),
+        (now) => (now.user.id === me.user.id ? void back() : setOther(now.user.display_name || now.user.username)),
         () => {},
       );
     };
@@ -82,6 +84,12 @@ export function SignInAgain({ me, onOther, onClose }: { me: S["Me"]; onOther: ()
     >
       <div className="flex flex-col gap-4 pt-1">
         <p className="text-ink-2">{t(way ? "session.again.way" : "session.again.body")}</p>
+        {other && (
+          <p role="alert" className="flex items-start gap-2.5">
+            <span className="dot dot-bad mt-1.5" />
+            {t("session.again.not", { other, name: me.user.display_name || me.user.username })}
+          </p>
+        )}
         {!way && (
           <form
             id="sign-in-again"

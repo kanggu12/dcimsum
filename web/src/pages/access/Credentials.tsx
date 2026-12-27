@@ -206,7 +206,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
   const needPriv = sealed && (needSecret || !cred?.priv_protocol);
   const state = useSave({
     version: cred?.version,
-    form: { start, value: f, set: setF, from: credShape },
+    form: { start, value: f, set: setF, from: credShape, asks: true },
     run: (version, f) => {
       const body = bodyOf(f);
       return cred ? call(api.PUT("/credentials/{id}", { params: { path: { id: cred.id } }, body, headers: ifMatch(version) })) : call(api.POST("/credentials", { body }));

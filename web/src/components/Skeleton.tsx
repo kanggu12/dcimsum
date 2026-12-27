@@ -170,6 +170,19 @@ export function SkeletonPanel({ lines = 5, className = "" }: { lines?: number; c
   );
 }
 
+// longTabs are the tabs of a device that are longer than the window, with their parts in a line over them (Jump.tsx), and SkJump
+// is that line while the page waits.
+export const longTabs: ReadonlySet<string> = new Set(["overview", "trends", "hardware", "software", "network", "bmc"]);
+export const SkJump = () => (
+  <div className="jump" aria-hidden="true">
+    <span className="flex items-center gap-6">
+      {[56, 72, 48, 64].map((w) => (
+        <Sk key={w} w={w} h={10} />
+      ))}
+    </span>
+  </div>
+);
+
 // SkeletonTabs is the row of a page's tabs (components/Tabs.tsx): 36 px words over a hairline.
 function SkeletonTabs({ n = 4 }: { n?: number }) {
   return (
@@ -384,6 +397,7 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
           <SkField w={300} className="max-sm:w-full!" />
         </div>
       </div>
+      <SkJump />
       {/* The grid of pages/Rack.tsx: two faces and the list. */}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px] 3xl:w-[calc(50%-12px)]">
         {(["front", "rear"] as const).map((face) => (
@@ -567,6 +581,7 @@ export function SkeletonDevice({ tab = "overview", operator = false }: { tab?: s
       {/* Collect now, Edit and Delete for an operator; nothing for a viewer. */}
       <SkeletonHead title={200} facts={400} actions={operator ? [112, 64, 88] : []} />
       <SkeletonDeviceTabs tab={tab} operator={operator} />
+      {longTabs.has(tab) && <SkJump />}
       {tab === "overview" ? <SkeletonDeviceOverview /> : <SkeletonSections />}
     </>
   );

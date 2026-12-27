@@ -2,8 +2,8 @@
 // circuits of each panel and the PDUs plugged into them, as a tree with what each part carries
 // against its rating and the most it would carry if another part failed. Picking a part shows
 // what its failure does: the devices that go dark, those left on one way, the load that moves,
-// and the racks on the plan. Under the tree, what each rack has left of its power budget. The
-// room, the failing part and the part pointed at live in the address bar, so they can be sent.
+// and the racks on the plan. What each rack has left of its power budget is a tab of its own: under the
+// tree it was a screen or ten further down, where nobody saw it. The room, the failing part and the part pointed at live in the address bar, so they can be sent.
 import { useQuery } from "@tanstack/react-query";
 import { Cable, ChevronRight, Pencil, Plus, ZapOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
@@ -25,6 +25,7 @@ import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./ch
 import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
 import { below, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row, wiresOf, type Wires } from "./chain/tree";
 import { everywhere, mayNear, narrow, noneFor } from "../lib/where";
+import { Tabs } from "../components/Tabs";
 
 // What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
 type Open =
@@ -43,7 +44,7 @@ function partOf(v: string | null): { level: Level; id: number } | null {
   return m ? { level: m[1] as Level, id: Number(m[2]) } : null;
 }
 
-export default function Chain({ me }: { me: S["Me"] }) {
+export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boolean }) {
   const { t } = useT();
   const operator = can(me, "operator");
   const [params, setParams] = useSearchParams();
@@ -101,6 +102,10 @@ export default function Chain({ me }: { me: S["Me"] }) {
     const of = (data?.nodes ?? []).map(troubleOf);
     return { over: of.filter((x) => x === "over").length, would: of.filter((x) => x === "would").length };
   }, [data]);
+  // The racks over their budget, which the tab says from the tree as well.
+  const overBudget = (data?.racks ?? []).filter((r) => r.left_w != null && r.left_w < 0).length;
+  const withBudget = (data?.racks ?? []).filter(shownRack).length;
+  const search = room ? `?room=${room}` : "";
   const facts = data ? (
     <>
       {levels.map((l) => count(l) > 0 && <span key={l}>{t(`chain.${l}s`, { n: count(l) })}</span>)}
@@ -117,6 +122,11 @@ export default function Chain({ me }: { me: S["Me"] }) {
               {t(`chain.trouble.${k}`, { n: trouble[k] })}
             </button>
           ),
+      )}
+      {overBudget > 0 && !onRacks && (
+        <Link to={`/power/racks${search}`} className="text-bad hover:underline">
+          {t("chain.racks.over_budget", { n: overBudget })}
+        </Link>
       )}
       {data.unplugged > 0 && <span>{t("chain.unplugged", { n: data.unplugged })}</span>}
     </>
@@ -171,9 +181,16 @@ export default function Chain({ me }: { me: S["Me"] }) {
         </>
       ) : (
         <>
+          <Tabs
+            label={t("chain.title")}
+            items={[
+              { to: `/power${search}`, end: true, label: t("chain.tab.tree") },
+              { to: `/power/racks${search}`, label: t("chain.racks"), badge: overBudget > 0 ? <span className="tag tag-bad">{overBudget}</span> : withBudget > 0 && <span className="text-xs text-ink-3">{withBudget}</span> },
+            ]}
+          />
           {/* A room picked keeps its choice also when the last of its chain goes: with it gone, there was
               no way back to the others. */}
-          {(roomIds.size > 1 || room > 0 || only) && (
+          {(roomIds.size > 1 || room > 0 || (only && !onRacks)) && (
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               {(roomIds.size > 1 || room > 0) && (
                 <div className="min-w-0 flex-1 sm:w-[240px] sm:flex-none">
@@ -185,9 +202,13 @@ export default function Chain({ me }: { me: S["Me"] }) {
                   />
                 </div>
               )}
-              {(only || trouble.over + trouble.would > 0) && <Toggle checked={only} onChange={(v) => update({ over: v ? "1" : null, at: null })} label={t("chain.trouble.only")} />}
+              {!onRacks && (only || trouble.over + trouble.would > 0) && <Toggle checked={only} onChange={(v) => update({ over: v ? "1" : null, at: null })} label={t("chain.trouble.only")} />}
             </div>
           )}
+          {onRacks ? (
+            <Racks bare data={data} many={!room && roomIds.size > 1} />
+          ) : (
+            <>
           {failing && (failed || !data) && <Failure level={failing.level} id={failing.id} name={failed?.name ?? ""} onClose={() => closeFailure(keyOf(failing.level, failing.id))} />}
           <Tree
             data={data}
@@ -204,7 +225,8 @@ export default function Chain({ me }: { me: S["Me"] }) {
             onOpen={setOpen}
             empty={room > 0 && data?.nodes.length === 0}
           />
-          <Racks data={data} many={!room && roomIds.size > 1} />
+            </>
+          )}
         </>
       )}
       {open && "form" in open && open.form === "source" && <SourceForm id={open.id} onClose={() => setOpen(null)} />}
@@ -490,33 +512,37 @@ function Line({
 }
 
 // RACKS is how many racks are shown at first: those with the least left, which are the ones to look at.
-const RACKS = 12;
+const RACKS = 100;
 
-// Racks is what each rack draws against its power budget and what is left, the least left first.
-function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
+// An empty rack without a budget says nothing: it was here with 0 kW, and one whose devices are not read was not.
+const shownRack = (r: S["PowerChain"]["racks"][number]) => r.budget_w != null || r.read > 0;
+
+// Racks is what each rack draws against its power budget and what is left, the least left first. bare is under a tab, which has
+// its name.
+function Racks({ data, many, bare }: { data?: S["PowerChain"]; many: boolean; bare?: boolean }) {
   const { t, locale } = useT();
   const racks = useMemo(
     () =>
       [...(data?.racks ?? [])]
-        // An empty rack without a budget says nothing: it was here with 0 kW, and one whose devices
-        // are not read was not.
-        .filter((r) => r.budget_w != null || r.read > 0)
+        .filter(shownRack)
         .sort((a, b) => (a.left_w ?? Infinity) - (b.left_w ?? Infinity) || a.rack_name.localeCompare(b.rack_name, undefined, { numeric: true })),
     [data],
   );
   const { shown, more } = useFew(racks, RACKS);
-  if (data && racks.length === 0) return null;
+  if (data && racks.length === 0) return bare ? <div className="panel"><Empty of="racks" title={t("chain.racks.none")} /></div> : null;
   return (
-    <section className="panel overflow-clip">
-      <div className="pane-head">
-        <h2>
-          {t("chain.racks")}
-          {racks.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{racks.length}</span>}
-        </h2>
-      </div>
+    <section className="panel overflow-clip" aria-label={t("chain.racks")}>
+      {!bare && (
+        <div className="pane-head">
+          <h2>
+            {t("chain.racks")}
+            {racks.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{racks.length}</span>}
+          </h2>
+        </div>
+      )}
       <ListBox>
         <Reach value={reachOf(racks.map((r) => ({ load: r.load_w, rated: r.budget_w })))}>
-          <table className="table table-in">
+          <table className={`table ${bare ? "" : "table-in"}`}>
             <thead>
               <tr>
                 {/* As wide as they are: the room to spare is the bar's. On a phone there is none, and the name has it. */}

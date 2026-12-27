@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Under } from "../components/Bits";
-import { useDebounced } from "../components/Fields";
+import { Segmented, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { useT } from "../i18n";
 import { within } from "../lib/beside";
@@ -101,6 +101,8 @@ export default function Space({ me }: { me: S["Me"] }) {
 function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["SpaceAnswer"]; picked: boolean; operator: boolean; onTake: (v: Taking) => void; onSpread: () => void; onMore: () => void }) {
   const { t } = useT();
   const { racks, wish, spread } = a;
+  // The racks that do not take them are a choice beside those that do: under them they were four screens down.
+  const [no, setNo] = useState(false);
   const uh = unitOf(racks);
   const tall = Math.max(0, ...racks.map((r) => r.height_u)) * uh + 2;
   const refused = a.reasons.reduce((n, r) => n + r.racks, 0);
@@ -137,14 +139,21 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-4 py-3 sm:px-5">
-        <h2 aria-live="polite">{say}</h2>
+        {racks.length > 0 && refused > 0 ? (
+          <>
+            <h2 className="sr-only" aria-live="polite">{say}</h2>
+            <Segmented value={no ? "no" : "yes"} onChange={(v) => setNo(v === "no")} label={t("space.title")} options={[{ value: "yes", label: say }, { value: "no", label: t("space.no", { n: refused }) }]} />
+          </>
+        ) : (
+          <h2 aria-live="polite">{say}</h2>
+        )}
         {a.missing > 0 && racks.length > 0 && <span className="text-warn">{t("space.spread.missing", { n: a.missing })}</span>}
-        {racks.length > 0 && (
+        {racks.length > 0 && !no && (
           <span className="sm:ml-auto">
             <LevelsKey fails={racks.some((r) => r.feeds.length > 0)} />
           </span>
         )}
-        {spread && racks.length > 0 && <div className="flex basis-full flex-wrap gap-2.5 pb-1">{acts(racks, true)}</div>}
+        {spread && racks.length > 0 && !no && <div className="flex basis-full flex-wrap gap-2.5 pb-1">{acts(racks, true)}</div>}
       </div>
       {racks.length === 0 && (
         <div className="flex flex-col items-start gap-3 px-4 py-4 sm:px-5">
@@ -156,7 +165,7 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
           )}
         </div>
       )}
-      {racks.length > 0 && (
+      {racks.length > 0 && !no && (
         // Lines between the racks and none at the edges: each cell draws its right and its lower one, and the
         // region cuts off those that lie on its edge.
         <div className="@container overflow-hidden">
@@ -169,14 +178,14 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
           </div>
         </div>
       )}
-      {!spread && a.total > racks.length && (
+      {!spread && !no && a.total > racks.length && (
         <div className="border-t border-line px-4 py-3 sm:px-5">
           <button className="btn" onClick={onMore}>
             {t("space.more")}
           </button>
         </div>
       )}
-      {a.refused.length > 0 && <Refused a={a} n={refused} wish={wish} />}
+      {a.refused.length > 0 && (no || racks.length === 0) && <Refused a={a} n={refused} wish={wish} />}
     </div>
   );
 }

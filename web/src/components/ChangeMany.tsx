@@ -14,19 +14,17 @@ import { customWords } from "./Custom";
 import { ManyFields, valuesOf } from "./CustomMany";
 import { useFieldText } from "./EditSheet";
 import { Combo, Field, TagInput, Typing, useTyping } from "./Fields";
-import { Dialog } from "./Layer";
-import { CredentialPicks, useSaveCredentials, type Picks } from "./OwnCredentials";
+import { Dialog, useToast } from "./Layer";
+import { AS_IS, CredentialPicks, useSaveCredentials, type Picks } from "./OwnCredentials";
 import { useTeams } from "./Teams";
 import { useUnsaved } from "./Unsaved";
 
-// AS_IS is the choice that changes nothing.
-const AS_IS = -1;
-
-export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Device"][]; fields: CustomField[]; save: (set: S["BulkSet"]) => Promise<unknown>; onClose: () => void }) {
+export function ChangeMany({ devices, fields, save, onDone, onClose }: { devices: S["Device"][]; fields: CustomField[]; save: (set: S["BulkSet"]) => Promise<unknown>; onDone: () => void; onClose: () => void }) {
   const { t } = useT();
   const me = useMe().data;
   const teams = teamsFor(me, useTeams().data?.items ?? []);
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }).data?.items ?? [];
+  const toast = useToast();
   const [role, setRole] = useState(AS_IS);
   const [team, setTeam] = useState(AS_IS);
   // The ways are of no place: who sees some rooms alone is not told of them.
@@ -61,7 +59,10 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
     mutationFn: async () => {
       // These first: said again they change nothing, where the rest is refused and tried once more.
       await saveCreds(devices, creds);
-      if (Object.keys(set).length) await save(set);
+      if (Object.keys(set).length) return void (await save(set));
+      // What is saved with the rest says so itself.
+      toast(t("devices.bulk.done", { n: devices.length }));
+      onDone();
     },
     onSuccess: onClose,
   });

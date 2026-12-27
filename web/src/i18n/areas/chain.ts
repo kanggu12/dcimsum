@@ -101,6 +101,10 @@ export default {
     "chain.fail.legend.one_way": "Down to one feed",
 
     "chain.racks": "Racks",
+    "chain.tab.tree": "Power chain",
+    "chain.racks.none": "No rack has a power budget or a reading yet.",
+    "chain.racks.over_budget": "{n} racks over budget",
+    "chain.racks.over_budget_one": "1 rack over budget",
     "chain.racks.col.rack": "Rack",
     "chain.racks.col.use": "Draw against budget",
     "chain.racks.col.left": "Left",
@@ -316,6 +320,9 @@ export default {
     "chain.fail.legend.one_way": "한쪽 전원만 남음",
 
     "chain.racks": "랙",
+    "chain.tab.tree": "전력 계통",
+    "chain.racks.none": "전력 예산이나 측정값이 있는 랙이 아직 없습니다.",
+    "chain.racks.over_budget": "예산을 넘은 랙 {n}개",
     "chain.racks.col.rack": "랙",
     "chain.racks.col.use": "예산 대비 전력",
     "chain.racks.col.left": "남은 전력",

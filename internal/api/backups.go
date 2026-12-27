@@ -127,6 +127,8 @@ func (s *Server) registerBackups(api huma.API) {
 			hc.SetHeader("Content-Disposition", `attachment; filename="`+f.Name+`"`)
 			// With its length, a browser shows how far it is and tells a cut-off file from a whole one.
 			hc.SetHeader("Content-Length", strconv.FormatInt(f.Bytes, 10))
+			// Said before the first byte: a fault after it cuts the connection, and no answer of an error is put at the end (caught).
+			hc.SetStatus(http.StatusOK)
 			if _, err := io.Copy(hc.BodyWriter(), r); err != nil && ctx.Err() == nil {
 				s.log.Warn("a backup was not sent whole", "file", f.Name, "error", err)
 			}

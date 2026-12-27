@@ -28,10 +28,11 @@ import { useMatch } from "../lib/match";
 import { idOf, notThere, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { everywhere, mayAt, noneFor } from "../lib/where";
+import { Tabs } from "../components/Tabs";
 
-export default function Addresses({ me }: { me: S["Me"] }) {
+export default function Addresses({ me, outside }: { me: S["Me"]; outside?: boolean }) {
   const { prefix } = useParams();
-  return prefix ? <PrefixPage key={prefix} id={idOf(prefix)} me={me} /> : <PrefixList me={me} />;
+  return prefix ? <PrefixPage key={prefix} id={idOf(prefix)} me={me} /> : <PrefixList me={me} outside={outside} />;
 }
 
 // A network bigger than this is counted as "many": a /64 has more addresses than a page can
@@ -66,7 +67,7 @@ function UseText({ used, size }: { used: number; size: number }) {
   return <span className={`whitespace-nowrap ${full ? "text-warn" : "text-ink-2"}`}>{huge ? t("ip.used_of_many", { used }) : `${used} / ${size.toLocaleString("en-US")}`}</span>;
 }
 
-function PrefixList({ me }: { me: S["Me"] }) {
+function PrefixList({ me, outside: onOutside }: { me: S["Me"]; outside?: boolean }) {
   const { t } = useT();
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
@@ -114,6 +115,20 @@ function PrefixList({ me }: { me: S["Me"] }) {
           )
         }
       />
+      {/* Reservations of no network are few and seldom there: a tab of their own when they are. Under the networks nobody saw them. */}
+      {(loose.length > 0 || onOutside) && (
+        <Tabs
+          label={t("ip.title")}
+          items={[
+            { to: "/ip", end: true, label: t("ip.tab.networks"), badge: <span className="text-xs text-ink-3">{items.length}</span> },
+            { to: "/ip/outside", label: t("ip.tab.outside"), badge: <span className="text-xs text-ink-3">{loose.length}</span> },
+          ]}
+        />
+      )}
+      {onOutside ? (
+        loose.length > 0 ? <Loose items={loose} operator={can(me, "operator")} /> : outside.data && <div className="panel"><Empty of="addresses" title={t("ip.outside.none")} /></div>
+      ) : (
+      <>
       {/* Not on an empty plan, where there is nothing to look for; waiting, its place is kept. */}
       {!(list.data && items.length === 0) && !(list.error && !list.data) && (
         <div className="mb-3 flex">
@@ -184,7 +199,8 @@ function PrefixList({ me }: { me: S["Me"] }) {
           </ListBox>
         </div>
       )}
-      {loose.length > 0 && <Loose items={loose} operator={can(me, "operator")} />}
+      </>
+      )}
       {adding && <PrefixForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/ip/${id}`)} />}
     </>
   );
@@ -212,7 +228,7 @@ function Clashes({ n, row }: { n: number; row?: boolean }) {
 }
 
 // How many of them are shown at first.
-const OUTSIDE = 8;
+const OUTSIDE = 100;
 
 // Loose is the reservations in no recorded network, under the networks.
 function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boolean }) {
@@ -222,11 +238,8 @@ function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boo
   const { shown, more } = useFew(items, OUTSIDE);
   return (
     <>
-      <section className="panel mt-4 overflow-hidden">
-        <div className="pane-head">
-          <h2>{t("ip.outside", { n: items.length })}</h2>
-        </div>
-        <div className="overflow-x-auto border-t border-line">
+      <section className="panel overflow-hidden" aria-label={t("ip.tab.outside")}>
+        <div className="overflow-x-auto">
           <table className="table">
             <AddressHead operator={operator} />
             <tbody>

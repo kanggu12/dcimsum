@@ -40,6 +40,12 @@ func TestMCPCommand(t *testing.T) {
 	if n := len(talk(list, "--read-only")["tools"].([]any)); n == 0 || n >= all {
 		t.Errorf("%d of %d tools with --read-only", n, all)
 	}
+	if n := len(talk(list, "--tools", "issues")["tools"].([]any)); n == 0 || n >= all/2 {
+		t.Errorf("%d of %d tools with --tools issues", n, all)
+	}
+	if _, errs, code := cli(t, list, "mcp", "--tools", "cats"); code == 0 || !strings.Contains(errs, "cats") {
+		t.Errorf("a part there is not: %d %q", code, errs)
+	}
 	add := ask("tools/call", `{"name":"add_racks","arguments":{"room":"Hall B","names":["Z1"]}}`)
 	if r := talk(add, "--read-only"); r["isError"] != true {
 		t.Errorf("--read-only added a rack: %v", r)

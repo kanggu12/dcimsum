@@ -48,7 +48,7 @@ import { pageOf, softly } from "./lib/softly";
 type Mine = { me: S["Me"] };
 const Plan = later<Mine>(() => import("./pages/Plan"));
 const Racks = later<Mine>(() => import("./pages/Racks"));
-const PowerChain = later<Mine>(() => import("./pages/Chain"));
+const PowerChain = later<Mine & { racks?: boolean }>(() => import("./pages/Chain"));
 const Space = later<Mine>(() => import("./pages/Space"));
 const Reserved = later<Mine>(() => import("./pages/Reserved"));
 const RackPage = later<Mine>(() => import("./pages/Rack"));
@@ -58,7 +58,7 @@ const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Find = later<Mine>(() => import("./pages/Find"));
 const Compare = later<Mine>(() => import("./pages/Compare"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
-const Addresses = later<Mine>(() => import("./pages/Addresses"));
+const Addresses = later<Mine & { outside?: boolean }>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
 const Issues = later<Mine>(() => import("./pages/Issues"));
 const Monitor = later<Mine>(() => import("./pages/Monitor"));
@@ -245,6 +245,10 @@ function Shell({ me }: { me: S["Me"] }) {
   const [again, setAgain] = useState(false);
   // sayAgain has the notice of an ended session back, when the sign-in was not made after all: with it went the way to it.
   const sayAgain = useRef(() => {});
+  // letIn takes the notice away: while the sign-in is open, whose own refusals are no news, and once it is made.
+  const letIn = useRef(() => {});
+  const signing = useRef(false);
+  signing.current = again;
   const nav = useNavigate();
   const page = useRef<HTMLElement>(null);
   useFlow(page);
@@ -274,14 +278,16 @@ function Shell({ me }: { me: S["Me"] }) {
     let gone = () => {};
     const leave = () => void askLeave({ back: true }).then((go) => go && qc.setQueryData(["me"], null));
     const told = () => {
-      if (performance.now() - at < 8000) return;
+      if (signing.current || performance.now() - at < 8000) return;
       at = performance.now();
       gone = toast(t("session.ended"), "bad", { action: { label: t("login.submit"), run: () => (hasWork() ? setAgain(true) : leave()) } });
     };
     sayAgain.current = () => {
+      signing.current = false;
       at = -Infinity;
       told();
     };
+    letIn.current = () => gone();
     window.addEventListener(signedOut, told);
     return () => {
       window.removeEventListener(signedOut, told);
@@ -360,6 +366,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/racks/:id" element={<RackPage me={me} />} />
               <Route path="/checks/:id" element={<CheckPage me={me} />} />
               <Route path="/power" element={<PowerChain me={me} />} />
+              <Route path="/power/racks" element={<PowerChain me={me} racks />} />
               <Route path="/devices" element={<Devices me={me} />} />
               {/* Before a device's page, which would take "find" and "compare" for a device. */}
               <Route path="/devices/compare" element={<Compare me={me} />} />
@@ -370,6 +377,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/cables" element={<Cables me={me} />} />
               <Route path="/cables/:view" element={<Cables me={me} />} />
               <Route path="/ip" element={<Addresses me={me} />} />
+              <Route path="/ip/outside" element={<Addresses me={me} outside />} />
               <Route path="/ip/:prefix" element={<Addresses me={me} />} />
               <Route path="/drift" element={<Drift me={me} />} />
               <Route path="/monitor" element={<Navigate to="/monitor/os" replace />} />
@@ -414,7 +422,8 @@ function Shell({ me }: { me: S["Me"] }) {
           }}
           onClose={(done) => {
             setAgain(false);
-            if (!done) sayAgain.current();
+            if (done) letIn.current();
+            else sayAgain.current();
           }}
         />
       )}

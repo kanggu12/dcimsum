@@ -68,7 +68,7 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
     version: order?.version ?? 0,
     // What someone else changed meanwhile stays, but for what was changed here: sent whole, the form
     // planned again what had been called off, and took its assignee and its time away.
-    form: { start, value: f, set: setF, from: (w: Order) => formOf(w, tz) },
+    form: { start, value: f, set: setF, from: (w: Order) => formOf(w, tz), of: [["when", "start", "end", "window"]] },
     run: (version, f) => {
       const { from, till } = timesOf(f);
       const body: S["WorkOrderInput"] = {

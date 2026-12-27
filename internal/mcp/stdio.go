@@ -19,10 +19,10 @@ const goodbye = 10 * time.Second
 
 // Serve answers the messages on in, one on a line, on out, until in ends. Calls run beside each
 // other, so a long one does not hold up the rest.
-func (s *Server) Serve(ctx context.Context, api API, readOnly bool, in io.Reader, out io.Writer) error {
+func (s *Server) Serve(ctx context.Context, api API, readOnly bool, parts []string, in io.Reader, out io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	p := &pipe{server: s, caller: &caller{api: api, readOnly: readOnly}, out: out, stop: cancel,
+	p := &pipe{server: s, caller: &caller{api: api, readOnly: readOnly, parts: parts}, out: out, stop: cancel,
 		running: map[string]context.CancelFunc{}, turn: make(chan struct{}, atOnce)}
 	r := bufio.NewReaderSize(in, 64<<10)
 	for ctx.Err() == nil {

@@ -28,20 +28,14 @@ export function keptIn<T extends Thing>(picked: Picked<T>, list: T[]): Picked<T>
   return new Map(list.filter((x) => picked.has(x.id)).map((x) => [x.id, x]));
 }
 
-// settled is what is picked once a page was read again. All of it on that page, the page says what is left. With some on
-// other pages it stays, brought up to date with what the page has. wasHere is what the same page had when it was read before,
-// and nothing when another page was in sight then. ask is set where the list is shorter than it was, so that
-// one of those can be gone, and only the whole list says which.
-export function settled<T extends Thing>(picked: Picked<T>, page: T[], shorter: boolean, wasHere: ReadonlySet<number>): { picked: Picked<T>; ask: boolean } {
+// settled is what is picked once a page was read again, brought up to date with what the page has. What is not on it stays: it
+// is on another page, or went to one as the order changed. ask is set where the list is shorter than it was, so that one of
+// those can be gone, and only reading them says which.
+export function settled<T extends Thing>(picked: Picked<T>, page: T[], shorter: boolean): { picked: Picked<T>; ask: boolean } {
   if (picked.size === 0) return { picked, ask: false };
   const here = new Map(page.map((x) => [x.id, x]));
-  const away = [...picked.keys()].some((id) => !here.has(id) && !wasHere.has(id));
-  if (!away) {
-    const n = keptIn(picked, page);
-    return { picked: same(n, picked) ? picked : n, ask: false };
-  }
   const n = new Map([...picked].map(([id, x]) => [id, here.get(id) ?? x]));
-  return { picked: same(n, picked) ? picked : n, ask: shorter };
+  return { picked: same(n, picked) ? picked : n, ask: shorter && [...picked.keys()].some((id) => !here.has(id)) };
 }
 
 const same = <T extends Thing>(a: Picked<T>, b: Picked<T>) => a.size === b.size && [...a].every(([id, x]) => b.get(id) === x);

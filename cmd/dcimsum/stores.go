@@ -342,13 +342,18 @@ func credentialUse(fs *flag.FlagSet, args []string, stdout io.Writer) error {
 		Purpose    string  `json:"purpose"`
 		Credential int64   `json:"credential_id"`
 	}{Purpose: *purpose}
-	said := "The rules give a credential for %[2]s again to %[1]s.\n"
+	said := func(n, purpose string) string {
+		return "The rules give a credential for " + purpose + " again to " + n + "."
+	}
 	if !*rules {
 		one, err := c.credentialNamed(names[0])
 		if err != nil {
 			return err
 		}
-		body.Credential, said = one.ID, visible(one.Name)+" is used for %[2]s on %[1]s that had another.\n"
+		body.Credential = one.ID
+		said = func(n, purpose string) string {
+			return visible(one.Name) + " is used for " + purpose + " on " + n + " that had another."
+		}
 		if body.Purpose == "" {
 			body.Purpose = purposeOf(one.Kind)
 		}
@@ -369,7 +374,7 @@ func credentialUse(fs *flag.FlagSet, args []string, stdout io.Writer) error {
 	if _, err := c.do(http.MethodPost, "/devices/credentials", body, &got); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, said, count(got.Changed, "device"), body.Purpose)
+	fmt.Fprintln(stdout, said(count(got.Changed, "device"), body.Purpose))
 	return nil
 }
 

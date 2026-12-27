@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/mcp"
@@ -19,8 +20,13 @@ func mcpCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	readOnly := fs.Bool("read-only", false, "only the tools that read, whatever the token may do")
+	tools := fs.String("tools", "", "only the tools about some things, with commas between: "+strings.Join(mcp.PartNames(), ", "))
 	server := fs.String("server", "", "the server's address, instead of the one signed in to")
 	if err := parseOnlyFlags(fs, args); err != nil {
+		return err
+	}
+	parts, err := mcp.PartsOf(*tools)
+	if err != nil {
 		return err
 	}
 	c, err := clientFor(*server)
@@ -45,5 +51,5 @@ func mcpCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case me.Status != http.StatusOK:
 		log.Warn("the server did not say whose the token is", "status", me.Status)
 	}
-	return mcp.New(version.String(), log).Serve(context.Background(), api, *readOnly, stdin, stdout)
+	return mcp.New(version.String(), log).Serve(context.Background(), api, *readOnly, parts, stdin, stdout)
 }

@@ -152,6 +152,8 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [finding, setFinding] = useState(false);
+  // spots are where the search of a rack has a place for each, for a rack without one for all of them as they stand.
+  const [spots, setSpots] = useState<ReadonlyMap<number, S["SpacePlace"]> | null>(null);
   const rack = racks.data?.items.find((r) => r.id === to);
   const there = useRackDevices(to);
   const mates = useRackDevices(from?.id ?? null).data?.items;
@@ -171,7 +173,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   // In their own rack they start where they are, so that nothing moves until a unit is chosen.
   const own = from && to === from.id ? Math.min(...devices.map((d) => (d.height_u > 0 && d.position_u) || Infinity)) : Infinity;
   const at = start === undefined ? (Number.isFinite(own) ? own : first) : start;
-  const placed = useMemo(() => (at ? placeAll(turned, at, together) : []), [turned, at, together]);
+  const placed = useMemo(() => (at ? placeAll(turned, at, together) : spots ? turned.map((d) => ({ ...d, position_u: spots.get(d.id)?.position_u ?? null, bay: spots.get(d.id)?.bay ?? d.bay })) : []), [turned, at, together, spots]);
   const same = !out && !!from && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && (d.position_u ?? null) === (p.position_u ?? null) && d.face === p.face && d.bay === p.bay));
   const { names: bad, reserved } = useMemo(() => wayOf(blockers<Ghost>([...stays, ...kept.theirs], placed)), [stays, kept.theirs, placed]);
   const above = !!rack && reaches(placed, rack.height_u);
@@ -194,7 +196,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
       setBusy(false);
     }
   };
-  const ready = out || (!!rack && at != null && !same && !above && (bad.length + reserved.length === 0 || force));
+  const ready = out || (!!rack && placed.length > 0 && !same && !above && (bad.length + reserved.length === 0 || force));
   return (
     <Sheet
       title={devices.length === 1 ? t("rack.place.title", { name: devices[0]!.name }) : t("rack.place.title.n", { n: devices.length })}
@@ -227,6 +229,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
                     setOut(v === 0);
                     setTo(v > 0 ? v : null);
                     setStart(undefined);
+                    setSpots(null);
                     setBay(null);
                     setForce(false);
                   }}
@@ -247,7 +250,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
                 <Field label={t("device.face")}>{() => <Segmented<Face | ""> value={face ?? ""} onChange={(v) => v && setFace(v)} options={faces(t)} />}</Field>
               </div>
             )}
-            {rack && there.data && <Why names={bad} reserved={reserved} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+            {rack && there.data && <Why names={bad} reserved={reserved} above={above} none={placed.length === 0 && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
             {rack && there.data && rack.id !== from?.id && <RackLoad rack={rack} devices={[...stays, ...devices]} />}
             {rack && rack.id !== from?.id && inUnits && devices.length <= PLACED && <After devices={devices} rack={rack.id} />}
             <DeviceNames devices={devices} placed={placed} />
@@ -276,8 +279,9 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
           onPick={(p) => {
             setOut(false);
             setTo(p.rack_id);
-            // Several go as they stand to each other, which their own first place has.
+            // Several go as they stand to each other where the rack has room for that, and else each where it found a place.
             setStart(devices.length === 1 ? p.position_u : undefined);
+            setSpots(new Map(p.places.flatMap((x) => (x.device_id ? [[x.device_id, x] as const] : []))));
             setBay(devices.length === 1 ? p.bay : null);
             setForce(false);
             setFinding(false);

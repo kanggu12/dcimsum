@@ -370,9 +370,11 @@ Files in and out:
   dcimsum remove-example [--dry-run]    delete the example installation a first run started with
 
 For other programs:
-  dcimsum mcp [--read-only] [--server URL]
+  dcimsum mcp [--read-only] [--tools PARTS] [--server URL]
                                         offer what dcimsum can do as tools to an MCP client, which
-                                        starts this itself; --read-only only the tools that read
+                                        starts this itself; --read-only only the tools that read,
+                                        --tools only those about devices, racks, issues and
+                                        so on (dcimsum mcp -h names the parts)
 
 DCIMSUM_SERVER and DCIMSUM_TOKEN stand in for a saved sign-in. The token of a saved one is sent
 only to the server it was made on.

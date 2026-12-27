@@ -46,7 +46,7 @@ export function ProviderForm({ provider, tried, onSaved, onClose }: { provider?:
   const dirty = JSON.stringify(f) !== JSON.stringify(start);
   const state = useSave({
     version: provider?.version,
-    form: { start, value: f, set: setF, from: (p: S["IdentityProvider"]) => shape(p) },
+    form: { start, value: f, set: setF, from: (p: S["IdentityProvider"]) => shape(p), asks: true },
     run: (version, f) => {
       const body = bodyOf(f);
       return provider ? call(api.PUT("/identity-providers/{id}", { params: { path: { id: provider.id } }, body, headers: ifMatch(version) })) : call(api.POST("/identity-providers", { body }));

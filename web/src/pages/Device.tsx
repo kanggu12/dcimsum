@@ -44,8 +44,9 @@ import { nextTo, useMates } from "./device/Seat";
 import { useMoves } from "./rack/move";
 import { SendSheet } from "./rack/Place";
 import { useNavigateHere } from "../components/Leave";
-import { SkeletonDevice, useArrive } from "../components/Skeleton";
+import { SkeletonDevice, useArrive, longTabs } from "../components/Skeleton";
 import { everywhere, useMeAt } from "../lib/where";
+import { Jump } from "../components/Jump";
 
 const tabs = ["overview", "trends", "hardware", "software", "network", "bmc", "history", "raw"] as const;
 type Tab = (typeof tabs)[number];
@@ -162,6 +163,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
 
   // The page fades in where its skeleton stood, when it had to wait for the device.
   const arrive = useArrive(!!device.data);
+  const part = useRef<HTMLDivElement>(null);
 
   if (!(id > 0) || lost(device)) {
     return (
@@ -365,8 +367,9 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
           ))}
       </nav>
 
+      {longTabs.has(tab) && <Jump key={tab} of={part} />}
       {/* The open tab, faded in where the skeleton's panes stood. */}
-      <div className={arrive}>
+      <div ref={part} className={arrive}>
         {tab === "overview" && <OverviewTab />}
         {tab === "trends" && <TrendsTab />}
         {tab === "hardware" && <HardwareTab />}

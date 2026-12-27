@@ -239,7 +239,54 @@ func TestToolList(t *testing.T) {
 	t.Log(strconv.Itoa(len(s.tools)) + " tools in " + strconv.Itoa(total) + " bytes")
 }
 
-// The guide lists every tool with the role it needs, in the order the tools are offered in.
+// A client may ask for the tools about some things. What finds its way to the rest is there always, and a tool that is not in its
+// list works as ever.
+func TestParts(t *testing.T) {
+	s := New("test", discard())
+	names := func(text string) []string {
+		parts, err := PartsOf(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, raw := range s.listed(&caller{parts: parts}) {
+			var v struct{ Name string }
+			json.Unmarshal(raw, &v)
+			out = append(out, v.Name)
+		}
+		return out
+	}
+	all := names("")
+	if len(all) != len(s.tools) {
+		t.Errorf("%d of %d tools with no parts named", len(all), len(s.tools))
+	}
+	some := names(" devices, issues,")
+	for _, want := range []string{"get_overview", "search", "get_device", "list_issues", "api_search", "api_call"} {
+		if !slices.Contains(some, want) {
+			t.Errorf("%s is not among those about devices and issues", want)
+		}
+	}
+	if slices.Contains(some, "set_power") || len(some) >= len(all)/2 {
+		t.Errorf("devices and issues are %v", some)
+	}
+	// Each tool is of a part, or of those that are always there.
+	seen := map[string]bool{}
+	for _, name := range PartNames() {
+		for _, x := range names(name) {
+			seen[x] = true
+		}
+	}
+	for _, x := range all {
+		if !seen[x] {
+			t.Errorf("no part has %s", x)
+		}
+	}
+	if _, err := PartsOf("devices,cats"); err == nil || !strings.Contains(err.Error(), "cats") || !strings.Contains(err.Error(), "clusters") {
+		t.Errorf("a part there is not: %v", err)
+	}
+}
+
+// The guide names every part, and lists every tool with the role it needs, in the order the tools are offered in.
 func TestGuide(t *testing.T) {
 	b, err := os.ReadFile("../../docs/mcp.md")
 	if err != nil {
@@ -254,6 +301,11 @@ func TestGuide(t *testing.T) {
 	}
 	for _, tool := range allTools() {
 		want = append(want, tool.Name)
+	}
+	for _, part := range PartNames() {
+		if !strings.Contains(string(b), "| part `"+part+"` |") {
+			t.Errorf("the guide does not say which tools the part %s has", part)
+		}
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the guide has %v\nand the tools are %v", got, want)
@@ -270,6 +322,8 @@ func TestArguments(t *testing.T) {
 	l.fails(viewer, "list_devices", obj{"statsu": "active"}, `statsu`)
 	l.fails(viewer, "list_devices", obj{"status": "broken"}, `"field":"status[0]"`)
 	l.fails(viewer, "get_device", obj{}, `device`)
+	l.fails(viewer, "search", obj{"q": "cn001"}, "search takes query", "may take")
+	l.fails(viewer, "get_overview", obj{"q": "cn001"}, "get_overview takes none")
 	l.fails(viewer, "get_device", []int{1}, `arguments`)
 	l.fails(viewer, "get_device", obj{"device": "cn999"}, `"field":"device"`, "cn999")
 	l.fails(viewer, "list_devices", obj{"room": "Hall"}, `"field":"room"`, "Hall A", "Hall B")

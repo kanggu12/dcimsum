@@ -75,7 +75,7 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
   };
   const state = useSave({
     version: box?.version,
-    form: { start, value: f, set: setF, from: (b: S["NetBox"]) => shape(b) },
+    form: { start, value: f, set: setF, from: (b: S["NetBox"]) => shape(b), asks: true },
     run: (version, f) => {
       const body = bodyOf(f);
       return box ? call(api.PUT("/netboxes/{id}", { params: { path: { id: box.id } }, body, headers: ifMatch(version) })) : call(api.POST("/netboxes", { body }));

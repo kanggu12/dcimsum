@@ -3,6 +3,7 @@
 export default {
   en: {
     "rack.view": "Show",
+    "rack.drawing": "Drawing",
     "rack.view.model": "Model",
     "rack.view.issues": "Issues",
     "rack.view.issue_more": "{what} and {n} more",
@@ -246,6 +247,7 @@ export default {
   },
   ko: {
     "rack.view": "보기",
+    "rack.drawing": "랙 도면",
     "rack.view.model": "모델",
     "rack.view.issues": "이슈",
     "rack.view.issue_more": "{what} 외 {n}건",

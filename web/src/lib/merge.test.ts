@@ -35,6 +35,8 @@ describe("keeping my changes over a newer version", () => {
     const s = { name: "db-01", fields: { team: "Research", rent: 10 } as Record<string, unknown> };
     const mine = { ...s, fields: { ...s.fields, contract: "MINE", rent: null } };
     expect(mergeMine(s, mine, { ...s, fields: { team: "Operations", rent: 10, until: "2027-03-31" } }).fields).toEqual({ team: "Operations", rent: null, contract: "MINE", until: "2027-03-31" });
+    // What they emptied stays empty: the server leaves it out.
+    expect(mergeMine(s, { ...s, name: "db-02" }, { ...s, fields: { rent: 10 } }).fields).toEqual({ team: null, rent: 10 });
     // What had none before, and what somebody took all of them from.
     expect(mergeMine({ fields: undefined as unknown }, { fields: { a: 1 } }, { fields: { b: 2 } }).fields).toEqual({ a: 1, b: 2 });
     expect((mergeMine(s, mine, { name: "db-01" } as typeof s).fields as Record<string, unknown>).contract).toBe("MINE");
@@ -56,5 +58,16 @@ describe("clash", () => {
   it("takes what is one thing in several fields as one", () => {
     expect(clash(start, { ...start, position_u: 9 }, { ...start, rack_id: 2 })).toBe(true);
     expect(clash(start, { ...start, rack_id: 2, position_u: 9 }, { ...start, rack_id: 2, position_u: 9 })).toBe(false);
+  });
+  it("is one where they emptied a custom field that is changed here", () => {
+    expect(clash(start, { ...start, fields: { team: "z" } }, { ...start, fields: {} })).toBe(true);
+    expect(clash(start, { ...start, name: "db-02" }, { ...start, fields: {} })).toBe(false);
+  });
+  it("goes by what a form says of its own fields", () => {
+    const rule = { match: "name", value: "db*", priority: 0 };
+    const [mine, theirs] = [{ ...rule, value: "web*" }, { ...rule, match: "tag" }];
+    expect(clash(rule, mine, theirs)).toBe(false);
+    expect(clash(rule, mine, theirs, [["match", "value"]])).toBe(true);
+    expect(clash(rule, mine, { ...rule, priority: 5 }, [["match", "value"]])).toBe(false);
   });
 });

@@ -3,7 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,6 +15,8 @@ import (
 // tool is one thing a client can call.
 type tool struct {
 	Name string
+	// part is what it is about, for a client that asks for some of the tools.
+	part string
 	// reads is a tool that changes nothing: the ones offered to a caller who may only read.
 	reads bool
 	// role is the least role whose token the tool works with.
@@ -90,11 +94,36 @@ func define[In any](name, title, text string, h hints, role string, run func(ctx
 		call: func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 			in := new(In)
 			if err := take(reg, schema, args, in); err != nil {
+				var e *argError
+				if errors.As(err, &e) && len(e.Fields) > 0 {
+					e.Message = "The arguments are not right. " + takes(name, schema)
+				}
 				return nil, err
 			}
 			return run(ctx, c, in)
 		},
 	}
+}
+
+// takes says what a tool takes, for a model that called it by guess: which arguments it cannot do without, and the others.
+func takes(name string, s *huma.Schema) string {
+	must := slices.Sorted(slices.Values(s.Required))
+	var may []string
+	for p := range s.Properties {
+		if !slices.Contains(must, p) {
+			may = append(may, p)
+		}
+	}
+	slices.Sort(may)
+	switch {
+	case len(must)+len(may) == 0:
+		return name + " takes none."
+	case len(must) == 0:
+		return name + " may take " + strings.Join(may, ", ") + "."
+	case len(may) == 0:
+		return name + " takes " + strings.Join(must, ", ") + "."
+	}
+	return name + " takes " + strings.Join(must, ", ") + ", and may take " + strings.Join(may, ", ") + "."
 }
 
 // take checks the arguments of a call and reads them into in.

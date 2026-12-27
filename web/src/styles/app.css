@@ -2444,6 +2444,62 @@
     top: var(--bar);
     height: var(--head, 0px);
   }
+  /* The parts of a long page (components/Jump.tsx), in a line under the header. The heads of the lists after it stop under it. */
+  .jump {
+    position: sticky;
+    top: var(--bar);
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    height: 40px;
+    margin-block: -4px 8px;
+  }
+  .jump[hidden] {
+    display: none;
+  }
+  .jump:not([hidden]) ~ * {
+    --bar: 88px;
+  }
+  .jump::before {
+    content: "";
+    position: absolute;
+    inset: 0 -50vw;
+    z-index: -1;
+  }
+  .jump[data-stuck]::before {
+    background: var(--glass-stuck);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: 0 1px 0 var(--glass-line);
+  }
+  /* The field of a narrow window is a row of the glass while it is under the header: no box a hair from its edges. */
+  .jump[data-stuck] .field {
+    border-color: transparent;
+    background: none;
+  }
+  .jump-word {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 2px;
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition: background 150ms, color 150ms;
+  }
+  .jump-word:first-child {
+    margin-left: -9px;
+  }
+  .jump-word:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  /* The one that is read, once the page has been gone down. */
+  .jump[data-stuck] .jump-word[aria-current] {
+    background: var(--press);
+    color: var(--ink);
+  }
   .list-foot {
     position: sticky;
     bottom: max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px));

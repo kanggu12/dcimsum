@@ -157,6 +157,8 @@ func (s *Server) registerSerialLog(api huma.API) {
 			hc.SetHeader("Content-Type", "text/plain; charset=utf-8")
 			hc.SetHeader("X-Content-Type-Options", "nosniff")
 			hc.SetHeader("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": d.Name + "-serial.txt"}))
+			// Said before the first byte, as for a backup.
+			hc.SetStatus(http.StatusOK)
 			w := bufio.NewWriterSize(hc.BodyWriter(), 64<<10)
 			err := s.store.EachSerialLine(ctx, d.ID, func(l store.SerialLine) error {
 				w.WriteString(l.At.Time().UTC().Format(time.RFC3339))

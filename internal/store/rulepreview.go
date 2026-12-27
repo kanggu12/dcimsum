@@ -48,8 +48,8 @@ type RuledDevice struct {
 }
 
 // PreviewRule works out what a rule would do with the devices there are, without storing it.
-// limit is how many devices it names.
-func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit int) (*RulePreview, error) {
+// limit is how many devices it names, and own names only those that have a credential of their own.
+func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit int, own bool) (*RulePreview, error) {
 	rule := model.CredentialRuleInput{Purpose: in.Purpose, Match: in.Match, Value: in.Value, Priority: in.Priority}
 	if err := checkRule(ctx, q, &rule); err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 			ahead = append(ahead, r)
 		}
 	}
-	own := map[int64]string{}
+	chosen := map[int64]string{}
 	rows, err := q.QueryContext(ctx, "SELECT c.device_id, k.name FROM device_credentials c JOIN credentials k ON k.id = c.credential_id WHERE c.purpose = ?", in.Purpose)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 			rows.Close()
 			return nil, err
 		}
-		own[id] = name
+		chosen[id] = name
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
@@ -112,7 +112,7 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 		if in.Purpose == "snmp" && !d.SNMPEnabled {
 			at.Address = ""
 		}
-		if name, ok := own[d.ID]; ok {
+		if name, ok := chosen[d.ID]; ok {
 			at.Via, at.CredentialName = "device", name
 			out.Own++
 		} else if i := slices.IndexFunc(ahead, func(r model.CredentialRule) bool { return RuleMatches(r.CredentialRuleInput, &d) }); i >= 0 {
@@ -124,7 +124,9 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 				out.NoAddress++
 			}
 		}
-		out.Devices = append(out.Devices, at)
+		if !own || at.Via == "device" {
+			out.Devices = append(out.Devices, at)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

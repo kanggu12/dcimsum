@@ -11,7 +11,8 @@ import { useT } from "../../i18n";
 import { spanOf } from "../../lib/reserve";
 import { tightText } from "../../lib/space";
 
-export type Place = { rack_id: number; position_u: number; bay: number };
+// places are where each of several devices would go, which need not stand as they do now.
+export type Place = { rack_id: number; position_u: number; bay: number; places: S["SpacePlace"][] };
 
 // OFFERED is how many racks it offers.
 const OFFERED = 8;
@@ -62,7 +63,7 @@ export function PickPlace({ device: d, moving, not, onPick, onClose }: { device?
           {racks?.map((r) => (
             <li key={r.rack_id} className="border-b border-line last:border-b-0">
               {/* The whole line chooses it. */}
-              <button type="button" className="group flex min-h-9 w-full items-center gap-3 py-1.5 text-left" onClick={() => onPick({ rack_id: r.rack_id, position_u: r.places[0]!.position_u, bay: r.places[0]!.bay })}>
+              <button type="button" className="group flex min-h-9 w-full items-center gap-3 py-1.5 text-left" onClick={() => onPick({ rack_id: r.rack_id, position_u: r.places[0]!.position_u, bay: r.places[0]!.bay, places: r.places })}>
                 <span className="mono w-[64px] flex-none truncate font-medium text-ink group-hover:underline">{r.rack_name}</span>
                 <span className="mono w-[56px] flex-none text-ink">{spanOf(r.runs[0]!)}</span>
                 <span className="min-w-0 flex-1 truncate max-sm:hidden">{r.room_name}</span>

@@ -455,7 +455,9 @@ function MoveDialog({ spare, way, onClose }: { spare: Spare; way: "take" | "put"
 const SLOTS = 12;
 function Stock({ n, least }: { n: number; least: number }) {
   const step = Math.max(1, Math.ceil(Math.max(n, least) / SLOTS));
-  const [have, want] = [Math.ceil(n / step), Math.ceil(least / step)];
+  // Rounded so that too few never look like enough, and one that is there is seen.
+  const have = n < least ? Math.max(Math.min(n, 1), Math.floor(n / step)) : Math.ceil(n / step);
+  const want = Math.ceil(least / step);
   return (
     <span data-drawing aria-hidden="true" className="flex w-[129px] gap-[3px]">
       {Array.from({ length: SLOTS }, (_, i) => (

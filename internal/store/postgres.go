@@ -40,6 +40,9 @@ func postgresConfig(where string) (*pgx.ConnConfig, error) {
 	}
 	cfg, err := pgx.ParseConfig(where)
 	if err == nil {
+		// How many statements each connection keeps prepared. What is asked of many devices at once has their numbers in it and
+		// is another statement each time: with 512 of them, as it comes, one connection held 600 MB in the database.
+		cfg.StatementCacheCapacity = 64
 		return cfg, nil
 	}
 	if u := (*url.Error)(nil); errors.As(err, &u) {

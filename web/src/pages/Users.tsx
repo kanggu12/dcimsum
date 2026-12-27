@@ -298,7 +298,7 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
       for (const k of ["users", "teams", "team", "me"]) qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
-    form: { start, value: f, set: setF, from: userShape },
+    form: { start, value: f, set: setF, from: userShape, of: [["role", "everywhere", "places"]] },
   });
   return (
     <EditSheet

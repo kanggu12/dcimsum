@@ -1,0 +1,93 @@
+// Jump is the parts of a long page in one line at its top, which stays under the header as the page scrolls: what is further
+// down is seen from the first look, with a mark where something is wrong, and is a press away. Where the words do not fit in one
+// line, as on a phone, they are the choices of a field.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useT } from "../i18n";
+import { calm } from "../lib/motion";
+import { partAt, partsIn, samePart, type PagePart } from "../lib/parts";
+import { useWidth } from "./Chart";
+import { Combo } from "./Fields";
+
+// How tall it is with the room under it: what goes along under the header stops below it (app.css, .jump).
+const HIGH = 40;
+
+// least is how many parts it takes to be worth it; of is what they are looked for in. While blocks stand in for some of them, it
+// keeps its place.
+export function Jump({ of, least = 3 }: { of: RefObject<HTMLElement | null>; least?: number }) {
+  const { t } = useT();
+  const [parts, setParts] = useState<PagePart[]>([]);
+  const [waits, setWaits] = useState(true);
+  const [at, setAt] = useState(0);
+  const [stuck, setStuck] = useState(false);
+  const [box, width] = useWidth<HTMLElement>();
+  const words = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(0);
+  const read = useCallback(() => {
+    if (!of.current) return;
+    const now = partsIn(of.current);
+    setWaits(!!of.current.querySelector(".skeleton"));
+    setParts((was) => (was.length === now.length && was.every((p, i) => samePart(p, now[i]!)) ? was : now));
+  }, [of]);
+  // Read with the page as it is drawn, and again as it changes: at most twice a second, as the pages live.
+  useLayoutEffect(read, [read]);
+  useEffect(() => {
+    if (!of.current) return;
+    let due = 0;
+    const seen = new MutationObserver(() => {
+      due ||= window.setTimeout(() => ((due = 0), read()), 500);
+    });
+    seen.observe(of.current, { childList: true, subtree: true });
+    return () => (seen.disconnect(), window.clearTimeout(due));
+  }, [of, read]);
+  const line = () => (document.querySelector("header")?.getBoundingClientRect().bottom ?? 48) + HIGH + 24;
+  useEffect(() => {
+    let due = 0;
+    const look = () => {
+      due = 0;
+      const root = document.documentElement;
+      // A little further down than where a press puts a heading: what comes in meanwhile moves it.
+      setAt(partAt(parts.map((p) => p.el.getBoundingClientRect().top), line() + 32, root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 2));
+      setStuck((box.current?.getBoundingClientRect().top ?? 99) <= line() - HIGH - 23);
+    };
+    const on = () => (due ||= requestAnimationFrame(look));
+    look();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => (window.removeEventListener("scroll", on), window.removeEventListener("resize", on), cancelAnimationFrame(due));
+  }, [parts, box]);
+  useLayoutEffect(() => setWide(words.current?.scrollWidth ?? 0), [parts]);
+  const go = (i: number) => {
+    const p = parts[i];
+    if (!p) return;
+    window.scrollTo({ top: Math.max(0, p.el.getBoundingClientRect().top + window.scrollY - line() + 4), behavior: calm() ? "auto" : "smooth" });
+    // The keyboard goes on from there.
+    p.el.tabIndex = -1;
+    p.el.focus({ preventScroll: true });
+  };
+  const said = (p: PagePart) => (
+    <>
+      {p.name}
+      {p.mark && <span className={`dot dot-${p.mark}`} role="img" aria-label={t(p.mark === "bad" ? "health.critical" : "health.warning")} />}
+    </>
+  );
+  const fits = width === 0 || wide <= width;
+  return (
+    <nav ref={box} aria-label={t("page.parts")} className="jump" data-stuck={stuck || undefined} hidden={!waits && parts.length < least}>
+      <div ref={words} className={`flex w-max items-center gap-1 ${fits ? "" : "invisible absolute"}`} aria-hidden={!fits || undefined}>
+        {parts.map((p, i) => (
+          <button key={i} type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={i === at || undefined} onClick={() => go(i)}>
+            {said(p)}
+          </button>
+        ))}
+      </div>
+      {!fits && (
+        <Combo<number>
+          label={t("page.parts")}
+          value={at}
+          onChange={go}
+          options={parts.map((p, i) => ({ value: i, label: <span className="flex items-center gap-2">{said(p)}</span>, text: p.name }))}
+        />
+      )}
+    </nav>
+  );
+}

@@ -86,7 +86,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
         </div>
       </FootBar>
       {deleting && <DeleteDevices devices={devices} onClose={() => setDeleting(false)} onDeleted={onClear} />}
-      {changing && <ChangeMany devices={devices} fields={custom.fields} save={(set) => bulk.mutateAsync(set)} onClose={() => setChanging(false)} />}
+      {changing && <ChangeMany devices={devices} fields={custom.fields} save={(set) => bulk.mutateAsync(set)} onDone={onClear} onClose={() => setChanging(false)} />}
     </>
   );
 }

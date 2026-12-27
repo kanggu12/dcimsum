@@ -447,6 +447,10 @@ give up their least important columns first. A wide window shows more: the BMC a
 operating system in the list of devices, and the power and the links of a rack beside its drawings. On a phone a sheet
 keeps its buttons over the keys of the screen, and a plan has the height of a phone that lies on its side.
 
+Nothing stands under a list that grows, where nobody would come to see it: what belongs beside it is a tab. A page of
+several parts, as that of a server, has them in a line that stays under the menu, each with a mark where something is
+wrong and one press away.
+
 A page comes in over the one before it, and going back leads to where the page and its list were. The window is all that
 scrolls: the head of a list goes along under the menu, and what turns its pages stands at the foot of the window.
 

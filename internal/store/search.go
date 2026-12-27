@@ -174,7 +174,8 @@ func cablesInPort(ctx context.Context, q querier, words []string, limit int) ([]
 	name, more := anyIn(words, "d.name")
 	args = append(args, more...)
 	found, err := ids(ctx, q, "SELECT e.cable_id FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE "+cond+" AND "+port+" AND "+name+
-		" ORDER BY length(e.port), length(d.name), d.name, e.port, e.cable_id LIMIT ?", append(args, limit)...)
+		// One that both ends of are found by is one cable.
+		" GROUP BY e.cable_id ORDER BY min(length(e.port)), min(length(d.name)), min(d.name), min(e.port), e.cable_id LIMIT ?", append(args, limit)...)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}

@@ -227,7 +227,7 @@ function RuleForm({
   const fit = creds.filter((c) => kindsFor[f.purpose].includes(c.kind));
   const state = useSave({
     version: rule?.version,
-    form: { start, value: f, set: setF, from: ruleShape },
+    form: { start, value: f, set: setF, from: ruleShape, of: [["purpose", "match", "value", "credential_id"]] },
     run: (version, f) => {
       const body = { ...f, value: f.match === "all" ? "" : (f.value ?? "").trim() };
       return rule ? call(api.PUT("/credential-rules/{id}", { params: { path: { id: rule.id } }, body, headers: ifMatch(version) })) : call(api.POST("/credential-rules", { body }));
@@ -296,7 +296,7 @@ function RuleForm({
           {(id) => <input id={id} className="field w-[120px]" type="number" value={f.priority ?? 0} onChange={(e) => set("priority", Number(e.target.value) || 0)} />}
         </Field>
       </FormSection>
-      <RulePreview id={rule?.id} rule={f} />
+      <RulePreview id={rule?.id} rule={f} saved={JSON.stringify(f) === JSON.stringify(start)} />
       {deleting && rule && (
         <Confirm
           title={t("access.rule.delete.title")}

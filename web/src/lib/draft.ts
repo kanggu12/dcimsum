@@ -150,10 +150,12 @@ export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
 });
 // tieOf is the device that an object stands for, and which of its probes. A copy has none: two objects would show one unit.
 const tieOf = (o: S["RoomObject"]): Pick<S["RoomObjectInput"], "device_id" | "probe"> => (o.device_id ? { device_id: o.device_id, ...(o.probe ? { probe: o.probe } : {}) } : {});
-// untied is what a drawing adds without those, or nothing where none stands for a device.
-export function untied(body: ReturnType<typeof request>["body"]): ReturnType<typeof request>["body"] | undefined {
-  if (!body.add_objects.some((o) => o.device_id)) return undefined;
-  return { ...body, add_objects: body.add_objects.map(({ device_id: _, probe: __, ...o }) => o) };
+// untied is a drawing whose object of that number comes without its device, which the server refused (add_objects[2].device_id),
+// or nothing where the refusal is of something else.
+export function untied(body: ReturnType<typeof request>["body"], refused: string | undefined): ReturnType<typeof request>["body"] | undefined {
+  const at = Number(/^add_objects\[(\d+)\]\.(?:device_id|probe)$/.exec(refused ?? "")?.[1] ?? -1);
+  if (!body.add_objects[at]?.device_id) return undefined;
+  return { ...body, add_objects: body.add_objects.map((o, i) => (i === at ? { ...o, device_id: undefined, probe: undefined } : o)) };
 }
 // asAdded is a thing on the plan as one to add: what a copy is made from. A copy is to be put
 // where it belongs, so it is not locked, and what is in its custom fields is of the one rack.

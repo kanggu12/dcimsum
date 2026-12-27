@@ -167,7 +167,8 @@ func (s *Server) registerAccess(api huma.API) {
 	}).register(s, api)
 
 	type PreviewInput struct {
-		Limit int `query:"limit" minimum:"0" maximum:"1000" default:"50" doc:"How many of the devices to name."`
+		Limit int  `query:"limit" minimum:"0" maximum:"1000" default:"50" doc:"How many of the devices to name."`
+		Own   bool `query:"own" doc:"Name only those that have a credential of their own."`
 		Body  store.RuleTry
 	}
 	pr := op("previewCredentialRule", http.MethodPost, "/credential-rules/preview", operator, "Which devices a rule would match, and which would get its credential", "Access")
@@ -179,7 +180,7 @@ func (s *Server) registerAccess(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		defer tx.Rollback()
-		v, err := s.store.PreviewRule(ctx, tx, in.Body, in.Limit)
+		v, err := s.store.PreviewRule(ctx, tx, in.Body, in.Limit, in.Own)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}

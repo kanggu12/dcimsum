@@ -179,8 +179,10 @@ describe("a plan being drawn", () => {
     const sent = request(undo(h).now).body;
     expect(sent.add_objects).toMatchObject([{ kind: "sensor", label: "S1", device_id: 69, probe: "Rack 4" }]);
     // Where that device is gone by now, the object can still come back.
-    expect(untied(sent)!.add_objects[0]).not.toHaveProperty("device_id");
-    expect(untied(request(add(blank, { "rack:-1": fresh })).body)).toBeUndefined();
+    const two = { ...sent, add_objects: [...sent.add_objects, { ...sent.add_objects[0]!, device_id: 70 }] };
+    expect(untied(two, "add_objects[0].device_id")!.add_objects.map((o) => o.device_id)).toEqual([undefined, 70]);
+    expect(untied(two, "add_objects[1].device_id")!.add_objects.map((o) => o.device_id)).toEqual([69, undefined]);
+    for (const other of [undefined, "device_id", "add_objects[0].kind", "add_objects[7].device_id"]) expect(untied(two, other)).toBeUndefined();
     // A copy of it is another object.
     const copy = asAdded(drawn([], [unit], blank)[0]!);
     expect(copy.entity === "room_object" && copy.object).not.toHaveProperty("device_id");

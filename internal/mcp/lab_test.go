@@ -39,8 +39,10 @@ const labCode = "mcp-test-code-0123456789"
 
 // lab is a server of its own with the records of the example installation and a token of each role.
 type lab struct {
-	t   *testing.T
-	url string
+	// query is what follows the address, as ?tools=devices.
+	query string
+	t     *testing.T
+	url   string
 	// tokens are the API tokens by role.
 	tokens map[string]string
 	mcp    *Server
@@ -232,7 +234,7 @@ func (l *lab) post(role, body string, headers ...string) *answered {
 
 func (l *lab) send(method, role, body string, headers ...string) *answered {
 	l.t.Helper()
-	req, err := http.NewRequest(method, l.url+"/mcp", strings.NewReader(body))
+	req, err := http.NewRequest(method, l.url+"/mcp"+l.query, strings.NewReader(body))
 	if err != nil {
 		l.t.Fatal(err)
 	}

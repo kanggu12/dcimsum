@@ -25,7 +25,7 @@ func connect(t *testing.T, s *Server, api API, readOnly bool) *wire {
 	outR, outW := io.Pipe()
 	w := &wire{t: t, in: inW, out: bufio.NewReaderSize(outR, 1<<20), done: make(chan error, 1)}
 	go func() {
-		err := s.Serve(context.Background(), api, readOnly, inR, outW)
+		err := s.Serve(context.Background(), api, readOnly, nil, inR, outW)
 		outW.Close()
 		w.done <- err
 	}()
@@ -240,7 +240,7 @@ func TestNobodyListens(t *testing.T) {
 	inR, inW := io.Pipe()
 	defer inW.Close()
 	done := make(chan error, 1)
-	go func() { done <- New("test", discard()).Serve(context.Background(), broken{}, false, inR, deaf{}) }()
+	go func() { done <- New("test", discard()).Serve(context.Background(), broken{}, false, nil, inR, deaf{}) }()
 	io.WriteString(inW, request(1, "ping", obj{})+"\n")
 	// The reader stands in a read until there is a line or an end, as with a real pipe.
 	go io.WriteString(inW, request(2, "ping", obj{})+"\n")

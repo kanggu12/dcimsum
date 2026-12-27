@@ -1,18 +1,20 @@
 // What the rule in the form would do with the devices there are: which it matches, and which of
 // them would really get its credential, since a device's own choice and a stronger rule come
 // first. A pattern with a slip in it shows here, before it hands a password to the wrong hosts.
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, call, type S } from "../../api/client";
-import { useProblemText } from "../../components/Bits";
 import { FormSection } from "../../components/EditSheet";
 import { useSaveCredentials } from "../../components/OwnCredentials";
 import { useDebounced } from "../../components/Fields";
+import { Confirm, useToast } from "../../components/Layer";
 import { Sk } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 
 const named = 8;
 
-export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRuleInput"] }) {
+// saved is whether the rule is as it is kept: devices are not handed to one that is only typed.
+export function RulePreview({ id, rule, saved }: { id?: number; rule: S["CredentialRuleInput"]; saved: boolean }) {
   const { t } = useT();
   const value = rule.match === "all" ? "" : (rule.value ?? "").trim();
   // The credential is left out: changing only it changes nothing of the answer.
@@ -28,15 +30,19 @@ export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRule
     retry: false,
   });
   const p = ready && !q.isError ? q.data : undefined;
-  // Those that have a credential of their own are asked for by name when they are to follow the rules.
-  const problem = useProblemText();
+  // Those that have a credential of their own are asked for by name when they are to follow the rules, a thousand at a time:
+  // who follows them by then is not among the next.
   const save = useSaveCredentials();
-  const follow = useMutation({
-    mutationFn: async () => {
-      const all = await call(api.POST("/credential-rules/preview", { params: { query: { limit: 1000 } }, body: JSON.parse(ask) as S["RuleTry"] }));
-      await save(all.devices.filter((d) => d.via === "device"), { [rule.purpose]: 0 });
-    },
-  });
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const follow = async () => {
+    for (let n = 0; ; ) {
+      const some = (await call(api.POST("/credential-rules/preview", { params: { query: { limit: 1000, own: true } }, body: JSON.parse(ask) as S["RuleTry"] }))).devices;
+      if (some.length > 0) await save(some, { [rule.purpose]: 0 });
+      n += some.length;
+      if (some.length < 1000) return void toast(t("access.preview.followed", { n }));
+    }
+  };
   // The numbers of the rule as it was a moment ago stay, dimmed, until those of now are here.
   const old = typed !== ask || q.isPlaceholderData;
   const line = (label: string, n: number, strong = false) => (
@@ -60,12 +66,11 @@ export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRule
               {line(t("access.preview.matched"), p.matched)}
               {line(t("access.preview.used"), p.used, true)}
               {p.own > 0 && line(t("access.preview.own"), p.own)}
-              {id !== undefined && p.own > 0 && (
+              {id !== undefined && saved && p.own > 0 && (
                 <dd className="col-span-2 -mt-1">
-                  <button type="button" className="text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]" disabled={old || follow.isPending} onClick={() => follow.mutate()}>
+                  <button type="button" className="text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]" disabled={old} onClick={() => setAsking(true)}>
                     {t("access.preview.follow")}
                   </button>
-                  {follow.error && <span className="ml-3 text-bad">{problem(follow.error)}</span>}
                 </dd>
               )}
               {p.beaten.map((b) => line(t("access.preview.beaten", { name: b.rule.credential_name, priority: b.rule.priority ?? 0 }), b.devices))}
@@ -84,6 +89,9 @@ export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRule
           </div>
         )}
       </div>
+      {asking && p && (
+        <Confirm title={t("access.preview.follow.title", { n: p.own })} body={t("access.preview.follow.body", { purpose: t(`access.purpose.${rule.purpose}`) })} action={t("access.preview.follow.do")} danger={false} onConfirm={follow} onClose={() => setAsking(false)} />
+      )}
     </FormSection>
   );
 }

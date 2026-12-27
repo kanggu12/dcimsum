@@ -70,7 +70,7 @@ func TestRulePreviewSaysWhatTheRuleDoes(t *testing.T) {
 		{"a stored rule is not its own rival", RuleTry{ID: strong, Purpose: "ssh", Match: "name_glob", Value: "cpu*", Priority: 10}, "cpu1=this cpu2=this; 2 2 0 0;"},
 		{"a stored one as old as it is", RuleTry{ID: weak, Purpose: "ssh", Match: "all", Priority: 10}, "cpu1=this cpu2=this gpu1=this gpu2=this gpu10=device:chosen; 5 4 1 1;"},
 	} {
-		p, err := s.PreviewRule(ctx, s.Read(), tc.try, 50)
+		p, err := s.PreviewRule(ctx, s.Read(), tc.try, 50, false)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.what, err)
 		}
@@ -124,11 +124,14 @@ func TestRulePreviewSaysWhatTheRuleDoes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if p, err := s.PreviewRule(ctx, s.Read(), RuleTry{Purpose: "ssh", Match: "all"}, 2); err != nil || len(p.Devices) != 2 || p.Matched != 5 {
+	if p, err := s.PreviewRule(ctx, s.Read(), RuleTry{Purpose: "ssh", Match: "all"}, 2, false); err != nil || len(p.Devices) != 2 || p.Matched != 5 {
 		t.Errorf("limited: %+v, %v", p, err)
 	}
+	if p, err := s.PreviewRule(ctx, s.Read(), RuleTry{Purpose: "ssh", Match: "all"}, 2, true); err != nil || len(p.Devices) != 1 || p.Devices[0].Name != "gpu10" || p.Matched != 5 {
+		t.Errorf("those with their own: %+v, %v", p, err)
+	}
 	var fe *FieldError
-	if _, err := s.PreviewRule(ctx, s.Read(), RuleTry{Purpose: "ssh", Match: "name_glob", Value: "[a"}, 2); !errors.As(err, &fe) || fe.Field != "value" {
+	if _, err := s.PreviewRule(ctx, s.Read(), RuleTry{Purpose: "ssh", Match: "name_glob", Value: "[a"}, 2, false); !errors.As(err, &fe) || fe.Field != "value" {
 		t.Errorf("a pattern half typed: %v", err)
 	}
 }

@@ -173,7 +173,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   const state = useSave<Step, Form>({
     version: step?.version ?? 0,
     // What someone else changed of the step meanwhile stays, but for what was changed here.
-    form: { start, value: f, set: setF, from: (s: Step) => formOf(s, f.kind) },
+    form: { start, value: f, set: setF, from: (s: Step) => formOf(s, f.kind), of: [["kind", "device", "rack", "unit", "face", "del", "port", "other", "otherPort"]] },
     run: (version, f) => {
       const body: S["WorkStepInput"] = { kind: f.kind, text: f.text.trim(), face: f.face };
       if (f.kind === "move" || f.kind === "remove") body.device_id = f.device;

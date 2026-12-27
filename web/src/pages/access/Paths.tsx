@@ -180,7 +180,7 @@ function PathForm({ path, gateways, creds, onClose }: { path?: Path; gateways: S
     });
   const state = useSave({
     version: path?.version,
-    form: { start, value: f, set: setF, from: pathShape },
+    form: { start, value: f, set: setF, from: pathShape, of: [["gateway_id", "hops"]] },
     run: (version, f) => {
       const body = { ...f, name: f.name.trim(), hops: f.hops.map((h) => ({ ...h, host: h.host.trim() })) };
       return path ? call(api.PUT("/access-paths/{id}", { params: { path: { id: path.id } }, body, headers: ifMatch(version) })) : call(api.POST("/access-paths", { body }));

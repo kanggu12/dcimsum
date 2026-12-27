@@ -261,6 +261,23 @@ func (l *lab) names(role string) []string {
 	return out
 }
 
+// Over HTTP the address says which of the tools a client wants to see.
+func TestPartsOverHTTP(t *testing.T) {
+	l := newLab(t)
+	all := l.names(operator)
+	l.query = "?tools=devices,issues"
+	some := l.names(operator)
+	if len(some) == 0 || len(some) >= len(all)/2 || !slices.Contains(some, "api_call") || slices.Contains(some, "set_power") {
+		t.Errorf("%d of %d tools: %v", len(some), len(all), some)
+	}
+	// One that is not among them works as ever.
+	l.works(viewer, "list_racks", obj{}, `"A01"`)
+	l.query = "?tools=cats"
+	if a := l.post(viewer, request(1, "tools/list", obj{})); a.status != 400 || !strings.Contains(string(a.raw), "clusters") {
+		t.Errorf("a part there is not: %d %s", a.status, a.raw)
+	}
+}
+
 // Over HTTP a token that only reads is offered the tools that read, and can do nothing else.
 func TestViewerOverHTTP(t *testing.T) {
 	l := newLab(t)

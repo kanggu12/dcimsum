@@ -216,14 +216,21 @@ func saidBySystem(ctx context.Context, q querier) (map[int64]bool, error) {
 	return out, err
 }
 
+// mostHours is more than there are since 1970.
+const mostHours = 1 << 20
+
 // addUpPlaces adds up the hours from one to another of the devices of a scope: every rack among them,
 // and the rooms and everything as far as the scope holds all of their devices. peaks looks for the
 // highest power as well, in the readings themselves, as far as they are kept.
 func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, from, to int64, peaks bool, most int) (map[hourOf]*placeHour, error) {
-	n := int(to - from + 1)
-	if n <= 0 {
+	if from > to {
 		return nil, nil
 	}
+	// A place in memory for each hour is taken at once: more than a century of them is a mistake in the asking.
+	if to-from < 0 || to-from >= mostHours {
+		return nil, fmt.Errorf("the hours from %d to %d are too many to add up", from, to)
+	}
+	n := int(to - from + 1)
 	names, err := seriesNames(ctx, q, []string{"power.draw", "temp.inlet"})
 	if err != nil {
 		return nil, err
@@ -1019,7 +1026,12 @@ func (s *Store) TeamsUsage(ctx context.Context, q querier, from, to model.Millis
 		}
 		maps.DeleteFunc(teams, func(id int64, _ *model.TeamRef) bool { return !mine[id] })
 	}
-	// Whole hours, those that began in the time asked for.
+	// Whole hours, those that began in the time asked for. Of what has not begun there are none, and a sum of times near the end
+	// of all numbers would have come out before their start.
+	to = min(to, model.Now())
+	if from >= to {
+		to = from
+	}
 	lo, hi := (int64(from)+hourMS-1)/hourMS, (int64(to)-1)/hourMS
 	hours, err := s.hoursOfPlaces(ctx, q, "team", placeScope{}, lo, hi)
 	if err != nil {
