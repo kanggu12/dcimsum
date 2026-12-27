@@ -41,6 +41,8 @@ and one press picks every device that the filters leave.
 - **Nothing stands under a list that grows.** What each rack draws against its budget is a tab of **Power**, with the
   number of those over it. The certificates of BMCs have a place beside the host keys, the racks that do not take new
   devices beside those that do, and reserved addresses of no network a tab.
+- A credential of another kind than what it is chosen for is refused at once, also over the API and MCP. It came out at the
+  next collection.
 - An MCP tool that is called with the wrong arguments says which it takes, and the server says where to begin.
 - The audit log, the job history and the history of alerts are divided by days.
 - In drift, only the part of a collected value that is unlike the recorded one stands out.

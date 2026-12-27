@@ -601,7 +601,7 @@ func TestResolveCredentials(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	_, room, rack := fixture(t, s)
-	var dev, shared, own, gpu int64
+	var dev, shared, own, gpu, bmc, snmp int64
 	write(t, s, func(tx *sql.Tx) (err error) {
 		if shared, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "shared", Kind: "ssh_password", Sudo: "none"}); err != nil {
 			return err
@@ -610,6 +610,12 @@ func TestResolveCredentials(t *testing.T) {
 			return err
 		}
 		if gpu, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "gpu", Kind: "bmc", Sudo: "none"}); err != nil {
+			return err
+		}
+		if bmc, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "bmc", Kind: "bmc", Sudo: "none"}); err != nil {
+			return err
+		}
+		if snmp, err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "snmp", Kind: "snmp_v2c", Sudo: "none"}); err != nil {
 			return err
 		}
 		in := device("gpu01")
@@ -623,8 +629,8 @@ func TestResolveCredentials(t *testing.T) {
 		for _, r := range []model.CredentialRuleInput{
 			{CredentialID: shared, Purpose: "ssh", Match: "all", Priority: 0},
 			{CredentialID: gpu, Purpose: "bmc", Match: "tag", Value: "gpu", Priority: 5},
-			{CredentialID: shared, Purpose: "bmc", Match: "cidr", Value: "10.9.0.0/16", Priority: 1},
-			{CredentialID: shared, Purpose: "snmp", Match: "room", Value: itoa(int(room)), Priority: 0},
+			{CredentialID: bmc, Purpose: "bmc", Match: "cidr", Value: "10.9.0.0/16", Priority: 1},
+			{CredentialID: snmp, Purpose: "snmp", Match: "room", Value: itoa(int(room)), Priority: 0},
 		} {
 			if _, err := s.CreateCredentialRule(ctx, tx, &r); err != nil {
 				return err
@@ -643,9 +649,23 @@ func TestResolveCredentials(t *testing.T) {
 	if got["bmc"].CredentialID != gpu {
 		t.Errorf("bmc: %+v", got["bmc"])
 	}
-	if got["snmp"].CredentialID != shared {
+	if got["snmp"].CredentialID != snmp {
 		t.Errorf("snmp by room: %+v", got["snmp"])
 	}
+	// One of another kind is no credential for the purpose, by a rule or by the device's own choice.
+	var wrong *FieldError
+	for what, give := range map[string]func(tx *sql.Tx) error{
+		"a device": func(tx *sql.Tx) error { return s.SetDeviceCredential(ctx, tx, dev, "ssh", gpu) },
+		"a rule": func(tx *sql.Tx) error {
+			_, err := s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{CredentialID: shared, Purpose: "snmp_write", Match: "all"})
+			return err
+		},
+	} {
+		if err := s.Write(ctx, give); !errors.As(err, &wrong) || wrong.Field != "credential_id" || !strings.Contains(wrong.Detail, "not for") {
+			t.Errorf("%s with one of another kind: %v", what, err)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.SetDeviceCredential(ctx, tx, dev, "snmp_write", snmp) })
 	// The device's own choice wins over every rule.
 	write(t, s, func(tx *sql.Tx) error { return s.SetDeviceCredential(ctx, tx, dev, "ssh", own) })
 	got, _ = s.ResolveCredentials(ctx, s.Read(), dev)

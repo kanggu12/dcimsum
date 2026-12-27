@@ -28,6 +28,10 @@ func TestRulePreviewSaysWhatTheRuleDoes(t *testing.T) {
 			}
 			creds[name] = id
 		}
+		var err error
+		if creds["new for BMCs"], err = s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "new for BMCs", Kind: "bmc", Sudo: "none"}); err != nil {
+			return err
+		}
 		for i, name := range []string{"gpu1", "gpu2", "gpu10", "cpu1", "cpu2"} {
 			d := device(name)
 			if name != "gpu2" {
@@ -48,7 +52,6 @@ func TestRulePreviewSaysWhatTheRuleDoes(t *testing.T) {
 		if err := s.SetDeviceCredential(ctx, tx, ids["gpu10"], "ssh", creds["chosen"]); err != nil {
 			return err
 		}
-		var err error
 		if weak, err = s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{CredentialID: creds["wide"], Purpose: "ssh", Match: "all"}); err != nil {
 			return err
 		}
@@ -92,8 +95,12 @@ func TestRulePreviewSaysWhatTheRuleDoes(t *testing.T) {
 
 		// The same rule stored, in a write that is undone: the two must agree.
 		undo := errors.New("undone")
+		fresh := "new"
+		if tc.try.Purpose == "bmc" {
+			fresh = "new for BMCs"
+		}
 		err = s.Write(ctx, func(tx *sql.Tx) error {
-			in := &model.CredentialRuleInput{CredentialID: creds["new"], Purpose: tc.try.Purpose, Match: tc.try.Match, Value: tc.try.Value, Priority: tc.try.Priority}
+			in := &model.CredentialRuleInput{CredentialID: creds[fresh], Purpose: tc.try.Purpose, Match: tc.try.Match, Value: tc.try.Value, Priority: tc.try.Priority}
 			if tc.try.ID != 0 {
 				r, err := s.GetCredentialRule(ctx, tx, tc.try.ID)
 				if err != nil {
@@ -112,7 +119,7 @@ func TestRulePreviewSaysWhatTheRuleDoes(t *testing.T) {
 				}
 				want := d.CredentialName
 				if d.Via == "this" {
-					want = "new"
+					want = fresh
 				}
 				if got := m[tc.try.Purpose].Name; got != want {
 					t.Errorf("%s: %s would get %q, the preview says %q", tc.what, d.Name, got, want)

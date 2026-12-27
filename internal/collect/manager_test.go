@@ -214,6 +214,14 @@ func (e *env) give(dev int64, purpose string, cred int64) {
 	e.write(func(tx *sql.Tx) error { return e.s.SetDeviceCredential(e.ctx, tx, dev, purpose, cred) })
 }
 
+// misgive gives a device one of a kind that is not for the purpose. The store takes none by now, and an older one did: it is
+// written behind its back.
+func (e *env) misgive(dev int64, purpose string, cred int64) {
+	e.t.Helper()
+	e.sql("DELETE FROM device_credentials WHERE device_id = ? AND purpose = ?", dev, purpose)
+	e.sql("INSERT INTO device_credentials (device_id, purpose, credential_id) VALUES (?, ?, ?)", dev, purpose, cred)
+}
+
 // runs are a device's runs, newest first.
 func (e *env) runs(dev int64) []model.Run {
 	e.t.Helper()
@@ -334,7 +342,7 @@ func TestNotConfigured(t *testing.T) {
 	noIP := e.device("no-ip", nil)
 	noCred := e.device("no-cred", func(d *model.DeviceInput) { d.HostIP = ptr("192.0.2.1") })
 	wrongKind := e.device("wrong-kind", func(d *model.DeviceInput) { d.HostIP = ptr("192.0.2.2") })
-	e.give(wrongKind, "ssh", bmcCred)
+	e.misgive(wrongKind, "ssh", bmcCred)
 	noSecret := e.device("no-secret", func(d *model.DeviceInput) { d.HostIP = ptr("192.0.2.3") })
 	e.give(noSecret, "ssh", empty)
 	noUser := e.device("no-user", func(d *model.DeviceInput) { d.HostIP = ptr("192.0.2.4") })
@@ -718,7 +726,7 @@ func TestBMC(t *testing.T) {
 	}
 	// A BMC credential of the wrong kind is named.
 	ssh := e.cred("sshcred", "ssh_password", "ops", "none", vault.Secret{Secret: "pw"})
-	e.give(dev, "bmc", ssh)
+	e.misgive(dev, "bmc", ssh)
 	e.collect([]int64{dev}, "bmc")
 	if r := e.runs(dev)[0]; r.ErrorClass != NotConfigured || !strings.Contains(r.ErrorDetail, "not bmc") || r.Source != "redfish" {
 		t.Fatalf("run %+v", r)

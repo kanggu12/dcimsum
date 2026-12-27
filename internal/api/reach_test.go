@@ -328,7 +328,7 @@ func TestReachChangedByOperatorGetsNoSecret(t *testing.T) {
 			closed, _ := net.Listen("tcp", "127.0.0.1:0")
 			cport := closed.Addr().(*net.TCPAddr).Port
 			closed.Close()
-			cred := r.a.do("GET", "/credentials", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"]
+			cred := r.sshCred(t)
 			p := r.a.do("POST", "/access-paths", map[string]any{"name": "via-jump", "hops": []any{map[string]any{"host": "127.0.0.1", "port": cport, "credential_id": cred}}}).want(t, 201)
 			d := r.a.do("POST", "/devices", map[string]any{"name": "web2", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "access_path_id": p.body["id"], "bmc_protocol": "none"}).want(t, 201)
 			r.o.do("POST", "/devices/bulk", map[string]any{"items": []any{map[string]any{"id": d.body["id"], "version": d.body["version"]}},
@@ -408,11 +408,23 @@ func TestReachChangedByOperatorGetsNoSecret(t *testing.T) {
 	}
 }
 
+// sshCred is the id of the credential for SSH.
+func (r *reachEnv) sshCred(t *testing.T) any {
+	t.Helper()
+	for _, c := range r.a.do("GET", "/credentials", nil).want(t, 200).body["items"].([]any) {
+		if c := c.(map[string]any); c["name"] == "root-all" {
+			return c["id"]
+		}
+	}
+	t.Fatal("no credential root-all")
+	return nil
+}
+
 // Only an admin picks a device's own credential: whoever picks one for a device sends it to
 // the device's address.
 func TestOnlyAdminsPickADevicesCredential(t *testing.T) {
 	r := newReachEnv(t)
-	cred := r.a.do("GET", "/credentials", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"]
+	cred := r.sshCred(t)
 	d := r.a.do("POST", "/devices", map[string]any{"name": "web1", "kind": "server"}).want(t, 201)
 	path := fmt.Sprintf("/devices/%v/credentials/ssh", d.body["id"])
 	r.o.do("PUT", path, map[string]any{"credential_id": cred}).want(t, 403, "forbidden")

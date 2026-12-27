@@ -262,7 +262,11 @@ func TestSNMPNotReached(t *testing.T) {
 				c.change(d)
 			}
 		})
-		e.give(id, "snmp", c.cred)
+		if c.name == "wrong-kind" {
+			e.misgive(id, "snmp", c.cred)
+		} else {
+			e.give(id, "snmp", c.cred)
+		}
 		if c.name == "bad-port" {
 			// No form or file can save one, so it is written behind the store's back.
 			e.sql("UPDATE devices SET snmp_address = '192.0.2.10:99999' WHERE id = ?", id)

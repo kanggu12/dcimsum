@@ -33,7 +33,7 @@ func TestRulesKeepTheirRoleAndRoom(t *testing.T) {
 		if byRole, err = s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{CredentialID: cred, Purpose: "ssh", Match: "role", Value: strconv.FormatInt(role, 10)}); err != nil {
 			return err
 		}
-		byRoom, err = s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{CredentialID: cred, Purpose: "bmc", Match: "room", Value: "0" + strconv.FormatInt(empty, 10)})
+		byRoom, err = s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{CredentialID: cred, Purpose: "ssh", Match: "room", Value: "0" + strconv.FormatInt(empty, 10)})
 		return err
 	})
 	var inUse *InUseError
@@ -44,7 +44,7 @@ func TestRulesKeepTheirRoleAndRoom(t *testing.T) {
 	}
 	rm, _ := s.GetRoom(ctx, s.Read(), empty)
 	err = s.Write(ctx, func(tx *sql.Tx) error { return s.DeleteRoom(ctx, tx, empty, rm.Version) })
-	if !errors.As(err, &inUse) || len(inUse.Blockers) != 1 || inUse.Blockers[0].ID != byRoom || inUse.Blockers[0].Name != "bmc room Hall B" {
+	if !errors.As(err, &inUse) || len(inUse.Blockers) != 1 || inUse.Blockers[0].ID != byRoom || inUse.Blockers[0].Name != "ssh room Hall B" {
 		t.Fatalf("delete the room: %v", err)
 	}
 	// A rule for a role or a room that is not there.

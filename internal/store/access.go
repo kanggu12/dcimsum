@@ -264,12 +264,30 @@ func checkRule(ctx context.Context, q querier, in *model.CredentialRuleInput) er
 	return nil
 }
 
+// mustServe refuses a credential that there is not, and one of a kind that is not for the purpose, which would only have come out
+// at the next collection.
+func mustServe(ctx context.Context, q querier, id int64, field, purpose string) error {
+	var name, kind string
+	switch err := q.QueryRowContext(ctx, "SELECT name, kind FROM credentials WHERE id = ?", id).Scan(&name, &kind); {
+	case errors.Is(err, sql.ErrNoRows):
+		return &FieldError{Code: "not_found", Field: field, Detail: fmt.Sprintf("there is no credential with id %d", id)}
+	case err != nil:
+		return err
+	}
+	// ssh_password and ssh_key are for ssh; snmp_v2c and snmp_v3 for snmp and for snmp_write.
+	of, _, _ := strings.Cut(kind, "_")
+	if to, _, _ := strings.Cut(purpose, "_"); of != to {
+		return &FieldError{Code: "invalid", Field: field, Detail: fmt.Sprintf("%s is a credential for %s, and not for %s", name, of, purpose)}
+	}
+	return nil
+}
+
 // CreateCredentialRule adds a rule.
 func (s *Store) CreateCredentialRule(ctx context.Context, tx *sql.Tx, in *model.CredentialRuleInput) (int64, error) {
 	if err := checkRule(ctx, tx, in); err != nil {
 		return 0, err
 	}
-	if err := mustExist(ctx, tx, "credentials", &in.CredentialID, "credential_id"); err != nil {
+	if err := mustServe(ctx, tx, in.CredentialID, "credential_id", in.Purpose); err != nil {
 		return 0, err
 	}
 	return insertRow(ctx, tx, "credential_rules", in)
@@ -280,7 +298,7 @@ func (s *Store) UpdateCredentialRule(ctx context.Context, tx *sql.Tx, id, versio
 	if err := checkRule(ctx, tx, in); err != nil {
 		return err
 	}
-	if err := mustExist(ctx, tx, "credentials", &in.CredentialID, "credential_id"); err != nil {
+	if err := mustServe(ctx, tx, in.CredentialID, "credential_id", in.Purpose); err != nil {
 		return err
 	}
 	return updateRow(ctx, tx, "credential_rules", id, version, in, func() (any, error) { return s.GetCredentialRule(ctx, seen{tx}, id) })
@@ -298,7 +316,7 @@ func (s *Store) SetDeviceCredential(ctx context.Context, tx *sql.Tx, deviceID in
 		_, err := tx.ExecContext(ctx, "DELETE FROM device_credentials WHERE device_id = ? AND purpose = ?", deviceID, purpose)
 		return err
 	}
-	if err := mustExist(ctx, tx, "credentials", &credentialID, "credential_id"); err != nil {
+	if err := mustServe(ctx, tx, credentialID, "credential_id", purpose); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO device_credentials (device_id, purpose, credential_id) VALUES (?, ?, ?)
@@ -544,7 +562,7 @@ func writeHops(ctx context.Context, tx *sql.Tx, id int64, hops []model.Hop) erro
 		return err
 	}
 	for i, h := range hops {
-		if err := mustExist(ctx, tx, "credentials", &h.CredentialID, fmt.Sprintf("hops[%d].credential_id", i)); err != nil {
+		if err := mustServe(ctx, tx, h.CredentialID, fmt.Sprintf("hops[%d].credential_id", i), "ssh"); err != nil {
 			return err
 		}
 		port := h.Port
