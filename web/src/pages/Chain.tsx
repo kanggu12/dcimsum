@@ -162,8 +162,8 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
       {q.error && !data ? (
         <ErrorNote error={q.error} retry={() => q.refetch()} />
       ) : nothing ? (
-        <>
-          <div className="panel mb-4">
+        <div className="flex flex-col gap-4">
+          <div className="panel">
             <Empty
               of="power"
               title={
@@ -178,7 +178,7 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
           {/* What the racks draw against their budgets needs no chain: who has only that on record, or sees no more of it, has
               it here as in the overview, which leads to it. */}
           <Racks data={data} many={new Set(data?.racks.map((r) => r.room_id)).size > 1} />
-        </>
+        </div>
       ) : (
         <>
           <Tabs
@@ -309,7 +309,7 @@ function Tree({
       </>
     );
   return (
-    <section className="panel mb-4 overflow-clip">
+    <section className="panel overflow-clip">
       <ListBox>
         <Reach value={reachOf((data?.nodes ?? []).map((n) => ({ load: loadOf(n), rated: n.rated_w, worst: n.worst_w })))}>
           {/* Its columns stand closer in a small tablet, where the last button was past the edge of the pane beside a scroll bar. */}
