@@ -163,7 +163,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await go("/alerts/log");
   await take("alerts-log");
   await go(`/alerts/log?channel=${named["Hardware tickets"]}`);
-  await page.locator("main tbody tr").first().click();
+  await page.locator("main tbody tr:not(.row-group)").first().click();
   await sheet.locator("li").first().waitFor();
   await take("alerts-message-ticket");
   await go("/alerts/log");

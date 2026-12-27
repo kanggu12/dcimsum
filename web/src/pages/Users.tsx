@@ -77,7 +77,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                 {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden lg:table-cell", "hidden sm:table-cell", "hidden md:table-cell"]} />}
                 {items.map((u) => (
                   <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
-                    <td>
+                    <td className="!h-[42px]">
                       <Name
                         sign={<Plate name={u.display_name || u.username} role={u.role ?? "viewer"} off={u.disabled} />}
                         title={[u.display_name, u.username].filter(Boolean).join("\n")}

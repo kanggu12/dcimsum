@@ -23,7 +23,7 @@ import { kwTenths } from "../lib/facts";
 import { Failure } from "./chain/Failure";
 import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
 import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
-import { below, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row } from "./chain/tree";
+import { below, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row, wiresOf, type Wires } from "./chain/tree";
 import { everywhere, mayNear, narrow, noneFor } from "../lib/where";
 
 // What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
@@ -269,8 +269,9 @@ function Tree({
   const lines = (rows: Row[]) => {
     const drawn = rows.slice(0, Math.max(0, left));
     left -= rows.length;
-    return drawn.map((r) => (
-      <Line key={r.key} row={r} folds={tree.folds} onFold={() => onFold(r.key, !!r.hidden)} operator={operator} may={mayPart(r.node)} gone={gone.has(r.key)} chosen={r.key === failKey} pointed={at === r.key} roomName={roomName} onFail={onFail} onOpen={onOpen} />
+    const wires = wiresOf(rows);
+    return drawn.map((r, i) => (
+      <Line key={r.key} row={r} wires={wires[i]!} folds={tree.folds} onFold={() => onFold(r.key, !!r.hidden)} operator={operator} may={mayPart(r.node)} gone={gone.has(r.key)} chosen={r.key === failKey} pointed={at === r.key} roomName={roomName} onFail={onFail} onOpen={onOpen} />
     ));
   };
   const group = (title: string, rows: Row[]) =>
@@ -355,9 +356,26 @@ function Folded({ of: h }: { of: Hidden }) {
   );
 }
 
+// Wired is what a part hangs from, as a one-line diagram has it: the wire of each part over it that goes on past the row, and
+// its own, which turns off to it. Without power where a failure takes the part with it. A phone has no room for them.
+function Wired({ wires, depth, past, dark }: { wires: NonNullable<Wires>; depth: number; past: number; dark: boolean }) {
+  // Under the first letter of the level's word of the part above.
+  const at = (level: number): CSSProperties => ({ left: `calc(var(--edge, 10px) + ${level * 20 + past + 1}px)` });
+  return (
+    <span data-drawing aria-hidden="true" className="max-sm:hidden">
+      {wires.through.map((l) => (
+        <span key={l} className="wire" style={at(l)} />
+      ))}
+      <span className={`wire wire-to ${dark ? "wire-dark" : ""}`} style={at(depth)} />
+      {wires.on && <span className="wire" style={at(depth)} />}
+    </span>
+  );
+}
+
 // Line is one part of the tree, set in by how deep it stands.
 function Line({
   row: { node: n, depth, key, foldable, hidden },
+  wires,
   folds,
   onFold,
   operator,
@@ -370,6 +388,7 @@ function Line({
   onOpen,
 }: {
   row: Row;
+  wires: Wires;
   // folds is a tree some of whose parts fold: every row keeps the place of the sign for it.
   folds: boolean;
   onFold: () => void;
@@ -417,7 +436,8 @@ function Line({
   return (
     <tr ref={self} onClick={press} className={`${foldable ? "cursor-pointer" : ""} ${chosen || pointed ? "bg-[var(--hover)]" : ""} ${gone && !chosen ? "text-ink-2" : ""}`} aria-current={chosen || pointed || undefined}>
       {/* A source with a UPS has its state on a second line, which needs room above and below. */}
-      <td className={n.ups || hidden ? "py-1.5 max-md:py-2" : "max-md:py-2"}>
+      <td className={`relative ${n.ups || hidden ? "py-1.5 max-md:py-2" : "max-md:py-2"}`}>
+        {wires && <Wired wires={wires} depth={depth} past={folds ? 24 : 0} dark={gone && !chosen} />}
         {/* 20 px a level: as far as a level's word is wide in the narrowest language; 9 on a phone,
             where the deepest level left the table wider than the window. */}
         <span className={`flex min-w-0 items-baseline gap-2 pl-[var(--in)] max-sm:pl-[var(--in-sm)] ${folds ? "max-sm:gap-1" : ""}`} style={indent(0)}>

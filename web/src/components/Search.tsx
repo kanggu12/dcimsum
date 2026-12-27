@@ -5,7 +5,7 @@
 // first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
 // Ctrl+Enter to their own page.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowLeftRight, Bell, Bookmark, Boxes, Cable, CalendarClock, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, type LucideIcon, Map as MapIcon, MapPinned, Network, Package, Plus, Ruler, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TextCursorInput, TriangleAlert, Users, UsersRound, X, Zap } from "lucide-react";
+import { Bookmark, Cable, CalendarClock, ClipboardList, Columns3, type LucideIcon, Map as MapIcon, Package, Plus, Search, Server, UsersRound, X, Zap } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -21,6 +21,7 @@ import { Railed } from "./Railed";
 import { composing, usePointed } from "./listKeys";
 import { viewPath } from "../lib/views";
 import { useViews } from "./Views";
+import { icons } from "./pageIcons";
 
 type Hit = S["Hit"];
 type Found = { rack: S["Rack"]; device?: undefined } | { device: S["Device"]; rack?: undefined };
@@ -36,39 +37,6 @@ const planOf = (f: Found) => (f.rack ? planPath(f.rack.room_id, f.rack.id) : f.d
 const pathOf = (f: Found) => (f.rack ? `/racks/${f.rack.id}` : `/devices/${f.device.id}`);
 const seenPath = (s: Seen) => `/${{ room: "plan", rack: "racks", device: "devices" }[s.kind]}/${s.id}`;
 const seenIcon = { device: Server, rack: Columns3, room: MapIcon } as const;
-
-// The sign of each page, by its address. Every page of the menu has one: a page without one
-// left the palette with nothing to draw, and it took the whole screen down.
-export const icons: Record<string, LucideIcon> = {
-  "/": LayoutDashboard,
-  "/plan": MapIcon,
-  "/racks": Columns3,
-  "/racks/find": MapPinned,
-  "/racks/reserved": CalendarClock,
-  "/power": Zap,
-  "/photos": Images,
-  "/devices": Server,
-  "/monitor": Activity,
-  "/issues": TriangleAlert,
-  "/cables": Cable,
-  "/ip": Network,
-  "/drift": GitCompare,
-  "/jobs": ListChecks,
-  "/consoles": SquareTerminal,
-  "/work": ClipboardList,
-  "/clusters": Boxes,
-  "/teams": UsersRound,
-  "/models": Ruler,
-  "/spares": Package,
-  "/labels": Tag,
-  "/access": KeyRound,
-  "/audit": ScrollText,
-  "/import": ArrowLeftRight,
-  "/alerts": Bell,
-  "/fields": TextCursorInput,
-  "/users": Users,
-  "/settings": Settings,
-};
 
 // What can be added from anywhere: each list opens its own form when asked so (lib/adding.ts).
 const adds = [

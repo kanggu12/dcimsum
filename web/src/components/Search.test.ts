@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { S } from "../api/client";
 import { main, more } from "./Header";
-import { foundOf, hitPath, hitsOf, icons, whyOf } from "./Search";
+import { icons } from "./pageIcons";
+import { foundOf, hitPath, hitsOf, whyOf } from "./Search";
 
 test("every page of the menus has a sign in the search", () => {
   // A page without one breaks the search as it opens, which no build notices.

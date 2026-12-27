@@ -30,6 +30,7 @@ import { inOrder } from "../../lib/text";
 import { mounts, volumesUnder, type Volume } from "../../lib/volumes";
 import { looks, type Extra } from "./looks";
 import { Pairs, Section } from "./parts";
+import { Sign } from "../../components/Signs";
 
 type Facts = S["DeviceFacts"];
 
@@ -141,7 +142,14 @@ export function FactSections({
     const own = splitTables ? [] : tables;
     if (singles.length > 0 || own.length > 0)
       sections.push(
-      <Section key={g} id={`group-${g}`} title={groupLabel(t, g)}>
+      <Section key={g} id={`group-${g}`} title={splitTables ? (
+          groupLabel(t, g)
+        ) : (
+          <span className="flex items-center gap-2.5">
+            <Sign of="facts" kind={g} size={16} />
+            {groupLabel(t, g)}
+          </span>
+        )}>
         {singles.length > 0 && (
           <Pairs
             wide

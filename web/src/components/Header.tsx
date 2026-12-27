@@ -4,7 +4,7 @@
 // and toasts show in it (Layer.tsx), in the room it leaves free. That the live updates come is
 // not said, as it is how things are; that they do not is.
 import { useIsFetching, useQuery } from "@tanstack/react-query";
-import { ChevronDown, Ellipsis, LogOut, Menu, Play, Search, UserRound, WifiOff } from "lucide-react";
+import { ChevronDown, Ellipsis, Keyboard, KeyRound, LogOut, Menu, Play, RectangleEllipsis, Search, UserRound, WifiOff, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { NavLink, useLocation, useNavigate, useNavigation } from "react-router";
@@ -25,6 +25,8 @@ import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 import { About, GitHubMark, Out } from "./Project";
 import { usePast } from "../lib/title";
+import { icons } from "./pageIcons";
+import { Plate } from "./People";
 
 // needs is a right of its own beside the role, which the settings give.
 // all is a page of what is no place's: the role is asked everywhere, and not in some places alone.
@@ -212,7 +214,7 @@ function MenuCard({ label, leaving, className, style, children }: { label: strin
 }
 
 // A row of a menu: lit under the pointer; the current page's is the block of ink the bar has.
-function MenuRow({ children, onClick, to, current }: { children: ReactNode; onClick?: () => void; to?: string; current?: boolean }) {
+function MenuRow({ icon: Icon, children, onClick, to, current }: { icon: LucideIcon; children: ReactNode; onClick?: () => void; to?: string; current?: boolean }) {
   const nav = useNavigate();
   return (
     <button
@@ -225,6 +227,7 @@ function MenuRow({ children, onClick, to, current }: { children: ReactNode; onCl
         if (to) nav(to);
       }}
     >
+      <Icon size={16} aria-hidden="true" className={`flex-none ${current ? "" : "text-ink-3"}`} />
       <span className="flex-1">{children}</span>
     </button>
   );
@@ -491,7 +494,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   const fetching = useIsFetching({ predicate: (q) => q.isActive() }) > 0;
   const pages = (list: Item[], close: () => void) =>
     list.map((i) => (
-      <MenuRow key={i.to} to={i.to} onClick={close} current={isCurrent(i)}>
+      <MenuRow key={i.to} icon={icons[i.to]!} to={i.to} onClick={close} current={isCurrent(i)}>
         {t(i.key)}
       </MenuRow>
     ));
@@ -657,6 +660,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
             {(close) => (
               <div className="flex flex-col">
                 <div className="flex items-center gap-3 px-3 pt-2 pb-1">
+                  <Plate large name={me.user.display_name || me.user.username} role={me.role ?? "viewer"} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{me.user.display_name || me.user.username}</div>
                     <div className="mono truncate text-ink-3">{me.user.username}</div>
@@ -683,10 +687,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 <MenuLine />
                 {me.via === "session" && (
                   <>
-                    <MenuRow to="/account" onClick={close}>
+                    <MenuRow icon={KeyRound} to="/account" onClick={close}>
                       {t("menu.password")}
                     </MenuRow>
-                    <MenuRow to="/account/tokens" onClick={close}>
+                    <MenuRow icon={RectangleEllipsis} to="/account/tokens" onClick={close}>
                       {t("menu.tokens")}
                     </MenuRow>
                     <MenuLine />
@@ -695,6 +699,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 {/* Not on a screen that is touched: there is no keyboard to use them with. */}
                 <div className="flex flex-col pointer-coarse:hidden">
                   <MenuRow
+                    icon={Keyboard}
                     onClick={() => {
                       close();
                       onKeys();
@@ -708,14 +713,13 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 {/* The menu closes first, so that a question about work not saved is not under
                     it, and staying goes back to that work. */}
                 <MenuRow
+                  icon={LogOut}
                   onClick={() => {
                     close();
                     void signOut();
                   }}
                 >
-                  <span className="flex items-center gap-2">
-                    <LogOut size={14} /> {t("menu.signout")}
-                  </span>
+                  {t("menu.signout")}
                 </MenuRow>
                 {/* The version stands here and not beside the name: there it took the room of the
                     menu's words on a 1280 px screen, and of the name on a phone. */}

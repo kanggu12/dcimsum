@@ -16,6 +16,7 @@ import { useT } from "../i18n";
 import { mergePicks, type Pick } from "../lib/choices";
 import { fieldKinds, isKey, keyOf, type CustomField, type FieldKind, type Target } from "../lib/custom";
 import { mergeMine } from "../lib/merge";
+import { Sign } from "../components/Signs";
 
 const targets = ["device", "rack"] as const;
 type T = (k: string, v?: Record<string, string | number>) => string;
@@ -94,9 +95,14 @@ export default function Fields() {
                       </td>
                       <td className="mono hidden lg:table-cell">{f.key}</td>
                       <td className="py-1.5">
-                        {t(`custom.kind.${f.kind}`)}
-                        {f.unit && <span className="text-ink-3"> {f.unit}</span>}
-                        {f.kind === "choice" && <span className="hidden max-w-[200px] truncate text-xs text-ink-3 md:block xl:max-w-[320px]">{(f.choices ?? []).slice(0, 4).join(", ")}{(f.choices?.length ?? 0) > 4 ? ` ${t("fields.choices.more", { n: f.choices!.length - 4 })}` : ""}</span>}
+                        <span className="inline-flex items-center gap-2.5">
+                          <Sign of="field" kind={f.kind} />
+                          <span>
+                            {t(`custom.kind.${f.kind}`)}
+                            {f.unit && <span className="text-ink-3"> {f.unit}</span>}
+                          </span>
+                        </span>
+                        {f.kind === "choice" && <span className="hidden max-w-[224px] truncate pl-6 text-xs text-ink-3 md:block xl:max-w-[344px]">{(f.choices ?? []).slice(0, 4).join(", ")}{(f.choices?.length ?? 0) > 4 ? ` ${t("fields.choices.more", { n: f.choices!.length - 4 })}` : ""}</span>}
                       </td>
                       <td className="hidden text-ink-2 md:table-cell">{f.targets.map((x) => t(`custom.of.${x}`)).join(", ")}</td>
                       {/* Each number is the way to the list of those. */}
@@ -283,7 +289,7 @@ function FieldSheet({ field, onClose }: { field?: CustomField; onClose: () => vo
           </Field>
         )}
         <Field label={t("fields.kind")} hint={used ? t("fields.kind.fixed", { what: used }) : undefined} error={fe("kind")} className={f.kind === "number" ? "" : "col-span-2 sm:col-span-1"}>
-          {(id) => <Combo<FieldKind> id={id} value={f.kind} disabled={!!used} onChange={(kind) => set({ kind, picks: kind === "choice" && !f.picks.length ? [pick(), pick()] : f.picks })} options={fieldKinds.map((k) => ({ value: k, label: t(`custom.kind.${k}`) }))} />}
+          {(id) => <Combo<FieldKind> id={id} value={f.kind} disabled={!!used} onChange={(kind) => set({ kind, picks: kind === "choice" && !f.picks.length ? [pick(), pick()] : f.picks })} options={fieldKinds.map((k) => ({ value: k, label: t(`custom.kind.${k}`), icon: <Sign of="field" kind={k} /> }))} />}
         </Field>
         {f.kind === "number" && (
           <Field label={t("fields.unit")} optional error={fe("unit")}>

@@ -166,7 +166,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               )}
               <ul className="flex flex-col">
                 {x.members.map((m) => (
-                  <li key={m.user_id} className="flex min-h-9 items-center gap-3 border-b border-line-soft last:border-b-0">
+                  <li key={m.user_id} className="flex min-h-[42px] items-center gap-3 border-b border-line-soft last:border-b-0">
                     <Plate name={m.display_name || m.username} role={m.role} />
                     <span className="min-w-0 flex-1 truncate">
                       {m.display_name || m.username}

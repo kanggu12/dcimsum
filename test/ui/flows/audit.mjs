@@ -9,7 +9,7 @@ export default async function (t) {
 
   await t.step("audit: a word and an action", async () => {
     const { page } = await t.open("admin", "/audit");
-    const rows = page.locator("main table tbody tr");
+    const rows = page.locator("main table tbody tr:not(.row-group)");
     const names = async () => (await rows.allInnerTexts()).map((x) => x.match(/cn\d+|st\d+/)?.[0] ?? "?").join(" ");
     await page.getByLabel("Search by name, user or address").fill("cn");
     await waitFor(async () => (await names()) === "cn99 cn99 cn02 cn01");

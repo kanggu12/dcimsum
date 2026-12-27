@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WHOLE, below, treeRows, type Level, type Node } from "./tree";
+import { WHOLE, below, treeRows, wiresOf, type Level, type Node } from "./tree";
 
 const node = (level: Level, id: number, parent: number | null, more: Partial<Node> = {}): Node => ({ level, id, name: `${level}-${id}`, parent_id: parent, load_w: 0, rated_w: 1000, known: true, measured: false, devices: 0, read: 0, ...more }) as Node;
 
@@ -55,5 +55,19 @@ describe("the tree of the power chain", () => {
   });
   it("finds what goes with a part", () => {
     expect([...below(chain(2, 1), "panel", 1)]).toEqual(["panel:1", "circuit:1000", "pdu:1000"]);
+  });
+});
+
+describe("the lines of the tree", () => {
+  const drawn = (...depths: number[]) => wiresOf(depths.map((depth) => ({ depth }))).map((w) => (w ? `${w.through.join("")}${w.on ? "+" : "."}` : ""));
+  it("go on to the next part under the same one, and end at the last", () => {
+    // A source with two panels, the first with two circuits and a PDU on each.
+    expect(drawn(0, 1, 2, 3, 2, 3, 1, 2, 3)).toEqual(["", "+", "1+", "12.", "1.", "1.", ".", ".", "."]);
+  });
+  it("stop where the next source begins", () => {
+    expect(drawn(0, 1, 0, 1, 1)).toEqual(["", ".", "", "+", "."]);
+  });
+  it("hang from nothing where nothing stands over them", () => {
+    expect(drawn(1, 2, 2, 1, 2)).toEqual(["", "+", ".", "", "."]);
   });
 });

@@ -2744,6 +2744,26 @@
   .table :is(th, td).num + :is(th, td):not(.num, .text-center) {
     padding-left: 24px;
   }
+  /* The wires of the power chain, from a part to those under it (pages/Chain.tsx). */
+  .wire {
+    position: absolute;
+    top: 0;
+    bottom: -1px;
+    width: 1px;
+    background: color-mix(in oklab, var(--wire-power) 55%, transparent);
+  }
+  .wire-to {
+    width: 10px;
+    height: 18px;
+    bottom: auto;
+    background: none;
+    border-left: 1px solid color-mix(in oklab, var(--wire-power) 55%, transparent);
+    border-bottom: 1px solid color-mix(in oklab, var(--wire-power) 55%, transparent);
+  }
+  .wire-dark {
+    border-color: var(--line-2);
+    border-bottom-style: dashed;
+  }
   /* The steps of a work order: stops on one line, that is broken off over the first and under the last. */
   .table td.rail {
     position: relative;

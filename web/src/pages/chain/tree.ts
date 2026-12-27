@@ -103,6 +103,25 @@ export function treeRows(nodes: Node[], { folds = new Map(), reach = [], only = 
   return tree;
 }
 
+// Wires are the lines of the tree beside a row: through are the levels whose line goes on past it, and on whether the line that
+// it hangs from goes on to another part under the same one. One that nothing stands over hangs from nothing.
+export type Wires = { through: number[]; on: boolean } | null;
+
+export function wiresOf(rows: readonly Pick<Row, "depth">[]): Wires[] {
+  const out: Wires[] = [];
+  // From the last row up: whether another part of each level follows before one that stands higher.
+  const follows: boolean[] = [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const { depth } = rows[i]!;
+    out[i] = depth === 0 ? null : { through: follows.flatMap((f, l) => (f && l > 0 && l < depth ? [l] : [])), on: !!follows[depth] };
+    follows.length = depth;
+    follows[depth] = true;
+  }
+  // What stands over nothing: the first rows of a list that begins under the top.
+  const top = rows[0]?.depth ?? 0;
+  return top === 0 ? out : out.map((w, i) => (rows[i]!.depth === top ? null : w && { ...w, through: w.through.filter((l) => l > top) }));
+}
+
 // below is every part under one, itself included: what goes when it fails.
 export function below(nodes: Node[], level: Level, id: number): Set<string> {
   const out = new Set([keyOf(level, id)]);
