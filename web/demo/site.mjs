@@ -75,6 +75,8 @@ renameSync(work, join(out, folder));
 // A page has a file of its own where Pages looks for it, so that a link to it is answered with a 200. Any other
 // address of the app gets 404.html, which is the same app.
 for (const [path, first] of visited) {
+  // A view of a page is of the file of that.
+  if (path.includes("?")) continue;
   const file = join(out, path === "/" ? "index.html" : `${path.slice(1)}.html`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, html(folder, first.map((p) => files.get(p)).filter(Boolean)));

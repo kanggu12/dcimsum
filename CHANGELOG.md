@@ -14,6 +14,7 @@ show.
 
 - In a low window, such as 1366 by 650, what needs a look is one line under the racks and the issues, so that all of the
   dashboard is seen at once. The last day of power and air is then under **Breakdown**.
+- On a display the 3D view of a room names its racks, in red or yellow where something is wrong with them.
 - In the list of devices a collection that failed says why, without the word "Failed" before it, for which the reason
   was cut.
 
@@ -22,6 +23,9 @@ show.
 - A display that stays with one view stayed with everything at a glance when that view was away for a while just as an
   issue came, as when the network of the machines fails.
 - An issue that was critical, then a warning, and became critical again was not told of a second time on a display.
+- A display said for some seconds that a room had no open issues, until they had come.
+- On a display that stands upright the names of the installation and of the view were cut in English.
+- The dashboard was a few pixels higher than the window, which put a scroll bar beside it.
 - A part of a page that somebody was using went away when it grew, such as the serial output once its first lines came.
 - A page of a list begins where the one before ended. Where the rows are not all as high as each other, as under Drift,
   a device could be on two pages.

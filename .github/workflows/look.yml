@@ -1,0 +1,43 @@
+name: Look
+
+# Every page photographed and measured (scripts/shots.sh): what is cut, covered, or stands beside its line. It takes most of an
+# hour, so it is no part of CI: it runs each week, and by hand before a release with `gh workflow run look.yml`.
+on:
+  schedule:
+    - cron: "20 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: the pages at ${{ matrix.width }} px, ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [360, 1280]
+        part: [a to m, n to z]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: scripts/web.sh build
+        run: sh scripts/web.sh build
+      - name: scripts/shots.sh
+        # The areas are the files of test/ui/pages, by the letter that they begin with.
+        run: |
+          AREAS=${{ matrix.part == 'a to m' && 'a,b,c,d,e,f,g,h,i,j,k,l,m' || 'n,o,p,q,r,s,t,u,v,w,x,y,z' }} \
+          WIDTHS=${{ matrix.width }} THEMES=dark LOCALES=en sh scripts/shots.sh "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: look-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7

@@ -112,6 +112,7 @@ scripts/clustertest.sh                      # the cluster readers against a real
 scripts/web.sh check                        # type-check, lint and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
+scripts/shots.sh out                        # every page photographed and measured; WIDTHS=360,1280 takes only those widths
 scripts/chart.sh                            # the Helm chart, with several versions of Helm
 test/gateway.sh dcimsum:ci                  # a gateway from that image, with the commands of its guide
 test/helm.sh dcimsum:ci                     # the chart on a kind cluster of yours that has this image loaded
