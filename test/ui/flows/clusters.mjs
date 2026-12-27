@@ -131,7 +131,7 @@ export default async function (t) {
     const drawn = await (await fetch(`${t.base}/api/v1/rooms/${cn001.room_id}/plan.svg?paint=cluster`, { headers: { Cookie: api.cookie } })).text();
     await t.check("plan: the drawing to take along has it too", drawn.startsWith("<svg") && drawn.includes("No cluster nodes"), drawn.slice(0, 60));
     await page.goto(t.base + "/");
-    await t.check("overview: the nodes are counted there", await said(page, "Cluster nodes"));
+    await t.check("overview: the nodes are counted there", await said(page, /Unmatched nodes|Cluster node/));
   });
 
   await t.step("a node with no device", async () => {

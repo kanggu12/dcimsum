@@ -4,7 +4,8 @@ import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import type { RoomNames } from "../../lib/rooms";
 import { Figures, pct, Racks, useMeasured, waitsFor } from "../monitor/Systems";
-import { Big, useSize } from "./Big";
+import { useSize } from "../../lib/size";
+import { Big } from "./Big";
 
 const nothing = () => {};
 const ROW = 64;

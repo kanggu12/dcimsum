@@ -4,7 +4,7 @@ import { Ago } from "../../components/Ago";
 import { FaultLine, HealthDot } from "../../components/Health";
 import { useT } from "../../i18n";
 import { ofIssue } from "../../lib/health";
-import { useSize } from "./Big";
+import { useSize } from "../../lib/size";
 
 // A row is no lower than this, and all of them share out what is left.
 const ROW = 88;

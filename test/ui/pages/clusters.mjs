@@ -53,7 +53,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   const go = async (path, ready = "main tbody tr[tabindex]") => {
     await page.goto(base + path);
     await page.locator("main h1").first().waitFor();
-    await page.locator(ready).first().waitFor();
+    await page.locator(ready).locator("visible=true").first().waitFor();
   };
   const take = (name, full) => shot(name, full, page);
   const sheet = page.getByRole("dialog");
@@ -94,7 +94,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
     await page.waitForTimeout(800);
     await take("clusters-plan");
   }
-  await go("/", 'main a[href="/devices?status=active"]');
+  await go("/?view=detail", 'main a[href="/devices?status=active"]');
   await page.mouse.move(0, 0);
   await take("clusters-overview", true);
   // With none yet.

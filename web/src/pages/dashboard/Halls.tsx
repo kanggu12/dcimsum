@@ -2,11 +2,12 @@
 import { useMemo, useState } from "react";
 import type { S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { useWidth } from "../../components/Chart";
 import { Combo, Segmented } from "../../components/Fields";
 import { useWall, Wall, WallKey } from "../../components/Wall";
 import { useT } from "../../i18n";
 import { keep, recall } from "../../lib/keep";
-import { measures, type Measure } from "../../lib/wall";
+import { highOf, measures, roomsOf, sizeOf, type Measure } from "../../lib/wall";
 import { rackTrouble } from "../plan/paint";
 
 type Rack = S["Rack"];
@@ -26,7 +27,16 @@ export function Halls({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack[
     keep("wall", m);
   };
   const withRacks = rooms.filter((r) => racks.some((k) => k.room_id === r.id));
-  const one = racks.length > WALL && withRacks.length > 1;
+  // So it does where all of them are higher than the window leaves room for.
+  const [box, width] = useWidth<HTMLDivElement>();
+  const tight = useMemo(() => {
+    if (!high || !width || withRacks.length < 2) return false;
+    const halls = roomsOf(rooms, racks);
+    const size = sizeOf(width, halls, high - OVER);
+    return highOf(halls, size) > (high - OVER) * 1.1;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rooms, racks, width, high]);
+  const one = (racks.length > WALL || tight) && withRacks.length > 1;
   // One room at a time on a large site: the one with the worst in it first.
   const worst = useMemo(() => {
     const bad = (id: number) => racks.filter((r) => r.room_id === id).reduce((a, r) => a + (rackTrouble(r) === "critical" ? 100 : rackTrouble(r) ? 1 : 0), 0);
@@ -56,6 +66,7 @@ export function Halls({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack[
         )}
       </div>
       <div className="px-4 pt-1 pb-4 max-sm:pb-[18px] sm:px-5">
+        <div ref={box} />
         {wall.error && !wall.data ? (
           <ErrorNote error={wall.error} retry={() => wall.refetch()} />
         ) : rooms.length === 0 ? (

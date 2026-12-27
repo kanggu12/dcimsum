@@ -210,7 +210,7 @@ function Waiting({ actions, detail }: { actions: ReactNode; detail: boolean }) {
               {/* The four figures, each with its picture under it. */}
               <section className="panel @container overflow-hidden lg:col-span-full">
                 <ul className={`-mr-px -mb-px grid ${evenly(4).grid}`}>
-                  {[t("overview.devices"), t("place.power"), t("place.inlet"), t("overview.space")].map((label) => (
+                  {[t("overview.devices"), t("place.power"), t("overview.inlet"), t("overview.space")].map((label) => (
                     <li key={label} className="border-r border-b border-line-soft">
                       <div className={`flex h-full flex-col px-4 text-ink-2 sm:px-5 ${close ? "pt-2.5 pb-2" : "min-h-[132px] pt-3.5 pb-4"}`}>
                         {label}

@@ -153,6 +153,8 @@ export async function run({ page, base, ko, width, shot }) {
   await page.waitForTimeout(500);
   await shot("find-add-number");
   await page.keyboard.press("Escape");
+  // The other naming is a change, which is asked about.
+  await page.getByRole("alertdialog").getByRole("button", { name: say("Leave", "나가기"), exact: true }).click();
   await page.locator("table tbody tr").nth(1).locator("button").click();
   await page.getByRole("dialog").waitFor();
   await shot("find-machine");

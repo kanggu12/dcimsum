@@ -275,7 +275,7 @@ export async function run({ page, base, width, ko, shot }) {
   const go = async (path, ready) => {
     await page.goto(base + path);
     await page.locator("main h1").waitFor();
-    if (ready) await page.locator(ready).first().waitFor();
+    if (ready) await page.locator(ready).locator("visible=true").first().waitFor();
   };
   const g = `/devices/${at.gpu}`;
   await go(g, "main table");

@@ -88,6 +88,7 @@ browser.newContext = async (o) => {
   return ctx;
 };
 let shots = 0;
+const stopped = [];
 const measured = [];
 async function shot(page, name, full = false) {
   if (filter && !name.includes(filter)) return;
@@ -418,8 +419,10 @@ try {
             await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full, other) => shot(other ?? page, `${name}-${tag}`, full), fault });
           } catch (e) {
             // What the page looked like when a step of the round could not be done.
-            await page.screenshot({ path: `/w/shots/stopped-${tag}.png` }).catch(() => {});
-            throw e;
+            await page.screenshot({ path: `/w/shots/stopped-${a.name}-${tag}.png` }).catch(() => {});
+            // The other areas are looked at all the same: what stops them is found in the one run too.
+            console.log(`shots: ${a.name} stopped at ${tag}: ${String(e.stack ?? e).split("\n").slice(0, 12).join("\n    ")}`);
+            stopped.push(`${a.name} at ${tag}`);
           }
         }
         await ctx.close();
@@ -453,6 +456,10 @@ try {
 await browser.close();
 console.log(`shots: ${shots} taken`);
 report();
+if (stopped.length) {
+  console.log(`shots: ${stopped.length} areas stopped: ${stopped.join(", ")}`);
+  process.exitCode = 1;
+}
 
 // report writes measure.json (every finding, with the pictures it was in) and fails the run on
 // any finding ALLOW does not name. Buttons of one kind are also compared across all pictures:

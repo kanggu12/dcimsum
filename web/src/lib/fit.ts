@@ -85,7 +85,8 @@ export function useRoom(beside = 1): { body: (el: HTMLElement | null) => void; r
     // Where the things of the list stand in groups under a line of their own, each has its part of those lines (data-of).
     const high = tiles ? (box.height + gap) / deep : box.height / (Number(el.dataset.of) || lines.length);
     if (row.current.wide !== Math.round(box.width) || high > row.current.high + 2 / lines.length) row.current = { wide: Math.round(box.width), high, side: row.current.side };
-    row.current.side = side;
+    // Of a single line that is not full nothing is known.
+    row.current.side = deep > 1 ? side : same ? row.current.side : 0;
     const under = pane.querySelector<HTMLElement>(":scope > .list-foot");
     if (under) foot.current = under.offsetHeight - 1;
     const end = document.querySelector<HTMLElement>(".shell > footer");

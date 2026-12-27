@@ -61,7 +61,7 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   const go = async (path, ready = "main svg[data-drawing]") => {
     await page.goto(base + path);
     await page.locator("main h1").first().waitFor();
-    await page.locator(ready).first().waitFor();
+    await page.locator(ready).locator("visible=true").first().waitFor();
     await page.waitForFunction(() => !document.querySelector("main .skeleton"), null, { timeout: 30000 });
     await page.mouse.move(0, 0);
     await page.waitForTimeout(600);
@@ -102,7 +102,7 @@ export async function run({ page: other, theme, locale, ko, shot }) {
     await page.locator("#trend").scrollIntoViewIfNeeded();
     await take(`trends-${name}`, false);
   }
-  await go("/", "#trend svg[data-drawing]");
+  await go("/?view=detail", "#trend svg[data-drawing]");
   await take("trends-front");
   await go(`/?room=${at.hall}&h=168&vs=week`, "#trend svg[data-drawing]");
   await page.locator("#trend").scrollIntoViewIfNeeded();

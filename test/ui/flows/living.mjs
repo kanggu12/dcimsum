@@ -231,7 +231,7 @@ export default async function (t) {
   });
 
   await t.step("what comes in", async () => {
-    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 700 } } });
+    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 440 } } });
     await page.locator("main [data-id]").first().waitFor();
     // What is further down waits until it is seen.
     const waits = () => page.evaluate(() => [...document.querySelectorAll("main [data-held]")].filter((e) => (e.closest("svg") ?? e.parentElement).getBoundingClientRect().top < innerHeight - 1).length);

@@ -48,7 +48,7 @@ export function Vitals({ o, racks, close }: { o: S["Overview"]; racks: Rack[]; c
           {!powered && !top && <Unread />}
           {day && (powered || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
         </Vital>
-        <Vital close={close} to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("place.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
+        <Vital close={close} to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("overview.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
           {hottest == null && <Unread />}
           {hottest != null && (
             <div className={close ? "-my-3" : "-mt-3 -mb-4"}>
@@ -86,9 +86,9 @@ function Vital({ to, label, more, figure, children, close }: { to: string; label
   return (
     <li className="border-r border-b border-line-soft">
       <Link to={to} className={`flex h-full flex-col px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 ${close ? "pt-2.5 pb-2" : "min-h-[132px] pt-3.5 pb-4"}`}>
-        <span className="flex flex-wrap items-baseline gap-x-3 text-ink-2">
-          {label}
-          {more && <span className="ml-auto truncate text-ink-3 max-sm:hidden">{more}</span>}
+        <span className="flex items-baseline gap-x-3 whitespace-nowrap text-ink-2">
+          <span className="min-w-0 truncate">{label}</span>
+          {more && <span className="ml-auto max-w-[60%] flex-none truncate text-ink-3 max-sm:hidden">{more}</span>}
         </span>
         {close ? (
           <span className="flex items-center gap-6">

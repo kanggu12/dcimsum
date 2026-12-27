@@ -107,7 +107,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   const go = async (path, ready = "main tbody tr") => {
     await page.goto(base + path);
     await page.locator("main h1").first().waitFor();
-    await page.locator(ready).first().waitFor();
+    await page.locator(ready).locator("visible=true").first().waitFor();
   };
   const take = (name, full) => shot(name, full, page);
   const sheet = page.getByRole("dialog");

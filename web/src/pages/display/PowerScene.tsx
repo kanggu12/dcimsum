@@ -5,7 +5,8 @@ import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { kwText } from "../../lib/facts";
 import { Lately } from "../dashboard/DayOfPower";
-import { Big, useSize } from "./Big";
+import { useSize } from "../../lib/size";
+import { Big } from "./Big";
 
 export function PowerScene({ rooms, racks, tall }: { rooms: S["Room"][]; racks: S["Rack"][]; tall: boolean }) {
   const chain = useQuery(ask.chain()).data;

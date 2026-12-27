@@ -12,7 +12,7 @@ import { calm } from "../../lib/motion";
 import { look, rackStats, slatsOf } from "../plan/paint";
 import { camHome, Plan3D, type Cam, type Hand } from "../plan/Plan3D";
 import { unitsByObject, usePlant } from "../plan/plant";
-import { useSize } from "./Big";
+import { useSize } from "../../lib/size";
 import { Issues } from "./Issues";
 
 const asLaid = (i: Item) => i.pos;

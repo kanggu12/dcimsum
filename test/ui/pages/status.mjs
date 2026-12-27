@@ -59,7 +59,7 @@ export async function run({ page: other, width, theme, locale, shot }) {
   const go = async (path, ready) => {
     await page.goto(base + path);
     await page.locator("main h1").first().waitFor();
-    if (ready) await page.locator(ready).first().waitFor();
+    if (ready) await page.locator(ready).locator("visible=true").first().waitFor();
   };
   const take = (name, full) => shot(name, full, page);
 

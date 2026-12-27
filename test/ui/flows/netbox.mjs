@@ -115,7 +115,7 @@ export default async function (t) {
     await row.getByRole("button", { name: "Run now: Main" }).click();
     await t.check("failing: the line says why", await said(row, "NetBox refused the token"), (await row.innerText()).replace(/\n+/g, " | "));
     await page.goto(t.base + "/");
-    await t.check("failing: the overview has it among what needs a look", await said(page, "NetBoxes that are not imported"));
+    await t.check("failing: the overview has it among what needs a look", await said(page, "NetBox imports failing"));
     const { page: other } = await t.open("olive", "/import");
     await other.getByRole("button", { name: "Import a spreadsheet" }).waitFor();
     await t.check("roles: an operator is shown no NetBox", (await other.getByText("Followed NetBoxes").count()) === 0);

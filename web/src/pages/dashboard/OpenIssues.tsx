@@ -12,6 +12,7 @@ import { Tickets } from "../../components/Tickets";
 import { useT } from "../../i18n";
 import { useAlive } from "../../lib/alive";
 import { useBreath } from "../../lib/breath";
+import { useSize } from "../../lib/size";
 import { faultLine, issueLink, ofIssue } from "../../lib/health";
 
 // A row with the line under it.
@@ -23,7 +24,9 @@ const ROW = 37;
 export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; high?: number }) {
   const ctx = useT();
   const { t } = ctx;
-  const shown = high ? Math.min(30, Math.max(4, Math.floor((high - 54) / ROW))) : 7;
+  // The pane beside it may be higher than the window leaves the two: the rows go by how high this one is.
+  const [box, { h }] = useSize<HTMLDivElement>();
+  const shown = high ? Math.min(40, Math.max(4, Math.floor((h || high - 54) / ROW))) : 7;
   const q = useQuery(ask.front());
   const items = (q.data?.items ?? []).slice(0, shown);
   // After the wall, which has the same ones where they stand.
@@ -41,6 +44,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
         </Link>
         {rest > 0 && <span className="ml-auto text-ink-3">{t("overview.issues.more", { n: rest })}</span>}
       </div>
+      <div ref={box} className={high ? "flex min-h-0 flex-1 basis-0 flex-col overflow-hidden" : ""}>
       {q.error && !q.data ? (
         <div className="px-4 pb-4 sm:px-5">
           <ErrorNote error={q.error} retry={() => q.refetch()} />
@@ -99,6 +103,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
           ))}
         </ul>
       )}
+      </div>
     </section>
   );
 }

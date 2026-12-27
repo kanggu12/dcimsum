@@ -108,7 +108,16 @@ export function sizeOf(width: number, rooms: WallRoom[], high?: number, loose = 
   }
   const one = linesAt(width, rooms, w, gap) === 1;
   const u = n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6;
-  return { w, u: high && one ? unitIn(high, rooms, row, loose) : Math.max(u, Math.min(u + 3, Math.round(w / 16))), gap, row, one };
+  return { w, u: high && (one || rooms.length === 1) ? unitIn(high, rooms, row, loose) : Math.max(u, Math.min(u + 3, Math.round(w / 16))), gap, row, one };
+}
+
+// highOf is how high the wall is with that: of rooms that do not go beside each other, as if each had a line of its own.
+export function highOf(rooms: WallRoom[], { u, row, one }: { u: number; row: number; one: boolean }): number {
+  const each = rooms.map((r) => {
+    const lines = linesOf(r.racks, row);
+    return NAME + lines.length * FOOT + (lines.length - 1) * LINES + lines.reduce((a, l) => a + Math.max(...l.map((k) => k.height_u)), 0) * u;
+  });
+  return one ? Math.max(...each) : each.reduce((a, h) => a + h + 24, -24);
 }
 
 // unitIn is the highest unit with which the lines of racks of every room go into so high a wall: 3 px at the least, and no

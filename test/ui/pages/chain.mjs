@@ -83,7 +83,7 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   const go = async (path, ready) => {
     await page.goto(base + path);
     await page.locator("main h1").first().waitFor();
-    await page.locator(ready).first().waitFor();
+    await page.locator(ready).locator("visible=true").first().waitFor();
     await page.mouse.move(0, 0);
   };
   // A row with a link is one of the tree's own: skeleton rows match a plainer selector, and the
@@ -99,7 +99,8 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await page.keyboard.press("Escape");
   await go(`/power?at=pdu:${at.pdu}`, "main tbody tr[aria-current]");
   await page.locator("main tbody tr[aria-current]").getByRole("button", { name: L("More", "더 보기") }).click();
-  await page.getByRole("menuitem").first().click();
+  // Of the PDU: it stands in the row of its circuit.
+  await page.getByRole("menuitem", { name: L("Change circuit", "회로 변경") }).first().click();
   await page.getByRole("alertdialog").waitFor();
   await take("chain-move");
   await page.keyboard.press("Escape");
@@ -140,7 +141,7 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   // A viewer has the page to read, with nothing to change.
   const viewer = await signedIn(other, theme, locale, ko, "vera");
   await viewer.page.goto(base + "/power");
-  await viewer.page.locator("main tbody tr td a[href]").first().waitFor();
+  await viewer.page.locator("main tbody tr td a[href]").locator("visible=true").first().waitFor();
   await shot("chain-viewer", false, viewer.page);
   await viewer.ctx.close();
 
