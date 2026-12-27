@@ -277,7 +277,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
           {(id) => <input id={id} className="field" autoFocus={!store} autoComplete="off" maxLength={100} placeholder="Vault" value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />}
         </Field>
         <Field label={t("access.col.address")} hint={t("stores.url.hint")} error={fe("url")} className="col-span-2">
-          {(id) => <input id={id} className="field mono" type="url" autoComplete="off" spellCheck={false} placeholder="https://vault.example.com:8200" value={f.url} onChange={(e) => set({ url: e.target.value })} aria-invalid={!!fe("url")} />}
+          {(id) => <input id={id} className="field mono" type="url" autoComplete="off" spellCheck={false} placeholder="https://vault.example:8200" value={f.url} onChange={(e) => set({ url: e.target.value })} aria-invalid={!!fe("url")} />}
         </Field>
         <Field label={t("stores.auth")} className="col-span-2">
           {(id) => <Combo<Form["auth"]> id={id} value={f.auth} onChange={(v) => set({ auth: v, secret: "" })} options={(["token", "approle"] as const).map((v) => ({ value: v, label: t(`stores.auth.${v}`) }))} />}

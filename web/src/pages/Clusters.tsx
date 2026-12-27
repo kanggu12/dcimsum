@@ -107,7 +107,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
 
 // The columns of a cluster's line on a wide window: what it is, its nodes, when it was read, and the
 // buttons. Under that they stand over each other, the buttons beside the name.
-const line = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 border-b border-line-soft px-5 py-4 last:border-b-0 lg:pt-5 lg:grid-cols-[minmax(160px,220px)_minmax(0,1fr)_minmax(150px,210px)_auto] lg:items-center max-sm:px-4 low:py-1.5";
+const line = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 border-b border-line-soft px-5 py-4 last:border-b-0 lg:pt-5 lg:grid-cols-[minmax(160px,220px)_minmax(0,1fr)_minmax(150px,210px)_auto] lg:items-center max-sm:px-4 max-sm:pointer-coarse:pb-3 low:py-1.5";
 
 function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S["Me"]; onEdit: () => void; onShow: (state: string | null) => void }) {
   const ctx = useT();

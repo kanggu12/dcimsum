@@ -150,7 +150,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
           <>
             <Field label={t(`clusters.form.url.${f.kind}`)} error={fe("url")} className="col-span-2">
               {(id) => (
-                <input id={id} className="field mono" type="url" autoComplete="off" spellCheck={false} placeholder={kubernetes ? "https://203.0.113.10:6443" : "https://prometheus.example.net"} value={f.url} onChange={(e) => set({ url: e.target.value })} aria-invalid={!!fe("url")} />
+                <input id={id} className="field mono" type="url" autoComplete="off" spellCheck={false} placeholder={kubernetes ? "https://203.0.113.10:6443" : "https://metrics.example.com"} value={f.url} onChange={(e) => set({ url: e.target.value })} aria-invalid={!!fe("url")} />
               )}
             </Field>
             {prometheus && (

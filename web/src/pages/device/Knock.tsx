@@ -19,7 +19,7 @@ export function Knock({ id, children }: { id: number; children?: ReactNode }) {
   return (
     // 5 px under the button, the last of its panel: a button fills its line to the edge, where
     // words leave air of their own.
-    <div className="flex flex-col items-start gap-2.5 pb-2">
+    <div className="flex flex-col items-start gap-2.5 pb-2 max-sm:pointer-coarse:pb-1">
       {run.data && (
         <ul className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5" aria-live="polite">
           {run.data.items.map((c) => (
