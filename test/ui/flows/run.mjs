@@ -85,7 +85,9 @@ async function run(file, i, turn) {
     kind,
     password,
     api: null,
-    // open signs a browser context in and opens path; the page's own errors are kept on it.
+    // open signs a browser context in and opens path; the page's own errors are kept on it. The lists have fifty rows on a
+    // page and the long pages all of their parts, whatever the window; with fit they are as they are at first: a page of a
+    // list as long as the window has room for, and one part at a time.
     async open(username, path = "/", opts = {}) {
       // In Safari the scroll bar is no part of the width that the styles ask for: 1280 there is as 1268 in the others.
       const asked = { viewport: { width: kind === "webkit" ? 1292 : 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "UTC", ...opts.ctx };
@@ -93,6 +95,13 @@ async function run(file, i, turn) {
       if (kind === "firefox") delete asked.isMobile;
       const ctx = await browser.newContext(asked);
       await ctx.addInitScript(scrollsPromise);
+      if (!opts.fit)
+        await ctx.addInitScript(() => {
+          try {
+            if (localStorage.getItem("dcimsum.rows") === null) localStorage.setItem("dcimsum.rows", "50");
+            if (localStorage.getItem("dcimsum.parts") === null) localStorage.setItem("dcimsum.parts", "all");
+          } catch {}
+        });
       if (username) {
         const r = await ctx.request.post(server.base + "/api/v1/auth/login", { data: { username, password: opts.password ?? password } });
         if (!r.ok()) throw new Error(`browser login ${username}: ${r.status()}`);

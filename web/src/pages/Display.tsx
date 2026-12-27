@@ -20,14 +20,14 @@ import { formatNumber } from "../i18n";
 import { keyOf } from "../lib/keys";
 import { ofIssue } from "../lib/health";
 import { useLive } from "../lib/live";
+import { useTitle } from "../lib/title";
 import { roomNames } from "../lib/rooms";
 import { chime, ready as readySound } from "./display/chime";
-import { Big } from "./display/Big";
+import { MonitorScene } from "./display/MonitorScene";
 import { Overall } from "./display/Overall";
 import { PowerScene } from "./display/PowerScene";
 import { RoomScene } from "./display/RoomScene";
 import { after, fresh, scenes, step, stopsOf, turns, type Scene, type Turn } from "./display/stops";
-import { Systems } from "./monitor/Systems";
 
 // It is laid out for a screen of this size and drawn as much larger or smaller as the window is.
 const WIDE = 1920;
@@ -179,12 +179,8 @@ export default function Display({ me }: { me: S["Me"] }) {
             <div key={`${now.scene} ${now.room ?? ""}`} inert className={`min-h-0 flex-1 [animation:fade-in_500ms_ease-out] ${up ? "" : "opacity-50 transition-opacity"}`}>
               {now.scene === "all" && <Overall o={d} me={me} rooms={rooms ?? []} racks={racks ?? []} issues={issues ?? { items: [], total: 0 }} tall={tall} />}
               {now.scene === "rooms" && <RoomScene id={now.room!} tall={tall} />}
-              {now.scene === "power" && <PowerScene rooms={rooms ?? []} racks={racks ?? []} />}
-              {now.scene === "monitor" && systems && (
-                <Big by={1.42} className="h-full">
-                  {({ h }) => <Systems rows={systems} limits={limit} rooms={names} high={h} />}
-                </Big>
-              )}
+              {now.scene === "power" && <PowerScene rooms={rooms ?? []} racks={racks ?? []} tall={tall} />}
+              {now.scene === "monitor" && systems && <MonitorScene rows={systems} limits={limit} rooms={names} tall={tall} />}
             </div>
           )}
           {/* Which view this is of how many, and how long it stays. */}
@@ -225,6 +221,7 @@ export default function Display({ me }: { me: S["Me"] }) {
 function Head({ title, o, up, since }: { title: string; o?: S["Overview"]; up: boolean; since: number }) {
   const { t, locale, tz } = useT();
   const name = useInfo().data?.name || "dcimsum";
+  useTitle(t("display.open"));
   const clock = useClock();
   const part = (of: Intl.DateTimeFormatOptions, at = clock) => {
     try {
@@ -316,7 +313,7 @@ function News({ issue: i }: { issue: S["Issue"] }) {
 function Controls({ shown, scene, has, onScene, every, onEvery, sound, onSound, full, onLeave }: { shown: boolean; scene: Scene; has: Scene[]; onScene: (s: Scene) => void; every: Turn; onEvery: (n: Turn) => void; sound: boolean; onSound: () => void; full: ReturnType<typeof useFull>; onLeave: () => void }) {
   const { t } = useT();
   return (
-    <div className={`fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 transition-opacity duration-300 focus-within:opacity-100 ${shown ? "" : "pointer-events-none opacity-0"}`}>
+    <div className={`fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 transition-opacity duration-300 has-[:focus-visible]:opacity-100 ${shown ? "" : "pointer-events-none opacity-0"}`}>
       <div role="toolbar" aria-label={t("display.open")} className="glass-strong flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[2px] px-4 py-2.5">
         <Segmented<Scene> value={scene} onChange={onScene} label={t("display.scene")} options={has.map((s) => ({ value: s, label: t(`display.scene.${s}`) }))} />
         <span className="h-5 w-px bg-[var(--line-2)]" aria-hidden="true" />

@@ -305,7 +305,7 @@ export default async function (t) {
       };
       look();
     });
-    await page.locator("header nav a", { hasText: "Overview" }).first().click();
+    await page.locator("header nav a", { hasText: "Dashboard" }).first().click();
     await page.locator("main [data-id]").first().waitFor();
     await sleep(900);
     const [late, runs, figures] = await page.evaluate(() => [[...new Set(window.__late)], window.__runs, document.querySelectorAll("main .figure").length]);

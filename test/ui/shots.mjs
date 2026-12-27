@@ -224,7 +224,7 @@ await p.getByRole("button", { name: "Open dcimsum" }).waitFor();
 await shot(p, "setup-6-ready");
 await shotSmall("setup-6-ready");
 await p.getByRole("button", { name: "Open dcimsum" }).click();
-await p.getByRole("heading", { name: "Overview" }).waitFor();
+await p.getByRole("heading", { name: "Dashboard" }).waitFor();
 await shot(p, "overview-empty");
 
 // Data, through the API with the session the browser has.

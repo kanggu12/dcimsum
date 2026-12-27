@@ -71,7 +71,7 @@ export default async function (t) {
       await t.check(`${how}: a change reaches the open page`, true);
 
       // Pictures are asked for by the browser itself, and not by the app's own client.
-      await page.goto(`${at}/devices/${web.id}`);
+      await page.goto(`${at}/devices/${web.id}?part=photos`);
       const img = page.locator("[data-photo] img");
       await img.waitFor();
       await t.check(`${how}: a photo shows`, await waitFor(() => img.evaluate((i) => i.naturalWidth > 0)), await img.getAttribute("src"));

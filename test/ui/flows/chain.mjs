@@ -118,7 +118,7 @@ export default async function (t) {
     await page.reload();
     await row(page, "UPS-B").waitFor();
     const names = (await page.locator("main tbody tr").allInnerTexts()).map((x) => x.split("\n").join(" "));
-    await t.check("chain: the tree goes from each source down to its PDUs", /UPS-A/.test(names[0]) && /PP-A/.test(names[1]) && /A-1/.test(names[2]) && /pdu-a/.test(names[3]) && /UPS-B/.test(names[4]), names.join(" | "));
+    await t.check("chain: the tree goes from each source down to its PDUs", /UPS-A/.test(names[0]) && /PP-A/.test(names[1]) && /A-1.*pdu-a/.test(names[2]) && /UPS-B/.test(names[3]), names.join(" | "));
     await t.check("chain: the device with both cords in one PDU is counted and leads to its faults", (await page.getByRole("link", { name: "1 device not redundant" }).getAttribute("href")) === "/issues?code=power.single_source");
     await row(page, "UPS-A").getByRole("button", { name: "What if UPS-A fails" }).click();
     const pane = page.locator("main section", { hasText: "If Source UPS-A fails" });

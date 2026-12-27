@@ -150,11 +150,11 @@ export function OverviewTab() {
 
   return (
     <>
-    <div data-view={t("detail.view.now")}>
+    <div data-view={t("detail.view.now")} data-key="now">
       <Now />
     </div>
     {/* What goes from side to side under the two columns is a third one in a wide window. */}
-    <div data-flow data-view={t("detail.view.record")} className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(340px,3fr)_minmax(0,4fr)]">
+    <div data-flow data-view={t("detail.view.record")} data-key="record" className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] 3xl:grid-cols-[minmax(0,5fr)_minmax(340px,3fr)_minmax(0,4fr)]">
       <div className={`flex min-w-0 flex-col gap-4 ${columns ? "3xl:col-span-2" : ""}`}>
         {/* What a PDU is asked about first. */}
         {d.kind === "pdu" && <Outlets />}
@@ -229,7 +229,7 @@ export function OverviewTab() {
       {differences && !columns && two && <Differences items={drift} wide />}
       {!columns && (racked ? <About wide /> : <Collection wide />)}
     </div>
-    <div data-view={t("photos.title")}>
+    <div data-view={t("photos.title")} data-key="photos">
       <PhotoPane album={album} />
     </div>
     </>

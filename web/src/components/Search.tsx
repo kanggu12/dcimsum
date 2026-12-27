@@ -170,6 +170,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
     const add = can(me, "operator") ? adds.map((a) => ({ to: a.to, page: t(a.key), icon: Plus })) : [];
     // The photos have no place in the menu: they are found here and on the list of racks.
     const all = [...main, ...more];
+    all.splice(all.findIndex((i) => i.to === "/") + 1, 0, { to: "/display", key: "display.open" });
     all.splice(all.findIndex((i) => i.to === "/devices") + 1, 0, { to: "/photos", key: "photos.title" });
     // Nor have the search for a place and the reservations, which are parts of the racks.
     all.splice(all.findIndex((i) => i.to === "/racks") + 1, 0, { to: "/racks/find", key: "space.title" }, { to: "/racks/reserved", key: "reserved.title" });

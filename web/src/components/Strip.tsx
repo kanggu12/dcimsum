@@ -20,6 +20,14 @@ export const tallOf = (n: number) => n * rowOf(n) + FOOT;
 // Its rows fill it to the pixel: over a rest of a few pixels the axis stood apart from them.
 export const besideOf = (n: number) => HEAD + FOOT + n * Math.max(rowOf(n), Math.ceil(((n <= 2 ? 140 : 176) - HEAD - FOOT) / Math.max(1, n)));
 
+// fitting is how many rows a strip so high has room for, with its axis, and how high it is then to the pixel: the graph beside it
+// is as high, and the times of both stand in one line.
+export function fitting(tall: number, most: number): { rows: number; tall: number } {
+  let n = most;
+  while (n > 1 && HEAD + FOOT + n * rowOf(n) > tall) n--;
+  return { rows: n, tall: HEAD + FOOT + n * Math.max(rowOf(n), Math.floor((tall - HEAD - FOOT) / n)) };
+}
+
 // nameW is about how wide the longest of some names is in that column.
 export const nameW = (names: string[]) => Math.ceil(Math.max(0, ...names.map((n) => textWidth(n, 6.1))));
 

@@ -59,7 +59,7 @@ them, to be taken in there: those that came with 0.6.0, and with 0.8.0 `snmp.bat
 A message that a receiver does not take for now is sent again with growing gaps for a day, also after a restart of the
 server; one that it refuses, as with 404, is given up. What a message that was given up told of counts as not told: the
 channel is tried once an hour, and gets what is wrong then in one message. It gets it at once when the channel is
-changed or a test arrives. A channel that does not work is under "Needs attention" on the overview, and an issue that
+changed or a test arrives. A channel that does not work is under "Needs attention" on the dashboard, and an issue that
 the other channels are told of.
 
 ### Maintenance windows
@@ -213,7 +213,7 @@ says so. Fields that a project asks for and dcimsum knows nothing of are given a
 ### Where a ticket shows
 
 An issue has the key of its ticket beside it, with a link: in the list of issues, on the page of its device and in its
-history with its state, and on the front page by the key alone. The list of devices has a mark that leads there. The API
+history with its state, and on the dashboard by the key alone. The list of devices has a mark that leads there. The API
 has them as `tickets`, and `dcimsum issues` and the answers of MCP say them too. A viewer sees them as well. The state
 is read back with one request for up to a hundred tickets of a channel, five minutes apart at least: twelve requests an
 hour. A service that does not answer is asked less and less, down to once an hour, and one that is over here and there
@@ -522,7 +522,7 @@ devices. `--trust-addresses yes` confirms the addresses of that NetBox once and 
 
 Each run is a job, and an entry in the audit log when it changed something. `dcimsum netbox report main` says what the
 last one did, thing by thing, and `dcimsum netbox preview main` what the next one would do. A NetBox that cannot be read
-is tried again after an hour and counted on the overview.
+is tried again after an hour and counted on the dashboard.
 
 ## Importing from openDCIM
 

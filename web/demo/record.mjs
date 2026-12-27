@@ -10,7 +10,7 @@ const AT_ONCE = 6;
 const SLOW = 1000;
 
 // How many pages of a list are turned: a visitor who turns one before the server is there waited for it.
-const TURNS = 5;
+const TURNS = 15;
 
 // record gives the answers by path, the pages with what each asked first, when that was, what takes long, what is
 // sent, and the devices that were read. header is the source of the header, whose menu has the pages (components/Header.tsx).

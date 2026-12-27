@@ -460,7 +460,7 @@ function Line({
   return (
     <tr ref={self} onClick={press} className={`${foldable ? "cursor-pointer" : ""} ${chosen || pointed ? "bg-[var(--hover)]" : ""} ${gone && !chosen ? "text-ink-2" : ""}`} aria-current={chosen || pointed || undefined}>
       {/* A source with a UPS has its state on a second line, which needs room above and below. */}
-      <td className={`relative ${n.ups || hidden ? "py-1.5 max-md:py-2" : "max-md:py-2"}`}>
+      <td className={`relative ${n.ups || hidden ? "py-1.5 max-md:py-2" : pdu ? "max-[900px]:py-1.5 max-md:py-2" : "max-md:py-2"}`}>
         {wires && <Wired wires={wires} depth={depth} past={folds ? 24 : 0} dark={gone && !chosen} />}
         {/* 20 px a level: as far as a level's word is wide in the narrowest language; 9 on a phone,
             where the deepest level left the table wider than the window. */}
@@ -478,9 +478,9 @@ function Line({
           {gone ? <span className="dot dot-bad flex-none self-center" title={t("chain.fail.legend.dark")} /> : <span className="w-2 flex-none" aria-hidden="true" />}
           <span className="w-14 flex-none text-xs text-ink-3 max-sm:w-10">{t(`chain.level.${n.level}`)}</span>
           <span className={`min-w-0 [overflow-wrap:anywhere] ${n.level === "source" ? "font-semibold" : "font-medium"}`}>{name}</span>
-          {/* What is plugged into it, where that is all there is of it. */}
+          {/* What is plugged into it, where that is all there is of it: under its name in a small window. */}
           {pdu && (
-            <span className="flex min-w-0 items-baseline gap-2 [overflow-wrap:anywhere]">
+            <span className="hidden min-w-0 min-[900px]:flex items-baseline gap-2 [overflow-wrap:anywhere]">
               <ChevronRight size={14} className="flex-none self-center text-ink-3" aria-hidden="true" />
               <Link to={`/devices/${pdu.id}`} className="text-ink-2 hover:text-ink hover:underline">
                 {pdu.name}
@@ -489,6 +489,13 @@ function Line({
           )}
           {n.level === "source" && n.side && <span className="tag md:hidden">{n.side}</span>}
         </span>
+        {pdu && (
+          <span className="mt-0.5 flex pl-[var(--in)] text-xs max-sm:pl-[var(--in-sm)] min-[900px]:hidden" style={toName}>
+            <Link to={`/devices/${pdu.id}`} className="text-ink-2 [overflow-wrap:anywhere] hover:text-ink hover:underline">
+              {pdu.name}
+            </Link>
+          </span>
+        )}
         {n.ups && (
           <span className="mt-0.5 flex pl-[var(--in)] text-xs max-md:whitespace-normal max-sm:pl-[var(--in-sm)]" style={toName}>
             <UPSWords ups={n.ups} />

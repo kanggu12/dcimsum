@@ -29,12 +29,12 @@ export const waiting = (r: Row): number | null => {
 };
 
 const measures = ["cpu", "memory", "disk", "gpu", "wait"] as const;
-type Measure = (typeof measures)[number];
+export type Measure = (typeof measures)[number];
 const valueOf: Record<Measure, (r: Row) => number | null> = { cpu: (r) => r.cpu ?? null, memory: (r) => r.memory ?? null, disk: (r) => r.disk ?? null, gpu: (r) => r.gpu ?? null, wait: waiting };
 // What is worked with has the colour of work, and what fills up that of room.
 const hueOf: Record<Measure, "load" | "room" | "steel"> = { cpu: "load", memory: "room", disk: "room", gpu: "load", wait: "steel" };
 
-const pct = (v: number) => `${Math.round(v)}%`;
+export const pct = (v: number) => `${Math.round(v)}%`;
 
 const RANKED = 10;
 // What of the page is not the ranking, and how high one of it is: a low window has fewer of them.
@@ -43,27 +43,16 @@ const rankedIn = ({ h }: { h: number }) => Math.max(5, Math.min(RANKED, Math.flo
 const HIGH = 72;
 
 // waitsFor is which of the three a machine waits for the most.
-const waitsFor = (r: Row): "cpu" | "memory" | "io" => {
+export const waitsFor = (r: Row): "cpu" | "memory" | "io" => {
   const v = waiting(r);
   return v === r.stall_io ? "io" : v === r.stall_memory ? "memory" : "cpu";
 };
 
-// high is how high it is to be on a screen that nobody sits at (Display.tsx): the figures, the racks and the ranking alone.
-export function Systems({ rows, limits, rooms, high }: { rows: Row[]; limits: (key: string) => number | undefined; rooms: RoomNames; high?: number }) {
-  const { t, locale } = useT();
-  const go = useNavigate();
-  // What was picked is the address's: whoever opens one machine after the other comes back to it.
-  const [params, setParams] = useSearchParams();
-  const keep = (k: string, v: string | null) => {
-    const n = new URLSearchParams(params);
-    if (v) n.set(k, v);
-    else n.delete(k);
-    setParams(n, { replace: true });
-  };
+// useMeasured is what the machines come to by a measure: which measures there are, how the machines are spread over each, the
+// shade of a value, each machine in its rack, and all of them by it.
+export function useMeasured(rows: Row[], limits: (key: string) => number | undefined, rooms: RoomNames, picked?: Measure, least = false) {
   const there = measures.filter((m) => rows.some((r) => valueOf[m](r) != null));
-  const picked = params.get("measure") as Measure;
-  const m = there.includes(picked) ? picked : (there[0] ?? "cpu");
-  const least = params.get("order") === "least";
+  const m = picked && there.includes(picked) ? picked : (there[0] ?? "cpu");
   const [memory, disk, full] = [limits("health.memory_warning_percent") ?? 0, limits("health.disk_warning_percent") ?? 0, limits("health.disk_critical_percent") ?? 0];
   const limitsOf = useMemo<Record<Measure, { value: number; level: "warning" | "critical" }[]>>(
     () => ({ cpu: [], gpu: [], wait: [], memory: [{ value: memory, level: "warning" }], disk: [{ value: disk, level: "warning" }, { value: full, level: "critical" }] }),
@@ -78,13 +67,8 @@ export function Systems({ rows, limits, rooms, high }: { rows: Row[]; limits: (k
     [limitsOf],
   );
   const shade = useCallback((v: number) => shadeAs(v, m), [shadeAs, m]);
-  // The machine under the pointer is told to the one line that names it, and to nothing else: kept here, every step of the
-  // pointer drew all machines again, and with twenty thousand of them the page stood still while one scrolled over it.
-  const name = useRef<(r: Row | null) => void>(() => {});
-  const onOver = useCallback((r: Row | null) => name.current(r), []);
-  const onOpen = useCallback((r: Row) => void go(`/devices/${r.id}/trends`), [go]);
-  const answering = rows.filter((r) => r.answers);
-  const spreads = useMemo(() => Object.fromEntries(measures.map((x) => [x, spreadOf(answering.map(valueOf[x]), 0, 100, 20)])), [rows]);
+  const answering = useMemo(() => rows.filter((r) => r.answers), [rows]);
+  const spreads = useMemo(() => Object.fromEntries(measures.map((x) => [x, spreadOf(answering.map(valueOf[x]), 0, 100, 20)])), [answering]);
   // Each machine in its rack, the racks in the order of their names, room by room.
   const halls = useMemo(() => {
     // By their numbers, as two sites can have a hall of one name, and two halls a rack.
@@ -101,39 +85,70 @@ export function Systems({ rows, limits, rooms, high }: { rows: Row[]; limits: (k
     const all = [...by.values()].sort((a, b) => inOrder(a.name, b.name));
     for (const h of all) h.racks.sort((a, b) => inOrder(a.name, b.name));
     return all;
-  }, [rows, rooms]);
-  const racks = halls.reduce((a, h) => a + h.racks.length, 0);
+  }, [answering, rooms]);
   const placeOf = (r: Row) => [halls.length > 1 && r.room, r.rack].filter(Boolean).join(" ");
-  const most = useWindow(rankedIn);
   const ranked = useMemo(() => {
     const with_ = answering.filter((r) => valueOf[m](r) != null).sort((a, b) => valueOf[m](b)! - valueOf[m](a)! || inOrder(a.name, b.name));
-    return (least ? with_.reverse() : with_).slice(0, high ? Math.max(4, Math.floor((high - 270) / 46)) : most);
-  }, [rows, m, least, high, most]);
-  const silent = rows.filter((r) => !r.answers);
+    return least ? with_.reverse() : with_;
+  }, [answering, m, least]);
+  return { there, m, limitsOf, shadeAs, shade, answering, spreads, halls, placeOf, ranked, value: valueOf[m] };
+}
+type Measured = ReturnType<typeof useMeasured>;
+
+// Figures is how the machines are spread over each of the measures, to choose one by.
+export function Figures({ of: { there, m, limitsOf, shadeAs, answering, spreads }, onPick, className = "" }: { of: Measured; onPick?: (m: Measure) => void; className?: string }) {
+  const { t } = useT();
   const row = evenly(there.length);
   return (
+    <section className={`panel @container overflow-hidden ${className}`}>
+      <ul role={onPick && "radiogroup"} aria-label={t("monitor.measure")} data-flow className={`-mr-px -mb-px grid ${row.grid}`}>
+        {there.map((x, i) => {
+          const s = spreads[x]!;
+          const top = answering.reduce<Row | null>((a, r) => ((valueOf[x](r) ?? -1) > (a ? (valueOf[x](a) ?? -1) : -1) ? r : a), null);
+          return (
+            <Tile
+              key={x}
+              span={i ? "" : row.lead}
+              label={t(`monitor.os.${x}`)}
+              picked={!!onPick && x === m}
+              onPick={onPick && (() => onPick(x))}
+              figure={s.median != null && <Median value={Math.round(s.median)} unit="%" />}
+              more={top && s.most != null && t("monitor.most", { v: pct(s.most), name: top.name })}
+              picture={<Columns spread={s} shade={(v) => shadeAs(v, x)} limits={limitsOf[x]} text={pct} label={t(`monitor.os.${x}`)} />}
+            />
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function Systems({ rows, limits, rooms }: { rows: Row[]; limits: (key: string) => number | undefined; rooms: RoomNames }) {
+  const { t, locale } = useT();
+  const go = useNavigate();
+  // What was picked is the address's: whoever opens one machine after the other comes back to it.
+  const [params, setParams] = useSearchParams();
+  const keep = (k: string, v: string | null) => {
+    const n = new URLSearchParams(params);
+    if (v) n.set(k, v);
+    else n.delete(k);
+    setParams(n, { replace: true });
+  };
+  const least = params.get("order") === "least";
+  const of = useMeasured(rows, limits, rooms, params.get("measure") as Measure, least);
+  const { m, shade, halls, placeOf } = of;
+  // The machine under the pointer is told to the one line that names it, and to nothing else: kept here, every step of the
+  // pointer drew all machines again, and with twenty thousand of them the page stood still while one scrolled over it.
+  const name = useRef<(r: Row | null) => void>(() => {});
+  const onOver = useCallback((r: Row | null) => name.current(r), []);
+  const onOpen = useCallback((r: Row) => void go(`/devices/${r.id}/trends`), [go]);
+  const racks = halls.reduce((a, h) => a + h.racks.length, 0);
+  const most = useWindow(rankedIn);
+  const silent = rows.filter((r) => !r.answers);
+  return (
     <>
-      <section className="panel @container mb-4 overflow-hidden">
-        <ul role="radiogroup" aria-label={t("monitor.measure")} data-flow className={`-mr-px -mb-px grid ${row.grid}`}>
-          {there.map((x, i) => {
-            const s = spreads[x]!;
-            const top = answering.reduce<Row | null>((a, r) => ((valueOf[x](r) ?? -1) > (a ? (valueOf[x](a) ?? -1) : -1) ? r : a), null);
-            return (
-              <Tile
-                key={x}
-                span={i ? "" : row.lead}
-                label={t(`monitor.os.${x}`)}
-                picked={x === m}
-                onPick={() => keep("measure", x)}
-                figure={s.median != null && <Median value={Math.round(s.median)} unit="%" />}
-                more={top && s.most != null && t("monitor.most", { v: pct(s.most), name: top.name })}
-                picture={<Columns spread={s} shade={(v) => shadeAs(v, x)} limits={limitsOf[x]} text={pct} label={t(`monitor.os.${x}`)} />}
-              />
-            );
-          })}
-        </ul>
-      </section>
-      <div data-flow className={`grid gap-4 ${high ? "grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]" : "lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]"}`} style={{ minHeight: high && high - 196 }}>
+      <Figures of={of} onPick={(x) => keep("measure", x)} className="mb-4" />
+      <div data-flow className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
         <section className="panel flex min-w-0 flex-col">
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2>{t("monitor.os.each", { what: t(`monitor.os.${m}`) })}</h2>
@@ -147,11 +162,11 @@ export function Systems({ rows, limits, rooms, high }: { rows: Row[]; limits: (k
         <section ref={beside} className={`panel flex min-w-0 flex-col ${racks > HIGH ? "lg:sticky lg:self-start" : ""}`}>
           <div className="pane-head flex-wrap gap-y-1 py-2.5">
             <h2 className="mr-auto">{t("monitor.ranked")}</h2>
-            {!high && <Segmented value={least ? "least" : "most"} onChange={(v) => keep("order", v === "least" ? v : null)} label={t("monitor.ranked")} options={[{ value: "most", label: t("monitor.ranked.most") }, { value: "least", label: t("monitor.ranked.least") }]} />}
+            <Segmented value={least ? "least" : "most"} onChange={(v) => keep("order", v === "least" ? v : null)} label={t("monitor.ranked")} options={[{ value: "most", label: t("monitor.ranked.most") }, { value: "least", label: t("monitor.ranked.least") }]} />
           </div>
           {/* As high as the drawing beside it, its rows shared out over that as far as they still read as one list. */}
           <ol className="flex grow flex-col border-t border-line-soft px-4 pt-3 pb-4 sm:px-5">
-            {ranked.map((r) => {
+            {of.ranked.slice(0, most).map((r) => {
               const v = valueOf[m](r)!;
               return (
                 <li key={r.id} className="grid max-h-[60px] flex-auto grid-cols-[minmax(0,1fr)_auto] content-start gap-x-3 py-1.5">
@@ -228,7 +243,7 @@ function useAside(box: RefObject<HTMLElement | null>, on: boolean, of: unknown) 
 
 // Racks is every machine as a cell in the row of its rack, all cells of one size, so that the eye goes along a rack and
 // down a column alike. The racks stand in as many columns as keep the drawing about as high as the ranking beside it.
-const Racks = memo(function Racks({ halls, value, shade, onOver, onOpen }: { halls: Hall[]; value: (r: Row) => number | null; shade: (v: number) => Shade; onOver: (r: Row | null) => void; onOpen: (r: Row) => void }) {
+export const Racks = memo(function Racks({ halls, value, shade, onOver, onOpen }: { halls: Hall[]; value: (r: Row) => number | null; shade: (v: number) => Shade; onOver: (r: Row | null) => void; onOpen: (r: Row) => void }) {
   const { t } = useT();
   const [box, width] = useWidth<HTMLDivElement>();
   const machines = useMemo(() => new Map(halls.flatMap((h) => h.racks.flatMap((k) => k.machines.map((r) => [r.id, r] as const)))), [halls]);

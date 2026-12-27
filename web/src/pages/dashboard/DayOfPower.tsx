@@ -4,9 +4,9 @@ import { useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
-import { FOOT, HEAD } from "../../components/Chart";
 import { Combo } from "../../components/Fields";
 import { peakOf, PlaceTrend, RackHeat, unread, usePlaceGraph, useRackHeat } from "../../components/PlaceTrend";
+import { fitting } from "../../components/Strip";
 import { TimeBar, useRange } from "../../components/TimeBar";
 import { useT } from "../../i18n";
 import { kwText } from "../../lib/facts";
@@ -14,15 +14,16 @@ import { queryOf } from "../../lib/range";
 
 type Rack = S["Rack"];
 
-// How low a row of the strips may be, and what of the pane is not the graph: its head, what the graphs are of and its foot.
-const ROW = 17;
-const OVER = 106;
+// How many racks have a strip at the most, and what of the pane is not the graph: its head, what the graphs are of and its foot.
+const MOST = 14;
+const OVER = 102;
 
 // Lately is the last day of it, as high as its pane is to be: the page of the numbers in full has any other time.
 export function Lately({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack[]; high?: number }) {
   const { t, locale } = useT();
-  const tall = Math.max(HEAD + FOOT + 5 * ROW, (high ?? 300) - OVER);
-  const heat = useRackHeat(racks, rooms.length > 1, undefined, undefined, Math.floor((tall - HEAD - FOOT) / ROW));
+  // With fewer racks than go in, their strips are higher.
+  const { rows, tall } = fitting((high ?? 300) - OVER, Math.max(1, Math.min(MOST, racks.filter((r) => r.stats?.inlet_max_c != null).length)));
+  const heat = useRackHeat(racks, rooms.length > 1, undefined, undefined, rows);
   const read = usePlaceGraph({}, 24);
   const g = read.data;
   const failed = unread(read);

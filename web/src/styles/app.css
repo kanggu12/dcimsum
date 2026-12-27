@@ -2591,6 +2591,10 @@
     flex: none;
     zoom: 1.8;
   }
+  /* Nothing leads anywhere there. */
+  [data-display] .pane-head a > svg {
+    display: none;
+  }
   .display-fault :is(span, code) {
     font-size: inherit;
   }

@@ -10,8 +10,8 @@ type QueryOf<P extends keyof paths> = paths[P] extends { get: { parameters: { qu
 
 type EventsOf = Omit<QueryOf<"/device-events/graph">, "hours">;
 
-// How many a page of each list has.
-export const sizes = { devices: 50, issues: 50, cables: 50, work: 50, drift: 40, jobs: 100, audit: 100, labels: 100 } as const;
+// How many of each list are asked for at a time.
+export const sizes = { devices: 50, issues: 50, cables: 50, work: 50, drift: 50, jobs: 100, audit: 100, labels: 100 } as const;
 
 // The periods of the audit log, in ms.
 export const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;

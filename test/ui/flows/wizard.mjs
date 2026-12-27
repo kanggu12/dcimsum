@@ -159,7 +159,7 @@ export default async function (t) {
     await t.check("wizard: the overview ticks what is done and leads to the rest", done === 2 && /2\/5/.test(await guide.innerText()), `${done} ticked`);
     await guide.getByRole("button", { name: "Hide" }).click();
     await page.reload();
-    await page.getByRole("heading", { name: "Overview" }).waitFor();
+    await page.getByRole("heading", { name: "Dashboard" }).waitFor();
     await sleep(800);
     const gone = (await page.getByRole("heading", { name: "Getting started" }).count()) === 0;
     await t.check("wizard: put away, the steps stay away", gone);

@@ -75,11 +75,11 @@ export function useRoom(beside = 1): { body: (el: HTMLElement | null) => void; r
     const deep = tiles ? new Set(lines.map((l) => Math.round(l.getBoundingClientRect().top))).size : lines.length;
     const side = style.display === "grid" ? style.gridTemplateColumns.split(" ").length : tiles ? Math.max(1, Math.floor(lines.length / deep)) : beside;
     const gap = tiles ? parseFloat(style.rowGap) || 0 : 0;
-    // The rows of a list are as high as each other but for one here and there: what they are in the middle. One that was
-    // measured holds while the list is as wide, or a page of taller rows would move where each page begins.
+    // The rows of a list are as high as each other but for one here and there: what they are in the middle. What was measured
+    // holds while the list is as wide and nothing is over the window by it, or each page would begin elsewhere.
     // Where the things of the list stand in groups under a line of their own, each has its part of those lines (data-of).
     const high = tiles ? (box.height + gap) / deep : box.height / (Number(el.dataset.of) || lines.length);
-    if (row.current.wide !== Math.round(box.width) || high > row.current.high + 1.5) row.current = { wide: Math.round(box.width), high };
+    if (row.current.wide !== Math.round(box.width) || high > row.current.high + 2 / lines.length) row.current = { wide: Math.round(box.width), high };
     const under = pane.querySelector<HTMLElement>(":scope > .list-foot");
     if (under) foot.current = under.offsetHeight - 1;
     const end = document.querySelector<HTMLElement>(".shell > footer");

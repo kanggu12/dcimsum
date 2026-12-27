@@ -11,7 +11,7 @@ same example.
 - [Data and access](#data-and-access)
 
 <p>
-  <img alt="The overview of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health. Below, what needs a look and the open issues with the device, rack and unit of each." src="assets/screen-overview-dark.webp" width="100%">
+  <img alt="The dashboard of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health, and beside it the open issues with the device, rack and unit of each. Below, the last day of power and of the air at each rack, and what else needs a look." src="assets/screen-overview-dark.webp" width="100%">
 </p>
 
 ## Rooms and racks
@@ -87,7 +87,7 @@ reserve`) and over [MCP](mcp.md) too.
 
 ### Weight
 
-A device has a weight and a rack the weight it can carry. The rack's page, the racks list, the plan and the overview say
+A device has a weight and a rack the weight it can carry. The rack's page, the racks list, the plan and the dashboard say
 how much of it is taken and which racks are over it, and how many devices have no weight yet; a weight is entered once
 for all devices of a [model](#models). Adding or moving a device says when its rack would be over the limit, and goes
 through all the same.
@@ -256,7 +256,7 @@ an open door is shown as such.
 
 dcimsum asks a Kubernetes, a Slurm or a Prometheus every minute how its nodes are: ready, drained and by whom, or down,
 with the reason. Each node is put on its device by name, hostname or address, or by hand, and its state stands on the
-device, in the list, on the plan and in the overview. A node that is down and an alert that fires are issues like any
+device, in the list, on the plan and on the dashboard. A node that is down and an alert that fires are issues like any
 other, and the nodes that no device was found for are listed.
 
 <p>
@@ -318,9 +318,27 @@ shows then. The day or the week before lies behind the graphs as a thin line. Th
 is seen can be sent as a link, and an issue leads to the graphs of the time it began.
 
 A rack draws what its PDUs measure when all of them do and feed that rack alone, or else its devices added up, against
-its budget, and the air each of its devices takes in is a strip of its own. The front page has the power, the warmest
-air of each rack and the new issues of everything or of one room over any time, and shows every device of every rack by
-health, load, power or inlet temperature.
+its budget, and the air each of its devices takes in is a strip of its own.
+
+### Dashboard and display mode
+
+The dashboard is one window of how everything is doing now: how many devices there are and how many of them have an
+issue, the power, the warmest inlet and the rack space, every device of every rack by health, load, power or inlet
+temperature, the open issues, the last day of power and air, and what else needs a look. Its panes are as high as the
+window leaves them, on a laptop as on a large monitor. **Breakdown** beside it says what all of it is made of: the
+devices by status and type, the racks that run out of units, power or weight, the issues by kind, and the power and air
+of everything or of one room over any time.
+
+**Display mode** is the same for a screen on the wall: all of the screen, with figures that are read from the other end
+of the room, the time, and the number of critical issues and warnings in every view. It shows everything at a glance,
+each room in 3D, turning slowly where the machine has a graphics card, the operating systems, or the power, and stays
+with one or goes from one to the next every 15, 30 or 60 seconds. A new critical issue comes up over all of it, with a
+sound if you want one, and when the server cannot be reached the screen says since when. The screen is kept awake, and
+[one can start with it by itself](guide.md#put-it-on-a-screen).
+
+<p>
+  <img alt="The display mode on a large screen: the installation's name and the time, 111 devices, 84 kilowatts, 33.1 degrees and 22 percent of the rack space in large figures, every rack of two rooms with its devices colored by health, five more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
+</p>
 
 <p>
   <img alt="The last 24 hours of the GPU server gpu023: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
@@ -366,7 +384,7 @@ type, priority, assignee, labels or group that are picked from what the service 
 one ticket, and an issue that comes and goes stays the same one. It gets a comment when the issue gets worse, is
 acknowledged or is over, and is moved to a state of your choice then. The list of
 issues and the page of a device have the ticket of each with a link and its state, which is read back every few minutes,
-the overview has its number, and the list of devices a mark that leads to it.
+the dashboard has its number, and the list of devices a mark that leads to it.
 
 <p>
   <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 39 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
@@ -447,12 +465,17 @@ give up their least important columns first. A wide window shows more: the BMC a
 operating system in the list of devices, and the power and the links of a rack beside its drawings. On a phone a sheet
 keeps its buttons over the keys of the screen, and a plan has the height of a phone that lies on its side.
 
+A page of a list has as many rows as the window has room for, so that all of it is seen at once, and a window made
+higher has more of them. Under the list you can choose 25, 50 or 100 rows instead, for all lists of that browser; the
+page then goes on below the window, with the head of the list under the menu and the page numbers at the foot of the
+window.
+
 Nothing stands under a list that grows, where nobody would come to see it: what belongs beside it is a tab. A page of
-several parts, as that of a server, has them in a line that stays under the menu, each with a mark where something is
-wrong and one press away.
+several parts, as that of a server or a rack, shows one of them at a time, named in a line under the menu with a mark
+where something is wrong. **Show all** has them under each other.
 
 A page comes in over the one before it, and going back leads to where the page and its list were. The window is all that
-scrolls: the head of a list goes along under the menu, and what turns its pages stands at the foot of the window.
+scrolls.
 
 ### What moves
 
@@ -460,7 +483,7 @@ The pages show that the room is at work, and nothing on them moves for show.
 
 | What | When |
 | --- | --- |
-| A light passes over a device in the overview, in its rack, on the plan and in monitoring | it was read |
+| A light passes over a device on the dashboard, in its rack, on the plan and in monitoring | it was read |
 | The lights on the front of a server in a rack blink, faster under load, and those of a switch at the ports with a link | the machine is on and answers |
 | The strip beside the title gets a bar, with the name of the device | one was read, for the last minute |
 | The edge of a device and its mark in the list of issues breathe | something critical is wrong with it that nobody has acknowledged |

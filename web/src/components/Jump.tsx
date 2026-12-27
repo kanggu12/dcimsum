@@ -3,7 +3,9 @@
 // line, as on a phone, they are the choices of a field. On a page that would be many windows long the parts are looked at one at
 // a time, and all of them where that is asked for.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useSearchParams } from "react-router";
 import { useT } from "../i18n";
+import { forget, keep, recall } from "../lib/keep";
 import { calm } from "../lib/motion";
 import { onReveal, partAt, partsIn, samePart, setAside, type PagePart } from "../lib/parts";
 import { useWidth } from "./Chart";
@@ -12,36 +14,52 @@ import { Combo } from "./Fields";
 // How tall it is with the room under it: what goes along under the header stops below it (app.css, .jump).
 const HIGH = 40;
 
-// The part that was looked at last on each kind of page: the next machine of a rack is looked at for the same.
+// The part that was looked at last on each kind of page: the next machine of a rack is looked at for the same. Who would have
+// all of them has them on every page, until one is picked again.
 const last = new Map<string, string>();
-const ALL = "\0";
+const ALL = "all";
 
 // least is how many parts it takes to be worth it; of is what they are looked for in. While blocks stand in for some of them, it
 // keeps its place. alone is a page whose parts are looked at one at a time, by its name.
 export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | null>; least?: number; alone?: string }) {
   const { t } = useT();
   const [parts, setParts] = useState<PagePart[]>([]);
-  const [wished, setWished] = useState(() => (alone && last.get(alone)) || "");
+  // Which it is stands in the address, so that a link leads to it and it is there when the page is read again.
+  const [params, setParams] = useSearchParams();
+  const wished = alone ? (params.get("part") ?? (recall("parts") === ALL ? ALL : (last.get(alone) ?? ""))) : "";
   const whole = !alone || wished === ALL;
   // One that this page has not is not looked for: its first is shown.
-  const one = whole ? undefined : (parts.find((p) => p.name === wished) ?? parts[0]);
+  const one = whole ? undefined : (parts.find((p) => p.key === wished) ?? parts[0]);
   const many = parts.length >= least;
   // Before the browser paints, and again with every part that comes.
   useLayoutEffect(() => {
     setAside(parts, many ? one : undefined);
     return () => setAside(parts, undefined);
   }, [parts, one, many]);
-  const wish = (name: string) => {
-    if (alone) last.set(alone, name);
-    setWished(name);
+  const wish = (key: string) => {
+    if (key === ALL) keep("parts", ALL);
+    else {
+      forget("parts");
+      last.set(alone!, key);
+    }
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.set("part", key);
+        return n;
+      },
+      { replace: true, preventScrollReset: true },
+    );
   };
+  const latest = useRef({ wished, wish });
+  latest.current = { wished, wish };
   // What an address points at is in a part that may be out of sight.
   useEffect(() => {
     if (!alone || !of.current) return;
     const box = of.current;
     return onReveal(box, (el) => {
       const p = partsIn(box).find((x) => x.box.contains(el));
-      if (p) setWished((was) => (was === ALL ? was : p.name));
+      if (p && latest.current.wished !== ALL) latest.current.wish(p.key);
     });
   }, [alone, of]);
   const [waits, setWaits] = useState(true);
@@ -91,7 +109,7 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
   useLayoutEffect(() => setWide(words.current?.scrollWidth ?? 0), [parts]);
   const go = (i: number) => {
     if (alone) {
-      wish(i < 0 ? ALL : (parts[i]?.name ?? ""));
+      wish(i < 0 ? ALL : (parts[i]?.key ?? ""));
       // From the top of it, where the page was gone down.
       const box = of.current;
       if (box) window.scrollTo({ top: Math.min(window.scrollY, Math.max(0, box.getBoundingClientRect().top + window.scrollY - line() + 24)) });
@@ -120,7 +138,7 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
             {said(p)}
           </button>
         ))}
-        {alone && many && (
+        {alone && parts.length > 1 && (
           <button type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={whole || undefined} onClick={() => go(-1)}>
             {t("page.parts.all")}
           </button>
@@ -131,7 +149,7 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
           label={t("page.parts")}
           value={now}
           onChange={go}
-          options={[...parts.map((p, i) => ({ value: i, label: <span className="flex items-center gap-2">{said(p)}</span>, text: p.name })), ...(alone ? [{ value: -1, label: <span>{t("page.parts.all")}</span>, text: t("page.parts.all") }] : [])]}
+          options={[...parts.map((p, i) => ({ value: i, label: <span className="flex items-center gap-2">{said(p)}</span>, text: p.name })), ...(alone && parts.length > 1 ? [{ value: -1, label: <span>{t("page.parts.all")}</span>, text: t("page.parts.all") }] : [])]}
         />
       )}
     </nav>

@@ -169,6 +169,30 @@ dcimsum monitor bmc --sort margin
 dcimsum events --bad --since 7d
 ```
 
+## Put it on a screen
+
+**Display mode** on the dashboard takes all of the screen and is read from the other end of the room. Move the pointer
+to choose what it shows, how often it goes on to the next view, and whether a new critical issue makes a sound; the
+arrow keys go through the views, `F` turns the full screen on and off, and `Esc` leads back.
+
+What you choose is in the address, so a machine that hangs behind a screen can start with it. Make an account for it
+with the role Viewer, sign in once, and have the machine start this at login:
+
+```bash
+chromium --kiosk --autoplay-policy=no-user-gesture-required "https://dcim.example.com/display?every=30&sound=1"
+```
+
+| In the address | What it does |
+| --- | --- |
+| `show=rooms`, `monitor` or `power` | starts with that view; without it with everything at a glance |
+| `every=15`, `30` or `60` | goes on to the next view after so many seconds; without it the view stays |
+| `sound=1` | a new critical issue makes a sound |
+
+The sign-in lasts while the screen is in use, for 30 days at the most, or for as long as **Sign out after inactivity**
+in the settings where that is longer. An account of an identity provider signs in every day. The browser keeps the
+screen from going dark over HTTPS, or on the machine that dcimsum itself runs on; over plain HTTP turn that off in the
+settings of the system.
+
 ## Find a place for new servers
 
 1. **Racks**, **Find a place**. Type how many come, how high each is, what it draws and what it weighs. For a model

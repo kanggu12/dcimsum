@@ -86,7 +86,7 @@ export default async function (t) {
     await t.check("dock: its height is drawn, by keys too", after >= before + 80 && after <= before + 90, `${before} ${after}`);
     await t.check("dock: the console follows its height", await waitFor(async () => (await list())[0].rows > size.rows), String((await list())[0].rows));
     await dock(page).getByRole("button", { name: "Maximize" }).click();
-    await t.check("dock: it fills the window under the bar", (await box()).y === 48);
+    await t.check("dock: it fills the window under the bar, clear of its edges", (await box()).y === 60 && (await box()).x === 12, JSON.stringify(await box()));
     await dock(page).getByRole("button", { name: "Restore size" }).click();
     await dock(page).getByRole("button", { name: "Minimize" }).click();
     await t.check("dock: it shrinks to its bar", (await box()).height === 40);
@@ -511,7 +511,7 @@ export default async function (t) {
     await page.getByRole("option", { name: "Nobody" }).click();
     await page.getByRole("button", { name: "Save" }).click();
     await t.check("who: turned off, the button goes from pages that are open", await waitFor(async () => (await menu(o.page).count()) === 0, 10000));
-    await page.goto(t.base + "/audit");
+    await page.goto(t.base + "/audit?q=console");
     await t.check("who: the audit log says it in words", await waitFor(async () => /Opened a console/.test(await page.locator("main").innerText()) && /Took over a console/.test(await page.locator("main").innerText()), 10000));
   });
 

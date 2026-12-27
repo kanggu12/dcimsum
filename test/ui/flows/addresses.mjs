@@ -106,11 +106,11 @@ export default async function (t) {
     await page.locator("main table tbody tr", { hasText: "10.20.0.1" }).first().waitFor();
     const first = await page.locator("main table tbody tr").count();
     await page.getByRole("button", { name: "Next page" }).click();
-    await page.locator("main table tbody tr", { hasText: "many-100" }).waitFor();
-    await page.getByRole("button", { name: "Next page" }).click();
+    await page.locator("main table tbody tr", { hasText: "many-050" }).waitFor();
+    await page.getByRole("button", { name: "Page 5", exact: true }).click();
     await page.locator("main table tbody tr", { hasText: "many-229" }).waitFor();
     const last = await page.locator("main table tbody tr").count();
-    await t.check("addresses: a large network comes a page at a time", first === 100 && last === 30, `first ${first}, last ${last}`);
+    await t.check("addresses: a large network comes a page at a time", first === 50 && last === 30, `first ${first}, last ${last}`);
     // Searching starts again from the first page.
     await page.getByLabel("Address, device or name").fill("many-005");
     await page.locator("main table tbody tr", { hasText: "many-005" }).waitFor();

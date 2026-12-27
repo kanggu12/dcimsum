@@ -114,7 +114,7 @@ function Longer() {
   const [length, setLength] = useLength();
   return (
     <Combo<Length>
-      className="pager-length"
+      className="pager-length max-sm:hidden"
       label={t("pager.length")}
       value={length}
       onChange={setLength}

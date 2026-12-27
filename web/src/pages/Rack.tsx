@@ -566,7 +566,7 @@ function RackView({ me }: { me: S["Me"] }) {
         <>
         <Jump of={parts} least={2} alone={aside ? undefined : "rack"} />
         <div ref={parts} className="flex flex-col gap-4 3xl:grid 3xl:grid-cols-2 3xl:items-start 3xl:gap-6">
-          <div data-flow data-view={t("rack.drawing")} className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+          <div data-flow data-view={t("rack.drawing")} data-key="drawing" className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
             {(["front", "rear"] as const).map((face) => (
               <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
                 <div className="mb-2 flex items-baseline gap-3 pl-7">
@@ -685,7 +685,7 @@ function RackView({ me }: { me: S["Me"] }) {
           </div>
           <div data-views="" className="flex min-w-0 flex-col gap-4 3xl:pt-[30px]">
             {([["place.title", <TrendPanel key="t" rack={id} budget={rack.power_budget_w} />], ["rack.links", <Uplinks key="l" rack={id} />], ["custom.section", <CustomPane key="c" target="rack" values={rack.fields} />], ["photos.title", <PhotoPane key="p" album={album} />]] as const).map(([name, pane]) => (
-              <div key={name} data-view={t(name)} className="empty:hidden">
+              <div key={name} data-view={t(name)} data-key={name.split(".")[0] === "place" ? "power" : name.split(".")[1] === "links" ? "links" : name.split(".")[0]} className="empty:hidden">
                 {pane}
               </div>
             ))}

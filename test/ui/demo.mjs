@@ -177,7 +177,7 @@ await step("back on the front page", async () => {
     const look = () => ((window.__held += document.querySelectorAll("main .figure[data-held]").length), requestAnimationFrame(look));
     look();
   });
-  await v.page.locator("header nav a", { hasText: "Overview" }).first().click();
+  await v.page.locator("header nav a", { hasText: "Dashboard" }).first().click();
   await v.page.locator("main .figure").first().waitFor();
   await sleep(600);
   await check("back: its figures can be read at once", (await v.page.evaluate(() => window.__held)) === 0, String(await v.page.evaluate(() => window.__held)));

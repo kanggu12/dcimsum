@@ -210,7 +210,7 @@ export default async function (t) {
     await t.check("a field takes the press and what is typed", await waitFor(() => page.locator("main input").first().inputValue().then((v) => v === "go-07"), 3000), await page.locator("main input").first().inputValue());
 
     await sleep(500);
-    await middle(() => press(word(page, "Overview")));
+    await middle(() => press(word(page, "Dashboard")));
     await page.keyboard.press("/");
     await page.keyboard.type("go-0");
     await t.check("keys go to the page", await waitFor(() => page.getByPlaceholder("Name, address, serial, label, circuit, page").inputValue().then((v) => v === "go-0").catch(() => false), 3000));

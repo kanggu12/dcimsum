@@ -103,12 +103,12 @@ export default async function flow(t) {
     const pager = () => page.evaluate(() => {
       const f = document.querySelector("main .list-foot");
       const b = f.getBoundingClientRect();
-      const at = document.elementFromPoint(b.left + 20, b.bottom - 5);
+      const at = document.elementFromPoint(b.left + 30, b.bottom - 5);
       return { bottom: Math.round(b.bottom), seen: f.contains(at), stands: f.hasAttribute("data-stuck") };
     });
     const start = await head(page);
     const foot = await pager();
-    await t.check("what turns its pages is at the foot of the window from the first", foot.bottom === 620 && foot.seen && foot.stands, JSON.stringify(foot));
+    await t.check("what turns its pages is at the foot of the window from the first, clear of its edge", foot.bottom === 606 && foot.seen && foot.stands, JSON.stringify(foot));
     await to(page, 900);
     const on = await head(page);
     // Made of the head itself, its glass was as large as the table in WebKit: it lay over the rows and took their presses.
@@ -183,7 +183,7 @@ export default async function flow(t) {
     await sleep(400);
     const bar = await page.evaluate(() => Math.round([...document.querySelectorAll("main .fixed")].at(-1).getBoundingClientRect().top));
     const over = await pager();
-    await t.check("the bar of what is picked has the list's foot on it", bar < 600 && over.bottom === bar && over.seen, JSON.stringify([bar, over]));
+    await t.check("the bar of what is picked has the list's foot over it", bar < 600 && over.bottom === bar - 14 && over.seen, JSON.stringify([bar, over]));
     await to(page, 100000);
     const last = await page.evaluate(() => Math.round(document.querySelector(".shell > footer").getBoundingClientRect().bottom));
     await t.check("and the page ends above it", last === bar, `${last} and ${bar}`);

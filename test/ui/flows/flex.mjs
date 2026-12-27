@@ -213,10 +213,10 @@ export default async function flow(t) {
   // The parts of a page that move, stopped at some moments of it: what is seen of one lies over no other.
   await t.step("no pane flies over another", async () => {
     const id = devices.find((d) => d.name === "gpu05").id;
-    for (const [path, from, to] of [["/settings", 1440, 1390], ["/settings", 1100, 1050], ["/", 1030, 1010], ["/", 2460, 2420], ["/monitor/os", 1030, 1010], ["/monitor/bmc", 2230, 2180], [`/devices/${id}`, 1255, 1215], ["/import", 1290, 1270], [`/racks/${racks[0].id}`, 1030, 1010]]) {
+    for (const [path, from, to] of [["/settings", 1440, 1390], ["/settings", 1100, 1050], ["/", 1030, 1010], ["/?view=detail", 1030, 1010], ["/monitor/os", 1030, 1010], ["/monitor/bmc", 1030, 1010], [`/devices/${id}`, 1255, 1215], ["/import", 1290, 1270], [`/racks/${racks[0].id}`, 1030, 1010]]) {
       // By the width of the window, but for one that goes by that of its panes. In Safari a rack's drawings are under each
       // other a moment before their free units are folded, and out of sight at that moment.
-      const by = path === "/monitor/bmc" ? 0 : bar;
+      const by = bar;
       if (by && path.startsWith("/racks/")) continue;
       const { page } = await t.open("admin", path, { ctx: { viewport: { width: from + by, height: 1200 } } });
       await page.locator("main .panel").first().waitFor();
@@ -318,23 +318,19 @@ export default async function flow(t) {
       const over = await page.evaluate(() => document.querySelector("main table").scrollWidth - document.querySelector("main table").parentElement.clientWidth);
       await t.check(`${path}: at 3840 no column takes all that is left`, wide <= limit && over <= 0, `${wide} px, ${over} over`);
     }
-    // Four panes beside each other, with no hole in any.
-    for (const [w, across] of [[2300, 2], [2560, 4]]) {
+    // The two tiles beside each other, with no hole in either.
+    for (const w of [1440, 2300, 2560]) {
       await size(page, w, 1300);
-      await page.goto(`${t.base}/`);
+      await page.goto(`${t.base}/?view=detail`);
       await page.locator("main section.panel h2").first().waitFor();
       await sleep(900);
       const got = await page.evaluate(() => {
-        const panes = [...document.querySelectorAll("main section.panel")];
-        const of = (name) => panes.find((p) => p.querySelector("h2")?.textContent === name);
-        const top = of("Needs attention")?.getBoundingClientRect().top ?? 0;
-        const holes = ["Devices", "Racks"].flatMap((n) => {
-          const p = panes.filter((x) => x.querySelector("h2")?.textContent === n).at(-1);
-          return [...(p?.children ?? [])].map((part) => Math.round(part.getBoundingClientRect().bottom - Math.max(...[...part.querySelectorAll("a, li, svg")].map((e) => e.getBoundingClientRect().bottom))));
-        });
-        return { across: panes.filter((p) => Math.abs(p.getBoundingClientRect().top - top) < 2).length, holes, names: panes.map((p) => p.querySelector("h2")?.textContent) };
+        const panes = ["Devices", "Racks"].map((n) => [...document.querySelectorAll("main section.panel")].find((x) => x.querySelector("h2")?.textContent === n));
+        const holes = panes.flatMap((p) => [...(p?.children ?? [])].map((part) => Math.round(part.getBoundingClientRect().bottom - Math.max(...[...part.querySelectorAll("a, li, svg")].map((e) => e.getBoundingClientRect().bottom)))));
+        const [a, b] = panes.map((p) => p.getBoundingClientRect());
+        return { level: Math.abs(a.top - b.top) < 2 && Math.abs(a.bottom - b.bottom) < 2, holes };
       });
-      await t.check(`the overview at ${w}: ${across} panes in a row, and none with a hole`, got.across === across && got.holes.every((h) => h <= 34), JSON.stringify(got));
+      await t.check(`the breakdown at ${w}: its two tiles end on one line, and none has a hole`, got.level && got.holes.every((h) => h <= 60), JSON.stringify(got));
     }
     await page.close();
   });

@@ -170,7 +170,7 @@ export default async function flow(t) {
     await page.context().close();
   });
 
-  // The racks of a large hall: all of them are asked for at once, and drawn by the hundred.
+  // The racks of a large hall: all of them are asked for at once, and drawn a page at a time.
   await t.step("a hall of many racks", async () => {
     const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1280, height: 800 } } });
     await page.route(/\/api\/v1\/racks(\?.*)?$/, async (r) => {
@@ -183,12 +183,12 @@ export default async function flow(t) {
     const rows = page.locator("main tbody tr");
     await rows.nth(20).waitFor();
     const nav = page.getByRole("navigation", { name: "Pages" });
-    await t.check("they are drawn by the hundred", (await rows.count()) === 100 && (await nav.locator(".pager-page").allInnerTexts()).join(" ") === "1 2 3", `${await rows.count()}, ${await nav.innerText()}`);
-    await nav.getByRole("button", { name: "Page 3", exact: true }).click();
-    await waitFor(async () => (await rows.count()) === 60, 3000);
-    await t.check("the last page has the rest", (await rows.count()) === 60 && (await rows.first().innerText()).includes("H201"), await rows.first().innerText());
+    await t.check("they are drawn a page at a time", (await rows.count()) === 50 && (await nav.locator(".pager-page").allInnerTexts()).join(" ") === "1 2 3 4 5 6", `${await rows.count()}, ${await nav.innerText()}`);
+    await nav.getByRole("button", { name: "Page 6", exact: true }).click();
+    await waitFor(async () => (await rows.count()) === 10, 3000);
+    await t.check("the last page has the rest", (await rows.count()) === 10 && (await rows.first().innerText()).includes("H251"), await rows.first().innerText());
     await page.getByRole("checkbox", { name: "Select all racks shown" }).check();
-    const some = await page.getByText("60 racks selected").isVisible();
+    const some = await page.getByText("10 racks selected").isVisible();
     await page.getByRole("button", { name: "Select all 260" }).click();
     await t.check("the box at the head is of those that are drawn, and a word of all of them", some && (await page.getByText("260 racks selected").isVisible()) && !(await page.getByRole("button", { name: "Select all 260" }).count()), String(some));
     await page.getByRole("button", { name: "Clear", exact: true }).click().catch(() => {});

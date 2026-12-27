@@ -1,0 +1,157 @@
+// A page of a list is as long as its window has room for: all of it is seen at once, and its foot stands clear of the window's
+// edge. Whoever wants more of them on a page says so, and then the foot goes along clear of the edge.
+import { Api, password, sleep, waitFor } from "./lib.mjs";
+
+export const fresh = true;
+
+export default async function flow(t) {
+  const r = await fetch(`${t.base}/api/v1/setup/admin`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: t.server.setupCode(), username: "admin", password, locale: "en" }) });
+  const api = new Api(t.base, r.headers.getSetCookie()[0].split(";")[0], (await r.json()).csrf);
+  await api.put("/setup/install", { name: "North", timezone: "UTC" });
+  await api.post("/setup/finish", { start: "example" });
+  await waitFor(async () => (await api.get("/devices?q=gpu03")).total > 0, 20000);
+  const rack = (await api.get("/racks")).items[0].id;
+  const gpu = (await api.get("/devices?q=gpu03")).items[0].id;
+  // How far the page is over its window, and which panes end a hair from the window's foot or lie on its sides.
+  const look = (page) =>
+    page.evaluate(() => {
+      const near = [...document.querySelectorAll("main .panel, main .list-foot, main .foot-bar-box, .dock")].flatMap((e) => {
+        const s = e.matches(".list-foot[data-stuck]") ? { bottom: e.getBoundingClientRect().bottom, left: e.getBoundingClientRect().left + 10 } : e.getBoundingClientRect();
+        return Math.abs(s.bottom - innerHeight) < 8 || Math.abs(s.left) < 8 ? [`${e.className.slice(0, 40)} ${Math.round(s.left)},${Math.round(s.bottom)}`] : [];
+      });
+      return { over: document.documentElement.scrollHeight - innerHeight, near };
+    });
+  const lines = (page) => page.locator("main tbody tr[data-row]").count();
+  const settled = async (page) => {
+    await waitFor(() => page.evaluate(() => !document.querySelector("main .skeleton")), 8000);
+    await sleep(350);
+  };
+
+  await t.step("every list", async () => {
+    const { page } = await t.open("admin", "/", { fit: true, ctx: { viewport: { width: 1920, height: 945 } } });
+    const wrong = [];
+    for (const [w, h] of [[1920, 945], [1440, 800], [2560, 1300]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const path of ["/devices", "/issues", "/issues?state=all", "/cables", "/clusters", "/racks", "/power", "/power/racks", "/drift", "/drift/outliers", "/labels", "/jobs", "/audit", "/monitor/log", "/access/keys", "/models"]) {
+        await page.goto(t.base + path);
+        await page.locator("main h1").first().waitFor();
+        await settled(page);
+        const s = await look(page);
+        // A list of groups is as long as most of its pages are, and the tree of the power is whole.
+        const may = path === "/drift" || path === "/power" || path === "/models" ? 0.25 * h : 2;
+        if (s.over > may) wrong.push(`${path} ${w}x${h}: ${s.over} px over the window`);
+        if (s.near.length) wrong.push(`${path} ${w}x${h}: ${s.near.join("; ")}`);
+      }
+    }
+    await t.check("fitting: a list is seen whole, and nothing of it ends at the window's edge", wrong.length === 0, wrong.join(" | "));
+    await page.context().close();
+  });
+
+  await t.step("the dashboard, and the parts of the longest pages", async () => {
+    const { page } = await t.open("admin", "/", { fit: true, ctx: { viewport: { width: 1920, height: 945 } } });
+    const wrong = [];
+    for (const [path, may] of [["/", 0.04], ["/?view=detail", 0.35], [`/racks/${rack}`, 0.1], [`/devices/${gpu}`, 0.2], [`/devices/${gpu}/bmc`, 0.1], [`/devices/${gpu}/software`, 0.1], ["/monitor/os", 0.1], ["/monitor/bmc", 0.1]]) {
+      await page.goto(t.base + path);
+      await page.locator("main h1").first().waitFor();
+      await settled(page);
+      await sleep(400);
+      const s = await look(page);
+      if (s.over > may * 945) wrong.push(`${path}: ${s.over} px`);
+    }
+    await t.check("fitting: they go into a window of a full screen, or nearly", wrong.length === 0, wrong.join(" | "));
+    // Its rows of panes end together.
+    await page.goto(t.base);
+    await page.locator("main h1").first().waitFor();
+    await settled(page);
+    const even = await page.evaluate(() => {
+      const b = [...document.querySelectorAll("main [data-flow] > .panel")].map((e) => e.getBoundingClientRect());
+      const rows = [...new Set(b.map((r) => Math.round(r.top)))].map((y) => b.filter((r) => Math.round(r.top) === y));
+      return rows.map((row) => ({ n: row.length, ends: new Set(row.map((r) => Math.round(r.bottom))).size }));
+    });
+    await t.check("fitting: the panes of the dashboard stand in rows that begin and end on one line", even.length === 3 && even[1].n === 2 && even[2].n === 2 && even.every((r) => r.ends === 1), JSON.stringify(even));
+    await page.context().close();
+  });
+
+  await t.step("how long a page is", async () => {
+    const { page } = await t.open("admin", "/devices", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
+    await page.locator("main tbody tr[data-row]").first().waitFor();
+    await settled(page);
+    const at800 = await lines(page);
+    await page.getByRole("button", { name: "Next page" }).click();
+    await waitFor(() => page.url().includes(`offset=${at800}`), 3000);
+    const first = await page.locator("main tbody tr[data-row] a").first().innerText();
+    const asked = [];
+    page.on("request", (q) => /\/api\/v1\/devices\?/.test(q.url()) && asked.push(q.url()));
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await sleep(500);
+    const at1000 = await lines(page);
+    const kept = (await page.locator("main tbody").innerText()).includes(first);
+    await t.check("length: a higher window has more on a page, asks for nothing, and what was at its head is still there", at1000 >= at800 + 4 && kept && asked.length === 0, `${at800}, then ${at1000}, ${first} ${kept}, ${asked.length} asked`);
+    // Another length, of every list.
+    await page.getByRole("button", { name: /^Rows per page/ }).click();
+    await page.getByRole("option", { name: "50 per page" }).click();
+    await waitFor(async () => (await lines(page)) === 50, 5000);
+    await sleep(300);
+    const long = await look(page);
+    const foot = await page.evaluate(() => {
+      const f = document.querySelector("main .list-foot");
+      return { stuck: f.hasAttribute("data-stuck"), clear: Math.round(innerHeight - f.getBoundingClientRect().bottom) };
+    });
+    await t.check("length: with 50 on a page it goes on below the window, and its foot goes along clear of the edge", (await lines(page)) === 50 && long.over > 500 && foot.stuck && foot.clear >= 10 && long.near.length === 0, JSON.stringify([long, foot]));
+    await page.goto(`${t.base}/cables`);
+    await page.locator("main tbody tr").nth(30).waitFor();
+    await t.check("length: and so has every other list", (await page.locator("main tbody tr").count()) === 50, String(await page.locator("main tbody tr").count()));
+    await page.getByRole("button", { name: /^Rows per page/ }).click();
+    await page.getByRole("option", { name: "Fit to window" }).click();
+    await waitFor(async () => (await page.locator("main tbody tr").count()) < 30, 5000);
+    await t.check("length: until it goes by the window again", (await look(page)).over <= 2, JSON.stringify(await look(page)));
+    await page.context().close();
+  });
+
+  await t.step("a list that goes back in time", async () => {
+    const { page } = await t.open("admin", "/audit", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
+    await page.locator("main tbody tr[tabindex]").first().waitFor();
+    await settled(page);
+    const seen = new Set();
+    let pages = 0;
+    for (; pages < 300; pages++) {
+      for (const x of await page.locator("main tbody tr[tabindex]").allInnerTexts()) seen.add(x);
+      const next = page.getByRole("button", { name: "Next page" });
+      if (await next.isDisabled()) break;
+      const range = await page.locator(".pager-range").innerText();
+      await next.click();
+      await waitFor(async () => (await page.locator(".pager-range").innerText()) !== range && !(await page.locator("main tbody.opacity-60").count()), 8000);
+    }
+    await t.check("log: its pages go on to the oldest of it", pages > 8 && pages < 300, `${pages} pages`);
+    await page.getByRole("button", { name: "Previous page" }).click();
+    await sleep(300);
+    await t.check("log: and back", await page.getByRole("button", { name: "Next page" }).isEnabled());
+    await page.context().close();
+  });
+
+  await t.step("one part at a time", async () => {
+    const { page } = await t.open("admin", `/devices/${gpu}/hardware`, { fit: true, ctx: { viewport: { width: 1440, height: 900 } } });
+    const line = page.getByRole("navigation", { name: "Parts of this page" });
+    await line.getByRole("button", { name: "Show all" }).waitFor();
+    await settled(page);
+    const heads = () => page.locator("main h2:visible").allInnerTexts();
+    const one = await heads();
+    await line.getByRole("button", { name: /^GPU/ }).click();
+    await waitFor(async () => /^GPU/.test((await heads())[0] ?? ""), 3000);
+    const gpus = await heads();
+    await t.check("parts: one of them is there, and another in its place", one.length === 1 && gpus.length === 1 && one[0] !== gpus[0], `${one} / ${gpus}`);
+    // The next machine of the rack is looked at for the same.
+    await page.getByRole("link", { name: /above|over/i }).first().click();
+    await page.waitForURL((u) => !u.pathname.includes(`/${gpu}/`));
+    await settled(page);
+    await t.check("parts: the next machine shows the same part", await waitFor(async () => /^GPU/.test((await heads())[0] ?? ""), 5000), (await heads()).join());
+    await line.getByRole("button", { name: "Show all" }).click();
+    await t.check("parts: all of them are there when asked for", await waitFor(async () => (await heads()).length > 4, 3000), (await heads()).join());
+    // An address that points at something shows the part that it is in.
+    const issue = (await api.get(`/issues?device=${gpu}`)).items.find((i) => i.code === "gpu.fault" || i.code.startsWith("gpu"));
+    await page.goto(`${t.base}/devices/${gpu}/hardware#feeds`);
+    await settled(page);
+    await t.check("parts: what an address points at is brought into sight", await waitFor(() => page.locator("#feeds").isVisible(), 6000), `${issue?.code} ${await heads()}`);
+    await page.context().close();
+  });
+}

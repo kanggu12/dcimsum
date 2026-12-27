@@ -15,23 +15,29 @@ export default async function (t) {
   const nav = (page) => page.getByRole("navigation", { name: "Parts of this page" });
 
   await t.step("the parts of a server's hardware", async () => {
-    const { page } = await t.open("admin", `/devices/${gpu}/hardware`, { ctx: { viewport: { width: 1440, height: 800 } } });
+    const { page } = await t.open("admin", `/devices/${gpu}/hardware`, { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
     const word = nav(page).getByRole("button", { name: /^GPU/ });
     await word.waitFor({ timeout: 15000 });
     await t.check("parts: what is wrong is marked from the top", (await word.getByRole("img", { name: "Critical" }).count()) === 1, await nav(page).innerText());
     await word.click();
     await waitFor(async () => (await word.getAttribute("aria-current")) !== null, 5000);
-    await sleep(600);
-    const at = await page.locator("main h2", { hasText: /^GPU/ }).first().boundingBox();
+    await sleep(400);
+    const at = await page.locator("main h2:visible", { hasText: /^GPU/ }).first().boundingBox();
     const bar = await nav(page).boundingBox();
-    await t.check("parts: a press goes there, and the line stays over it", at.y > bar.y + bar.height && at.y < 220 && Math.round(bar.y) === 48, JSON.stringify({ at, bar }));
-    await t.check("parts: the keyboard goes there too", await page.evaluate(() => document.activeElement?.tagName === "H2"));
+    await t.check("parts: a press shows it, right under the line and alone", at.y > bar.y + bar.height && at.y < bar.y + 110 && (await page.locator("main h2:visible").count()) === 1 && page.url().includes("part=gpu"), JSON.stringify({ at, bar, url: page.url() }));
+    await page.reload();
+    await t.check("parts: it is there when the page is read again", await waitFor(async () => (await page.locator("main h2:visible").first().innerText().catch(() => "")).startsWith("GPU"), 15000));
+    await nav(page).getByRole("button", { name: "Show all" }).click();
+    await waitFor(async () => (await page.locator("main h2:visible").count()) > 4, 5000);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await sleep(300);
+    await t.check("parts: with all of them the line stays under the menu", Math.round((await nav(page).boundingBox()).y) === 48);
     // What scrolls under it has its head under it too.
     await page.context().close();
   });
 
   await t.step("on a phone", async () => {
-    const { page } = await t.open("admin", `/devices/${gpu}/hardware`, { ctx: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
+    const { page } = await t.open("admin", `/devices/${gpu}/hardware`, { fit: true, ctx: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
     const field = nav(page).getByRole("button").last();
     await waitFor(async () => (await nav(page).locator("button:visible").count()) === 1, 15000);
     await field.click();
@@ -43,7 +49,7 @@ export default async function (t) {
   });
 
   await t.step("the racks of the power page", async () => {
-    const { page } = await t.open("admin", "/power", { ctx: { viewport: { width: 1440, height: 800 } } });
+    const { page } = await t.open("admin", "/power", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
     const tab = page.getByRole("link", { name: /^Racks/ }).last();
     await tab.waitFor();
     const over = (await api.get("/power")).racks.filter((x) => x.left_w != null && x.left_w < 0).length;
@@ -58,7 +64,7 @@ export default async function (t) {
   // A page of several parts that goes on for more than two screens says so at its top.
   await t.step("every long page", async () => {
     const rack = (await api.get("/racks")).items.find((x) => x.name === "A01").id;
-    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1440, height: 800 } } });
+    const { page } = await t.open("admin", "/", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
     const hidden = [];
     for (const path of ["/", `/racks/${rack}`, "/racks/find", "/power", "/power/racks", ...["", "/trends", "/hardware", "/software", "/network", "/bmc"].map((x) => `/devices/${gpu}${x}`), `/devices/${leaf}/network`, "/monitor/os", "/monitor/bmc", "/ip", "/drift", "/access/keys", "/teams", "/clusters", "/issues"]) {
       await page.goto(t.base + path);

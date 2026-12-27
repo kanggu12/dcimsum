@@ -1,7 +1,8 @@
 // The parts of a page that is longer than the window, read off the page itself: each heading under what is given, with the worst
 // that is said in its pane, so that a fault five screens down is seen from the top.
-// box is what is taken out of sight while another part is looked at, on a page that shows one at a time.
-export type PagePart = { el: HTMLElement; box: HTMLElement; name: string; mark: "" | "warn" | "bad" };
+// box is what is taken out of sight while another part is looked at, on a page that shows one at a time, and key what the
+// address calls it, in every language where the page gives it a name of its own.
+export type PagePart = { el: HTMLElement; box: HTMLElement; key: string; name: string; mark: "" | "warn" | "bad" };
 
 // nameOf is what a heading says without what stands beside its words: a count, a tag. data-part names it otherwise, and one
 // that is empty is no part.
@@ -28,14 +29,17 @@ export const ASIDE = "data-aside";
 export function partsIn(box: HTMLElement): PagePart[] {
   // What goes together is put together by the page (data-view), and has its name there.
   const views = [...box.querySelectorAll<HTMLElement>("[data-view]")].filter((v) => v.childElementCount > 0 && (v.hasAttribute(ASIDE) || v.offsetHeight > 0));
-  if (views.length) return views.map((v) => ({ el: v, box: v, name: v.dataset.view!, mark: markIn(v) }));
+  if (views.length) return views.map((v) => ({ el: v, box: v, key: v.dataset.key || v.dataset.view!, name: v.dataset.view!, mark: markIn(v) }));
   return [...box.querySelectorAll<HTMLElement>("h2")]
     .filter((h) => (h.getClientRects().length > 0 || h.closest(`[${ASIDE}]`)) && !h.closest("[role=dialog], .sr-only"))
-    .map((h) => ({ el: h, box: h.closest<HTMLElement>("section") ?? h.closest<HTMLElement>(".panel") ?? h, name: nameOf(h), mark: markOf(h) }))
+    .map((h) => {
+      const box = h.closest<HTMLElement>("section") ?? h.closest<HTMLElement>(".panel") ?? h;
+      return { el: h, box, key: box.id.replace(/^group-/, "") || nameOf(h), name: nameOf(h), mark: markOf(h) };
+    })
     .filter((p) => p.name !== "");
 }
 
-export const samePart = (a: PagePart, b: PagePart) => a.el === b.el && a.name === b.name && a.mark === b.mark;
+export const samePart = (a: PagePart, b: PagePart) => a.el === b.el && a.key === b.key && a.name === b.name && a.mark === b.mark;
 
 // setAside leaves the one part of them in sight, or all with none given.
 export function setAside(parts: readonly PagePart[], one: PagePart | undefined) {

@@ -74,12 +74,18 @@ export default async function (t) {
     await page.goto(t.base + "/jobs");
     await page.locator("main table").waitFor();
     const rows = page.locator("main tbody tr:not(.row-group)");
-    const older = page.getByRole("button", { name: "Show older" });
-    await older.click();
-    await waitFor(async () => (await rows.count()) === 200, 5000);
-    await sleep(300);
-    const left = await older.count();
-    await t.check("jobs: after the last full page there is no 'Show older'", (await rows.count()) === 200 && left === 0, `${await rows.count()} rows, 'Show older' shown=${left > 0}`);
+    const older = page.getByRole("button", { name: "Next page" });
+    const seen = new Set();
+    let pages = 0;
+    for (; pages < 10; pages++) {
+      await waitFor(async () => !(await page.locator("main tbody.opacity-60").count()), 5000);
+      const range = await page.locator(".pager-range").innerText();
+      for (const x of await rows.locator(".mono").allInnerTexts()) seen.add(x);
+      if (await older.isDisabled()) break;
+      await older.click();
+      await waitFor(async () => (await page.locator(".pager-range").innerText()) !== range, 5000);
+    }
+    await t.check("jobs: the last full page has none after it, and each job is on one of them", pages === 3 && seen.size === 200, `${pages + 1} pages, ${seen.size} jobs`);
   });
 
   // The job's name is a link in a row that opens the job too: one entry in the history.

@@ -157,9 +157,9 @@ export default async function (t) {
     await p.getByText("3 photos were not added. A rack or a device can have up to 100 photos.").waitFor();
     await t.check("photos: those that fit are added, and the rest is said once", (await photos(`device_id=${full.id}&limit=200`)).length === 100 && (await p.getByText(/not added/).count()) === 1);
     await p.getByRole("link", { name: "All 100 photos" }).click();
-    await waitFor(async () => (await tiles(p).count()) === 60);
+    await waitFor(async () => (await tiles(p).count()) === 50);
     await p.getByRole("button", { name: "Next page" }).click();
-    await t.check("photos: the list goes on to its next page", await waitFor(async () => (await tiles(p).count()) === 40), String(await tiles(p).count()));
+    await t.check("photos: the list goes on to its next page", await waitFor(async () => (await tiles(p).count()) === 50 && p.url().includes("offset=50")), String(await tiles(p).count()));
     await p.getByRole("button", { name: "Only full" }).click();
     await t.check("photos: one press shows those of every device", await waitFor(() => !p.url().includes("device=")), p.url());
     await p.context().close();

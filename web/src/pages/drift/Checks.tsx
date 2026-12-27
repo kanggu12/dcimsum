@@ -25,7 +25,7 @@ type Check = S["RackCheck"];
 type Item = S["RackCheckItem"];
 
 // Checks a page shows.
-const PIECE = 40;
+const PIECE = 50;
 
 // setRight is whether a finding of a device missing was set right in the records since: the device
 // moved out of that rack and unit, or deleted.

@@ -13,7 +13,8 @@ export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"
   return (
     <div className={`grid h-full gap-5 ${tall ? "grid-rows-[minmax(0,3fr)_minmax(0,2fr)]" : "grid-cols-[minmax(0,19fr)_minmax(0,10fr)]"}`}>
       <div className="flex min-h-0 min-w-0 flex-col gap-5">
-        <Big by={1.46} className="h-[222px] flex-none">
+        {/* As large as leaves the four in one line. */}
+        <Big by={tall ? 1.23 : 1.46} className={`flex-none ${tall ? "h-[188px]" : "h-[222px]"}`}>
           {() => <Vitals o={o} racks={racks} />}
         </Big>
         <Racks rooms={rooms} racks={racks} />
@@ -57,7 +58,7 @@ function More({ o, me }: { o: S["Overview"]; me: S["Me"] }) {
         </p>
       ) : (
         rest.map(({ n, key }) => (
-          <div key={key} className="flex min-w-0 flex-1 flex-col justify-center gap-2 border-r border-line-soft px-7 last:border-r-0">
+          <div key={key} className="flex min-w-0 flex-1 flex-col gap-1.5 border-r border-line-soft px-7 pt-5 last:border-r-0">
             <span className="flex items-center gap-4">
               <span className="display-mark">{key === "overview.warning" ? <HealthDot state="warning" /> : <span className={`dot ${tone(key)}`} />}</span>
               <Figure value={n} className="text-[36px] leading-10!" />

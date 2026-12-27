@@ -72,19 +72,24 @@ export default async function (t) {
     await t.check("a page asks for its data once its code is here", Math.min(...waits) < 200, `${waits.join(", ")} ms after`);
   });
 
-  // Paging the device list keeps the rows it has, dimmed, until the next page comes: the blocks
-  // are for the first wait only.
+  // The next page of the device list was asked for ahead, and is there as it is turned. Another order keeps the rows it has,
+  // dimmed, until it comes: the blocks are for the first wait only.
   await t.step("devices next page", async () => {
     const { page } = await t.open("admin", "/devices");
     await page.locator("main tbody tr").first().waitFor();
     await waitFor(async () => (await page.locator("main tbody tr").count()) === 50, 4000);
+    await sleep(800);
     await hold(page);
     await page.getByRole("button", { name: "Next page" }).click();
+    await sleep(200);
+    const next = [await page.locator("main tbody tr").count(), await page.locator("main tbody.opacity-60").count()];
+    await t.check("devices: the next page is there at once", next.join() === "10,0", next.join());
+    await page.getByRole("columnheader", { name: "Name" }).getByRole("button").click();
     await sleep(400);
     const blocks = await page.locator("main tbody .skeleton").count();
     const dimmed = await page.locator("main tbody.opacity-60").count();
     const rows = await page.locator("main tbody tr").count();
-    await t.check("devices: the next page keeps the rows, dimmed, without blocks", blocks === 0 && dimmed === 1 && rows === 50, `${blocks} blocks, dimmed ${dimmed}, ${rows} rows`);
+    await t.check("devices: another order keeps the rows, dimmed, without blocks", blocks === 0 && dimmed === 1 && rows === 10, `${blocks} blocks, dimmed ${dimmed}, ${rows} rows`);
     // Once it has come, the list is not dimmed, and the fade of its first coming left it at full.
     await waitFor(async () => (await page.locator("main tbody.opacity-60").count()) === 0, 4000);
     await sleep(400);

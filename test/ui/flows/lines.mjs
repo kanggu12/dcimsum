@@ -25,7 +25,7 @@ export default async function (t) {
   const top = (el) => el.evaluate((e) => Math.round(e.getBoundingClientRect().top * 10) / 10);
 
   await t.step("the tiles of the overview", async () => {
-    const { page } = await t.open("admin", "/");
+    const { page } = await t.open("admin", "/?view=detail");
     const over = page.locator("main section").filter({ hasText: "Racks closest to their weight limit" }).last();
     await over.waitFor();
     // Nothing is collected here, so the clusters of the example have said nothing of their nodes.

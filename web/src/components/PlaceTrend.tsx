@@ -11,6 +11,7 @@ import { kwText, numberText } from "../lib/facts";
 import { useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { isOwn, lags, queryOf } from "../lib/range";
+import { reveal } from "../lib/parts";
 import { inOrder } from "../lib/text";
 import { ErrorNote, ProblemLine } from "./Bits";
 import { Chart, Legend, LimitNames, plotScale, usePointer, type Before, type Frame, type Limit, type Line } from "./Chart";
@@ -228,7 +229,7 @@ export function TrendPanel({ rack, budget, className = "" }: { rack: number; bud
   const { hash } = useLocation();
   const ready = !!g && !!ever;
   useEffect(() => {
-    if (ready && hash === "#trend") box.current?.scrollIntoView({ block: "start" });
+    if (ready && hash === "#trend") reveal(box.current, "start");
   }, [ready, hash]);
   if (!failed && (!g || !ever || (lastOf(ever.watts) === null && lastOf(ever.inlet_c) === null && lastOf(g.watts) === null && lastOf(g.inlet_c) === null))) return null;
   const top = g ? peakOf(g) : 0;

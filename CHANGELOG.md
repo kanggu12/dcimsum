@@ -5,6 +5,39 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.14.0] - 2026-12-27
+
+Each page is seen at once: a list has as many rows as the window has room for, and a long page shows its parts one at a
+time. The overview is now a dashboard as high as the window, and has a display mode for a screen on the wall.
+
+### Added
+
+- **Display mode**, for a large screen that nobody sits at. It takes all of the screen, in figures that are read from
+  the other end of the room, and shows everything at a glance, each room in 3D, the operating systems or the power, one
+  after the other or the one that was picked. A new critical issue comes up over all of it, with a sound if you want
+  one, and when the server cannot be reached it says since when. What it shows is in its address, so that the machine
+  at a screen can start with it: see [Put it on a screen](docs/guide.md#put-it-on-a-screen).
+- Under each list you choose how long a page is: as the window has room, which it is now from the start, or 25, 50 or
+  100 rows.
+- Monitoring has a tab for the logs of the kernels and of the BMCs, read a page at a time.
+- In Labels one press picks every cable, rack or device that the search leaves, up to 500.
+- Commands have colors: the program, its options and what you fill in are told apart on the pages, and also in a
+  terminal, where `NO_COLOR` turns that off.
+
+### Changed
+
+- **The overview is the dashboard.** How everything is doing now goes into one window, also on a laptop: the figures,
+  the racks, the open issues, the last day of power and air, and what else needs a look. What it is made of, by status,
+  type, rack and kind of issue, is under **Breakdown**.
+- The page of a device or a rack shows one of its parts at a time, and the next machine of the rack shows the same one.
+  **Show all** has them under each other, as before.
+- The jobs, the audit log and the history of alerts are read a page at a time, and no longer grow downward.
+- A circuit and the one PDU on it are one row on the Power page.
+- What stands at the foot of the window, such as the actions for selected rows, the consoles and the shortcuts of a
+  plan, keeps clear of the window's edges.
+- In the list of devices the usual values are quiet, so that the others stand out, and the type is a sign before the
+  name.
+
 ## [0.13.0] - 2026-12-27
 
 Each list shows what it is about: a cable lies between its two ends, a model has its front, the power chain its wires.

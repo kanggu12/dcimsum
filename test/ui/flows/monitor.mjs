@@ -67,6 +67,8 @@ export default async function (t) {
     const names = await panel(page, "Firmware versions").locator("p a").allInnerTexts();
     await t.check("monitoring: a version names the machines that run it", old.length > 0 && names.sort().join() === old.sort().join(), `${names} for ${old}`);
     // The log, of one kind only.
+    await page.getByRole("link", { name: "Logs" }).click();
+    await page.getByRole("radio", { name: "BMCs" }).or(page.getByRole("button", { name: "BMCs", exact: true })).first().click();
     const log = panel(page, "BMC log");
     await log.getByText("Power supply 2 failed.").waitFor();
     await log.getByRole("button", { name: "Kind" }).or(log.getByRole("combobox", { name: "Kind" })).first().click();

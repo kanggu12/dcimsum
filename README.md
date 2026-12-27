@@ -82,6 +82,18 @@ Docker Compose and the rest.
 <table>
 <tr>
 <td width="50%" valign="top">
+<img alt="The dashboard: the devices, power, warmest inlet and rack space in four figures, every device of every rack colored by health, the open issues, the last day of power and air, and what else needs a look." src="docs/assets/readme-dash-dark.webp" width="100%"><br>
+<b>See all of it at once</b><br>
+A dashboard as high as your window, with every device in its rack.
+</td>
+<td width="50%" valign="top">
+<img alt="The display mode, in figures to be read from across a room: the time, the number of critical issues and warnings, the four figures, the racks, and the open issues." src="docs/assets/readme-wall-dark.webp" width="100%"><br>
+<b>Put it on the wall</b><br>
+A display mode for a large screen, which shows a new critical issue over all else.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 <img alt="The floor plan being edited: the tools at the left, and the room turned so that its four rows of twelve racks stand upright, colored by health, between the cooling units, the UPSes and the sensors with what they read." src="docs/assets/readme-plan-dark.webp" width="100%"><br>
 <b>Draw the room</b><br>
 Racks, walls, aisles and cooling to scale, in 2D and 3D.
