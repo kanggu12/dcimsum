@@ -461,13 +461,14 @@ const SlotCtx = createContext<(slot: ToastSlot | null) => void>(() => {});
 export const useToastSlot = () => useContext(SlotCtx);
 
 // Where a toast sits: in the bar, hung under it, or in a band of its own where there is no bar.
-type Place = { left: number; width: number; top?: number; band?: boolean };
+// down is how much further it hangs than the foot of the bar, clear of a line that is full of buttons.
+type Place = { left: number; width: number; top?: number; down?: number; band?: boolean };
 // One that hangs under the bar keeps to one line up to this many pixels, and goes on under itself past them.
 const ONE_LINE = 420;
 
 // beside is where a note of this width covers nothing that can be pressed and no title, the nearest to where it wants to
-// be: hung in the middle it lay on a button of a page with many. Where there is no such place it is where it wants to be.
-function beside(note: HTMLElement, want: number, width: number, from: number, to: number, top: number, high: number): number {
+// be: hung in the middle it lay on a button of a page with many. Nothing where there is no such place on that line.
+function beside(note: HTMLElement, want: number, width: number, from: number, to: number, top: number, high: number): number | undefined {
   const taken: [number, number][] = [];
   const STEP = 8;
   // What is there is asked of the page, which knows what lies over what; the note, where it shows already, is not in the way.
@@ -489,7 +490,16 @@ function beside(note: HTMLElement, want: number, width: number, from: number, to
     for (let off = 0; off <= to - from; off += STEP)
       for (const left of [want - off, want + off])
         if (left >= from && left + width <= to && !all.some(([a, b]) => b > left - 2 * STEP && a < left + width + 2 * STEP)) return left;
-  return want;
+}
+
+// under is how much further down a note stands clear of the pane of buttons that is where it wants to be, as the line of
+// tools over a plan is. Nothing for a pane that goes on down the page.
+function under(note: HTMLElement, x: number, top: number, high: number): number {
+  note.style.pointerEvents = "none";
+  const pane = document.elementFromPoint(x, top + high / 2)?.closest(".glass, .panel");
+  note.style.pointerEvents = "";
+  const down = pane ? pane.getBoundingClientRect().bottom + CLEAR - top : 0;
+  return down <= 120 ? Math.max(0, down) : 0;
 }
 
 // hangsFrom is how far down the window a note hangs: clear of the bar's foot, as its menus are, or of the head of a list
@@ -578,7 +588,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const top = hangsFrom(bar);
     // 44 px of one line, and 20 for each that it goes on.
     const high = 24 + 20 * Math.ceil(need / Math.max(1, width));
-    setPlace({ left: el ? beside(el, want, width, inner, end, top, high) : want, width, top });
+    let left = el ? beside(el, want, width, inner, end, top, high) : want;
+    let down = 0;
+    // Buttons all along that line: under them, when it is free there.
+    if (el && left === undefined && (down = under(el, want + width / 2, top, high))) left = beside(el, want, width, inner, end, top + down, high);
+    if (left === undefined) down = 0;
+    setPlace({ left: left ?? want, width, top: top + down, down });
   }, [current, slot]);
   useLayoutEffect(fit, [fit]);
   useEffect(() => {
@@ -593,15 +608,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [fit, slot]);
   // One that hangs goes with what it hangs from.
   const hung = place?.top;
+  const down = place?.down ?? 0;
   useEffect(() => {
     if (hung === undefined || !slot) return;
     const follow = () => {
-      const top = hangsFrom(slot.bar);
+      const top = hangsFrom(slot.bar) + down;
       if (top !== hung) setPlace((p) => p && { ...p, top });
     };
     window.addEventListener("scroll", follow, { passive: true });
     return () => window.removeEventListener("scroll", follow);
-  }, [hung, slot]);
+  }, [hung, down, slot]);
 
   const body = (t: Toast) => (
     <>

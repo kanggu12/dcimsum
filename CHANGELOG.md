@@ -36,6 +36,7 @@ come with a quarter of the font files.
   in the search of the models, and the number of photos lay under a button.
 - On a display that stands upright "Highest" was cut in English.
 - While devices were picked in a long list, a line of the list showed between the two bars under it.
+- In a window 1280 pixels wide what is said while a plan is edited lay on the button **Done** and those beside it.
 
 ## [0.14.2] - 2026-12-28
 

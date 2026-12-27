@@ -93,7 +93,7 @@ const ALLOW = [
   // Where the bar has no room for a notice it hangs from the bar's foot for some seconds, over the page and the head of
   // what is open on it, as the bar's menus do.
   { check: "layer", what: /div\[role=status\] > div\.toast/ },
-  { check: "covered", shot: /^(toast|drift-taken)/, what: /is under div(\[role=status\] > div)?\.toast/ },
+  { check: "covered", shot: /^(toast|drift-taken|device-collect-off)/, what: /is under div(\[role=status\] > div)?\.toast/ },
   // The first line of what a BMC is told to do has a button in it, in the middle of the line of its section's name.
   { check: "pad", shot: /^(monitor-device|(fitted-)?device-bmc|status-bmc|console-kept|power-bmc|ops-)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
   // A quiet button has a ground only while the pointer is on it, wider than its words, which stand on the panel's line.

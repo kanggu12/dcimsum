@@ -119,6 +119,27 @@ export default async function (t) {
     await t.check("plan: a rack with devices higher up keeps its height, and is named", /RK3/.test(said ?? "") && now.find((r) => r.name === "RK3").height_u === 47 && now.find((r) => r.name === "RK2").height_u === 20, `${said} ${JSON.stringify(now.map((r) => r.height_u))}`);
   });
 
+  // The tools stand all along the top of a plan that is no wider than this, and what is said of the plan stands under them.
+  await t.step("a notice and the tools", async () => {
+    const { page: p } = await t.open("admin", `/plan/${room.id}?edit=1`, { ctx: { viewport: { width: 1280, height: 800 } } });
+    await p.locator(`svg [data-key="rack:${rack.id}"]`).first().waitFor();
+    await p.keyboard.press("Control+a");
+    await p.keyboard.press("Delete");
+    const note = p.locator("[role=status] .toast", { hasText: "out first" });
+    await note.waitFor();
+    await note.evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
+    const seen = await note.evaluate((n) => {
+      const at = n.getBoundingClientRect();
+      const lost = [...document.querySelectorAll("header button, header a, main button")].filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.left < at.right && r.right > at.left && r.top < at.bottom && r.bottom > at.top;
+      });
+      return { at: [at.left, at.top, at.right, at.bottom].map(Math.round), lost: lost.map((e) => e.getAttribute("aria-label") || e.textContent.trim()) };
+    });
+    await t.check("plan: what is said of it lies on none of its buttons", !seen.lost.length, JSON.stringify(seen));
+    await p.close();
+  });
+
   await t.step("a tray over the racks, and what lies under it", async () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("y");

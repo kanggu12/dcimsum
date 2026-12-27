@@ -62,7 +62,18 @@ export default async function flow(t) {
       return { top: Math.round(r.top), seen: thead.contains(at), list: Math.round(box.top), y: Math.round(scrollY) };
     });
   const to = async (page, y) => {
-    await page.evaluate((y) => window.scrollTo(0, y), y);
+    // The page hears of it with the next frame, which in WebKit without a graphics card is a quarter of a second away.
+    await page.evaluate(
+      (y) =>
+        new Promise((ok) => {
+          const was = scrollY;
+          window.addEventListener("scroll", ok, { once: true });
+          window.scrollTo(0, y);
+          if (scrollY === was) ok();
+          setTimeout(ok, 3000);
+        }),
+      y,
+    );
     await sleep(250);
   };
 
