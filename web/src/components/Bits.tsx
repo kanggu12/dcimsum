@@ -359,8 +359,8 @@ export function ProblemLine({ error }: { error: unknown }) {
 // capitals, so the top is 5 px less.
 export function Empty({ of, title, action }: { of: Subject; title: ReactNode; action?: ReactNode }) {
   return (
-    // The mark's box is its top edge; the words' or the button's foot the bottom: 64 px each, and 36 in a low window.
-    <div className={`arrive flex flex-col items-center gap-3 px-6 pt-16 text-center low:pt-9 ${action ? "pb-16 low:pb-9" : "pb-[59px] low:pb-[31px]"}`}>
+    // The mark's box is its top edge; the words' or the button's foot the bottom: 64 px each, and 24 in a low window.
+    <div className={`arrive flex flex-col items-center gap-3 px-6 pt-16 text-center low:pt-6 ${action ? "pb-16 low:pb-6" : "pb-[59px] low:pb-[19px]"}`}>
       <span className="mb-1 text-ink-2">
         <Art of={of} />
       </span>

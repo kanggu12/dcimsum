@@ -73,7 +73,7 @@ type TableInput struct {
 		// shows the sheet and the guess, and nothing is imported.
 		Mapping importer.Mapping `json:"mapping,omitempty" doc:"For each device field, the index of the column that fills it. Leave it out to see the sheet and the guessed mapping first."`
 		importer.Place
-		NewRoomSite   string `json:"new_room_site,omitempty" doc:"With create_missing: the site of the rooms to make for rows that name a room and no site. Needed when there are several sites."`
+		NewRoomSite   string `json:"new_room_site,omitempty" doc:"With create_missing: the site of the rooms to make for rows that name a room and no site. It has to be there. Needed when there are several sites."`
 		Mode          string `json:"mode,omitempty" enum:"create,update" default:"create"`
 		DryRun        bool   `json:"dry_run,omitempty"`
 		CreateMissing bool   `json:"create_missing,omitempty"`

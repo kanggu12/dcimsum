@@ -1,7 +1,6 @@
 package importer
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -454,6 +453,20 @@ func (a *applier) siteID(entity, key, name string) (int64, error) {
 	return id, nil
 }
 
+// siteOfNewRoom is the site that a room to be made is in: the one it is named with, or the one chosen for those named with
+// none. That one has to be there. It is not of the file but typed beside it, and a slip in it made a site.
+func (a *applier) siteOfNewRoom(entity, key, site string) (int64, error) {
+	if site != "" || a.opts.NewRoomSite == "" {
+		return a.siteID(entity, key, site)
+	}
+	id, err := a.st.SiteIDByName(a.ctx, a.tx, a.opts.NewRoomSite)
+	if err != nil {
+		a.unknown(entity, key, "site", "site", a.opts.NewRoomSite, err)
+		return 0, nil
+	}
+	return id, nil
+}
+
 func (a *applier) rooms(d *Document) error {
 	return each(a, d.Rooms, func(r Room) (bool, error) { return a.settled("room", r.key(), r.Ref, r) }, func(r Room) error {
 		key := r.key()
@@ -586,7 +599,7 @@ func (a *applier) roomID(entity, key, site, room string) (int64, error) {
 	}
 	id, err := a.st.RoomIDByName(a.ctx, a.tx, site, room)
 	if errors.Is(err, store.ErrNotFound) && a.opts.CreateMissing {
-		siteID, err := a.siteID(entity, key, cmp.Or(site, a.opts.NewRoomSite))
+		siteID, err := a.siteOfNewRoom(entity, key, site)
 		if err != nil || siteID == 0 {
 			return 0, err
 		}

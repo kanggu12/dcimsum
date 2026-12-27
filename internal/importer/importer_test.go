@@ -308,6 +308,9 @@ func TestSiteOfNewRooms(t *testing.T) {
 	if res := run(t, s, d, Options{CreateMissing: true}); res.Applied {
 		t.Fatal("made a room in a site that nobody named")
 	}
+	if res := run(t, s, d, Options{CreateMissing: true, NewRoomSite: "Nroth"}); res.Applied || !strings.Contains(asJSON(t, res), `"Nroth"`) {
+		t.Fatalf("a slip in the name of the site made one: %s", asJSON(t, res))
+	}
 	if res := run(t, s, d, Options{CreateMissing: true, NewRoomSite: "North"}); !res.Applied || res.Counts["room"].Created != 2 {
 		t.Fatalf("%s", asJSON(t, res))
 	}
@@ -327,6 +330,10 @@ func TestGuessByWhatIsInAColumn(t *testing.T) {
 		if got := table.Guess().Has("face"); got != want {
 			t.Errorf("%q: taken for the face: %v, want %v", in, got, want)
 		}
+	}
+	// The day of one column does not hide the face in another.
+	if got := (&Table{Columns: []string{"Name", "Mounted on", "Face"}, Rows: [][]string{{"a", "2024-01-01", "rear"}}}).Guess(); got["face"] != 2 || !got.Has("name") {
+		t.Errorf("Face after Mounted on: %v", got)
 	}
 	// A name that means nothing else is taken as it is, and what is wrong in it is said.
 	if table := (&Table{Columns: []string{"Name", "Face"}, Rows: [][]string{{"a", "north"}}}); !table.Guess().Has("face") {

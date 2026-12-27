@@ -476,10 +476,13 @@ func (t *Table) Guess(custom ...model.CustomField) Mapping {
 		}
 		filled = true
 	}
-	if filled {
-		delete(m, "face")
+	if !filled {
+		return m
 	}
-	return m
+	// Without that column, as one named Face may come after it.
+	rest := &Table{Columns: slices.Clone(t.Columns), Rows: t.Rows}
+	rest.Columns[c] = ""
+	return rest.Guess(custom...)
 }
 
 // Words people write for a kind or a status, in English and Korean.

@@ -10,7 +10,7 @@ import subsetFont from "subset-font";
 const here = new URL("./", import.meta.url);
 const letters = new Set();
 for (const f of readdirSync(new URL("src", here), { recursive: true })) {
-  if (/\.tsx?$/.test(f)) for (const c of readFileSync(new URL(`src/${f}`, here), "utf8")) letters.add(c.codePointAt(0));
+  if (/\.tsx?$/.test(f) && !f.includes(".test.")) for (const c of readFileSync(new URL(`src/${f}`, here), "utf8")) letters.add(c.codePointAt(0));
 }
 // All of plain text and of Latin, whether a word of the pages has it yet or not.
 for (let c = 0x20; c < 0x180; c++) letters.add(c);

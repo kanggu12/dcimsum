@@ -25047,7 +25047,7 @@
             "type": "string"
           },
           "new_room_site": {
-            "description": "With create_missing: the site of the rooms to make for rows that name a room and no site. Needed when there are several sites.",
+            "description": "With create_missing: the site of the rooms to make for rows that name a room and no site. It has to be there. Needed when there are several sites.",
             "type": "string"
           },
           "room": {

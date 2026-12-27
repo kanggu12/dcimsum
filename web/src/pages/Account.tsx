@@ -218,7 +218,7 @@ function Tokens({ me }: { me: S["Me"] }) {
     <>
       <Ways />
       {/* As tall with the button as without it, so nothing moves when the list comes empty. */}
-      <div className="mb-3 flex min-h-[30px] flex-wrap items-center gap-3">
+      <div className="mb-3 flex min-h-[30px] flex-wrap items-center gap-3 low:mb-2">
         {/* Waiting, a block in the count's line. */}
         <span className="flex-1 text-ink-2">{list.data ? t("account.tokens.count", { n: live }) : !list.error && <SkText w={100} />}</span>
         {/* One primary button on a screen: with no token yet, the empty list's own is the one. */}
@@ -234,7 +234,8 @@ function Tokens({ me }: { me: S["Me"] }) {
         <div className="panel overflow-clip">
           <ListBox>
             <table className="table">
-              <thead>
+              {/* With none there is nothing under these names, and in a low window the empty list has their room. */}
+              <thead className={list.data && items.length === 0 ? "low:hidden" : ""}>
                 <tr>
                   <th>{t("account.col.name")}</th>
                   <th className="hidden sm:table-cell">{t("account.col.prefix")}</th>
