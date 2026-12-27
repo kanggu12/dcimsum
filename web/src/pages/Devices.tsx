@@ -853,7 +853,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {selected.size > 0 && (
         <FootBar>
           {/* With the word for all of them beside the count, one row takes a window that is wider. */}
-          <div className={`frame flex flex-wrap items-center gap-2.5 py-3 ${others ? "xl:h-14 xl:flex-nowrap xl:py-0" : "lg:h-14 lg:flex-nowrap lg:py-0"}`}>
+          <div className={`frame flex flex-wrap items-center gap-2.5 py-3 ${others ? "xl:h-14 xl:flex-nowrap xl:py-0" : "min-[1080px]:h-14 min-[1080px]:flex-nowrap min-[1080px]:py-0"}`}>
             <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: selected.size })}</span>
             {/* The box at the head is of the page; the rest of what the filters leave is picked here, as in the racks. */}
             {others && (
@@ -861,7 +861,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {t(total > MOST ? "devices.select_first" : "devices.select_matching", { n: Math.min(total, MOST) })}
               </button>
             )}
-            <div className={`order-2 grid w-full grid-cols-2 gap-2.5 sm:flex sm:items-center ${others ? "xl:order-1 xl:w-auto" : "lg:order-1 lg:w-auto"} [&>:last-child:nth-child(odd)]:col-span-2`}>
+            <div className={`order-2 grid w-full grid-cols-2 gap-2.5 sm:flex sm:items-center ${others ? "xl:order-1 xl:w-auto" : "min-[1080px]:order-1 min-[1080px]:w-auto"} [&>:last-child:nth-child(odd)]:col-span-2`}>
               {operator && (
                 <>
                   <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected.keys()])}>
@@ -906,7 +906,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 </button>
               )}
             </div>
-            <button className={`btn btn-quiet btn-icon order-1 ml-auto ${others ? "xl:order-2" : "lg:order-2"}`} onClick={clear} aria-label={t("action.clear")} title={t("action.clear")}>
+            <button className={`btn btn-quiet btn-icon order-1 ml-auto ${others ? "xl:order-2" : "min-[1080px]:order-2"}`} onClick={clear} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />
             </button>
           </div>

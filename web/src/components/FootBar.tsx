@@ -18,7 +18,11 @@ export function FootBar({ children, still, on, className = "z-30", ...rest }: HT
       {/* As wide as the page, whether that has a scroll bar or not. */}
       <div className="w-[calc(100vw-var(--scroll,0px))] max-w-full">
         <div className="frame">
-          <div className="foot-bar-box glass-strong pointer-events-auto">{children}</div>
+          <div className="relative">
+            {/* What would be seen of the page between it and the window's edge: the tops of letters. */}
+            <span className="foot-bar-under" aria-hidden="true" />
+            <div className="foot-bar-box glass-strong pointer-events-auto">{children}</div>
+          </div>
         </div>
       </div>
     </div>

@@ -313,7 +313,7 @@ export function measure() {
       // A bar runs across the whole window at its top or foot: what scrolls passes under it. One
       // at the foot may be a list of a few rows, under the half of the window.
       // So does the foot of a list, from side to side of its pane, for as long as it stands there.
-      const bar = p.matches(".list-foot[data-stuck], .foot-bar-box, .jump[data-stuck]") || r.width >= FULL && ((r.top <= 0.5 && r.height <= 140) || (r.bottom >= H - 0.5 && r.height <= Math.max(140, H * 0.45)));
+      const bar = p.matches(".list-foot[data-stuck], .foot-bar-box, .jump[data-stuck], .dock") || r.width >= FULL && ((r.top <= 0.5 && r.height <= 140) || (r.bottom >= H - 0.5 && r.height <= Math.max(140, H * 0.45)));
       // A scrim shades the window behind a dialog, sheet or menu.
       const scrim = r.width >= FULL && r.height >= H * 0.6 && alphaOf(p) > 0.05 && alphaOf(p) < 0.95;
       layers.push({ root: L.el, el: p, kind: L.kind, rect: vis, bar, scrim });

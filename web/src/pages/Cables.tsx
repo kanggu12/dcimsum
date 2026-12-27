@@ -167,7 +167,7 @@ function CableList({ me }: { me: S["Me"] }) {
                   <th className="min-[1900px]:w-[22%] min-[2800px]:w-[16%]">{t("cables.col.b")}</th>
                   <th className="hidden md:table-cell">{t("cables.col.kind")}</th>
                   <th className="num hidden lg:table-cell">{t("cables.col.length")}</th>
-                  <th className="hidden lg:table-cell">{t("cables.col.color")}</th>
+                  <th className="hidden min-[1120px]:table-cell">{t("cables.col.color")}</th>
                   <th className="hidden md:table-cell">{t("cables.col.label")}</th>
                   <th className="hidden sm:table-cell">{t("cables.col.status")}</th>
                   <th className="w-[1%]" aria-label={t("trace.follow")} />
@@ -175,7 +175,7 @@ function CableList({ me }: { me: S["Me"] }) {
               </thead>
               <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile. */}
-                {!list.data && <SkeletonRows rows={list.page.size} cols={["", { cls: "hidden md:table-cell", w: 72 }, "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
+                {!list.data && <SkeletonRows rows={list.page.size} cols={["", { cls: "hidden md:table-cell", w: 72 }, "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden min-[1120px]:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
                 {items.map((c) => (
                   <tr
                     key={c.id}
@@ -201,7 +201,7 @@ function CableList({ me }: { me: S["Me"] }) {
                     </td>
                     <td className="hidden text-ink-2 md:table-cell">{t(`cables.kind.${c.kind ?? "other"}`)}</td>
                     <td className="num hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
-                    <td className="hidden lg:table-cell">{c.color && <Swatch color={c.color} />}</td>
+                    <td className="hidden min-[1120px]:table-cell">{c.color && <Swatch color={c.color} />}</td>
                     <td className="mono hidden max-w-[220px] truncate md:table-cell">{c.label}</td>
                     <td className="hidden sm:table-cell">
                       <CableStatus status={c.status} />

@@ -31,7 +31,7 @@ export function Issues({ items, total }: { items: S["Issue"][]; total: number })
           </li>
         )}
         {shown.map((i) => (
-          <li key={i.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-4 border-b border-line-soft px-7 last:border-b-0" style={{ height: high }}>
+          <li key={i.id} className="grid grid-cols-[auto_minmax(0,1fr)] content-center items-center gap-x-4 border-b border-line-soft px-7 last:border-b-0" style={{ height: high }}>
             <span className="display-mark">
               <HealthDot state={i.level} />
             </span>
@@ -44,13 +44,13 @@ export function Issues({ items, total }: { items: S["Issue"][]; total: number })
                     {i.position_u != null && ` U${i.position_u}`}
                   </span>
                 )}
+                <span className="ml-auto flex-none text-[19px] text-ink-3">
+                  <Ago at={i.opened_at} />
+                </span>
               </span>
               <span className="display-fault mt-0.5 block text-[21px] leading-7">
                 <FaultLine fault={i} />
               </span>
-            </span>
-            <span className="self-start pt-1 text-[19px] text-ink-3">
-              <Ago at={i.opened_at} />
             </span>
           </li>
         ))}

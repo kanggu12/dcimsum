@@ -79,6 +79,9 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("main [role=alert]").getByRole("button", { name: L("Close", "닫기") }).click();
 
   await page.locator("aside").getByLabel(L("Select node-01", "node-01 선택")).check();
+  // In a low window the list beside the drawing begins with as many as the window has room for.
+  const all = page.locator("aside").getByRole("button", { name: L(/^Show all/, /모두 보기$/) });
+  if (await all.isVisible()) await all.click();
   await page.locator("aside").getByLabel(L("Select node-02", "node-02 선택")).check();
   await shot("rack-picked");
   await page.getByRole("button", { name: L("Change", "정보 변경"), exact: true }).click();

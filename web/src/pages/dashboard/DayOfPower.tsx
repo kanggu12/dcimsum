@@ -50,7 +50,7 @@ export function Lately({ rooms, racks, high }: { rooms: S["Room"][]; racks: Rack
       ) : g && !ever ? (
         <p className="flex flex-1 items-center justify-center px-4 pb-4 text-ink-3 sm:px-5">{t("overview.unread")}</p>
       ) : (
-        <div className="px-4 pt-1 pb-4 sm:px-5">
+        <div className={`px-4 pt-1 pb-4 sm:px-5 ${high ? "" : "sm:pb-5"}`}>
           {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
               there instead: the strips of racks left half the pane empty. */}
           <PlaceTrend place={{}} height={tall} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat plain heat={heat} tall={tall} {...p} />} />

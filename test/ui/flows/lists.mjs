@@ -34,7 +34,8 @@ export default async function flow(t) {
         for (let w = 1320; w >= least; w -= 8) {
           await page.setViewportSize({ width: w, height: 800 });
           const o = await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(Math.max(0, ...[...document.querySelectorAll("main .list-rows, main .overflow-x-auto")].map((e) => e.scrollWidth - e.clientWidth)))))));
-          if (o > 0) past.push(`${w}: ${o}`);
+          // A pixel is what rounding a width in the middle of one leaves.
+          if (o > 1) past.push(`${w}: ${o}`);
         }
         await t.check(`${path.replace(/\d+/, "N")} in ${locale}: no list of it is pushed sideways from ${least} px on`, lang === locale && past.length === 0, `${lang} ${past.join(", ")}`);
       }

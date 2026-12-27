@@ -266,7 +266,7 @@ function Head({ title, o, up, since, tall }: { title: string; o?: S["Overview"];
       <span className="flex-none">
         <Logo size={46} />
       </span>
-      <span className="min-w-0 truncate text-[26px] font-semibold tracking-tight">{name}</span>
+      <span className="min-w-0 truncate text-[26px] leading-9 font-semibold tracking-tight">{name}</span>
       <span className="h-8 w-px flex-none bg-[var(--line-2)]" aria-hidden="true" />
       <h1 className="min-w-0 truncate text-[26px] leading-9 font-medium text-ink-2">{title}</h1>
       <div className="ml-auto flex flex-none items-center gap-8">

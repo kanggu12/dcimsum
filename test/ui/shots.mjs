@@ -25,6 +25,25 @@ async function waitUp() {
 // leaves out the findings of its check whose text matches what (and whose picture matches shot,
 // when given).
 const ALLOW = [
+  // The bar at the foot of the window has the words of what is picked in the middle of a line of buttons, and in some the buttons
+  // stand in the middle of the page.
+  { check: "pad", what: /foot-bar-box/ },
+  // A list goes on to the foot of its pane, whose edge is the line under the last row.
+  { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|12|14) \(bottom set by/ },
+  { check: "pad", shot: /^teams-one/, what: /section\.panel.*padding top 2[01], bottom 2[456]/ },
+  { check: "near", shot: /overview/, what: /grid-cols-subgrid\.border-b \(foot\).*section\.panel.*\(foot\)/ },
+  // A pane that is a table has the table's own room at its sides, as below.
+  { check: "pad", what: /left 10, right 10 \(left set by th\)/ },
+  // The head of a table goes along with the rows under it: how far it is from the next line is of the moment.
+  { check: "near", what: /thead > tr \(rule\) \/ tbody > tr \(rule\)/ },
+  // A table that is wider than its pane is pushed sideways in it, and fades out at the edge.
+  { check: "clip", what: /cut at the side by main#main\.frame\.overflow-x-clip/ },
+  // The shortcuts that have no room in the line under a plan stand in the lines under it, out of sight.
+  { check: "clip", shot: /^plan-/, what: /span\.flex\.h-9\.items-center\.gap-1.*cut at the side/ },
+  // What a drawing says of the machine under the pointer lies over the drawing.
+  { check: "covered", what: /is under div\.tip/ },
+  // Labels are picked from a list of any length beside the sheet that is printed.
+  { check: "row", shot: /^patch-labels/, what: /panes on one row/ },
   // The head of a table is 10 px wider on each side than its words, which stand on the panel's 20. Over
   // the column of buttons it has no word, and is taken for the thing that is nearest to the edge.
   { check: "pad", shot: /^patch-pairs/, what: /right 10 \(right set by th\)/ },
@@ -33,7 +52,7 @@ const ALLOW = [
   { check: "pad", shot: /^settings-servers/, what: /section\.panel.*padding top 27/ },
   // The button of the photos is in the middle of the pane's head, as in every head, and the head has a
   // line under it: the photos stand as far from that line as from the foot.
-  { check: "pad", shot: /^(photos|rack|device)-/, what: /section\.panel\.mt-4.*padding top 13, bottom 20.*\(top set by button/ },
+  { check: "pad", shot: /^(photos|rack|device|teams|outlets|custom|fields)-/, what: /section\.panel.*padding top 13, bottom 20.*\(top set by button/ },
   // The dock of the consoles stands over the foot of the window, and the page scrolls on above it: what
   // is cut by its edge is read by scrolling, as at the foot of any window.
   { check: "layer", shot: /^console-/, what: /section\.dock/ },
@@ -56,13 +75,13 @@ const ALLOW = [
   // The sign of a critical device is a diamond, whose points reach a pixel past the circles in line with it.
   { check: "pad", shot: /^overview/, what: /left 15, right 16 \(left set by span\.dot\.hp-critical/ },
   // The head of a log has its choices in it, which are in the middle of the pane's head, as in every head.
-  { check: "pad", shot: /^(monitor|(fitted-)?device|status)-/, what: /section\.panel\.flex\.min-w-0\.scroll-mt-16.*\(top set by button\.field/ },
+  { check: "pad", shot: /^(monitor|(fitted-)?device|status|console|power|ops)-/, what: /section\.panel\.flex\.min-w-0\.scroll-mt-16.*\(top set by button\.field/ },
   // Where the bar has no room for a notice it hangs from the bar's foot for some seconds, over the page and the head of
   // what is open on it, as the bar's menus do.
   { check: "layer", what: /div\[role=status\] > div\.toast/ },
   { check: "covered", shot: /^toast/, what: /is under div(\[role=status\] > div)?\.toast/ },
   // The first line of what a BMC is told to do has a button in it, in the middle of the line of its section's name.
-  { check: "pad", shot: /^(monitor-device|(fitted-)?device-bmc|status-bmc)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
+  { check: "pad", shot: /^(monitor-device|(fitted-)?device-bmc|status-bmc|console-kept|power-bmc|ops-bmc)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
   // A quiet button has a ground only while the pointer is on it, wider than its words, which stand on the panel's line.
   { check: "near", shot: /^status-hardware-360/, what: /btn-quiet.*left/ },
   // Somebody of one team can see three racks and no more, which are not drawn wider than a rack is.
@@ -393,7 +412,7 @@ const widths = (process.env.WIDTHS || "360,744,1024,1280,1440,2560").split(",").
 // A stop part of the way (a page that did not load) still writes what was measured until then.
 try {
   for (const theme of (process.env.THEMES || "light,dark").split(",")) {
-    for (const locale of ["en", "ko"]) {
+    for (const locale of (process.env.LOCALES || "en,ko").split(",")) {
       for (const width of widths) {
         const ctx = await browser.newContext({
           viewport: { width, height: heights[width] ?? (width < 600 ? 780 : 900) },
