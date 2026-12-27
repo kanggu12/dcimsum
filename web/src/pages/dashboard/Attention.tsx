@@ -17,15 +17,22 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
   const says = nothingSeen ? "overview.nothing_seen" : calmOf(list, true) ? "overview.calm" : "";
   if (strip)
     return (
-      <section className="panel overflow-hidden lg:col-span-full" aria-label={t("overview.attention")} style={{ minHeight: high }}>
-        {list.length === 0 ? (
-          <p className="flex h-12 items-center justify-center gap-2.5 text-ink-2">
+      <section className="panel flex overflow-hidden lg:col-span-full" aria-label={t("overview.attention")} style={{ minHeight: high }}>
+        {/* Where nothing was read yet that comes first, with the way to what it takes. */}
+        {(list.length === 0 || nothingSeen) && (
+          <p className={`flex h-12 items-center gap-2.5 px-4 whitespace-nowrap text-ink-2 ${list.length ? "flex-none border-r border-line-soft" : "flex-1 justify-center"}`}>
             <span className={`dot flex-none ${nothingSeen ? "" : "dot-ok"}`} />
             {t(says || "overview.calm")}
+            {nothingSeen && can(me, "admin") && (
+              <Link to="/access" className="btn btn-sm ml-2">
+                {t("detail.state.access")}
+              </Link>
+            )}
           </p>
-        ) : (
+        )}
+        {list.length > 0 && (
           // Each as wide as its words, and all of them share what is left.
-          <ul className={`-mr-px -mb-px flex ${list.length > 8 ? "flex-wrap" : ""}`}>
+          <ul className={`-mr-px -mb-px flex min-w-0 flex-1 ${list.length > 8 ? "flex-wrap" : ""}`}>
             {list.map(({ n, key, to }) => (
               <li key={key} className="min-w-0 flex-auto border-r border-b border-line-soft">
                 <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2 px-2.5 whitespace-nowrap hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
