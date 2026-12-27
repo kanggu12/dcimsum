@@ -16,6 +16,8 @@
    soft and a little springy, and only answers a change. */
 @import "tailwindcss";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+/* The letters of the pages' own words, of the same typeface in one file (letters.mjs). */
+@import "../../node_modules/.letters/letters.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/400-italic.css";
 @import "@fontsource/jetbrains-mono/500.css";
@@ -45,6 +47,13 @@
   font-weight: 500;
   font-display: swap;
   unicode-range: U+2190-2195, U+2500-25FF, U+2713, U+2717, U+276F, U+2776;
+}
+
+/* The window of a small laptop, or one that is not opened to its full height (lib/match.ts has the same). */
+@custom-variant low {
+  @media (min-width: 1024px) and (max-height: 760px) {
+    @slot;
+  }
 }
 
 /* A phone, or a window as narrow as one: where the keys of a console stand as on a phone's keyboard. */
@@ -490,9 +499,9 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
   --breakpoint-3xl: 2200px;
-  --font-sans: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-sans: "DcimsumKor", "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --font-display: "Unbounded", "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --font-display: "Unbounded", "DcimsumKor", "Pretendard Variable", Pretendard, system-ui, sans-serif;
   --color-desk: var(--desk);
   --color-panel: var(--panel);
   --color-panel-2: var(--panel-2);
@@ -2505,6 +2514,10 @@
     align-items: center;
     height: 40px;
     margin-block: -4px 8px;
+    /* The field for a finger fills it. */
+    @media (pointer: coarse) {
+      margin-bottom: 12px;
+    }
   }
   .jump[hidden] {
     display: none;
@@ -2613,13 +2626,14 @@
   .list-foot[data-stuck]::after {
     content: "";
     position: absolute;
-    inset: 100% -1px auto;
+    /* As far out as the line that the pane's shadow has around it. */
+    inset: 100% -2px auto;
     z-index: -2;
     height: calc(max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px)) + var(--apart) + 1px);
     background: var(--desk);
   }
   .panel:has(> .list-foot[data-stuck]) {
-    overflow-clip-margin: 1px;
+    overflow-clip-margin: 2px;
   }
   /* The screen on a wall (pages/Display.tsx). A light is as large as the words beside it. */
   .display-mark {

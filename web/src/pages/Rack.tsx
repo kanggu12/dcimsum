@@ -715,7 +715,7 @@ function RackView({ me }: { me: S["Me"] }) {
         // again over them. At the foot of the window, over the bar of what is picked: over the
         // drawings it was out of sight for a device put down low in a tall rack.
         <FootBar role="alert" className="z-[31]">
-          <div className="frame flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 sm:min-h-14">
+          <div className="frame flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 sm:min-h-14 sm:pointer-coarse:min-h-16">
             {/* The light on the first line of the words, where they take two on a phone. */}
             <span className="flex min-w-0 flex-[1_1_240px] items-start gap-3">
               <span className="dot dot-bad mt-1.5" />

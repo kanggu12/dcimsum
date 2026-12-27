@@ -10,7 +10,7 @@ export default {
     "models.devices_one": "1 device",
     "models.unweighed": "{n} without a weight",
     "models.add": "Add model",
-    "models.search": "Search by manufacturer, model, part number",
+    "models.search": "Manufacturer, model, part number",
     "models.none": "No models yet. A device with a manufacturer and a model on record brings its model here.",
     "models.none_match": "No models match these filters.",
     "models.show_all": "All models",

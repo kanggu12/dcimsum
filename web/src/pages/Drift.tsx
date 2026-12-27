@@ -421,7 +421,7 @@ function Records({ me }: { me: S["Me"] }) {
           list of devices. */}
       {operator && selected.size > 0 && (
         <FootBar>
-          <div className="frame flex h-14 items-center gap-2">
+          <div className="frame flex h-14 pointer-coarse:h-16 items-center gap-2">
             <span className="mr-2 font-medium whitespace-nowrap">{t("drift.selected", { n: selected.size })}</span>
             <button className="btn" disabled={take.isPending} onClick={() => take.mutate([...selected])}>
               <Check size={14} /> {t("drift.take")}

@@ -538,7 +538,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
       )}
       {chosen.length > 0 && (
         <FootBar>
-          <div className="frame flex flex-wrap items-center gap-2.5 py-3 lg:h-14 lg:flex-nowrap lg:py-0">
+          <div className="frame flex flex-wrap items-center gap-2.5 py-3 lg:h-14 lg:pointer-coarse:h-16 lg:flex-nowrap lg:py-0">
             <span className="mr-2 font-medium whitespace-nowrap">{t("rack.beside.selected", { n: chosen.length })}</span>
             {here === page.length && chosen.length < rows.length && (
               <button className="btn btn-quiet" onClick={() => setPicked(new Set(rows.map((r) => r.id)))}>

@@ -852,7 +852,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {selected.size > 0 && (
         <FootBar>
           {/* With the word for all of them beside the count, one row takes a window that is wider. */}
-          <div className={`frame flex flex-wrap items-center gap-2.5 py-3 ${others ? "xl:h-14 xl:flex-nowrap xl:py-0" : "min-[1080px]:h-14 min-[1080px]:flex-nowrap min-[1080px]:py-0"}`}>
+          <div className={`frame flex flex-wrap items-center gap-2.5 py-3 ${others ? "xl:h-14 xl:pointer-coarse:h-16 xl:flex-nowrap xl:py-0" : "min-[1080px]:h-14 min-[1080px]:pointer-coarse:h-16 min-[1080px]:flex-nowrap min-[1080px]:py-0"}`}>
             <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: selected.size })}</span>
             {/* The box at the head is of the page; the rest of what the filters leave is picked here, as in the racks. */}
             {others && (

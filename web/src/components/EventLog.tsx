@@ -9,7 +9,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { logAt } from "../lib/health";
-import { useMatch } from "../lib/match";
+import { LOW, useMatch } from "../lib/match";
 import { shownOf } from "../lib/pages";
 import { reveal } from "../lib/parts";
 import { ErrorNote } from "./Bits";
@@ -86,7 +86,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   });
   const g = graph.data;
   // In a low window the entries are given some of the room of the graph over them.
-  const high = useMatch("(max-height: 760px)") ? 56 : 104;
+  const high = useMatch(LOW) ? 56 : 104;
   const [at, setAt] = usePointer(`${span}${kind}${part}${bad}`);
   const list = useInfiniteQuery({
     ...ask.events(what, span, page),

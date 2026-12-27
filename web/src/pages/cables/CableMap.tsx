@@ -449,7 +449,7 @@ function Cabling({ drawing, cables, devices, picked, may, me, alone, followed, o
   return (
     <FootBar on={bar} role="region" aria-label={t("cables.title")}>
       <div className="frame">
-        <div className="flex h-14 items-center gap-2">
+        <div className="flex h-14 pointer-coarse:h-16 items-center gap-2">
           <span className="min-w-0 truncate font-medium">{line ? `${title(line.a)} - ${title(line.b)}` : title(picked)}</span>
           <span className="mr-2 flex-none text-ink-2">{t("cables.map.cables", { n: list.length })}</span>
           {box?.device && (

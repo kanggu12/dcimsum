@@ -55,14 +55,17 @@ export function Strains({ value }: { value: (key: string) => unknown }) {
     <ul data-flow className={`-mr-px -mb-px grid border-line ${row.grid}`}>
       {cells.map((c, i) => (
         <li key={c.key} className={`border-r border-b border-line-soft ${i ? "" : row.lead}`}>
-          <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
+          <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 low:pt-2.5 low:pb-2.5">
             <span className="flex items-center gap-2 text-ink-3">
               <span className="min-w-0 sm:truncate">{c.label}</span>
               {c.level && <HealthDot state={c.level} />}
               {c.more && <span className="ml-auto truncate max-lg:hidden">{c.more}</span>}
             </span>
-            <span className="mt-auto mb-3 block min-h-8 pt-0.5">{c.figure}</span>
-            <span className="block">{c.picture}</span>
+            {/* In a low window the picture stands beside its figure. */}
+            <span className="mt-auto block low:flex low:items-end low:gap-5">
+              <span className="mb-3 block min-h-8 pt-0.5 low:mb-0 low:flex-none">{c.figure}</span>
+              <span className="block low:min-w-0 low:flex-1">{c.picture}</span>
+            </span>
           </Link>
         </li>
       ))}

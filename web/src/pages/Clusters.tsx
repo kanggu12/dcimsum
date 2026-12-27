@@ -19,6 +19,7 @@ import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { nodePaint, nodeStates, type NodeState } from "../lib/cluster";
 import { useSought } from "../lib/listquery";
+import { LOW, useMatch } from "../lib/match";
 import { offsetOf } from "../lib/route";
 import { ClusterForm } from "./clusters/ClusterForm";
 import { NodeSheet } from "./clusters/NodeSheet";
@@ -80,7 +81,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
         </div>
       ) : (
         <>
-          <section className="panel mb-4 overflow-hidden">
+          <section className="panel mb-4 overflow-hidden low:mb-3">
             <ul className={arrive}>
               {!list.data && [0, 1].map((i) => <RowSkeleton key={i} />)}
               {items.map((c) => (
@@ -106,7 +107,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
 
 // The columns of a cluster's line on a wide window: what it is, its nodes, when it was read, and the
 // buttons. Under that they stand over each other, the buttons beside the name.
-const line = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 border-b border-line-soft px-5 py-4 last:border-b-0 lg:pt-5 lg:grid-cols-[minmax(160px,220px)_minmax(0,1fr)_minmax(150px,210px)_auto] lg:items-center max-sm:px-4";
+const line = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 border-b border-line-soft px-5 py-4 last:border-b-0 lg:pt-5 lg:grid-cols-[minmax(160px,220px)_minmax(0,1fr)_minmax(150px,210px)_auto] lg:items-center max-sm:px-4 low:py-1.5";
 
 function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S["Me"]; onEdit: () => void; onShow: (state: string | null) => void }) {
   const ctx = useT();
@@ -124,6 +125,8 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
     },
   });
   const prometheus = c.kind === "prometheus";
+  // In a low window the nodes under these lines are given some of their room.
+  const low = useMatch(LOW);
   const states = nodeStates.filter((s) => c.nodes[s] > 0);
   return (
     <li className={line}>
@@ -141,8 +144,8 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
       <div className={`min-w-0 max-lg:order-last max-lg:col-span-2 ${c.nodes.total > 0 || c.answered_at ? "" : "max-lg:hidden"}`}>
         {c.nodes.total > 0 ? (
           <div className={c.error || !c.enabled ? "opacity-60" : ""}>
-            <Parts height={22} parts={nodeStates.map((s) => ({ key: s, value: c.nodes[s], label: t(`node.state.${s}`), ...nodePaint[s] }))} />
-            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+            <Parts height={low ? 14 : 22} parts={nodeStates.map((s) => ({ key: s, value: c.nodes[s], label: t(`node.state.${s}`), ...nodePaint[s] }))} />
+            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 low:mt-1">
               {states.map((s) => (
                 <li key={s}>
                   <button className="flex items-center gap-2 text-ink-2 hover:text-ink" onClick={() => onShow(s)}>

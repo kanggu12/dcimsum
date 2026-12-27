@@ -441,6 +441,7 @@ func write(b *bytes.Buffer, mods []component, std, models component, npm, demo [
 	p("dcimsum's own code is under the MIT License ([LICENSE](../LICENSE)). The dcimsum binary is built from the Go")
 	p("modules and the Go standard library below, and embeds a list of device models made of the library below, and web")
 	p("pages built from the npm packages below, the fonts Pretendard and JetBrains Mono among them, and the font Unbounded.")
+	p("The font DcimsumKor in those pages is a part of Pretendard under another name, and under its license.")
 	p("Their licenses follow. `make notices` writes this file from what a release is built from.")
 	p("")
 	p("The recorded answers some tests read are under licenses of their own, kept beside them in the repository")

@@ -87,7 +87,7 @@ export default {
     "overview.never.short": "Never collected",
     "overview.collect_off.tile": "Devices with scheduled collection off",
     "overview.collect_off.short": "Collection off",
-    "overview.unread": "No values collected yet",
+    "overview.unread": "No values yet",
     "guide.title": "Getting started",
     "guide.hide": "Hide",
     "guide.done": "Done",

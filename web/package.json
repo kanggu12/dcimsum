@@ -7,7 +7,7 @@
     "gen": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts",
     "typecheck": "tsc --noEmit -p .",
     "lint": "eslint src",
-    "build": "vite build",
+    "build": "node letters.mjs && vite build",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
@@ -38,7 +38,9 @@
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fontverter": "^2.1.0",
     "openapi-typescript": "^7.13.0",
+    "subset-font": "^2.10.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
     "vite": "^8.4.4",

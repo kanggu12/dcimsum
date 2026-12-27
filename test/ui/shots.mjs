@@ -76,7 +76,7 @@ const ALLOW = [
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
   // On a phone what is longer than its field is read by moving in it, as in any form: the names of a device stand two
   // beside each other there, and an address has the whole width.
-  { check: "clip", shot: /^fields-form(-end)?-360-/, what: /input#\S*\.field/ },
+  { check: "clip", shot: /^(fields-form(-end)?|models-picked)-360-/, what: /input#\S*\.field/ },
   // The tab that is on is open to its console: the line between the two is not drawn under it.
   { check: "near", shot: /^console-two/, what: /dock-tab.*foot.*section\.dock/ },
   // The day of what a serial port printed stays at the top of its lines while they go by under it, and the
@@ -85,7 +85,7 @@ const ALLOW = [
   { check: "near", shot: /^console-kept/, what: /span\.sticky.*span\.sticky/ },
   { check: "spill", shot: /^console-kept/, what: /span\.sticky/ },
   // The sign of a critical device is a diamond, whose points reach a pixel past the circles in line with it.
-  { check: "pad", shot: /^overview/, what: /left 15, right 16 \(left set by span\.dot\.hp-critical/ },
+  { check: "pad", shot: /^(overview|fitted-dashboard)/, what: /left 15, right 16 \(left set by span\.dot\.hp-critical/ },
   // The head of a log has its choices in it, which are in the middle of the pane's head, as in every head.
   { check: "pad", shot: /^(monitor|(fitted-)?device|status|console|power|ops)-/, what: /section\.panel\.flex\.min-w-0\.scroll-mt-16.*\(top set by button\.field/ },
   // Where the bar has no room for a notice it hangs from the bar's foot for some seconds, over the page and the head of
@@ -112,7 +112,8 @@ const browser = await playwright[process.env.BROWSER || "chromium"].launch();
 // rows as fit, is what pages/fitted.mjs asks for.
 const plain = browser.newContext.bind(browser);
 browser.newContext = async (o) => {
-  const ctx = await plain(o);
+  // A phone is touched, whichever page opens one: its buttons and its fields are larger there than in a narrow window of a computer.
+  const ctx = await plain(o?.viewport?.width < 600 ? { hasTouch: true, isMobile: true, ...o } : o);
   await ctx.addInitScript(() => {
     for (const [k, v] of [["parts", "all"], ["rows", "50"]]) if (localStorage.getItem(`dcimsum.${k}`) === null) localStorage.setItem(`dcimsum.${k}`, v);
   });
@@ -143,7 +144,7 @@ async function measureAll(page) {
   const steps = [];
   // Until a window has reached the foot: what is left out would be the last rows of the page.
   for (let y = top + first.height - 120; y + 120 < tall && steps.length < 12; y += first.height - 120) steps.push(y);
-  const out = { findings: first.findings, sizes: first.sizes, scrolls: first.scrolls, texts: first.texts, width: first.width };
+  const out = { findings: first.findings, sizes: first.sizes, scrolls: first.scrolls, texts: first.texts, width: first.width, touched: await page.evaluate(() => matchMedia("(pointer: coarse)").matches) };
   const seen = new Set(first.findings.map((f) => f.check + "|" + f.what + "|" + f.detail));
   for (const y of steps) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
@@ -428,8 +429,6 @@ try {
       for (const width of widths) {
         const ctx = await browser.newContext({
           viewport: { width, height: heights[width] ?? (width < 600 ? 780 : 900) },
-          // A phone is touched, and its fields have larger words there than in a narrow window of a computer.
-          ...(width < 600 ? { hasTouch: true, isMobile: true } : {}),
           locale: locale === "ko" ? "ko-KR" : "en-US",
           colorScheme: theme,
           timezoneId: "Asia/Seoul",
@@ -515,6 +514,8 @@ function report() {
       faults.push({ shot: m.shot, ...f });
     }
     for (const z of m.sizes) {
+      // For a finger every button is larger, and those are of one size among themselves.
+      if (m.touched) z.kind += ", touched";
       if (!kinds.has(z.kind)) kinds.set(z.kind, new Map());
       const k = z.sign ? `${z.sign} px` : `${z.height} px tall, padding ${z.side}`;
       const at = kinds.get(z.kind);

@@ -189,7 +189,7 @@ export default async function (t) {
     await page.keyboard.press("Escape");
     // Sorted by the weight, the search and the filter are in the address, as a link sent to someone has them.
     await page.getByRole("button", { name: "Weight" }).click();
-    await page.getByLabel("Search by manufacturer, model, part number").fill("dell");
+    await page.getByLabel("Manufacturer, model, part number").fill("dell");
     await t.check("models: the order and the search are in the address", await waitFor(() => page.url().includes("sort=-weight") && page.url().includes("q=dell")), page.url());
     const file = await fetch(`${t.base}/api/v1/device-models/export?format=csv&q=dell`, { headers: { Cookie: api.cookie } });
     const text = await file.text();

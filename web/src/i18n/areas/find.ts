@@ -77,7 +77,7 @@ export default {
     "find.add.names.number": "Prefix and number",
     "find.add.prefix": "Prefix",
     "find.add.start": "Start number",
-    "find.add.start.next": "After the highest used",
+    "find.add.start.next": "After the highest",
     "find.add.digits": "Digits",
     "find.add.own": "Assign the credential that signed in",
     "find.add.own.hint": "Turned off, each device has the credential that a rule gives it.",

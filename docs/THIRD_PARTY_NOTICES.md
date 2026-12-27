@@ -3,6 +3,7 @@
 dcimsum's own code is under the MIT License ([LICENSE](../LICENSE)). The dcimsum binary is built from the Go
 modules and the Go standard library below, and embeds a list of device models made of the library below, and web
 pages built from the npm packages below, the fonts Pretendard and JetBrains Mono among them, and the font Unbounded.
+The font DcimsumKor in those pages is a part of Pretendard under another name, and under its license.
 Their licenses follow. `make notices` writes this file from what a release is built from.
 
 The recorded answers some tests read are under licenses of their own, kept beside them in the repository

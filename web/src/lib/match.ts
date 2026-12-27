@@ -22,6 +22,10 @@ const ask = () => {
   later = setTimeout(all, 100);
 };
 
+// LOW is the window of a small laptop, or one that is not opened to its full height: what stands over a list is lower there.
+// The styles have the same as low:.
+export const LOW = "(min-width: 1024px) and (max-height: 760px)";
+
 // useMatch is whether the window answers a media query now. It is asked while the page is drawn, for the first time as for
 // another query than the last, so that nothing is drawn twice; and a change is drawn with the frame that has the new
 // width, as what the styles change is. The query is asked anew each time, and as the window changes too: Safari does not

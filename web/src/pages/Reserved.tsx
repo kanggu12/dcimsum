@@ -258,7 +258,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
       )}
       {operator && chosen.length > 0 && (
         <FootBar>
-          <div className="frame flex h-14 items-center gap-2.5">
+          <div className="frame flex h-14 pointer-coarse:h-16 items-center gap-2.5">
             <span className="mr-2 font-medium whitespace-nowrap">{t("reserved.selected", { n: chosen.length })}</span>
             <button className="btn" onClick={() => setExtending(true)}>
               <CalendarPlus size={14} /> {t("reserved.extend")}

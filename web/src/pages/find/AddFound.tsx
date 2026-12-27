@@ -197,7 +197,7 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
                 const bad = r.problems.length > 0;
                 return (
                   <tr key={id}>
-                    <td className="py-1.5 align-top whitespace-normal">
+                    <td className="py-1.5 align-top whitespace-normal pointer-coarse:py-2.5">
                       <input
                         className="field mono"
                         spellCheck={false}
