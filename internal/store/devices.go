@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -327,6 +328,9 @@ func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]m
 	if column != "" {
 		order = orderOf([]string{column}, strings.HasPrefix(f.Sort, "-"))
 	}
+	if f.Q != "" && f.Limit > 0 {
+		return s.foundDevices(ctx, q, f, from, join, where, order, args)
+	}
 	query := "SELECT " + deviceColumns() + from + join + where + " ORDER BY " + order + ", d.id"
 	if f.Limit > 0 {
 		query += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, max(f.Offset, 0))
@@ -347,6 +351,48 @@ func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]m
 		}
 	}
 	return out, total, fillDevices(ctx, q, out)
+}
+
+// foundDevices is a page of the devices that words are found in, and how many there are in all. The words are looked for in all
+// that is known of every device, which is most of what a search takes: once for both, as to count them after the page took as
+// long again.
+func (s *Store) foundDevices(ctx context.Context, q querier, f DeviceFilter, from, join, where, order string, args []any) ([]model.Device, int64, error) {
+	rows, err := q.QueryContext(ctx, fmt.Sprintf("SELECT d.id, count(*) OVER ()%s%s%s ORDER BY %s, d.id LIMIT %d OFFSET %d", from, join, where, order, f.Limit, max(f.Offset, 0)), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var ids []int64
+	var total int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id, &total); err != nil {
+			return nil, 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	rows.Close()
+	if len(ids) == 0 {
+		// Past the last of them there is no row to say how many there are.
+		if f.Offset > 0 {
+			err = q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total)
+		}
+		return []model.Device{}, total, err
+	}
+	found, _, err := s.ListDevices(ctx, q, DeviceFilter{IDs: ids, Today: f.Today, NoFields: f.NoFields})
+	if err != nil {
+		return nil, 0, err
+	}
+	// In the order of the page. One that was deleted since is left out.
+	at := make(map[int64]int, len(ids))
+	for i, id := range ids {
+		at[id] = i
+	}
+	slices.SortFunc(found, func(a, b model.Device) int { return cmp.Compare(at[a.ID], at[b.ID]) })
+	return found, total, nil
 }
 
 // counted is how many there are in all, where a page of them says it: one that is not full is the last. To find

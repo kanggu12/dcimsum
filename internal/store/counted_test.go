@@ -24,3 +24,29 @@ func TestTotalOfAPage(t *testing.T) {
 		t.Errorf("nothing: %d, %v", total, err)
 	}
 }
+
+// What words find comes in the order that was asked for, page after page, as the whole of it does.
+func TestFoundInOrder(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	for i := range 7 {
+		placed(t, s, fmt.Sprintf("node-%d", (i*3)%7), "server", 0, 0)
+	}
+	for _, sort := range []string{"name", "-name", "-kind", ""} {
+		all, total, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Q: "node", Sort: sort})
+		if err != nil || total != 7 || len(all) != 7 {
+			t.Fatalf("%q: %d of %d, %v", sort, len(all), total, err)
+		}
+		for from := 0; from < 7; from += 3 {
+			page, total, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Q: "node", Sort: sort, Limit: 3, Offset: from})
+			if err != nil || total != 7 || len(page) != min(3, 7-from) {
+				t.Fatalf("%q from %d: %d of %d, %v", sort, from, len(page), total, err)
+			}
+			for i, d := range page {
+				if d.ID != all[from+i].ID {
+					t.Errorf("%q: %s at %d, want %s", sort, d.Name, from+i, all[from+i].Name)
+				}
+			}
+		}
+	}
+}

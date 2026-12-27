@@ -428,6 +428,8 @@ try {
       for (const width of widths) {
         const ctx = await browser.newContext({
           viewport: { width, height: heights[width] ?? (width < 600 ? 780 : 900) },
+          // A phone is touched, and its fields have larger words there than in a narrow window of a computer.
+          ...(width < 600 ? { hasTouch: true, isMobile: true } : {}),
           locale: locale === "ko" ? "ko-KR" : "en-US",
           colorScheme: theme,
           timezoneId: "Asia/Seoul",
