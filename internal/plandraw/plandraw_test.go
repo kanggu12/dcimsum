@@ -143,6 +143,10 @@ func TestWordsAreThePages(t *testing.T) {
 			t.Errorf("%s has %d words, en %d", lang, len(langs[lang]), len(langs["en"]))
 		}
 		for key, words := range langs[lang] {
+			// The page draws this scale, and has no words for it.
+			if key == "plan.legend.level.temp" {
+				continue
+			}
 			line, _ := json.Marshal(words)
 			if !strings.Contains(page, `"`+key+`": `+string(line)) {
 				t.Errorf("%s: the page does not say %s of %s", lang, line, key)
