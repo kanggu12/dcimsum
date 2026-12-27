@@ -82,8 +82,7 @@ export default async function (t) {
     await sheet.getByLabel("Name", { exact: true }).fill("wants-20");
     await sheet.getByLabel("Position (lowest unit)", { exact: true }).fill("20");
     await sheet.getByRole("button", { name: "Create" }).click();
-    await sleep(800);
-    const named = await sheet.getByRole("link", { name: /in-the-way/ }).isVisible().catch(() => false);
+    const named = await waitFor(() => sheet.getByRole("link", { name: /in-the-way/ }).isVisible().catch(() => false), 6000);
     await t.check("device form: a refusal for taken units names the device in the way", named);
   });
 

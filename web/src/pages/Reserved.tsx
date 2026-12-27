@@ -194,7 +194,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
                         <input type="checkbox" className="check" checked={picked.has(r.id)} onChange={() => pick(r.id)} aria-label={t("reserved.select", { name: r.name })} />
                       </td>
                     )}
-                    <td className="whitespace-normal max-md:py-2">
+                    <td className="py-1.5 whitespace-normal max-md:py-2">
                       <button type="button" className="text-left font-medium [overflow-wrap:anywhere] hover:underline" onClick={(e) => (e.stopPropagation(), sheets.open(r))}>
                         {r.name}
                       </button>
@@ -202,7 +202,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
                       <span className="block text-xs text-ink-3 md:hidden">{r.kept_by}</span>
                     </td>
                     <td className="hidden text-ink-2 md:table-cell">{r.kept_by}</td>
-                    <td className="max-md:py-2">
+                    <td className="py-1.5 max-md:py-2">
                       <Link to={`/racks/${r.rack_id}`} className="mono whitespace-nowrap hover:underline" onClick={(e) => e.stopPropagation()}>
                         {r.rack_name}
                       </Link>{" "}
@@ -222,7 +222,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
                     </td>
                     <td className="num hidden xl:table-cell">{r.power_w ? `${kwText(locale, r.power_w)} kW` : none}</td>
                     <td className="num hidden xl:table-cell">{r.weight_kg ? `${kgText(locale, r.weight_kg)} kg` : none}</td>
-                    <td className="max-md:py-2">
+                    <td className="py-1.5 max-md:py-2">
                       <Until r={r} today={today} />
                     </td>
                     {operator && (

@@ -2412,8 +2412,7 @@
   }
   .table td {
     height: 38px;
-    /* Two lines of words stand clear of the lines round them. */
-    padding: 4px 10px;
+    padding: 0 10px;
     border-bottom: 1px solid var(--line-soft);
     white-space: nowrap;
   }
