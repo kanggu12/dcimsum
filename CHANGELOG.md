@@ -8,7 +8,7 @@ date when the release is tagged.
 ## [0.13.0] - 2026-12-27
 
 Each list shows what it is about: a cable lies between its two ends, a model has its front, the power chain its wires.
-Two people can change the same device at once, a session that ended is signed in to again over the form that was open,
+What was far down a page is seen from its top, or is a tab. Two people can change the same device at once, a session that ended is signed in to again over the form that was open,
 and one press picks every device that the filters leave.
 
 ### Added
