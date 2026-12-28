@@ -41,12 +41,15 @@ export function Screen({ id, label, shown, restored, line, onTerm, ...on }: Scre
   now.current = { ...on, id, line, onTerm };
   // at is the console the terminal shows, and need what it says it needs to be whole.
   const at = useRef("");
-  const need = useRef(0);
+  const need = useRef({ px: 0, wish: 0 });
   // tall is how high the pane has to be: the terminal, and what stands over and under it now.
   const tall = () => {
     const el = host.current;
     const pane = el?.closest<HTMLElement>("[data-pane]");
-    if (el && pane && pane.offsetHeight) now.current.onNeed(need.current && need.current + pane.offsetHeight - el.offsetHeight);
+    if (!el || !pane || !pane.offsetHeight) return;
+    const { px, wish } = need.current;
+    const round = pane.offsetHeight - el.offsetHeight;
+    now.current.onNeed(px && px + round, wish && wish + round);
   };
   useEffect(() => {
     let gone = false;
@@ -62,7 +65,7 @@ export function Screen({ id, label, shown, restored, line, onTerm, ...on }: Scre
         url: url(at.current),
         there: () => stillThere(at.current),
         onSeen: (s) => now.current.onSeen(s),
-        onNeed: (px) => ((need.current = px), tall()),
+        onNeed: (px, wish) => ((need.current = { px, wish }), tall()),
         onFont: (px) => now.current.onFont(px),
         onQuiet: (q) => now.current.onQuiet(q),
         onUnsent: (n) => now.current.onUnsent(n),

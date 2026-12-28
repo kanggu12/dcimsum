@@ -57,6 +57,8 @@ export type Tab = {
   unsent?: number;
   quiet?: boolean;
   need?: number;
+  // wish is the same with its letters as large as they were asked for.
+  wish?: number;
   // px is the size its letters have now.
   px?: number;
   end?: End;
@@ -158,7 +160,7 @@ export function Pane({ tab, me, shown, on, onPick, strips = 0, look, patch, agai
           esc={look.esc}
           onTerm={(term) => patch({ term })}
           onSeen={(s) => patch({ seen: s })}
-          onNeed={(need) => need !== tab.need && patch({ need })}
+          onNeed={(need, wish) => (need !== tab.need || wish !== tab.wish) && patch({ need, wish })}
           onFont={(px) => px !== tab.px && patch({ px })}
           onQuiet={(quiet) => patch({ quiet })}
           onUnsent={(unsent) => patch({ unsent })}

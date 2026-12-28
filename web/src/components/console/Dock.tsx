@@ -266,14 +266,18 @@ function Dock({ me, tabs, active, beside, setBeside, mode, setMode, show, patch,
   const nav = useNavigate();
   const [look, setLook] = useLook();
   const [asking, setAsking] = useState<Tab | null>(null);
-  const [height, setHeight] = useState(() => Number(recall("console.height")) || Math.round(window.innerHeight * 0.42));
+  // The height that it was drawn to, if it ever was.
+  const [height, setHeight] = useState(() => Number(recall("console.height")) || 0);
   const [drawn, setDrawn] = useState(false);
   const { high: room, wide } = useRoom();
   const tab = tabs.find((x) => x.key === active) ?? tabs[0]!;
   const two = wide >= TWO && beside !== tab.key ? tabs.find((x) => x.key === beside) : undefined;
   // A serial port stands whole: the dock is as high as it needs, however low it was drawn.
   const least = Math.min(room - 96, Math.max(LEAST, ...[tab, two].map((x) => (x?.need ? BAR + x.need : 0))));
-  const tall = Math.max(least, Math.min(height, room - 96));
+  // Until somebody draws it, it is as high as the letters of a serial port want it, up to three fifths of the window.
+  const wish = Math.max(0, ...[tab, two].map((x) => (x?.wish ? BAR + x.wish : 0)));
+  const first = Math.round(Math.max(room * 0.42, Math.min(room * 0.6, wish)));
+  const tall = Math.max(least, Math.min(height || first, room - 96));
   const strips = two ? Math.max(stripsOf(tab), stripsOf(two)) : 0;
   // The lines of the two stand at one height, too: the letters beside a serial port, which are made
   // smaller there so that all of it shows, are as small.

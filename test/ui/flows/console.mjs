@@ -253,6 +253,10 @@ export default async function (t) {
       await t.check(`size: firmware's page is whole on ${name}`, (await whole(page)) && (await seen(page)), JSON.stringify((await rows(page)).slice(0, 2)) + ` of ${(await rows(page)).length}`);
       await t.check(`size: the server is told 80 by 25 on ${name}`, lines[0].said.some((m) => m.type === "resize" && m.cols === 80 && m.rows === 25), JSON.stringify(lines[0].said));
       if (name === "a laptop") {
+        // The dock opens as high as letters that can be read need it, and not only as the smallest do.
+        const letters = await page.locator(".dock-pane:not(.hidden) .xterm-rows").evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+        const share = await dock(page).evaluate((e) => e.offsetHeight / innerHeight);
+        await t.check("size: its letters are as large as those of a shell, or nearly, with the page still over it", letters >= 12 && share <= 0.61, `${letters} px in ${share.toFixed(2)} of the window`);
         const more = dock(page).getByRole("button", { name: "More", exact: true });
         await more.click();
         await t.check("size: the menu says which it is", (await page.getByRole("menuitemradio", { name: "Screen of 80 x 25" }).getAttribute("aria-checked")) === "true");

@@ -20,7 +20,8 @@ export type TermOptions = {
   esc: boolean;
   onSeen: (s: Seen) => void;
   // onNeed is how high the pane has to be for the whole of the terminal to show, in pixels.
-  onNeed: (px: number) => void;
+  // wish is the same for letters of the size that was asked for.
+  onNeed: (px: number, wish: number) => void;
   // onFont is the size the letters have.
   onFont: (px: number) => void;
   // onQuiet says whether the console is open and nothing was printed on it yet.
@@ -130,6 +131,7 @@ export function openTerm(host: HTMLElement, o: TermOptions): TermHandle {
   let grid = o.grid;
   let esc = o.esc;
   let need = -1;
+  let wish = -1;
   // past is what stood in the terminal before the console it shows now, for when that is sent anew.
   let past = "";
   let quiet = false;
@@ -164,11 +166,12 @@ export function openTerm(host: HTMLElement, o: TermOptions): TermHandle {
     term.options.fontSize = px;
     // Whole pixels make a letter a little more or less than reckoned.
     for (let one = cell(); !own && px > least && (one.wide * cols > has.wide || one.high * rows > has.high); one = cell()) term.options.fontSize = px = Math.max(least, px - 0.5);
-    tellNeed((own ? cell().high : Math.ceil(least * HIGH)) * rows + has.pad);
+    tellNeed((own ? cell().high : Math.ceil(least * HIGH)) * rows + has.pad, rows);
   };
-  const tellNeed = (px: number) => {
+  const tellNeed = (px: number, rows: number) => {
     px = o.serial ? Math.ceil(px) : 0;
-    if (px !== need) o.onNeed((need = px));
+    const good = px && Math.max(px, Math.ceil(asked * HIGH) * rows + Math.ceil(room().pad));
+    if (px !== need || good !== wish) o.onNeed((need = px), (wish = good));
   };
 
   // fill has as many letters of the size picked as the window holds, and no fewer than some.
@@ -184,7 +187,7 @@ export function openTerm(host: HTMLElement, o: TermOptions): TermHandle {
       return;
     }
     size(Math.max(10, Math.min(500, p.cols)), Math.max(2, Math.min(300, p.rows)));
-    tellNeed(least ? Math.ceil(SMALLEST * HIGH) * least.rows + room().pad : 0);
+    tellNeed(least ? Math.ceil(SMALLEST * HIGH) * least.rows + room().pad : 0, least?.rows ?? 0);
   };
   const fit = () => {
     if (!host.isConnected || !host.offsetWidth || !seen) return;
