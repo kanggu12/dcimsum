@@ -181,7 +181,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                     {t("models.col.max")}
                   </Th>
                   {/* At the bar, where there is one. */}
-                  <Th col="watts" className="hidden text-right lg:table-cell 2xl:text-left">
+                  <Th col="watts" className="num hidden lg:table-cell 2xl:text-left">
                     {t("models.col.watts")}
                   </Th>
                   <Th col="support" className="hidden md:table-cell">

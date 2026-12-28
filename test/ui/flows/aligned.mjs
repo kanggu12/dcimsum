@@ -162,4 +162,42 @@ export default async function (t) {
     for (const c of (await api.get("/clusters")).items) await api.del(`/clusters/${c.id}`, c.version);
     await inPane(["/devices"], ", without a cluster");
   });
+
+  // The heading of a column stands at the edge its cells have in common, or over their middle. A column that
+  // begins with a bar is told by where the bar begins, and a dash for nothing tells of no edge.
+  for (const [width, paths] of [[1440, ["/racks", "/devices", "/cables", "/ip", "/issues", "/clusters", "/models", "/spares"]], [1700, ["/racks", "/models", "/clusters"]]])
+    await t.step(`the headings of the lists at ${width}`, async () => {
+      const ctx = { viewport: { width, height: 900 } };
+      for (const path of paths) {
+        const page = await open(path, "main table tbody tr", ctx);
+        const off = await page.evaluate(() => {
+          const edges = (cell) => {
+            const at = [];
+            const w = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+            for (let n = w.nextNode(); n; n = w.nextNode()) {
+              if (n.nodeType === 3 && n.data.trim()) {
+                const g = document.createRange();
+                g.selectNodeContents(n);
+                at.push(...g.getClientRects());
+              } else if (n.nodeType === 1 && (n.matches("svg, input, img") || getComputedStyle(n).backgroundImage !== "none" || getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)")) at.push(n.getBoundingClientRect());
+            }
+            const seen = at.filter((b) => b.width > 0.5 && b.height > 0.5);
+            return seen.length ? [Math.min(...seen.map((b) => b.left)), Math.max(...seen.map((b) => b.right))] : null;
+          };
+          return [...document.querySelectorAll("main table")].flatMap((table) => {
+            const heads = [...table.querySelectorAll("thead th")];
+            const rows = [...table.querySelectorAll("tbody tr")].filter((r) => r.children.length === heads.length);
+            return heads.flatMap((h, i) => {
+              const head = h.textContent.trim() && edges(h);
+              const cells = rows.map((r) => r.children[i]).filter((c) => !/^-?$/.test(c.textContent.trim()) || c.querySelector("svg")).map(edges).filter(Boolean);
+              if (!head || !cells.length) return [];
+              const [l, r] = [head[0] - Math.min(...cells.map((c) => c[0])), head[1] - Math.max(...cells.map((c) => c[1]))];
+              return Math.min(Math.abs(l), Math.abs(r), Math.abs(l + r) / 2) > 1.5 ? [`${h.textContent.trim()}: ${l.toFixed(1)} at the left, ${r.toFixed(1)} at the right`] : [];
+            });
+          });
+        });
+        await t.check(`${path} at ${width}: each heading stands at the edge of what is under it`, off.length === 0, off.join("; "));
+        await page.close();
+      }
+    });
 }

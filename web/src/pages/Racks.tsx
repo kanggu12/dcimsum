@@ -469,7 +469,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         </span>
                       </td>
                       <td className="num hidden lg:table-cell">{r.devices}</td>
-                      <td className={`num ${over ? "text-bad" : ""}`}>
+                      {/* Where its bar leads it begins as far from the numbers before it as its heading does. */}
+                      <td className={`num xl:pl-6 ${over ? "text-bad" : ""}`}>
                        <span className="flex items-center justify-end gap-2.5 xl:justify-start">
                         {/* What it draws of what it is allowed; with no limit there is no share to draw. Under 1280 px
                             the numbers say it alone: with the bar the list went past its pane in English. */}
