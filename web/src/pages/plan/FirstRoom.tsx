@@ -42,7 +42,8 @@ export function Floor({
   const D = room.depth_mm;
   // A thin line on screen whatever the room's size: the viewBox is in millimetres.
   const px = Math.max(W, D) / 300;
-  const wall = px * 4;
+  const wall = px * 4.5;
+  const walled = { fill: "color-mix(in oklab, var(--hatch) 40%, var(--wall-in))", stroke: "var(--face-line)", strokeWidth: px * 0.8 };
   // Where tiles meet, every second or third one in a big hall: as many as can still be told apart.
   const step = room.tile_mm * Math.max(1, Math.ceil(Math.max(W, D) / room.tile_mm / 34));
   const joints = useMemo(() => {
@@ -53,8 +54,9 @@ export function Floor({
   }, [W, D, step, px]);
   return (
     <svg viewBox={`${-wall} ${-wall} ${W + 2 * wall} ${D + 2 * wall}`} className="mx-auto block w-full" style={{ height }} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
-      <rect x={-wall} y={-wall} width={W + 2 * wall} height={D + 2 * wall} style={{ fill: "var(--mass)" }} />
-      <rect x={0} y={0} width={W} height={D} style={{ fill: "var(--floor)" }} />
+      {/* The wall as the plan has it, between the lines of its two faces; its hatching would be a grey at this size. */}
+      <rect x={-wall + px / 2} y={-wall + px / 2} width={W + 2 * wall - px} height={D + 2 * wall - px} style={walled} />
+      <rect x={0} y={0} width={W} height={D} style={{ fill: "var(--floor)", stroke: walled.stroke, strokeWidth: walled.strokeWidth }} />
       {tile && <path d={joints} style={{ stroke: "color-mix(in oklab, var(--ink) 24%, var(--floor))", strokeWidth: px * 0.7, fill: "none" }} />}
       {objects
         .filter((o) => !["label", "arrow", "sensor"].includes(o.kind))
@@ -64,7 +66,17 @@ export function Floor({
           if (o.kind === "door") {
             const near = 60;
             const gap = b.y + b.d >= D - near ? { x: b.x, y: D, w: b.w, d: wall } : b.y <= near ? { x: b.x, y: -wall, w: b.w, d: wall } : b.x <= near ? { x: -wall, y: b.y, w: wall, d: b.d } : b.x + b.w >= W - near ? { x: W, y: b.y, w: wall, d: b.d } : null;
-            if (gap) return <rect key={`o${o.id}`} x={gap.x} y={gap.y} width={gap.w} height={gap.d} style={{ fill: "var(--floor)" }} />;
+            if (gap) {
+              // Open through both faces, with the ends of the wall at either side.
+              const level = gap.d === wall;
+              const [x, y, r, f] = [gap.x, gap.y, gap.x + gap.w, gap.y + gap.d];
+              return (
+                <g key={`o${o.id}`}>
+                  <rect x={level ? x : x - px} y={level ? y - px : y} width={gap.w + (level ? 0 : 2 * px)} height={gap.d + (level ? 2 * px : 0)} style={{ fill: "var(--floor)" }} />
+                  <path d={level ? `M${x} ${y}V${f}M${r} ${y}V${f}` : `M${x} ${y}H${r}M${x} ${f}H${r}`} style={{ stroke: walled.stroke, strokeWidth: walled.strokeWidth }} />
+                </g>
+              );
+            }
           }
           const solid = o.kind === "wall" || o.kind === "column";
           const outline = ["door", "zone", "tile", "tray"].includes(o.kind);
@@ -77,9 +89,9 @@ export function Floor({
                 width={b.w}
                 height={b.d}
                 style={{
-                  fill: solid ? "var(--mass)" : outline ? "none" : "color-mix(in oklab, var(--ink-3) 18%, var(--floor))",
-                  stroke: solid ? "none" : "var(--ink-3)",
-                  strokeWidth: px * 0.8,
+                  fill: o.kind === "wall" ? walled.fill : solid ? "var(--mass)" : outline ? "none" : "color-mix(in oklab, var(--ink-3) 18%, var(--floor))",
+                  stroke: o.kind === "wall" ? walled.stroke : solid ? "none" : "var(--ink-3)",
+                  strokeWidth: o.kind === "wall" ? walled.strokeWidth : px * 0.8,
                   strokeDasharray: o.kind === "zone" || o.kind === "tray" ? `${px * 3} ${px * 2}` : undefined,
                 }}
               />
