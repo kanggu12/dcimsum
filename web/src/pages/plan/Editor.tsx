@@ -86,7 +86,7 @@ import {
   keptIn,
   holdIn,
   inWall,
-  lengthText,
+  scaleText,
   nameRun,
   posOfBox,
   readingOrder,
@@ -414,17 +414,19 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const roomBox = room ? floor.room : null;
   // The view that shows the whole room, leaving room for the toolbar above the paper and the
   // legend and shortcut strip below it. The zoom shown in the toolbar is relative to it.
-  // The margin has the room's walls and the names of its tiles in it.
-  const margin = narrow ? 34 : 46;
+  // The margin has the room's walls and the names of its tiles in it, and at the foot and the right
+  // the lengths, which take more.
+  const margin = narrow ? 34 : 40;
+  const lengths = narrow ? 0 : 28;
   // Whether the legend stands at the left of the drawing and not under it: where the room is then
   // drawn bigger. The side panel does not count, or the legend would change places as it opens.
   const aside = useMemo(() => {
     if (narrow || editing || size.h < 560) return false;
     if (!room) return true;
-    const at = (w: number, h: number) => Math.min((w - 2 * margin) / floor.room.w, (h - 2 * margin) / floor.room.d);
+    const at = (w: number, h: number) => Math.min((w - 2 * margin - lengths) / floor.room.w, (h - 2 * margin - lengths) / floor.room.d);
     const high = size.h - toolsBottom - 12;
     return at(frameW - KEY, high - STRIP) > at(frameW, high - UNDER);
-  }, [room, floor, narrow, editing, size.h, frameW, toolsBottom, margin]);
+  }, [room, floor, narrow, editing, size.h, frameW, toolsBottom, margin, lengths]);
   // On a phone that lies on its side the tools and the legend stand at the left, one over the other, and the room has all
   // of the height beside them: over and under it they left it a third of that.
   const lying = !editing && size.h > 0 && size.h < 480 && size.w >= 560;
@@ -434,11 +436,11 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     // Under the toolbar, as tall as it is: on a phone it takes two lines.
     const top = lying ? 0 : toolsBottom + 12;
     const bottom = lying ? 0 : narrow ? 120 : aside ? STRIP : UNDER;
-    const v = fit(floor.room, size.w - rail - beside, Math.max(120, size.h - top - bottom), margin);
+    const v = fit(floor.room, size.w - rail - beside - lengths, Math.max(120, size.h - top - bottom - lengths), margin);
     // On a phone the paper sits just under the toolbar, since a picked rack's sheet rises
     // over the lower half; on a wider screen it is centred, beside the rail while editing.
     return { ...v, tx: v.tx + rail + beside, ty: narrow && !lying ? top + margin : v.ty + top };
-  }, [room, floor, size.w, size.h, narrow, lying, toolsBottom, rail, aside, beside, margin]);
+  }, [room, floor, size.w, size.h, narrow, lying, toolsBottom, rail, aside, beside, margin, lengths]);
   // glideTo moves the view to another one smoothly, in 420 ms that ease out: the drawing is
   // drawn by its viewBox, which CSS cannot animate, so each frame sets the view on the way.
   const viewNow = useRef(view);
@@ -2375,7 +2377,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
         {/* Waiting: the paper's place, where the drawing will fit the room under the toolbar
             (the same room left as fitted below), and the legend's bar at its foot. */}
         {(!loaded || (!in3d && !view)) && size.w > 0 && (
-          <SkeletonPaper top={(lying ? 0 : toolsBottom + 12) + margin} bottom={(lying ? 0 : narrow ? 120 : aside ? STRIP : UNDER) + margin} left={beside + margin} right={margin} />
+          <SkeletonPaper top={(lying ? 0 : toolsBottom + 12) + margin} bottom={(lying ? 0 : narrow ? 120 : aside ? STRIP : UNDER) + margin + lengths} left={beside + margin} right={margin + lengths} />
         )}
         {!room && <SkeletonLegend narrow={narrow} aside={aside} top={toolsBottom + 12} />}
         {room && loaded && size.w > 0 && in3d && (
@@ -2409,6 +2411,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               onNotes={setNoted3d}
               sought={sought}
               plant={units}
+              dims={!hidden.has("dims")}
             />
           </div>
         )}
@@ -2437,6 +2440,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
               drawing={drawing}
               marquee={marquee}
               units={units}
+              dims={!hidden.has("dims")}
+              alone={narrow}
               under={
                 cabled &&
                 links &&
@@ -2678,7 +2683,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
             pinned={pinned}
             onPoint={setPointed}
             onPin={(k) => setPinned((was) => (was === k ? null : k))}
-            there={new Set<Layer>([...items.map(layerOf), ...(racksNow.length && !in3d ? (["cables"] as const) : []), ...(pic.under && !in3d ? (["picture"] as const) : [])])}
+            there={new Set<Layer>([...items.map(layerOf), ...(room ? (["dims"] as const) : []), ...(racksNow.length && !in3d ? (["cables"] as const) : []), ...(pic.under && !in3d ? (["picture"] as const) : [])])}
             hidden={hidden}
             onHide={hide}
           />
@@ -2720,7 +2725,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
                   <svg width={Math.round(scaleBar(view.s).px) + 1} height={7} aria-hidden="true">
                     <path d={`M0.5 0V6.5H${Math.round(scaleBar(view.s).px) + 0.5}V0`} fill="none" style={{ stroke: "var(--ink-2)" }} />
                   </svg>
-                  {lengthText(scaleBar(view.s).mm)}
+                  {scaleText(scaleBar(view.s).mm)}
                 </span>
               </>
             )}

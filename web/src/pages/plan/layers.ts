@@ -5,9 +5,9 @@ import type { Item } from "../../lib/draft";
 import { recall } from "../../lib/keep";
 import type { ToolId } from "./tools";
 
-// Cables are those of the rack picked, as lines to the racks they go to; the picture is the one
-// under the plan.
-export const layers = ["racks", "walls", "units", "trays", "words", "cables", "picture"] as const;
+// Dims are the lengths beside the walls, cables those of the rack picked, as lines to the racks they
+// go to; the picture is the one under the plan.
+export const layers = ["racks", "walls", "units", "trays", "words", "dims", "cables", "picture"] as const;
 export type Layer = (typeof layers)[number];
 
 const of: Record<string, Layer> = { wall: "walls", column: "walls", door: "walls", ramp: "walls", tray: "trays", zone: "words", label: "words", arrow: "words" };

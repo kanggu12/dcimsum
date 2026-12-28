@@ -1,6 +1,7 @@
 // The arithmetic of drawing a plan: rows of racks from one drag, names that follow on, snapping
 // to what already stands there, distances, resizing, lining up. Pure functions in millimetres, on
 // boxes (the floor a thing covers once turned), so that each can be tested without a browser.
+import { millimetres } from "./dims";
 import { bounds, clamp, overlaps, snap, turned, within, type Box, type Ground, type Pos, type Size } from "./floor";
 
 export type Point = { x: number; y: number };
@@ -393,12 +394,12 @@ export function gapsOf(b: Box, others: Box[], room: Box): Gap[] {
   return out;
 }
 
-// lengthText says a length as a person would on a plan: metres from one metre on, millimetres
-// under it.
-export function lengthText(mm: number): string {
-  const v = Math.abs(Math.round(mm));
-  return v >= 1000 ? `${Number((v / 1000).toFixed(2))} m` : `${v} mm`;
-}
+// lengthText is a length on the plan with its unit: in millimetres, as the lengths beside the walls and
+// the fields of the panel have it, so that one can be typed as it is read.
+export const lengthText = (mm: number): string => `${millimetres(Math.abs(mm))} mm`;
+
+// scaleText is what the bar of the scale is long, always a round length: metres from one metre on.
+export const scaleText = (mm: number): string => (mm >= 1000 ? `${mm / 1000} m` : `${mm} mm`);
 
 // scaleBar is the length a scale bar shows at s pixels a millimetre, a round one of 1, 2 or 5, and
 // how long it is drawn: as long as it can be within most pixels.

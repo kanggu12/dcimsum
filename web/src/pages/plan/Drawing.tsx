@@ -11,10 +11,12 @@ import { gapsIn } from "../../lib/draw";
 import { bounds, besideOf, clearAlong, footprint, gridLines, overlaps, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { nameOfTile, spanOf, tilesOf, type Axis, type Frame } from "../../lib/frame";
 import { textWidth } from "../../lib/text";
+import { Dims } from "./Dims";
 import type { Look, Slat } from "./paint";
 import type { Under } from "./Picture";
 import { unitDot, unitLine, type Unit } from "./plant";
 import { RackNames, RackTop, RackWords, READABLE, ReservedHatch, shapeOf, slatAt, type Band } from "./RackTop";
+import { CUT, Cut, thickOf, Walls, type Door } from "./Walls";
 
 type Words = ReturnType<typeof useT>["t"];
 
@@ -32,6 +34,7 @@ const css = `
 .pl-lay, .pl-lay .pl-item { cursor: move; }
 .pl-body { stroke: var(--ink-3); stroke-width: 1; transition: stroke 120ms; }
 .pl-rack .pl-body { stroke: var(--line-2); }
+.pl-wall { stroke: var(--face-line); }
 .pl-rack { transition: opacity 150ms; }
 .pl-item:hover .pl-body { stroke: var(--page-accent); }
 .pl-draw .pl-item:hover:not(.pl-sel) .pl-body { stroke: var(--ink-3); }
@@ -98,6 +101,8 @@ export function Drawing({
   under,
   marks,
   units,
+  dims,
+  alone,
   edge,
   surface,
   handlers,
@@ -140,6 +145,10 @@ export function Drawing({
   // units are the UPSes, cooling units and sensors that room objects stand for, by the objects' ids: what
   // each says is written under its name.
   units?: ReadonlyMap<number, Unit>;
+  // dims is whether the lengths are written beside the walls, and alone whether there is room for one
+  // line of them only.
+  dims: boolean;
+  alone: boolean;
   // edge is how much of the drawing's right and foot is under something else: the tiles' names
   // keep to what is left when the room's own edges are out of sight.
   edge: { right: number; foot: number };
@@ -200,7 +209,7 @@ export function Drawing({
             <style>{css + (spot ? `.pl-rack:not([data-entry="${spot}"]) { opacity: 0.16; }` : "")}</style>
             {/* In whole pixels, as the one-pixel lines of the sheet stand on the half pixel. */}
             <g transform={`translate(${Math.round(view.tx)} ${Math.round(view.ty)})`}>
-              <Sheet frame={frame} s={view.s} items={items} moved={moved} looks={looks} slats={slats} kept={kept} close={close} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} units={units} />
+              <Sheet frame={frame} s={view.s} items={items} moved={moved} looks={looks} slats={slats} kept={kept} close={close} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} units={units} dims={dims} alone={alone} />
             </g>
             {marquee && (
               <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
@@ -259,6 +268,13 @@ function ticksOf(a: Axis, tile: number, s: number, min: number): number[] {
   const [last, before] = [out.at(-1), out.at(-2)];
   if (last !== undefined && before !== undefined && Math.abs(midOf(a, tile, last) - midOf(a, tile, before)) * s < min) out.pop();
   return out;
+}
+// ruled is where the joints between the tiles of a side are on the screen, as many as stand apart.
+function ruled(a: Axis, tile: number, s: number): number[] {
+  const step = every(tile * s, 6);
+  const out: number[] = [];
+  for (let i = 0; i <= tilesOf(a, tile); i += step) out.push(crisp(Math.min(i * tile, a.long) * s));
+  return a.back ? out.map((v) => crisp(a.long * s - v)) : out;
 }
 const midOf = (a: Axis, tile: number, i: number) => {
   const [lo, hi] = spanOf(a, tile, i);
@@ -339,9 +355,6 @@ const still = (i: Item) => i.pos;
 const where = (list: Item[], moved: Moved) => (moved && list.some((i) => moved[i.key]) ? (i: Item) => moved[i.key] ?? i.pos : still);
 export type Moved = Readonly<Record<string, Pos>> | null;
 
-// Door is a door as the walls need it: the floor it swings over, and the way it is turned.
-type Door = { box: Box; rotation: number };
-
 // Sheet is everything of the room at one scale, its corner at the origin, in parts that are each
 // drawn again only when something in them changes: the paper, what stands on it, what is picked and
 // may be under the hand, and the names.
@@ -360,6 +373,8 @@ function Sheet({
   laying,
   editing,
   units,
+  dims,
+  alone,
 }: {
   frame: Frame;
   s: number;
@@ -376,11 +391,13 @@ function Sheet({
   laying: boolean;
   editing: boolean;
   units?: ReadonlyMap<number, Unit>;
+  dims: boolean;
+  alone: boolean;
 }) {
   // What is picked goes over the rest, so a rack being moved is not hidden under the one it
   // passes; a zone stays under all of it, the picked ones over the others. A wall goes under the
   // doors in it.
-  const { areas, held, rest, up, racks, doors } = useMemo(() => {
+  const { areas, held, rest, up, racks, rows, doors } = useMemo(() => {
     const order = (i: Item) => levelOf(i) - (i.obj?.kind === "wall" ? 0.5 : 0);
     const sorted = [...items].sort((a, b) => order(a) - order(b));
     const zone = (i: Item) => i.obj?.kind === "zone";
@@ -390,6 +407,8 @@ function Sheet({
       rest: sorted.filter((i) => !zone(i) && !selected.has(i.key)),
       up: sorted.filter((i) => !zone(i) && selected.has(i.key)),
       racks: items.filter((i) => i.rack),
+      // What a row is made of (lib/dims.ts).
+      rows: items.filter((i) => i.rack || i.obj?.kind === "cooling"),
       doors: items.filter((i) => i.obj?.kind === "door"),
     };
   }, [items, selected]);
@@ -404,10 +423,12 @@ function Sheet({
   const picked = selected.size ? bounds([...held, ...up].map((i) => footprint(moved?.[i.key] ?? i.pos, i.size))) : null;
   return (
     <>
+      <Cut />
       <Paper frame={frame} s={s} doors={swings} picture={picture} laying={laying} editing={editing} />
       <Ground list={rest} posOf={where(rest, moved)} s={s} looks={looks} shades={shades} />
       <Ground list={up} posOf={where(up, moved)} s={s} looks={looks} shades={shades} />
       <Rulers frame={frame} s={s} x={picked?.x} y={picked?.y} w={picked?.w} d={picked?.d} />
+      {dims && <Dims frame={frame} s={s} rows={rows} posOf={where(rows, moved)} picked={picked} alone={alone} />}
       {/* What is not picked, its names over it, then what is, its names over that: a rack carried
           across another hides that one's name with it. */}
       {!!kept?.size && <ReservedHatch />}
@@ -453,34 +474,13 @@ const Paper = memo(function Paper({ frame, s, doors, picture, laying, editing }:
   const joints = editing
     ? gx.map((x) => `M${crisp(X(x))} 0V${Y(D)}`).join("") + gy.map((y) => `M0 ${crisp(Y(y))}H${X(W)}`).join("")
     : gx.flatMap((x) => gy.map((y) => `M${crisp(X(x)) - 3} ${crisp(Y(y))}h6m-3 -3v6`)).join("");
-
-  // The walls round the room, outside its floor.
-  const thick = thickOf(s);
-  const [WW, DD] = [Math.round(W * s), Math.round(D * s)];
-  // The openings in them where a door stands in the wall: its front edge on the edge of the floor.
-  const openings = doors.flatMap(({ box: b, rotation }) => {
-    const near = (v: number) => Math.abs(v) < 60;
-    if (rotation === 0 && near(b.y + b.d - D)) return [{ x: X(b.x), y: DD, w: b.w * s, d: thick }];
-    if (rotation === 180 && near(b.y)) return [{ x: X(b.x), y: -thick, w: b.w * s, d: thick }];
-    if (rotation === 90 && near(b.x)) return [{ x: -thick, y: Y(b.y), w: thick, d: b.d * s }];
-    if (rotation === 270 && near(b.x + b.w - W)) return [{ x: WW, y: Y(b.y), w: thick, d: b.d * s }];
-    return [];
-  });
   return (
     <>
       <clipPath id="pl-floor">
         <rect x={0} y={0} width={W * s} height={D * s} />
       </clipPath>
       {/* The walls, with their openings, and the floor between them. */}
-      <path
-        data-walls=""
-        fillRule="evenodd"
-        d={`M${-thick} ${-thick}h${WW + 2 * thick}v${DD + 2 * thick}h${-(WW + 2 * thick)}zM0 0h${WW}v${DD}h${-WW}z`}
-        style={{ fill: "var(--mass)" }}
-      />
-      {openings.map((o, k) => (
-        <rect key={k} x={o.x} y={o.y} width={o.w} height={o.d} style={{ fill: "var(--floor)" }} />
-      ))}
+      <Walls frame={frame} s={s} doors={doors} />
       <rect data-paper="" x={X(0)} y={Y(0)} width={W * s} height={D * s} style={{ fill: "var(--floor)" }} />
       {picture && (
         // Cut at the walls, but while it is being laid: what of it lies outside is seen then.
@@ -511,9 +511,6 @@ function turnedBy(f: Frame, s: number): string {
   const [o, x, y] = [f.seePoint({ x: 0, y: 0 }), f.seePoint({ x: 1, y: 0 }), f.seePoint({ x: 0, y: 1 })];
   return `matrix(${x.x - o.x} ${x.y - o.y} ${y.x - o.x} ${y.y - o.y} ${o.x * s} ${o.y * s})`;
 }
-
-// thickOf is how thick the room's walls are drawn: as a partition, and to be seen at any zoom.
-const thickOf = (s: number) => Math.round(Math.max(4, Math.min(14, 130 * s)));
 
 // Ground is what the racks do to the floor: the air in front of them, where each takes it in, in the
 // colour of its degrees, fainter in three steps as it gets further off (cold aisles are seen by it,
@@ -566,6 +563,8 @@ const Rulers = memo(function Rulers({ frame, s, x, y, w = 0, d = 0 }: { frame: F
           <rect x={-thick} y={over.y * s} width={thick} height={over.d * s} style={{ fill: "var(--page-accent)" }} />
         </>
       )}
+      {/* A stroke at each joint of the tiles between their names, as on a ruler. */}
+      <path d={ruled(across, tile, s).map((v) => `M${v} ${-thick}v-4`).join("") + ruled(down, tile, s).map((v) => `M${-thick} ${v}h-4`).join("")} style={{ fill: "none", stroke: "var(--dim)" }} />
       {ticksOf(across, tile, s, wideOf(across, tile)).map((i) => (
         <text key={`rx${i}`} x={midOf(across, tile, i) * s} y={-thick - 7} textAnchor="middle" style={inside(across, i, over?.x, over?.w) ? marked : undefined}>
           {nameOfTile(across, i)}
@@ -686,7 +685,14 @@ const ThingShape = memo(function ThingShape({ item: i, pos: p, s, up, editing, u
       {/* Open where a door is. A press there still takes the wall. */}
       {gaps.map((g, k) => {
         const level = g.w >= g.d || p.rotation % 180 === 0;
-        return <rect key={k} data-gap="" x={g.x * s - (level ? 0 : 1)} y={g.y * s - (level ? 1 : 0)} width={g.w * s + (level ? 0 : 2)} height={g.d * s + (level ? 2 : 0)} style={{ fill: "var(--floor)", pointerEvents: "none" }} />;
+        const [x, y, w, h] = [g.x * s, g.y * s, g.w * s, g.d * s];
+        return (
+          <g key={k} style={{ pointerEvents: "none" }}>
+            <rect data-gap="" x={x - (level ? 0 : 1)} y={y - (level ? 1 : 0)} width={w + (level ? 0 : 2)} height={h + (level ? 2 : 0)} style={{ fill: "var(--floor)" }} />
+            {/* The ends of the wall at either side of it. */}
+            <path d={level ? `M${x} ${y}v${h}M${x + w} ${y}v${h}` : `M${x} ${y}h${w}M${x} ${y + h}h${w}`} style={{ stroke: "var(--face-line)" }} />
+          </g>
+        );
       })}
     </>
   );
@@ -918,7 +924,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing, reads
     case "wall":
       return (
         <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
-          <rect className="pl-body" x={rx} y={ry} width={rw} height={rh} style={{ fill: "var(--mass)" }} />
+          <rect className="pl-body pl-wall" x={rx} y={ry} width={rw} height={rh} style={{ fill: CUT }} />
         </g>
       );
     case "column":
@@ -1053,12 +1059,9 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing, reads
       return (
         <g data-key={item.key} aria-label={name} className={cls} transform={turn}>
           <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} style={{ fill: editing ? "color-mix(in oklab, var(--ink-3) 6%, transparent)" : "transparent", stroke: "none" }} />
-          <path
-            className="pl-body"
-            d={`M ${rx} ${ry + rh} L ${rx} ${ry + rh - r} A ${r} ${r} 0 0 1 ${rx + r} ${ry + rh}`}
-            style={{ fill: "none", pointerEvents: "none" }}
-          />
-          <line x1={rx} y1={ry + rh} x2={rx + rw} y2={ry + rh} style={{ stroke: "var(--ink-2)", strokeWidth: 2, pointerEvents: "none" }} />
+          <path d={`M${rx} ${ry + rh - r}A${r} ${r} 0 0 1 ${rx + r} ${ry + rh}H${rx}`} style={{ fill: "none", stroke: "var(--dim)", pointerEvents: "none" }} />
+          {/* The leaf stands open, as thick as one is, and turns about the foot of it. */}
+          <rect className="pl-body pl-wall" x={rx} y={ry + rh - r} width={Math.max(2.5, 45 * (rw / item.size.w))} height={r} style={{ fill: "var(--floor)", pointerEvents: "none" }} />
         </g>
       );
     }

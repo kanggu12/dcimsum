@@ -3,6 +3,7 @@
 // tape measure. All of it in screen pixels over the drawing, so that a step of the pointer
 // redraws these few marks and not the hall under them.
 import { handleAt, handles, lengthText, type Gap, type Guide, type Handle, type Point } from "../../lib/draw";
+import { millimetres } from "../../lib/dims";
 import type { Box, View } from "../../lib/floor";
 import { textWidth } from "../../lib/text";
 import { linkPath, notesApart } from "./links";
@@ -157,7 +158,7 @@ export function Marks({
 
       {sized && (
         <Note x={X(sized.x + sized.w / 2)} y={Y(sized.y + sized.d) + 16}>
-          {`${lengthText(sized.w)} × ${lengthText(sized.d)}`}
+          {`${millimetres(sized.w)} × ${lengthText(sized.d)}`}
         </Note>
       )}
 

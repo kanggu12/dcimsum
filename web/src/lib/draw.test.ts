@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignBoxes, besideGaps, copyNames, follow, gapsIn, gapsOf, guidesOf, handleAt, keptIn, holdIn, inWall, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, snapBox, spread, wallBox, wallSpot } from "./draw";
+import { alignBoxes, besideGaps, copyNames, follow, gapsIn, gapsOf, guidesOf, handleAt, keptIn, holdIn, inWall, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, scaleText, snapBox, spread, wallBox, wallSpot } from "./draw";
 import { footprint, type Box } from "./floor";
 
 const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
@@ -154,8 +154,12 @@ describe("distances", () => {
     expect(gapsOf(at(1200, 1200), [at(1800, 1200)], room).map((g) => g.side)).toEqual(["left", "top", "bottom"]);
   });
 
-  it("says metres from a metre on", () => {
-    expect([450, 1000, 1250, 12345].map(lengthText)).toEqual(["450 mm", "1 m", "1.25 m", "12.35 m"]);
+  it("is told to the millimetre, as it is typed", () => {
+    expect([450, 1000, -1250, 12345.4].map(lengthText)).toEqual(["450 mm", "1,000 mm", "1,250 mm", "12,345 mm"]);
+  });
+
+  it("has a bar of the scale in round lengths", () => {
+    expect([500, 1000, 20000].map(scaleText)).toEqual(["500 mm", "1 m", "20 m"]);
     // A bar of a round length, never longer than it may be and never shorter than two fifths of it.
     expect([0.6, 0.1, 0.04, 0.011].map((s) => scaleBar(s).mm)).toEqual([100, 1000, 2000, 10000]);
     for (let s = 0.001; s < 2; s *= 1.07) expect(scaleBar(s).px > 44 - 1e-6 && scaleBar(s).px <= 110 + 1e-6).toBe(true);

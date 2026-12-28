@@ -20,7 +20,9 @@ same example.
 
 Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units, front or rear, as wide as the
 rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above, with the devices drawn in
-each rack, or in 3D, and colored by health, power, inlet temperature or space. A search from an open plan goes to the
+each rack, or in 3D, and colored by health, power, inlet temperature or space. It is dimensioned like a building's
+drawing, in millimeters: the room from wall to wall, and the rows of racks with the aisles between them, or with a rack
+selected, where that one stands. A search from an open plan goes to the
 rack on it, with the device marked. A deep room is turned to lie across a wide window, and is drawn on as it lies.
 
 <p>
@@ -40,7 +42,8 @@ and only where both changed the same is it asked whose stays.
 ### Background picture, export and print
 
 A picture of the building goes under the plan and is brought to scale by marking a distance that is known on it. The
-plan is saved as SVG or PNG, or printed, in the colors it has on the screen.
+plan is saved as SVG or PNG, or printed, as a sheet with its dimensions, a legend, a scale bar and a title block, in the
+colors it has on the screen.
 
 ### Racks
 
