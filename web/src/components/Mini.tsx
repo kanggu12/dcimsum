@@ -140,17 +140,20 @@ export function Cards({ cards, warmth, height = 96 }: { cards: { key: string; la
 export function Warm({ value, warmth, text }: { value: number; warmth: Warmth; text: (v: number) => string }) {
   const lo = warmth.low;
   const hi = (warmth.hot ?? warmth.warm ?? lo + 30) + 5;
-  const N = 48;
+  const [box, width] = useWidth<HTMLDivElement>();
+  // As many slats as have the width of those beside them, each on whole pixels: on a phone forty-eight were hairs.
+  const n = Math.min(48, Math.floor((width + 2) / 6));
+  const wide = Math.floor((width + 2) / Math.max(1, n)) - 2;
   const pos = (v: number) => `${Math.max(0, Math.min(100, (100 * (v - lo)) / (hi - lo)))}%`;
   const marks = [warmth.warm, warmth.hot].filter((v): v is number => v !== undefined);
   return (
-    <div data-drawing aria-hidden="true" className="relative pt-3 pb-4">
-      <span className="flex h-4 gap-[2px]">
-        {Array.from({ length: N }, (_, i) => {
-          const v = lo + ((i + 0.5) / N) * (hi - lo);
-          return <span key={i} className="h-full min-w-0 flex-1" style={{ background: heatOf(v, warmth).css, opacity: v <= value ? 1 : 0.22 }} />;
+    <div ref={box} data-drawing aria-hidden="true" className="relative pt-3 pb-4">
+      <svg className="block h-4 w-full">
+        {Array.from({ length: n }, (_, i) => {
+          const v = lo + ((i + 0.5) / n) * (hi - lo);
+          return <rect key={i} x={Math.round(n > 1 ? (i * (width - wide)) / (n - 1) : 0)} width={wide} height={16} style={{ fill: heatOf(v, warmth).css, opacity: v <= value ? 1 : 0.22 }} />;
         })}
-      </span>
+      </svg>
       <span className="absolute top-0 -ml-[5px] h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent border-t-[var(--ink)] [transition:left_500ms_var(--glide)]" style={{ left: pos(value) }} />
       {marks.map((m) => (
         <span key={m} className="absolute bottom-[-2px] -translate-x-1/2 text-[11px] leading-4 text-ink-3 tabular-nums" style={{ left: pos(m) }}>
