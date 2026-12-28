@@ -44,12 +44,10 @@ export function Vitals({ o, racks, close }: { o: S["Overview"]; racks: Rack[]; c
             ]}
           />
         </Vital>
-        <Vital close={close} to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={powered ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None />}>
-          {!powered && !top && <Unread />}
+        <Vital close={close} to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={powered ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None unread={!top} />}>
           {day && (powered || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
         </Vital>
-        <Vital close={close} to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("overview.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
-          {hottest == null && <Unread />}
+        <Vital close={close} to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("overview.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None unread />}>
           {hottest != null && (
             // Its numbers end on the line that the pictures beside it end on.
             <div className={close ? "-my-3" : "-mt-4"}>
@@ -68,19 +66,17 @@ export function Vitals({ o, racks, close }: { o: S["Overview"]; racks: Rack[]; c
 // The figures of the top of the page: the largest there are, a little smaller on a phone.
 const HERO = "text-[26px] sm:text-[38px] sm:leading-[46px]";
 
-// None is a figure that is not there: a dash on the line of the figures beside it. Those stand in a box
-// with a quarter of their height over and under them, where the digits turn: without one as high the
-// dash was some pixels higher than they are.
-const None = () => (
-  <span className={`readout inline-flex items-baseline leading-8 text-ink-3 ${HERO}`}>
-    <span className="py-[0.25em] leading-none">-</span>
-  </span>
-);
-
-// Unread stands where the picture of a figure would be, as high as one.
-function Unread() {
+// None is a figure that is not there, on the line of the figures beside it: that nothing was read, or a dash, in the
+// letters of the page. A dash as large as they are was a block. It is as high as they are, with the room their
+// digits turn in.
+function None({ unread }: { unread?: boolean }) {
   const { t } = useT();
-  return <span className="flex h-7 items-center text-ink-3">{t("overview.unread")}</span>;
+  return (
+    <span className={`readout inline-flex items-center leading-8 ${HERO}`}>
+      <span className="py-[0.25em] leading-none">{"\u200b"}</span>
+      <span className="font-sans text-[13px] leading-5 font-normal tracking-normal text-ink-3">{unread ? t("overview.unread") : "-"}</span>
+    </span>
+  );
 }
 
 function Vital({ to, label, more, figure, children, close }: { to: string; label: string; more?: string; figure: ReactNode; children: ReactNode; close?: boolean }) {

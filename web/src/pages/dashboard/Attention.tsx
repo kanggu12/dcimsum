@@ -34,8 +34,9 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
           // Each as wide as its words, and all of them share what is left.
           <ul className={`-mr-px -mb-px flex min-w-0 flex-1 ${list.length > 8 ? "flex-wrap" : ""}`}>
             {list.map(({ n, key, to }) => (
-              <li key={key} className="min-w-0 flex-auto border-r border-b border-line-soft">
-                <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2 px-2.5 whitespace-nowrap hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+              <li key={key} className="group/tile min-w-0 flex-auto border-r border-b border-line-soft">
+                {/* The first begins where the words of the panes over it do. */}
+                <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2 px-2.5 whitespace-nowrap group-first/tile:pl-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                   {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot flex-none ${tone(key)}`} />}
                   <Figure value={n} className="text-[16px]" />
                   <span className="min-w-0 truncate text-ink-2">{t(`${key}.short`)}</span>
