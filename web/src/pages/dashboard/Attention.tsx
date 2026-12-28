@@ -73,7 +73,7 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
           {list.map(({ n, key, to }) => (
             <li key={key} className="col-span-3 grid grid-cols-subgrid border-b border-line-soft last:border-b-0 @min-[400px]:odd:border-r @min-[400px]:nth-last-2:odd:border-b-0">
               {/* The ring of the keyboard is drawn inside the line: the pane clips what is outside it. */}
-              <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} className="col-span-full grid grid-cols-subgrid items-center px-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 @min-[400px]:@max-[520px]:even:pl-4">
+              <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} className="col-span-full grid grid-cols-subgrid items-center px-4 max-lg:min-h-[46px] hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 @min-[400px]:@max-[520px]:even:pl-4">
                 {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
                 <Figure value={n} className="ml-2.5 justify-self-end text-[16px]" />
                 <span className={`ml-3 truncate ${key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}`} title={t(`${key}.tile`)}>
