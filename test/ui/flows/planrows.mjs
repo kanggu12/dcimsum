@@ -84,7 +84,7 @@ export default async function (t) {
     // The tiles keep their names: the middle of the rack is in column B, where row 3 meets row 4.
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     const spot = await page.locator("[data-spot]").textContent();
-    await t.check("turned: the tiles keep their names", /^0\.[89]\d, 1\.[78]\d m {2}B[34]$/.test(spot), spot);
+    await t.check("turned: the tiles keep their names", /^[89]\d0, 1[78]\d0 mm {2}B[34]$/.test(spot), spot);
     await page.keyboard.press("e");
     await page.getByRole("group", { name: "Drawing tools" }).waitFor();
     await sleep(700);

@@ -1243,8 +1243,10 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     if (!spot.current || !room) return;
     // As it is stored, which is how its tiles are named.
     const at = p && view ? floor.storePoint(toFloor(view, p.x, p.y)) : null;
+  // In millimetres, as the fields of the panel; a pixel is some ten of them.
+  const tens = (mm: number) => Math.round(mm / 10) * 10;
     const on = at && at.x >= 0 && at.y >= 0 && at.x < room.width_mm && at.y < room.depth_mm;
-    spot.current.textContent = on ? `${(at.x / 1000).toFixed(2)}, ${(at.y / 1000).toFixed(2)} m  ${tileName(Math.floor(at.x / tile))}${Math.floor(at.y / tile) + 1}` : "";
+    spot.current.textContent = on ? `${tens(at.x)}, ${tens(at.y)} mm  ${tileName(Math.floor(at.x / tile))}${Math.floor(at.y / tile) + 1}` : "";
   };
   // stepped is the last step of the pointer since the press.
   const stepped = useRef<Step | null>(null);

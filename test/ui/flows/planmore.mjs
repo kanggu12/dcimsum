@@ -185,7 +185,7 @@ export default async function (t) {
     await page.keyboard.press("Escape");
     await page.mouse.move(...(await at(3030, 4230)), { steps: 2 });
     const spot = await page.locator("[data-spot]").textContent();
-    await t.check("plan: the bar tells the place and the tile", /^3\.0\d, 4\.2\d m\s+F8$/.test(spot ?? ""), spot ?? "");
+    await t.check("plan: the bar tells the place and the tile", /^30\d0, 42\d0 mm\s+F8$/.test(spot ?? ""), spot ?? "");
     const scale = async () => (await page.locator("[data-scale]").innerText()).trim();
     const was = await scale();
     for (let i = 0; i < 4; i++) await page.keyboard.press("+");
