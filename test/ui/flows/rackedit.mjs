@@ -127,7 +127,8 @@ export default async function (t) {
     const finger = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: b.x + b.width / 2, y }] });
     const y = b.y + b.height / 2;
     await finger("touchStart", y);
-    await sleep(500);
+    // Until it is picked up, which a person sees: one that moves before that scrolls the page.
+    await waitFor(() => plateOf(page, "two").evaluate((e) => e.className.includes("cursor-grabbing")));
     for (let i = 1; i <= 6; i++) await finger("touchMove", y - (i * 22 * 4) / 6);
     // The free units over it were one folded row, which opens under it: where it stands is said.
     const scrolled = await page.evaluate(() => window.scrollY);

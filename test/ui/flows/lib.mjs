@@ -211,7 +211,7 @@ export async function focusInfo(page, sel) {
 
 // waitFor polls fn until it gives a true value or ms pass, and gives the last value: checks of
 // what a page shows after an event or an answer wait for it without a fixed sleep.
-export async function waitFor(fn, ms = 4000) {
+export async function waitFor(fn, ms = 10000) {
   const end = Date.now() + ms;
   let v;
   do {

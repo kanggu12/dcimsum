@@ -231,7 +231,7 @@ export default async function (t) {
     // Held a moment it picks the device up; at the edge the row comes along.
     const c = await plate(page, rack, one).boundingBox();
     await finger("touchStart", c.x + 100, c.y + 12);
-    await sleep(500);
+    await waitFor(() => plate(page, rack, one).evaluate((e) => e.className.includes("cursor-grabbing")));
     for (let i = 1; i <= 8; i++) await finger("touchMove", c.x + 100 + ((360 - c.x - 100) * i) / 8, c.y + 12 - (i * 22 * 10) / 8);
     const over = () => inRack(page, last).locator(".mono.pointer-events-none").count();
     const came = await waitFor(over, 6000);

@@ -343,9 +343,9 @@ export default async function (t) {
     // A search names what Enter would open.
     await page.keyboard.press("/");
     await page.keyboard.type("db-0");
-    await page.getByRole("option", { name: /db-01/ }).waitFor();
-    const found = await page.evaluate(() => document.getElementById(document.activeElement?.getAttribute("aria-activedescendant") ?? "")?.textContent ?? "");
-    await t.check("the search tells its row too", found.includes("db-01"), found);
+    // What was looked at before stands there until the answer is in, and may be db-01 as well.
+    const lit = () => page.evaluate(() => document.getElementById(document.activeElement?.getAttribute("aria-activedescendant") ?? "")?.textContent ?? "");
+    await t.check("the search tells its row too", await waitFor(async () => (await lit()).includes("db-01")), await lit());
     await page.keyboard.press("Escape");
   });
 
