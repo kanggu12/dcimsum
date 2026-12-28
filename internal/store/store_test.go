@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store/dialect"
@@ -36,6 +37,14 @@ func write(t *testing.T, s *Store, fn func(tx *sql.Tx) error) {
 	t.Helper()
 	if err := s.Write(context.Background(), fn); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// inOneHour waits for the next hour, and with it the next day, when this one is about to end: for a short test of what is
+// counted by them.
+func inOneHour() {
+	if left := time.Until(time.Now().Truncate(time.Hour).Add(time.Hour)); left < 5*time.Second {
+		time.Sleep(left + 10*time.Millisecond)
 	}
 }
 

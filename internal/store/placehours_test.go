@@ -509,6 +509,7 @@ func lastSaid(g *PlaceGraph) int {
 // TestPlacePowerFromTheSystem: a machine whose BMC gives no power says to its operating system what it draws, and that
 // is in the rack's power as it is now, over an hour and over a day; once its BMC says it, it is not counted twice.
 func TestPlacePowerFromTheSystem(t *testing.T) {
+	inOneHour()
 	s := open(t)
 	ctx := context.Background()
 	_, _, rack := fixture(t, s)

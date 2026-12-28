@@ -36,6 +36,7 @@ func keepModel(t *testing.T, s *Store, maker, name string, sale, support *string
 // A warranty is an issue from the days of the settings before its last day to that day, and not
 // for a device that is not in use; a model's support is one from the day after its last day.
 func TestLifeIssues(t *testing.T) {
+	inOneHour()
 	s := open(t)
 	ctx := context.Background()
 	today, err := s.Today(ctx)
@@ -210,6 +211,7 @@ func TestLifeFilters(t *testing.T) {
 // soon, what has ended and what has no end on record beside them. Each month's count is the total
 // of the list of devices filtered to that month, which its column leads to.
 func TestWarranties(t *testing.T) {
+	inOneHour()
 	s := open(t)
 	ctx := context.Background()
 	today, _ := s.Today(ctx)
