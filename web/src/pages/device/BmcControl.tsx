@@ -45,13 +45,28 @@ export function BmcControl() {
   );
 }
 
-// Row is one thing that can be set: its name, how it is now, and what can be done with it. Its value
-// stands under the values of the lists round it, which are in two columns, or three (Pairs).
-function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
+// Rows has what can be set in three columns: its name, how it is now, and the buttons. The values stand
+// under the values of the lists round it, which are in two columns, or three (Pairs).
+const Rows = ({ children }: { children: ReactNode }) => (
+  // A button in nearly every row: 10 px between those over each other, as between any two edges.
+  <dl className="grid gap-x-3 gap-y-4 pb-1 sm:grid-cols-[minmax(110px,min(32%,180px))_auto_minmax(0,1fr)] md:grid-cols-[minmax(110px,min((50%-16px)*0.32,180px))_auto_minmax(0,1fr)] 2xl:grid-cols-[minmax(110px,min((100%-64px)/3*0.32,180px))_auto_minmax(0,1fr)]">{children}</dl>
+);
+
+// Row is one thing that can be set. Its buttons (does) stand under those of the row before: in a column of their own, and
+// on a phone at the right edge. A row with only one of the two has it where the values are.
+function Row({ label, does, children }: { label: ReactNode; does?: ReactNode; children?: ReactNode }) {
+  const buttons = does && <span className="flex flex-wrap gap-2.5 max-sm:ml-auto sm:pl-1">{does}</span>;
   return (
-    <div className="grid grid-cols-[minmax(110px,min(32%,180px))_minmax(0,1fr)] items-baseline gap-3 md:grid-cols-[minmax(110px,min((50%-16px)*0.32,180px))_minmax(0,1fr)] 2xl:grid-cols-[minmax(110px,min((100%-64px)/3*0.32,180px))_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(110px,32%)_minmax(0,1fr)] items-baseline gap-x-3 sm:col-span-full sm:grid-cols-subgrid">
       <dt className="text-ink-3">{label}</dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-4">{children}</dd>
+      {children && does ? (
+        <dd className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2.5 sm:col-span-2 sm:grid sm:grid-cols-subgrid">
+          <span className="min-w-0">{children}</span>
+          {buttons}
+        </dd>
+      ) : (
+        <dd className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2.5 sm:col-span-2">{children || does}</dd>
+      )}
     </div>
   );
 }
@@ -94,8 +109,7 @@ function Control({ live }: { live: boolean }) {
   const offers = (action: string) => !s || s.actions.includes(action);
   return (
     <Section name="control" title={t("bmcctl.title")} extra={open ? t("power.going", { what: what(open) }) : undefined}>
-      {/* A button in nearly every row: 10 px between those over each other, as between any two edges. */}
-      <dl className="grid gap-y-4 pb-1">
+      <Rows>
         {live &&
           (now.data?.error_class || now.error ? (
             <Row label={t("bmcctl.failed")}>
@@ -108,60 +122,73 @@ function Control({ live }: { live: boolean }) {
             </Row>
           ) : (
             <>
-              <Row label={t("bmcctl.boot")}>
+              <Row
+                label={t("bmcctl.boot")}
+                does={
+                  can("boot") && (
+                    <button className="btn btn-sm" disabled={!!open} onClick={() => setBooting(true)}>
+                      {t("bmcctl.boot.set")}
+                    </button>
+                  )
+                }
+              >
                 {!s ? (
                   <SkText w={90} />
                 ) : !offers("boot") ? (
                   <span className="text-ink-3">{t("bmcctl.cannot")}</span>
                 ) : (
-                  <>
-                    <span>
-                      {s.boot_device ? t(`power.boot.${s.boot_device}`) : <span className="text-ink-3">{t("bmcctl.unknown")}</span>}
-                      {s.boot_device && s.boot_device !== "none" && <span className="text-ink-2">, {t(s.boot_always ? "power.boot.always" : "power.boot.once")}</span>}
-                    </span>
-                    {can("boot") && (
-                      <button className="btn btn-sm" disabled={!!open} onClick={() => setBooting(true)}>
-                        {t("bmcctl.boot.set")}
-                      </button>
-                    )}
-                  </>
+                  <span>
+                    {s.boot_device ? t(`power.boot.${s.boot_device}`) : <span className="text-ink-3">{t("bmcctl.unknown")}</span>}
+                    {s.boot_device && s.boot_device !== "none" && <span className="text-ink-2">, {t(s.boot_always ? "power.boot.always" : "power.boot.once")}</span>}
+                  </span>
                 )}
               </Row>
-              <Row label={t("bmcctl.light")}>
-                {!s ? (
-                  <SkText w={60} />
-                ) : !offers("identify_on") ? (
-                  <span className="text-ink-3">{t("bmcctl.cannot")}</span>
-                ) : (
-                  <>
-                    {s.identify === "on" || s.identify === "off" ? (
-                      <span className="inline-flex items-center gap-2">
-                        <span className={`dot ${s.identify === "on" ? "dot-info" : ""}`} />
-                        {t(`bmcctl.light.${s.identify}`)}
-                      </span>
-                    ) : (
-                      <span className="text-ink-3">{t("bmcctl.unknown")}</span>
-                    )}
-                    {/* The light does nothing to the machine, so it is switched at once; where the
-                        BMC does not say how it is, both ways are offered. */}
-                    <span className="flex gap-2.5">
-                      {can("identify_on") && s.identify !== "on" && (
+              <Row
+                label={t("bmcctl.light")}
+                // The light does nothing to the machine, so it is switched at once; where the
+                // BMC does not say how it is, both ways are offered.
+                does={
+                  (can("identify_on") || can("identify_off")) && (
+                    <>
+                      {can("identify_on") && s!.identify !== "on" && (
                         <button className="btn btn-sm" disabled={!!open} onClick={() => light(true)} aria-label={t("power.order.identify_on")}>
                           {t("bmcctl.on")}
                         </button>
                       )}
-                      {can("identify_off") && s.identify !== "off" && (
+                      {can("identify_off") && s!.identify !== "off" && (
                         <button className="btn btn-sm" disabled={!!open} onClick={() => light(false)} aria-label={t("power.order.identify_off")}>
                           {t("bmcctl.off")}
                         </button>
                       )}
-                    </span>
-                  </>
+                    </>
+                  )
+                }
+              >
+                {!s ? (
+                  <SkText w={60} />
+                ) : !offers("identify_on") ? (
+                  <span className="text-ink-3">{t("bmcctl.cannot")}</span>
+                ) : s.identify === "on" || s.identify === "off" ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span className={`dot ${s.identify === "on" ? "dot-info" : ""}`} />
+                    {t(`bmcctl.light.${s.identify}`)}
+                  </span>
+                ) : (
+                  <span className="text-ink-3">{t("bmcctl.unknown")}</span>
                 )}
               </Row>
             </>
           ))}
-        <Row label={t("bmcctl.bmc")}>
+        <Row
+          label={t("bmcctl.bmc")}
+          does={
+            can("bmc_restart") && (
+              <button className="btn btn-sm" disabled={!!open} onClick={() => setRestarting(true)}>
+                {t("power.order.bmc_restart")}
+              </button>
+            )
+          }
+        >
           {/* The signs of the links keep their size (shrink-0): where the words wrapped on a phone,
               they were pressed to 13 px. */}
           {behindHosts(d) ? (
@@ -171,32 +198,33 @@ function Control({ live }: { live: boolean }) {
               {t("bmcctl.web")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
             </a>
           )}
-          {can("bmc_restart") && (
-            <button className="btn btn-sm" disabled={!!open} onClick={() => setRestarting(true)}>
-              {t("power.order.bmc_restart")}
-            </button>
-          )}
         </Row>
         {(graphical || mayScreen) && (
-          <Row label={t("bmcctl.screen")}>
+          <Row
+            label={t("bmcctl.screen")}
+            does={
+              mayScreen && (
+                <>
+                  <button className="btn btn-sm" disabled={screen.busy} onClick={screen.open}>
+                    {t("bmcctl.screen.here")}
+                  </button>
+                  {screen.known && (
+                    <button className="btn btn-sm" disabled={screen.busy} onClick={screen.ask}>
+                      {t("bmcctl.screen.other")}
+                    </button>
+                  )}
+                </>
+              )
+            }
+          >
             {graphical && !behindHosts(d) && (
               <a href={consolePage(d, ofBMC(fact))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
                 {t("bmcctl.screen.bmc")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
               </a>
             )}
-            {mayScreen && (
-              <button className="btn btn-sm" disabled={screen.busy} onClick={screen.open}>
-                {t("bmcctl.screen.here")}
-              </button>
-            )}
-            {mayScreen && screen.known && (
-              <button className="btn btn-sm" disabled={screen.busy} onClick={screen.ask}>
-                {t("bmcctl.screen.other")}
-              </button>
-            )}
           </Row>
         )}
-      </dl>
+      </Rows>
       {screen.asking && <ScreenOpen device={d} vendor={deviceMaker(d, ofBMC(fact))} error={screen.error} onClose={screen.close} />}
       {booting && s && <BootDialog state={s} onClose={() => setBooting(false)} />}
       {restarting && <PowerConfirm devices={[d]} action="bmc_restart" onClose={() => setRestarting(false)} />}

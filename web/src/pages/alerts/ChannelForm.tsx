@@ -296,7 +296,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             {asks && ofEach(f.kind) && f.tells !== "passed" && (moved || (preview.data?.open ?? 0) > 0) && (
               <Line label={t("alerts.line.existing")} hint={moved ? t("alerts.moved") : undefined}>
                 {(preview.data?.open ?? 0) > 0 && (
-                  <div className="pt-1">
+                  <div className="pt-1 pointer-coarse:pt-[9px]">
                     <Toggle checked={f.existing} onChange={(v) => set({ existing: v })} label={t(tickets ? "alerts.existing.tickets" : "alerts.existing.alerts", { n: preview.data!.open })} />
                   </div>
                 )}

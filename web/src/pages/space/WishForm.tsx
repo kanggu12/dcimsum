@@ -103,6 +103,7 @@ export function WishForm({ asked: f, set, wish, devices, rooms }: { asked: Asked
               <Toggle checked={f.shallow} onChange={(v) => set({ shallow: v })} label={t("space.shallow")} />
               {f.shallow && (
                 <Segmented<Face>
+                  columns={88}
                   label={t("device.face")}
                   value={f.face}
                   onChange={(v) => set({ face: v })}
@@ -116,6 +117,7 @@ export function WishForm({ asked: f, set, wish, devices, rooms }: { asked: Asked
       <Part title={t("space.how")}>
         <div className="col-span-2">
           <Segmented<"one" | "racks">
+            columns={88}
             label={t("space.how")}
             value={f.spread ? "racks" : "one"}
             onChange={(v) => set({ spread: v === "racks" })}

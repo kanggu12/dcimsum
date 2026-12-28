@@ -108,7 +108,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
                     {has("faulty") && <td className="num tabular-nums max-sm:hidden">{p.faulty === null ? <Dash /> : withUnit(locale, p.faulty, undefined)}</td>}
                     {has("macs") && <td className="num tabular-nums max-sm:hidden">{p.macs ? withUnit(locale, p.macs, undefined) : <Dash />}</td>}
                     {has("poe") && <td className="max-sm:hidden">{p.poe ? <Poe p={p} /> : <Dash />}</td>}
-                    <td className="text-right">
+                    <td className="text-right pointer-coarse:py-1.5">
                       <button className="btn btn-quiet btn-sm" aria-expanded={open === p.port} onClick={() => setOpen(open === p.port ? "" : p.port)}>
                         {t(open === p.port ? "detail.history.hide" : "detail.history.show")}
                       </button>

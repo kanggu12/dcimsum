@@ -79,7 +79,7 @@ export default async function (t) {
     await sheet(page).getByLabel("Name", { exact: true }).fill("pdu-a");
     await sheet(page).getByLabel("Type").click();
     await page.getByRole("option", { name: "PDU" }).click();
-    await sheet(page).getByRole("radio", { name: "Vertically, on the side of the rack (0U)" }).click();
+    await sheet(page).getByRole("radio", { name: "On the side of the rack (0U)" }).click();
     await t.check("rackmore: a PDU that stands upright is asked for no unit", (await sheet(page).getByLabel("Position (lowest unit)").count()) === 0 && (await sheet(page).getByLabel("Height").count()) === 0);
     await sheet(page).getByRole("button", { name: "Create" }).click();
     const made = await waitFor(async () => (await rackOf(adds)).find((d) => d.name === "pdu-a"));

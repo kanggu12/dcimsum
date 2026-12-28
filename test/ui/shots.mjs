@@ -35,7 +35,7 @@ const ALLOW = [
   { check: "pad", shot: /^teams-one/, what: /section\.panel.*padding top 2[01], bottom 2[456]/ },
   { check: "near", shot: /overview/, what: /grid-cols-subgrid.*\(foot\).*section\.panel.*\(foot\)/ },
   // A pane that is a table has the table's own room at its sides, as below.
-  { check: "pad", what: /left (10|20), right 10 \((left|right) set by th\)/ },
+  { check: "pad", what: /left (6|(10|20), right 10) \((left|right) set by th\)/ },
   // On a phone what stands by a name is under it, over the room of the next column, whose words begin at the top.
   { check: "spill", shot: /-360-/, what: /span\.name-by > span\.tag/ },
   // The two buttons that move a row have grounds wider than their signs, which stand in their column. The pane's edge is further.
@@ -170,7 +170,7 @@ async function selftest() {
   const html = readFileSync(new URL("./defects.html", import.meta.url), "utf8").replace("</head>", css + "\n</head>");
   const report = [];
   for (const theme of ["light", "dark"]) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 2200 }, colorScheme: theme });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 2400 }, colorScheme: theme });
     const page = await ctx.newPage();
     // Served from the app's own address, so that its stylesheet and fonts load as they do there.
     await page.route(base + "/selftest", (r) => r.fulfill({ contentType: "text/html", body: html }));
@@ -183,7 +183,7 @@ async function selftest() {
     await page.waitForTimeout(400);
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word", "d-level": "level", "d-level-sign": "level", "d-level-dl": "level", "d-level-figures": "level", "d-level-fields": "level", "d-gap": "gap", "d-start": "start" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word", "d-level": "level", "d-level-sign": "level", "d-level-dl": "level", "d-level-figures": "level", "d-level-fields": "level", "d-gap": "gap", "d-start": "start", "d-column": "column", "d-column-buttons": "column" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];

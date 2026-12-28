@@ -84,7 +84,8 @@ export function Pairs({ items, wide }: { items: { key: string; label: ReactNode;
         // The names' column stops at 180 px: in one wide column a third of it left the value far
         // from its name.
         <div key={it.key} className="grid grid-cols-[minmax(110px,min(32%,180px))_minmax(0,1fr)] items-baseline gap-3">
-          <dt className="text-ink-3">{it.label}</dt>
+          {/* A mark beside a name stands at the end of the names' column, under the one of the row before. */}
+          <dt className="flex flex-wrap items-baseline justify-between text-ink-3">{it.label}</dt>
           <dd className="min-w-0 break-words" title={it.title}>
             {it.value}
           </dd>

@@ -577,6 +577,7 @@ export function DeviceForm({
                   set("height_u", v === "beside" ? 0 : start.height_u || 1);
                   if (v === "units" && f.rack_id && !f.position_u) setFound(true);
                 }}
+                columns={106}
                 options={(["units", "beside"] as const).map((v) => ({ value: v, label: t(`device.stands.${v}`) }))}
               />
             )}
@@ -644,8 +645,8 @@ export function DeviceForm({
           </>
         )}
         {standing && (
-          <Field label={t("device.stand_side")}>
-            {() => <Segmented value={f.stand_side ?? "auto"} onChange={(v) => set("stand_side", v)} options={(["auto", "left", "right"] as const).map((v) => ({ value: v, label: t(`device.stand_side.${v}`) }))} />}
+          <Field label={t("device.stand_side")} className="col-span-2">
+            {() => <Segmented columns={106} value={f.stand_side ?? "auto"} onChange={(v) => set("stand_side", v)} options={(["auto", "left", "right"] as const).map((v) => ({ value: v, label: t(`device.stand_side.${v}`) }))} />}
           </Field>
         )}
         {standing && weight}

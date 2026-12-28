@@ -3,7 +3,7 @@
 // is marked amber at that end. Filters live in the address bar, like the device list's.
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Search, Tag, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import type { S } from "../api/client";
@@ -80,6 +80,8 @@ function CableList({ me }: { me: S["Me"] }) {
   const driftCount = drift.data?.items.length ?? 0;
 
   const items = list.data?.items ?? [];
+  const longA = Math.max(0, ...items.map((c) => c.a.device_name?.length ?? 0));
+  const longB = Math.max(0, ...items.map((c) => c.b?.device_name?.length ?? 0));
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
   const arrive = useArrive(!!list.data);
@@ -187,13 +189,13 @@ function CableList({ me }: { me: S["Me"] }) {
                     onKeyDown={mayCable(me, c) ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c) : undefined}
                   >
                     <td>
-                      <End end={c.a} differs={differs.get(`${c.a.device_id}|${c.a.port}`)} />
+                      <End name={longA} end={c.a} differs={differs.get(`${c.a.device_id}|${c.a.port}`)} />
                     </td>
                     <td className="hidden md:table-cell">
                       <Run kind={c.kind ?? "other"} status={c.status} open={!c.b && !c.elsewhere} />
                     </td>
                     <td>
-                      {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t(c.elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>}
+                      {c.b ? <End name={longB} end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t(c.elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>}
                       {/* On a phone the state goes under the second end, and the way stays in sight. */}
                       <span className="-mt-1 flex pb-1.5 sm:hidden">
                         <CableStatus status={c.status} />
@@ -243,13 +245,14 @@ function CableList({ me }: { me: S["Me"] }) {
 
 // End is one end of a cable: the device, linked, and its port. A port where LLDP sees another
 // neighbour carries an amber note with what it sees.
-function End({ end, differs }: { end: S["CableEnd"]; differs?: string }) {
+// name is how many letters the longest name of its column has, so that the ports stand under one another.
+function End({ end, differs, name }: { end: S["CableEnd"]; differs?: string; name: number }) {
   const { t } = useT();
   return (
     // On a phone the port is a line under its device: side by side, the B end and the cable's status
     // ran out over the table's edge.
-    <span className="flex items-center gap-x-2 max-sm:flex-wrap max-sm:py-1.5">
-      <Link to={`/devices/${end.device_id}`} title={end.device_name} className="max-w-[320px] truncate font-medium hover:underline max-lg:max-w-[190px] max-sm:w-full max-sm:max-w-[34vw]" onClick={(e) => e.stopPropagation()}>
+    <span className="flex items-center gap-x-2 max-sm:flex-wrap max-sm:py-1.5" style={{ "--name": `${name}ch` } as CSSProperties}>
+      <Link to={`/devices/${end.device_id}`} title={end.device_name} className="max-w-[320px] sm:min-w-[min(var(--name),190px)] truncate font-medium hover:underline max-lg:max-w-[190px] max-sm:w-full max-sm:max-w-[34vw]" onClick={(e) => e.stopPropagation()}>
         {end.device_name}
       </Link>
       <span className={`mono ${differs ? "text-warn" : "text-ink-2"}`}>{end.port}</span>

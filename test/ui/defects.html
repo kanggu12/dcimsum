@@ -166,6 +166,17 @@
           <div class="panel" style="padding: 15px 20px">One</div>
           <div class="panel" style="padding: 15px 20px">Two</div>
         </div>
+
+        <!-- Choices over choices, and buttons over buttons, each where its own words end. -->
+        <div class="sec" style="width: 320px">
+          <div role="radiogroup" aria-label="Theme" style="display: flex; gap: 12px"><button role="radio">System</button><button role="radio">Light</button></div>
+          <div id="d-column" role="radiogroup" aria-label="Language" style="display: flex; gap: 12px; margin-top: 12px"><button role="radio">Of the browser</button><button role="radio">English</button></div>
+        </div>
+
+        <dl class="sec" style="width: 320px">
+          <div style="display: flex; gap: 12px; margin-bottom: 12px"><dt style="width: 80px">Light</dt><dd>Off</dd><button class="btn btn-sm">Turn on</button></div>
+          <div id="d-column-buttons" style="display: flex; gap: 12px"><dt style="width: 80px">Start from</dt><dd>The network</dd><button class="btn btn-sm">Change</button></div>
+        </dl>
       </div>
 
       <div class="col" id="right">
@@ -310,6 +321,11 @@
         <div class="sec">
           <div id="ok-ellipsis" style="width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Words cut with a mark at the cut</div>
           <input class="field" id="ok-field" style="width: 240px; margin-top: 12px" placeholder="Find a device" />
+        </div>
+
+        <div class="sec" style="width: 320px">
+          <div role="radiogroup" aria-label="Theme" style="display: grid; grid-template-columns: 120px 1fr; justify-items: start"><button role="radio">System</button><button role="radio">Light</button></div>
+          <div id="ok-column" role="radiogroup" aria-label="Language" style="display: grid; grid-template-columns: 120px 1fr; justify-items: start; margin-top: 12px"><button role="radio">Of the browser</button><button role="radio">English</button></div>
         </div>
       </div>
     </div>

@@ -23,7 +23,8 @@ export function Paused({ items }: { items: S["PausedOn"][] }) {
     <section className="panel mb-4 px-4 pt-4 pb-2 sm:px-5 sm:pb-[3px]" aria-label={t("access.paused.title")}>
       <h2>{t("access.paused.title")}</h2>
       <p className="mt-1 text-ink-2">{t("access.paused.body")}</p>
-      <ul className="mt-3">
+      {/* The names, how many devices and when are a column each, and the buttons one at the right. */}
+      <ul className="mt-3 sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
         {[...groups.values()].map((g) => (
           <Group key={g[0]!.credential_id} on={g} />
         ))}
@@ -51,14 +52,14 @@ function Group({ on }: { on: S["PausedOn"][] }) {
   const shown = all ? on : on.slice(0, few);
   return (
     // The button stands in the middle of the two lines beside it; on a phone it is under them.
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line py-3">
-      <div className="min-w-0 flex-1 basis-[260px]">
-        <p className="flex flex-wrap gap-x-3">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line py-3 sm:col-span-full sm:grid sm:grid-cols-subgrid">
+      <div className="min-w-0 flex-1 basis-[260px] sm:col-span-3 sm:grid sm:grid-cols-subgrid">
+        <p className="flex flex-wrap gap-x-3 sm:col-span-full sm:grid sm:grid-cols-subgrid">
           <span className="font-medium">{first.name}</span>
           <span className="text-warn">{t("access.paused.n", { n: on.length })}</span>
           <span className="text-ink-2"><Ago at={last} say={(when) => t("access.paused.last", { when })} /></span>
         </p>
-        <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 sm:col-span-full">
           {shown.map((p) => (
             <Link key={p.device_id} to={`/devices/${p.device_id}`} className="text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink">
               {p.device_name}
@@ -71,7 +72,7 @@ function Group({ on }: { on: S["PausedOn"][] }) {
           )}
         </p>
         {release.error && (
-          <div className="mt-2">
+          <div className="mt-2 sm:col-span-full">
             <ProblemLine error={release.error} />
           </div>
         )}

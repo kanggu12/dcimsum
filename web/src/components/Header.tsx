@@ -235,19 +235,23 @@ function MenuRow({ icon: Icon, children, onClick, to, current }: { icon: LucideI
 
 const MenuLine = () => <div className="my-2 flex-none border-t border-line" />;
 
-// A choice of a few in one row of a menu: its name, and the choices side by side, the one in
+// The choices of a menu, a row each: the names in one column and what there is to choose in three of one width, so that
+// the rows are columns too. Each row was as wide as its own words before, and no choice stood under another.
+const MenuChoices = ({ children }: { children: ReactNode }) => <div className="grid flex-none grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-3">{children}</div>;
+
+// A choice of three in one row of a menu: its name, and the choices side by side, the one in
 // force a block of ink.
 function MenuChoice<V extends string>({ label, value, options, onPick }: { label: string; value: V; options: { value: V; label: string }[]; onPick: (v: V) => void }) {
   return (
-    <div className="flex h-10 flex-none items-center gap-3 px-3 pointer-coarse:h-12" role="radiogroup" aria-label={label}>
-      <span className="flex-1 text-ink-2">{label}</span>
-      <div className="flex">
+    <div className="col-span-2 grid h-10 grid-cols-subgrid items-center pointer-coarse:h-12" role="radiogroup" aria-label={label}>
+      <span className="text-ink-2">{label}</span>
+      <div className="grid grid-cols-3">
         {options.map((o) => (
           <button
             key={o.value}
             role="radio"
             aria-checked={value === o.value}
-            className={`h-6 rounded-xs px-2 text-xs transition-colors duration-150 pointer-coarse:h-9 pointer-coarse:px-3 ${value === o.value ? "bg-[var(--primary)] font-semibold text-[var(--on-primary)]" : "font-medium text-ink-2 hover:bg-[var(--hover)] hover:text-ink"}`}
+            className={`h-6 rounded-xs px-2 text-xs whitespace-nowrap transition-colors duration-150 pointer-coarse:h-9 ${value === o.value ? "bg-[var(--primary)] font-semibold text-[var(--on-primary)]" : "font-medium text-ink-2 hover:bg-[var(--hover)] hover:text-ink"}`}
             onClick={() => onPick(o.value)}
           >
             {o.label}
@@ -424,7 +428,7 @@ function DemoMark() {
 }
 
 export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: boolean; onSearch: () => void; onKeys: () => void }) {
-  const { t, locale } = useT();
+  const { t } = useT();
   const info = useInfo().data;
   // The page that was asked for, from the press on: it may be a moment until it takes the place of this one.
   const here = useLocation().pathname;
@@ -646,7 +650,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         <div ref={last} className={`-mr-1.5 flex-none ${named ? "sm:-mr-[13px]" : "lg:-mr-3"}`}>
           <MenuSheet
             label={t("menu.account")}
-            width={300}
+            width={320}
             button={(open, toggle) => (
               <button className={`${barButton(open)} relative gap-1 px-2.5 font-medium`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
                 <UserRound size={16} className={named ? "sm:hidden" : ""} />
@@ -668,22 +672,25 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                   <span className="tag">{t(`role.${me.role}`)}</span>
                 </div>
                 <MenuLine />
-                <MenuChoice
-                  label={t("menu.theme")}
-                  value={me.user.theme as "" | "light" | "dark"}
-                  options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))}
-                  onPick={(theme) => prefs({ theme })}
-                />
-                <MotionChoice />
-                <MenuChoice
-                  label={t("menu.language")}
-                  value={locale}
-                  options={[
-                    { value: "en", label: "English" },
-                    { value: "ko", label: "한국어" },
-                  ]}
-                  onPick={(l) => prefs({ locale: l })}
-                />
+                <MenuChoices>
+                  <MenuChoice
+                    label={t("menu.theme")}
+                    value={me.user.theme as "" | "light" | "dark"}
+                    options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))}
+                    onPick={(theme) => prefs({ theme })}
+                  />
+                  <MotionChoice />
+                  <MenuChoice
+                    label={t("menu.language")}
+                    value={(me.user.locale || "") as "" | "en" | "ko"}
+                    options={[
+                      { value: "", label: t("menu.language.system") },
+                      { value: "en", label: "English" },
+                      { value: "ko", label: "한국어" },
+                    ]}
+                    onPick={(l) => prefs({ locale: l })}
+                  />
+                </MenuChoices>
                 <MenuLine />
                 {me.via === "session" && (
                   <>

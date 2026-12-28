@@ -99,10 +99,11 @@ function Prefs({ me }: { me: S["Me"] }) {
         <Field label={t("menu.language")}>
           {() => (
             <Segmented
+              columns={88}
               value={(u.locale || "") as "" | Locale}
               onChange={(v) => save({ locale: v })}
               options={[
-                { value: "" as const, label: t("users.browser_language") },
+                { value: "" as const, label: t("menu.language.system") },
                 { value: "en" as const, label: "English" },
                 { value: "ko" as const, label: "한국어" },
               ]}
@@ -110,7 +111,7 @@ function Prefs({ me }: { me: S["Me"] }) {
           )}
         </Field>
         <Field label={t("menu.theme")}>
-          {() => <Segmented value={u.theme} onChange={(v) => save({ theme: v })} options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))} />}
+          {() => <Segmented columns={88} value={u.theme} onChange={(v) => save({ theme: v })} options={(["", "light", "dark"] as const).map((th) => ({ value: th, label: t(`menu.theme.${th || "system"}`) }))} />}
         </Field>
         {err != null && <ProblemLine error={err} />}
       </div>

@@ -244,7 +244,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   const kindPick = (onPick: (k: Kind) => void) => (
     <div className="mb-5">
       <div className="label">{t("work.step.field.kind")}</div>
-      <Segmented<Kind> many label={t("work.step.field.kind")} value={f.kind} onChange={onPick} options={stepKinds.map((k) => ({ value: k, label: t(`work.step.short.${k}`) }))} />
+      <Segmented<Kind> columns={78} label={t("work.step.field.kind")} value={f.kind} onChange={onPick} options={stepKinds.map((k) => ({ value: k, label: t(`work.step.short.${k}`) }))} />
     </div>
   );
   const title = step ? t("work.step.edit_title", { n: step.seq }) : t("work.step.add_title");
@@ -255,6 +255,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
       <div className="mb-5">
         <div className="label">{t("work.step.how_many")}</div>
         <Segmented<"one" | "many">
+          columns={78}
           label={t("work.step.how_many")}
           value={many ? "many" : "one"}
           onChange={(v) => (v === "many") !== many && leave(() => setMany(v === "many"))}
@@ -437,7 +438,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
               </div>
               <div>
                 <div className="label">{t("work.step.field.face")}</div>
-                <Segmented<Form["face"]> label={t("work.step.field.face")} value={f.face} onChange={(v) => set({ face: v })} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`rack.${v}`) }))} />
+                <Segmented<Form["face"]> columns={78} label={t("work.step.field.face")} value={f.face} onChange={(v) => set({ face: v })} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`rack.${v}`) }))} />
               </div>
               {clash}
               {cables}

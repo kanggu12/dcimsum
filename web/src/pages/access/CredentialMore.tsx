@@ -51,7 +51,8 @@ export function PlaceCheck({ store, path, field, passphrase, ready }: { store?: 
       <button type="button" className="btn btn-sm flex-none" disabled={!store || !ready || check.isPending} onClick={() => check.mutate()}>
         {t("access.place.check")}
       </button>
-      <div role="status" className="min-w-0 pt-1">
+      {/* On the line of the button's word, which is taller where it is touched. */}
+      <div role="status" className="min-w-0 pt-1 pointer-coarse:pt-2">
         {r && <Verdict ok={r.ok} text={r.ok ? (r.changed_at ? t("access.place.ok_at", { at: ago(ctx, r.changed_at) }) : t("access.place.ok")) : why(r.error ?? "")} detail={r.ok ? undefined : r.detail} />}
         {check.error && <Verdict ok={false} text={problem(check.error)} />}
       </div>

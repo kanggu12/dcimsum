@@ -111,7 +111,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                       {u.last_login_at ? <Ago at={u.last_login_at} /> : <span className="text-ink-3">{t("users.never")}</span>}
                     </td>
                     <td className="hidden text-ink-2 md:table-cell">
-                      {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("users.browser_language")}</span>}
+                      {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("menu.language.system")}</span>}
                     </td>
                   </tr>
                 ))}
@@ -249,7 +249,7 @@ function NewUser({ onClose }: { onClose: () => void }) {
           {(id) => <PasswordField id={id} autoComplete="new-password" value={f.password2} onChange={(e) => set("password2", e.target.value)} aria-invalid={mismatch} />}
         </Field>
         <Field label={t("users.col.role")} hint={roleHint(t, f.role, f.everywhere)} className="col-span-2">
-          {() => <Segmented value={f.role} onChange={(v) => set("role", v)} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
+          {() => <Segmented columns={88} value={f.role} onChange={(v) => set("role", v)} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
         </Field>
         <Where role={f.role} everywhere={f.everywhere} places={f.places} teams={f.team_ids.length} onChange={(v) => setF((x) => ({ ...x, ...v }))} error={state.fe("places")} />
         <InTeams value={f.team_ids} onChange={(v) => set("team_ids", v)} error={state.fe("team_ids")} />
@@ -260,7 +260,7 @@ function NewUser({ onClose }: { onClose: () => void }) {
               value={f.locale}
               onChange={(v) => set("locale", v)}
               options={[
-                { value: "" as const, label: t("users.browser_language") },
+                { value: "" as const, label: t("menu.language.system") },
                 { value: "en" as const, label: "English" },
                 { value: "ko" as const, label: "한국어" },
               ]}
@@ -322,7 +322,7 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
         </Field>
         <Field label={t("users.col.role")} hint={provider ? t("idp.user.hint", { name: provider }) : roleHint(t, f.role, f.everywhere)} className="col-span-2">
           {() =>
-            provider ? <span>{t(`role.${f.role}`)}</span> : <Segmented value={f.role} onChange={(v) => setF({ ...f, role: v })} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
+            provider ? <span>{t(`role.${f.role}`)}</span> : <Segmented columns={88} value={f.role} onChange={(v) => setF({ ...f, role: v })} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
           }
         </Field>
         {provider ? (

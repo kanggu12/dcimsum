@@ -347,7 +347,9 @@ export function TagInput({ id, value, onChange, placeholder, whole }: { id?: str
 // that the first choice starts where its label over it does. Over the words there is
 // as much as the line under them takes, or they stood a pixel over the words and signs beside them.
 // With many choices they stand in rows of four on a phone, where one row is too narrow for them.
-export function Segmented<V extends string>({ value, options, onChange, label, many }: { value: V; options: Option<V>[]; onChange: (v: V) => void; label?: string; many?: boolean }) {
+// Where one stands over another, columns has the choices of both begin on the same lines: so many pixels for each, in as
+// many rows as that takes, or true for the columns of the grid that both are in, and rows of two on a phone.
+export function Segmented<V extends string>({ value, options, onChange, label, many, columns }: { value: V; options: Option<V>[]; onChange: (v: V) => void; label?: string; many?: boolean; columns?: number | true }) {
   // One stop for the keyboard, on the one that is chosen, and the arrows go from one to the next: each was a stop of its own.
   const on = options.findIndex((o) => o.value === value);
   const keys = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -363,7 +365,7 @@ export function Segmented<V extends string>({ value, options, onChange, label, m
     requestAnimationFrame(() => all[at]?.focus());
   };
   return (
-    <div onKeyDown={keys} className={many ? "grid w-full grid-cols-4 gap-x-2 gap-y-1 sm:inline-flex sm:w-auto sm:gap-x-4" : "inline-flex flex-wrap items-center gap-x-3 align-top sm:gap-x-4"} role="radiogroup" aria-label={label}>
+    <div onKeyDown={keys} style={typeof columns === "number" ? { gridTemplateColumns: `repeat(auto-fill, ${columns}px)` } : undefined} className={many ? "grid w-full grid-cols-4 gap-x-2 gap-y-1 sm:inline-flex sm:w-auto sm:gap-x-4" : columns ? `grid w-full justify-items-start gap-y-1 ${columns === true ? "grid-cols-2 gap-x-4 sm:col-span-full sm:grid-cols-subgrid" : ""}` : "inline-flex flex-wrap items-center gap-x-3 align-top sm:gap-x-4"} role="radiogroup" aria-label={label}>
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -372,7 +374,7 @@ export function Segmented<V extends string>({ value, options, onChange, label, m
           aria-checked={o.value === value}
           tabIndex={i === Math.max(0, on) ? 0 : -1}
           onClick={() => onChange(o.value)}
-          className={`tap h-7 border-y-2 border-t-transparent transition-colors duration-150 [&_.tag]:h-auto [&_.tag]:border-0 [&_.tag]:bg-transparent [&_.tag]:p-0 [&_.tag]:font-semibold ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
+          className={`tap h-7 border-y-2 border-t-transparent transition-colors duration-150 ${columns ? "whitespace-nowrap" : ""} [&_.tag]:h-auto [&_.tag]:border-0 [&_.tag]:bg-transparent [&_.tag]:p-0 [&_.tag]:font-semibold ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
         >
           {o.label}
         </button>

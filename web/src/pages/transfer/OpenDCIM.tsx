@@ -285,6 +285,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
           <Field label={t("opendcim.auth")} hint={t(`opendcim.auth.${form.auth}.hint`)} error={fields.auth} said={said.auth}>
             {() => (
               <Segmented
+                columns={88}
                 label={t("opendcim.auth")}
                 value={form.auth}
                 onChange={(v) => set({ auth: v })}
@@ -317,6 +318,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
           <Field label={t("opendcim.weights")} hint={t("opendcim.weights.hint")} error={fields.weights}>
             {() => (
               <Segmented
+                columns={88}
                 label={t("opendcim.weights")}
                 value={form.weights}
                 onChange={(v) => set({ weights: v })}

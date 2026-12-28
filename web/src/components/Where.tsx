@@ -69,7 +69,7 @@ export function Where({ role, everywhere, places, teams, onChange, error }: { ro
   return (
     <>
       <Field label={t("where.title")} hint={t(admin ? "where.admin" : everywhere ? "where.all.hint" : teams === 0 && !places.length ? "where.some.none" : "where.some.hint")} className="col-span-2">
-        {() => (admin ? <span>{t("where.all")}</span> : <Segmented value={everywhere ? "all" : "some"} onChange={(v) => onChange({ everywhere: v === "all", places })} options={(["all", "some"] as const).map((v) => ({ value: v, label: t(`where.${v}`) }))} />)}
+        {() => (admin ? <span>{t("where.all")}</span> : <Segmented columns={88} value={everywhere ? "all" : "some"} onChange={(v) => onChange({ everywhere: v === "all", places })} options={(["all", "some"] as const).map((v) => ({ value: v, label: t(`where.${v}`) }))} />)}
       </Field>
       {!admin && (!everywhere || role === "viewer") && (
         <Field label={t(everywhere ? "where.more" : "where.places")} optional={everywhere} className="col-span-2">

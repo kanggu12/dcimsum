@@ -98,7 +98,7 @@ export function Instruments({ value, catalog }: { value: (key: string) => unknow
           {/* The names of the parts stand in the middle of their buttons: the first is on the line of the section's. */}
           <div className="-mt-1 flex flex-col gap-4">
             {slots.map((s) => (
-              <Slots key={s.key} fact={s.key} rows={s.rows} />
+              <Slots key={s.key} fact={s.key} rows={s.rows} wide={widthOf(slots.flatMap((x) => x.rows))} />
             ))}
           </div>
         </Section>
@@ -253,17 +253,19 @@ function Voltages({ rows }: { rows: Row[] }) {
   );
 }
 
+// widthOf is as wide as the longest name of these with its light. All parts of a machine have the same, so that every line
+// of them stands under the one before, also those of another kind.
+const widthOf = (rows: Row[]) => Math.min(180, Math.max(36, Math.ceil(Math.max(...rows.map((r) => text(r.name).length)) * 7.3) + 17 + (rows.some((r) => levelOf(r.health)) ? 20 : 0)));
+
 // Slots are the parts of one kind as they sit in the machine. The one picked says what it is, with what is asked for when
 // a new one is ordered: its part number and its serial.
-function Slots({ fact, rows }: { fact: "bmc.dimms" | "bmc.gpus" | "bmc.drives"; rows: Row[] }) {
+function Slots({ fact, rows, wide }: { fact: "bmc.dimms" | "bmc.gpus" | "bmc.drives"; rows: Row[]; wide: number }) {
   const { t, locale } = useT();
   const mark = useMarked(fact);
   const [picked, setPicked] = useState<string | null>(null);
   const ledTo = mark.is && rows.find((r) => mark.is!(r));
   const ill = rows.find((r) => levelOf(r.health));
   const open = rows.find((r) => r.name === picked) ?? ledTo ?? ill;
-  // All as wide as the longest name with its light, so that the second line stands under the first.
-  const wide = Math.min(180, Math.max(36, Math.ceil(Math.max(...rows.map((r) => text(r.name).length)) * 7.3) + 17 + (ill ? 20 : 0)));
   const size = open && (num(open.size_bytes) ?? num(open.capacity_bytes));
   const words = open && [open.manufacturer, open.model, open.type ?? open.media, size ? bytes(size) : null].filter((v): v is string => typeof v === "string" && v !== "");
   return (

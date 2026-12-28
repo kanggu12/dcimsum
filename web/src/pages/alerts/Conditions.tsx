@@ -115,14 +115,17 @@ export function What({ f, set, start }: { f: Form; set: (v: Partial<Form>) => vo
   const { t } = useT();
   return (
     <Fold label={t("alerts.line.what")} words={whatText(t, f)} start={start}>
-      <Segmented<Tells>
-        label={t("alerts.line.what")}
-        value={f.tells}
-        // The kinds of the way before are not kept out of sight, where they would still count.
-        onChange={(v) => set({ tells: v, ...(v === "some" ? { butGroups: [], butCodes: [] } : v === "but" ? { groups: [], codes: [] } : { groups: [], codes: [], butGroups: [], butCodes: [] }) })}
-        options={tells.map((v) => ({ value: v, label: t(`alerts.tells.${v}`) }))}
-      />
-      {f.tells !== "passed" && <Segmented label={t("alerts.field.level")} value={f.level} onChange={(v) => set({ level: v })} options={(["warning", "critical"] as const).map((v) => ({ value: v, label: t(`alerts.level.${v}`) }))} />}
+      <div className="flex flex-col gap-3 sm:grid sm:grid-cols-[repeat(4,auto)] sm:justify-start sm:gap-x-4">
+        <Segmented<Tells>
+          columns
+          label={t("alerts.line.what")}
+          value={f.tells}
+          // The kinds of the way before are not kept out of sight, where they would still count.
+          onChange={(v) => set({ tells: v, ...(v === "some" ? { butGroups: [], butCodes: [] } : v === "but" ? { groups: [], codes: [] } : { groups: [], codes: [], butGroups: [], butCodes: [] }) })}
+          options={tells.map((v) => ({ value: v, label: t(`alerts.tells.${v}`) }))}
+        />
+        {f.tells !== "passed" && <Segmented columns label={t("alerts.field.level")} value={f.level} onChange={(v) => set({ level: v })} options={(["warning", "critical"] as const).map((v) => ({ value: v, label: t(`alerts.level.${v}`) }))} />}
+      </div>
       {f.tells === "some" && <Kinds label={t("alerts.tells.some")} groups={f.groups} codes={f.codes} onChange={(groups, codes) => set({ groups, codes })} />}
       {f.tells === "but" && <Kinds label={t("alerts.tells.but")} groups={f.butGroups} codes={f.butCodes} onChange={(butGroups, butCodes) => set({ butGroups, butCodes })} />}
     </Fold>
@@ -203,7 +206,8 @@ export function When({ hours: h, onChange, zone }: { hours: Hours; onChange: (h:
   const wrong = left && (!isClock(h.from) || !isClock(h.to));
   return (
     <Fold label={t("alerts.line.when")} words={hoursText(t, h)} error={wrong ? t("alerts.error.hours") : undefined}>
-      <Segmented label={t("alerts.line.when")} value={h.always ? "always" : "set"} onChange={(v) => set({ always: v === "always" })} options={(["always", "set"] as const).map((v) => ({ value: v, label: t(`alerts.when.${v}`) }))} />
+      {/* Two of the days under them. */}
+      <Segmented columns={94} label={t("alerts.line.when")} value={h.always ? "always" : "set"} onChange={(v) => set({ always: v === "always" })} options={(["always", "set"] as const).map((v) => ({ value: v, label: t(`alerts.when.${v}`) }))} />
       {!h.always && (
         <>
           <Days label={t("alerts.when.days")} value={h.days} onChange={(days) => set({ days })} />
@@ -215,7 +219,7 @@ export function When({ hours: h, onChange, zone }: { hours: Hours; onChange: (h:
           </div>
           <div>
             <div className="label">{t("alerts.when.outside")}</div>
-            <Segmented label={t("alerts.when.outside")} value={h.outside} onChange={(v) => set({ outside: v })} options={(["critical", "none"] as const).map((v) => ({ value: v, label: t(`alerts.outside.pick.${v}`) }))} />
+            <Segmented columns={94} label={t("alerts.when.outside")} value={h.outside} onChange={(v) => set({ outside: v })} options={(["critical", "none"] as const).map((v) => ({ value: v, label: t(`alerts.outside.pick.${v}`) }))} />
           </div>
         </>
       )}

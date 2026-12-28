@@ -54,6 +54,8 @@
 //   gap       panes over one another, or beside one another, with gaps of different sizes between them
 //   start     a row of words with no faces (a page's tabs, a choice of a few, a quiet button at the start
 //             of a sheet's foot) whose first word or sign begins off the edge of what is over it
+//   column    rows over one another whose parts are the same and stand under nothing: the choices of two choices of a few,
+//             or the buttons at the ends of the rows of a list
 // It also returns facts compared across pictures afterwards: the height and side padding of
 // each kind of button and the size of the sign in it (sizes), and the boxes that scroll sideways (scrolls).
 //
@@ -579,6 +581,8 @@ export function measure() {
       // shade is not read: neither is a fault here.
       const lay = layers.find((L) => L.root.contains(hit));
       if (lay && !lay.root.contains(l.host) && (inBar(lay) || inside(l.host.getBoundingClientRect(), lay.rect))) continue;
+      // Also where the foot of the page looks out from under the dialog by a pixel: all of it is in the shade.
+      if (lay && layers.some((L) => L.scrim && inside(l.host.getBoundingClientRect(), L.rect)) && !layers.some((L) => L.root.contains(l.host))) continue;
       if (lay && lay.kind === "sticky" && !lay.root.contains(l.host)) continue;
       // Nor is a list or a menu that a person has just opened over it.
       if (hit.closest(".drop") && !l.host.closest(".drop")) continue;
@@ -1243,6 +1247,49 @@ export function measure() {
     if (!at.length) continue;
     const off = Math.min(...at) - edge;
     if (Math.abs(off) > 1) add("start", path(row), `"${said(first) || short(first)}" begins ${off.toFixed(1)} px ${off > 0 ? "in from" : "past"} the edge of its row`, Math.min(...at), row.getBoundingClientRect().top);
+  }
+
+  // ---- column: rows over one another are columns too. Two parts are in one where their left edges, their right edges or
+  // their middles are on one line.
+  const inColumn = (a, b) => [a.left - b.left, a.right - b.right, (a.left + a.right - b.left - b.right) / 2].some((d) => Math.abs(d) <= 1);
+  const offColumn = (upper, lower, what, name) => {
+    for (let i = 0; i < Math.min(upper.length, lower.length); i++) {
+      const [a, b] = [upper[i], lower[i]].map((e) => e.getBoundingClientRect());
+      if (!inColumn(a, b)) return add("column", what, `${name} "${said(lower[i]) || short(lower[i])}" stands ${(b.left - a.left).toFixed(1)} px off "${said(upper[i]) || short(upper[i])}" over it`, b.left, b.top);
+    }
+  };
+  // The choices of a few: the ones on the first line of each, of two that nothing but words is between.
+  const picks = live
+    .filter((e) => e.matches("[role=radiogroup]") && !dimmed(e) && !drawing(e))
+    .map((e) => ({ e, r: e.getBoundingClientRect(), all: [...e.querySelectorAll("[role=radio]")].filter(shown) }))
+    .filter((g) => g.all.length > 1)
+    .map((g) => ({ ...g, all: g.all.filter((o) => Math.abs(o.getBoundingClientRect().top - g.all[0].getBoundingClientRect().top) < 4) }))
+    .filter((g) => g.all.length > 1);
+  for (const g of picks) {
+    const under = picks.filter((o) => o !== g && o.r.top >= g.r.bottom - 1 && o.r.top - g.r.bottom <= 90 && Math.min(o.r.right, g.r.right) - Math.max(o.r.left, g.r.left) > 1 && stays(o.e) === stays(g.e)).sort((a, b) => a.r.top - b.r.top)[0];
+    if (!under) continue;
+    const between = live.some((e) => {
+      if (!e.matches(".field, .btn, .switch, h2, h3") || g.e.contains(e) || under.e.contains(e)) return false;
+      const r = e.getBoundingClientRect();
+      return r.top >= g.r.bottom - 1 && r.bottom <= under.r.top + 1 && Math.min(r.right, g.r.right) - Math.max(r.left, g.r.left) > 1;
+    });
+    // Only of two that begin or end on one line: others are not one block.
+    const [a, b] = [g.all, under.all].map((all) => [all[0].getBoundingClientRect(), all[all.length - 1].getBoundingClientRect()]);
+    if (!between && (Math.abs(a[0].left - b[0].left) <= 1 || Math.abs(a[1].right - b[1].right) <= 1)) offColumn(g.all, under.all, path(under.e), "the choice");
+  }
+  // The buttons of the rows of a list: the first of each row, where it comes after words.
+  for (const list of live) {
+    if (!list.matches("dl, ul, ol, tbody") || dimmed(list) || drawing(list)) continue;
+    const rows = [...list.children].filter(shown);
+    for (let i = 0; i + 1 < rows.length; i++) {
+      const [a, b] = [rows[i], rows[i + 1]].map((row) => {
+        const all = [...row.querySelectorAll(".btn:not(.btn-quiet)")].filter((e) => shown(e) && !drawing(e));
+        const at = row.getBoundingClientRect();
+        return all.length && all[0].getBoundingClientRect().left > at.left + 40 && all.every((e) => Math.abs(e.getBoundingClientRect().top - all[0].getBoundingClientRect().top) < 4) ? all : null;
+      });
+      // By their first or by their last: buttons at the right edge are flush there, however many there are.
+      if (a && b && !inColumn(a[a.length - 1].getBoundingClientRect(), b[b.length - 1].getBoundingClientRect())) offColumn([a[0]], [b[0]], path(rows[i + 1]), "the button");
+    }
   }
 
   // ---- gap: the gaps between panes in one stack or one row

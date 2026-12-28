@@ -168,16 +168,17 @@ function Fields({ title, note, rows, always }: { title: string; note?: ReactNode
         {note && <span className="text-[13px] font-normal text-ink-2">{note}</span>}
       </h2>
       {rows.length > 0 && (
-        <dl className="mt-2">
+        // The names, the types and what has to be there are a column each.
+        <dl className="mt-2 grid grid-cols-[fit-content(55%)_fit-content(30%)_auto] justify-start gap-x-4">
           {rows.map((f) => (
-            <div key={f.name} className="border-b border-line py-2 last:border-b-0 last:pb-0">
-              <dt className="flex flex-wrap items-baseline gap-x-2.5">
+            <div key={f.name} className="col-span-full grid grid-cols-subgrid border-b border-line py-2 last:border-b-0 last:pb-0">
+              <dt className="col-span-full grid grid-cols-subgrid items-baseline">
                 <span className="mono font-medium [overflow-wrap:anywhere]">{f.name}</span>
                 <span className="mono text-ink-3">{f.type}</span>
-                {f.required && title !== t("apidoc.answer") && <span className="text-xs text-warn">{t("apidoc.required")}</span>}
+                {f.required && title !== t("apidoc.answer") && <span className="text-xs whitespace-nowrap text-warn">{t("apidoc.required")}</span>}
               </dt>
               {(f.doc || f.limits || (f.def !== undefined && f.def !== null)) && (
-                <dd className="mt-0.5 text-ink-2">
+                <dd className="col-span-full mt-0.5 text-ink-2">
                   {f.doc}
                   {f.limits && <span className="mono block [overflow-wrap:anywhere]">{f.limits}</span>}
                   {f.def !== undefined && f.def !== null && <span className="block text-ink-3">{t("apidoc.default", { v: JSON.stringify(f.def) })}</span>}

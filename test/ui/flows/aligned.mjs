@@ -79,6 +79,13 @@ export default async function (t) {
     });
   }
 
+  // A cable's end is a device and its port: the ports stand under one another, however long the names before them are.
+  await t.step("the ends of the cables", async () => {
+    const page = await open("/cables?q=leaf-a01", "main tbody tr");
+    const at = await page.evaluate(() => [0, 1].map((end) => [...document.querySelectorAll("main tbody tr")].map((row) => [...row.querySelectorAll("td span:has(> a[href^='/devices/'])")][end]).filter(Boolean).map((e) => [e.querySelector("a").textContent.length, Math.round(e.querySelector(".mono").getBoundingClientRect().left)])));
+    await t.check("cables: the ports stand in a column", at.every((side) => side.length > 5 && spread(side.map((x) => x[1])) <= 1) && at.some((side) => new Set(side.map((x) => x[0])).size > 1), JSON.stringify(at));
+  });
+
   await t.step("the names and values of a pane", async () => {
     const page = await open(`/devices/${id("leaf-a07")}`, "main #life");
     const off = await page.evaluate((words) => {

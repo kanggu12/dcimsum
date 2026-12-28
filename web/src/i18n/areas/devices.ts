@@ -101,7 +101,7 @@ export default {
     "device.no_rack": "Not in a rack",
     "device.stands": "Mounting",
     "device.stands.units": "In rack units",
-    "device.stands.beside": "Vertically, on the side of the rack (0U)",
+    "device.stands.beside": "On the side of the rack (0U)",
     "device.stands.hint": "Takes no rack units.",
     "device.save_another": "Save and add another",
     "device.position": "Position (lowest unit)",
