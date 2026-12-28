@@ -5,6 +5,28 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.15.2] - 2026-12-28
+
+Rows over one another are columns too, and a serial console opens with letters that can be read.
+
+### Changed
+
+- The account menu's theme, motion and language stand in three columns of one width, and the language has the system's
+  as its first choice there too, as the account page did. That choice is called "System" everywhere now.
+- What was out of line in the same way is in columns: the choices that stand over one another on the account page and in
+  the forms of devices, users, alert channels, maintenance, work orders and openDCIM; the buttons of a device's remote
+  control; its memory modules, GPUs and drives; the marks of what the BMC says in the hardware tab; the ports in the
+  list of cables; the devices and times of refused credentials; and the types in the API reference.
+- A serial console opens as high as its 25 lines need with letters of the usual size, up to three fifths of the window.
+  It opened at two fifths, with letters of 10 pixels in a window of 900. A height that you drew stays.
+- The machines of the example know `sudo`, `reboot` and `poweroff`: started anew from its serial console, one is seen to
+  go down and come up.
+
+### Fixed
+
+- Who went back to the browser's language kept the one picked before.
+- On a phone a button of a sheet that opened under the finger had a frame, as if it were pointed at.
+
 ## [0.15.1] - 2026-12-28
 
 The drives of some more servers are in the list.

@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/dcimsum/releases"><img alt="Release v0.15.1" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/dcimsum/releases"><img alt="Release v0.15.2" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -53,7 +53,7 @@ is not what is written down. Nothing is installed on the machines.
 Linux on x64 or arm64:
 
 ```bash
-curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.15.1/dcimsum-0.15.1-linux-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.15.2/dcimsum-0.15.2-linux-installer.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
@@ -61,14 +61,14 @@ dcimsum serve
 Docker:
 
 ```bash
-docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.15.1
+docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.15.2
 docker logs dcimsum
 ```
 
 Kubernetes, with Helm:
 
 ```bash
-helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version 0.15.1
+helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version 0.15.2
 kubectl logs statefulset/dcimsum
 kubectl port-forward service/dcimsum 8740:8740
 ```
@@ -140,8 +140,8 @@ The recorded value beside the collected one, taken over with a press.
   [what a read costs](docs/collection.md#what-a-read-costs) is measured.
 - **Reaches other sites.** A [gateway](docs/gateways.md) there connects out to the server, so that nothing has to be let
   in, and goes on reading while its line is cut.
-- **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
-  the BMC or the PDU outlet.
+- **Opens their consoles** in the browser, a shell, the serial port (Serial over LAN) or the screen, and turns them on
+  and off through the BMC or the PDU outlet.
 - **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
   temperature, humidity, water, smoke and doors. A definition made on a page reads those of any other maker.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
