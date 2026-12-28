@@ -56,7 +56,8 @@ export function useRuns(id: number) {
 // has 20 px under it: the title's capitals stand about as far from the top, and the words of any
 // other last line as far from the foot.
 // name is what the address calls it where it is the part that is looked at (components/Jump.tsx).
-export function Section({ title, extra, children, id, name }: { title: ReactNode; extra?: ReactNode; children: ReactNode; id?: string; name?: string }) {
+// unlisted is one that is short and first, which the line of the page's parts need not lead to.
+export function Section({ title, extra, children, id, name, unlisted }: { title: ReactNode; extra?: ReactNode; children: ReactNode; id?: string; name?: string; unlisted?: boolean }) {
   return (
     <section
       id={id}
@@ -64,7 +65,7 @@ export function Section({ title, extra, children, id, name }: { title: ReactNode
       className="group/section border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>div:last-child>table:last-child]:pb-5 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 side:grid side:grid-cols-[200px_minmax(0,1fr)] side:gap-6"
     >
       <div className="mb-3 side:mb-0 side:group-has-[[data-filters]]/section:mt-2">
-        <h2>{title}</h2>
+        <h2 data-part={unlisted ? "" : undefined}>{title}</h2>
         {extra && <div className="mt-0.5 text-ink-3">{extra}</div>}
       </div>
       {/* What is first stands on the title's line: a line of words, 2 px lower than a title is, 1 px

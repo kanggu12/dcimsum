@@ -13,7 +13,7 @@ import { Feeds } from "../chain/parts";
 import { BmcControl } from "./BmcControl";
 import { FactSections, Toned } from "./Facts";
 import { Instruments } from "./Instruments";
-import { CollectState, Outcome, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
+import { CollectState, Outcome, Section, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
 import { Strains } from "./Strains";
 
 // useTabData is what a tab of facts waits for: the facts, the runs and the catalog.
@@ -128,7 +128,10 @@ export function BmcTab() {
             </Link>
           </p>
         ) : (
-          <CollectState source="bmc" runs={runs} />
+          // In line with the sections under it, which are there before anything was read.
+          <Section title={t("detail.collection")} unlisted>
+            <CollectState source="bmc" runs={runs} compact />
+          </Section>
         )}
         <BmcControl />
       </div>
