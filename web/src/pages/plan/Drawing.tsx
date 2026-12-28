@@ -899,7 +899,7 @@ type UnitLine = ReturnType<typeof unitLine>;
 // readingIn is what of a unit's own line goes under its name: all of it or the reading alone, where that fits along the box
 // and two lines fit across it.
 function readingIn(line: UnitLine, across: number, along: number, px = 12): string {
-  const fits = (words: string) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (line.level === "ok" ? 0 : 10) + 8 <= along;
+  const fits = (words: string) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (line.level === "ok" ? 0 : 10) + 5 <= along;
   return across >= px + UNIT_PX + 14 ? (fits(line.text) ? line.text : fits(line.short) ? line.short : "") : "";
 }
 
