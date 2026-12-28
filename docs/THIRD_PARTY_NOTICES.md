@@ -39,7 +39,7 @@ The recorded answers some tests read are under licenses of their own, kept besid
 | `github.com/remyoudompheng/bigfft` | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | https://pkg.go.dev/github.com/remyoudompheng/bigfft |
 | `github.com/rogpeppe/go-internal` | v1.9.0 | BSD-3-Clause | https://pkg.go.dev/github.com/rogpeppe/go-internal |
 | `github.com/russellhaering/goxmldsig` | v1.6.1 | Apache-2.0 | https://pkg.go.dev/github.com/russellhaering/goxmldsig |
-| `github.com/stmcginnis/gofish` | v0.28.0 | BSD-3-Clause | https://pkg.go.dev/github.com/stmcginnis/gofish |
+| `github.com/stmcginnis/gofish` | v0.29.0 | BSD-3-Clause | https://pkg.go.dev/github.com/stmcginnis/gofish |
 | `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/crypto |
 | `golang.org/x/net` | v0.65.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/net |
 | `golang.org/x/oauth2` | v0.38.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/oauth2 |
@@ -61,8 +61,8 @@ The recorded answers some tests read are under licenses of their own, kept besid
 | `@fontsource/jetbrains-mono` | 5.3.1 | OFL-1.1 | https://www.npmjs.com/package/@fontsource/jetbrains-mono |
 | `@novnc/novnc` | 1.7.0 | MPL-2.0 | https://www.npmjs.com/package/@novnc/novnc |
 | `@remix-run/route-pattern` | 0.22.1 | MIT | https://www.npmjs.com/package/@remix-run/route-pattern |
-| `@tanstack/query-core` | 5.108.8 | MIT | https://www.npmjs.com/package/@tanstack/query-core |
-| `@tanstack/react-query` | 5.108.8 | MIT | https://www.npmjs.com/package/@tanstack/react-query |
+| `@tanstack/query-core` | 5.108.9 | MIT | https://www.npmjs.com/package/@tanstack/query-core |
+| `@tanstack/react-query` | 5.108.9 | MIT | https://www.npmjs.com/package/@tanstack/react-query |
 | `@xterm/addon-fit` | 0.11.0 | MIT | https://www.npmjs.com/package/@xterm/addon-fit |
 | `@xterm/addon-search` | 0.16.0 | MIT | https://www.npmjs.com/package/@xterm/addon-search |
 | `@xterm/addon-unicode11` | 0.9.0 | MIT | https://www.npmjs.com/package/@xterm/addon-unicode11 |
@@ -2058,7 +2058,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       of your accepting any such warranty or additional liability.
 ```
 
-### github.com/stmcginnis/gofish v0.28.0
+### github.com/stmcginnis/gofish v0.29.0
 
 ```text
 BSD 3-Clause License
@@ -4833,7 +4833,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/query-core 5.108.8
+### @tanstack/query-core 5.108.9
 
 ```text
 MIT License
@@ -4859,7 +4859,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/react-query 5.108.8
+### @tanstack/react-query 5.108.9
 
 ```text
 MIT License
