@@ -102,6 +102,38 @@ func TestConsoleShell(t *testing.T) {
 	}
 }
 
+// A machine that is started anew in its own shell shows that on its serial port, as one does whose BMC was told.
+func TestConsoleReboot(t *testing.T) {
+	w, _ := world(t)
+	w.SetPace(20 * time.Millisecond)
+	d := &model.Device{Meta: model.Meta{ID: 8}, DeviceInput: model.DeviceInput{Name: "cn051", Kind: "server"}}
+	term, err := w.Console(d, collect.ConsoleSerial, "admin", collect.Size{Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := look(t, term)
+	s.wants("cn051 login: ")
+	s.types("root\r")
+	s.wants("Password: ")
+	s.types("secret\r")
+	s.wants(":~$ ")
+	s.types("sudo reboot\r")
+	s.wants("The system will reboot now!")
+	s.wants("Power down")
+	if got := s.wants("cn051 login: "); !strings.Contains(got, "GRUB loading.") {
+		t.Errorf("it came back without having started: %q", got)
+	}
+	s.types("root\r")
+	s.wants("Password: ")
+	s.types("secret\r")
+	s.wants(":~$ ")
+	s.types("poweroff\r")
+	s.wants("Power down")
+	if m := w.machineAt(d, time.Now()); !m.off() {
+		t.Error("it is not off")
+	}
+}
+
 // The serial port shows the machine go down and come up, as a real one's does.
 func TestConsoleSerial(t *testing.T) {
 	w, _ := world(t)

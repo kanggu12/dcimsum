@@ -299,6 +299,10 @@ func (t *terminal) enter(m machine, line string) bool {
 		return t.prompt(m)
 	}
 	words := strings.Fields(line)
+	if t.kind != collect.ConsoleBMC && len(words) > 1 && words[0] == "sudo" {
+		// Whoever is here may do everything.
+		words = words[1:]
+	}
 	if len(words) == 0 {
 		return t.prompt(m)
 	}
@@ -318,7 +322,7 @@ func (t *terminal) enter(m machine, line string) bool {
 	}
 	switch words[0] {
 	case "help":
-		t.say("hostname  whoami  date  uptime  uname  free  df  lscpu  echo  clear  exit\n")
+		t.say("hostname  whoami  date  uptime  uname  free  df  lscpu  echo  clear  reboot  poweroff  exit\n")
 		if m.gpus > 0 {
 			t.say("nvidia-smi\n")
 		}
@@ -362,6 +366,17 @@ func (t *terminal) enter(m machine, line string) bool {
 		t.say("%s\n", strings.Join(words[1:], " "))
 	case "clear":
 		t.say("\x1b[2J\x1b[H")
+	case "reboot", "poweroff":
+		// As if its BMC had been told: a serial port shows the rest.
+		order, what := collect.OrderRestart, "reboot"
+		if words[0] == "poweroff" {
+			order, what = collect.OrderShutdown, "power off"
+		}
+		if err := t.w.Control(t.d).Send(context.Background(), collect.Order{Action: order}); err != nil {
+			t.say("%s: %s\n", words[0], err)
+			break
+		}
+		t.say("The system will %s now!\n", what)
 	case "exit", "logout":
 		return t.leave(m)
 	default:
