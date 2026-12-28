@@ -89,7 +89,10 @@ export default async function (t) {
     await page.locator("main h1").waitFor();
     await page.keyboard.press("Control+k");
     await page.getByRole("textbox", { name: "Search" }).last().fill("gpu serv");
-    const found = page.getByRole("option", { name: /GPU servers/ });
+    // What is offered before anything is typed has the view as well, and gives way to what was found: a
+    // reservation of the example, named much the same, is in that alone.
+    await page.getByRole("option", { name: /GPU servers for training/ }).waitFor();
+    const found = page.getByRole("option", { name: /^GPU servers\s+Devices$/ });
     await found.waitFor();
     await t.check("views: the search of the header finds it and says of which list it is", (await found.innerText()).includes("Devices"), await found.innerText());
     await found.click();
