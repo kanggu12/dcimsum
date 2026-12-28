@@ -1129,6 +1129,10 @@ export function measure() {
     if (!byHost.has(l.host)) byHost.set(l.host, []);
     byHost.get(l.host).push(l);
   }
+  // Which of them stand in an element, in the order of the page. Each element asked of all of them took minutes on a page
+  // of ten thousand.
+  const nth = new Map([...byHost.keys()].map((host, i) => [host, i]));
+  const hostsIn = (e) => [e, ...e.querySelectorAll("*")].filter((x) => nth.has(x)).sort((a, b) => nth.get(a) - nth.get(b));
   const FRAME = ".btn, .field, .tag, .switch, .check, kbd, [role=switch], [role=radio], input, select, textarea";
   // What an item of a row is to the eye: a frame, a sign, or one line of words. Anything else, as a
   // paragraph or a column of its own, is not held to its neighbours.
@@ -1139,7 +1143,7 @@ export function measure() {
     if (e.matches(FRAME)) return { is: "frame", mid: (r.top + r.bottom) / 2, r, e };
     if (e.matches("svg.lucide, .dot")) return { is: "sign", mid: (r.top + r.bottom) / 2, r, e };
     const mine = [];
-    for (const [host, ls] of byHost) if (e === host || e.contains(host)) mine.push(...ls);
+    for (const host of hostsIn(e)) mine.push(...byHost.get(host));
     if (e.querySelector(FRAME)) {
       const one = [...e.querySelectorAll(FRAME)].filter((x) => shown(x) && !x.parentElement.closest(FRAME));
       const loose = mine.filter((l) => !l.host.closest(FRAME));
@@ -1180,15 +1184,16 @@ export function measure() {
     }
   }
   // The figures of cells beside each other: large numbers stand on one baseline.
+  const large = [...byHost].filter(([host]) => px(cs(host).fontSize) >= 18);
   for (const grid of live) {
     const s = cs(grid);
-    if (!/flex|grid/.test(s.display) || drawing(grid) || dimmed(grid)) continue;
+    if (!large.length || !/flex|grid/.test(s.display) || drawing(grid) || dimmed(grid)) continue;
     const figures = [];
     for (const cell of grid.children) {
       if (!shown(cell)) continue;
       let best = null;
-      for (const [host, ls] of byHost) {
-        if (px(cs(host).fontSize) < 18 || !(cell === host || cell.contains(host))) continue;
+      for (const [host, ls] of large) {
+        if (!cell.contains(host)) continue;
         for (const l of ls) if (/\d/.test(l.node.textContent) && (!best || l.r.top < best.r.top)) best = l;
       }
       if (best) figures.push({ ...stand(best), r: best.r, cell });
