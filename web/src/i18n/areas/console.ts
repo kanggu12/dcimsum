@@ -146,7 +146,7 @@ export default {
     "console.why.protocol.ssh": "The device did not open an SSH console.",
     "console.why.protocol.bmc": "The BMC did not open the console.",
     "console.window.gone": "This console has ended.",
-    "console.window.home": "Go to the overview",
+    "console.window.home": "Go to the dashboard",
 
 
     "error.consoles_off": "Consoles are turned off in the settings.",
@@ -316,7 +316,7 @@ export default {
     "console.why.protocol.ssh": "장비가 SSH 콘솔을 열지 않았습니다.",
     "console.why.protocol.bmc": "BMC가 콘솔을 열지 않았습니다.",
     "console.window.gone": "이 콘솔은 끝났습니다.",
-    "console.window.home": "개요로 이동",
+    "console.window.home": "대시보드로 이동",
 
 
     "error.consoles_off": "설정에서 콘솔을 쓰지 않도록 했습니다.",
