@@ -1100,9 +1100,13 @@
     transform: scale(0.95);
     transition-duration: 160ms, 160ms, 160ms, 90ms;
   }
-  .btn:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--button), var(--ink) 7%);
-    border-color: color-mix(in oklab, var(--line-2), var(--ink) 25%);
+  /* Where there is a pointer: a finger leaves its last place hovered, and the button of a sheet that opened under it had a
+     frame. */
+  @media (hover: hover) {
+    .btn:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--button), var(--ink) 7%);
+      border-color: color-mix(in oklab, var(--line-2), var(--ink) 25%);
+    }
   }
   .btn:active:not(:disabled) {
     background: var(--press);
@@ -1150,9 +1154,11 @@
     background: transparent;
     box-shadow: none;
   }
-  .btn-quiet:hover:not(:disabled) {
-    background: var(--hover);
-    border-color: transparent;
+  @media (hover: hover) {
+    .btn-quiet:hover:not(:disabled) {
+      background: var(--hover);
+      border-color: transparent;
+    }
   }
   /* On that lighter ground in the dark the red alone is under the contrast of text. */
   .btn-quiet.btn-danger:hover:not(:disabled) {
