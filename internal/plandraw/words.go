@@ -39,7 +39,7 @@ var langs = map[string]words{
 		"status.failed": "Failed", "status.decommissioning": "Decommissioning", "status.offline": "Offline",
 		"status.staged": "Staged", "status.planned": "Planned", "status.active": "Active",
 		"plan.room.size_tiles": "{w} × {d} m, tiles of {tile} mm", "plan.layers.dims": "Dimensions (mm)",
-		"plan.obj.cooling":     "Cooling unit", "plan.obj.ups": "UPS", "plan.obj.zone": "Zone", "plan.obj.other": "Other",
+		"plan.obj.cooling": "Cooling unit", "plan.obj.ups": "UPS", "plan.obj.zone": "Zone", "plan.obj.other": "Other",
 		"plan.obj.panel": "Power panel", "plan.obj.fan": "Fan",
 	},
 	"ko": {
@@ -59,7 +59,7 @@ var langs = map[string]words{
 		"status.failed": "실패", "status.decommissioning": "해체", "status.offline": "오프라인",
 		"status.staged": "준비", "status.planned": "계획", "status.active": "운영 중",
 		"plan.room.size_tiles": "{w} × {d} m, 타일 {tile} mm", "plan.layers.dims": "치수 (mm)",
-		"plan.obj.cooling":     "냉방기", "plan.obj.ups": "UPS", "plan.obj.zone": "구역", "plan.obj.other": "기타",
+		"plan.obj.cooling": "냉방기", "plan.obj.ups": "UPS", "plan.obj.zone": "구역", "plan.obj.other": "기타",
 		"plan.obj.panel": "분전반", "plan.obj.fan": "서큘레이터",
 	},
 }
