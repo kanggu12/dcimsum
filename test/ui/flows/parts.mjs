@@ -52,8 +52,9 @@ export default async function (t) {
     const { page } = await t.open("admin", "/power", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
     const tab = page.getByRole("link", { name: /^Racks/ }).last();
     await tab.waitFor();
+    // How many there are goes with the time of day, as what the machines of the example draw does.
     const over = (await api.get("/power")).racks.filter((x) => x.left_w != null && x.left_w < 0).length;
-    await t.check("power: how many racks are over their budget is on the first screen", over > 0 && (await waitFor(async () => (await tab.innerText()).includes(String(over)) && (await page.getByRole("link", { name: `${over} racks over budget` }).isVisible()))), await tab.innerText());
+    await t.check("power: how many racks are over their budget is on the first screen", over > 0 && (await waitFor(async () => (await tab.innerText()).includes(String(over)) && (await page.getByRole("link", { name: over === 1 ? "1 rack over budget" : `${over} racks over budget` }).isVisible()))), await tab.innerText());
     await tab.click();
     await page.waitForURL("**/power/racks");
     const first = page.locator("main tbody tr").first();
