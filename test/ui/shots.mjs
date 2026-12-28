@@ -122,6 +122,21 @@ browser.newContext = async (o) => {
   return ctx;
 };
 let shots = 0;
+let last = "none";
+// within gives what does its work 10 minutes for it, of which it takes one or two, and says how long it took. A page that
+// stands still answers no question, and the questions have no limit of their own: one held a machine of the CI for two
+// hours, and nothing said which it was.
+class Stuck extends Error {}
+async function within(what, work) {
+  const began = Date.now();
+  let timer;
+  try {
+    return await Promise.race([work(), new Promise((_, no) => (timer = setTimeout(() => no(new Stuck(`${what} is not done after 10 minutes; the last picture was ${last}`)), 600_000)))]);
+  } finally {
+    clearTimeout(timer);
+    console.log(`shots: ${what}, ${Math.round((Date.now() - began) / 1000)} s`);
+  }
+}
 const stopped = [];
 const measured = [];
 async function shot(page, name, full = false) {
@@ -133,6 +148,7 @@ async function shot(page, name, full = false) {
   await page.waitForTimeout(50);
   await page.screenshot({ path: `/w/shots/${name}.png`, fullPage: full });
   shots++;
+  last = name;
   measured.push({ shot: name, ...(await measureAll(page)) });
   await page.emulateMedia({ reducedMotion: "no-preference" });
 }
@@ -417,7 +433,7 @@ const api = async (method, path, body, headers = {}) => {
   if (!r.ok()) throw new Error(`${method} ${path}: ${r.status()} ${await r.text()}`);
   return r.status() === 204 ? null : r.json();
 };
-for (const a of areas) if (a.seed) await a.seed({ api, ids, base });
+for (const a of areas) if (a.seed) await within(`the data of ${a.name}`, () => a.seed({ api, ids, base }));
 await seedCtx.close();
 
 // A phone, the narrowest tablet, a tablet on its side, a laptop, a desktop, and a 4K screen at
@@ -450,13 +466,15 @@ try {
           // shot takes another page as its third argument, for a picture of what someone else
           // sees (another account, in a context of its own).
           try {
-            await a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full, other) => shot(other ?? page, `${name}-${tag}`, full), fault });
+            await within(`${a.name} at ${tag}`, () => a.run({ page, base, ids, width, theme, locale, ko: locale === "ko", shot: (name, full, other) => shot(other ?? page, `${name}-${tag}`, full), fault }));
           } catch (e) {
             // What the page looked like when a step of the round could not be done.
             await page.screenshot({ path: `/w/shots/stopped-${a.name}-${tag}.png` }).catch(() => {});
             // The other areas are looked at all the same: what stops them is found in the one run too.
             console.log(`shots: ${a.name} stopped at ${tag}: ${String(e.stack ?? e).split("\n").slice(0, 12).join("\n    ")}`);
             stopped.push(`${a.name} at ${tag}`);
+            // The page that the others would be looked at in is the one that stands still.
+            if (e instanceof Stuck) throw e;
           }
         }
         await ctx.close();

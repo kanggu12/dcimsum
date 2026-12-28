@@ -18,7 +18,7 @@ jobs:
   look:
     name: the pages at ${{ matrix.width }} px in ${{ matrix.locale }}, ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
