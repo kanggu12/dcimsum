@@ -28,7 +28,17 @@ export default async function (t) {
       const deep = box(document.querySelector("[data-side=right] [data-dim=whole] path"));
       return [whole.left - paper.left, whole.right - paper.right, deep.top - paper.top, deep.bottom - paper.bottom].map((v) => Math.round(Math.abs(v)));
     });
-    await t.check("lengths: the lines end at the walls", off.every((v) => v <= 1), off.join());
+    // Firefox counts the widths of the lines in.
+    await t.check("lengths: the lines end at the walls", off.every((v) => v <= 3), off.join());
+    // The part that is pointed at is shown on the floor: the aisle between the two rows, from wall to wall.
+    await page.locator("[data-side=right] [data-part]").nth(2).hover();
+    const shown = await page.evaluate(() => {
+      const [paper, band] = ["[data-paper]", "[data-band] rect"].map((s) => document.querySelector(s)?.getBoundingClientRect());
+      return band && [band.top - paper.top, band.height, band.width].map((v) => Math.round((v / paper.width) * 9000));
+    });
+    await t.check("lengths: one that is pointed at shows where it is", !!shown && Math.abs(shown[0] - 2400) < 40 && Math.abs(shown[1] - 1200) < 40 && Math.abs(shown[2] - 9000) < 40, JSON.stringify(shown));
+    await page.mouse.move(700, 90);
+    await t.check("lengths: and no longer than that", await waitFor(async () => (await page.locator("[data-band]").count()) === 0));
   });
 
   // apart is which of the numbers and the names of the tiles lie on one another, or under something that floats.

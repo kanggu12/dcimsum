@@ -3,7 +3,7 @@
 // wall is cut where the rows of racks begin and end, so that the aisles between them are read off it.
 // With something picked, that one says where it stands instead: from the wall to it, how large it is,
 // and on to the other wall.
-import { memo } from "react";
+import { memo, useState } from "react";
 import type { Item } from "../../lib/draft";
 import { chainOf, lettered, readable, withInRow, type Letter, type Run } from "../../lib/dims";
 import { footprint, type Box, type Pos } from "../../lib/floor";
@@ -14,8 +14,6 @@ import { thickOf } from "./Walls";
 const NEAR = 24;
 const STEP = 26;
 const ALONE = 18;
-// DIMS is the floor's margin at the foot and at the right that all of it takes, past the walls.
-export const DIMS = NEAR + STEP + 5;
 // The numbers: 11 px letters of one width, as the names of the tiles.
 const LETTER = 6.6;
 
@@ -25,7 +23,7 @@ type Side = "foot" | "right";
 const point = (side: Side, u: number, v: number) => (side === "foot" ? `${u} ${v}` : `${v} ${u}`);
 const crisp = (v: number) => Math.round(v) + 0.5;
 
-function Line({ side, v, runs, s, picked = false }: { side: Side; v: number; runs: Letter[]; s: number; picked?: boolean }) {
+function Line({ side, v, runs, s, picked = false, onPoint }: { side: Side; v: number; runs: Letter[]; s: number; picked?: boolean; onPoint?: (r: Run | null) => void }) {
   const cuts = [runs[0]!.from, ...runs.map((r) => r.to)].map((mm) => crisp(mm * s));
   const at = v + 0.5;
   // The line itself, and out to it from the wall a thin one at each cut.
@@ -55,6 +53,21 @@ function Line({ side, v, runs, s, picked = false }: { side: Side; v: number; run
           </text>
         );
       })}
+      {/* What the pointer finds: a part of the line with the room its number has. */}
+      {onPoint &&
+        runs.map((r) => {
+          const [u, long, deep] = [r.from * s, (r.to - r.from) * s, v + 8];
+          return (
+            <rect
+              key={r.from}
+              data-part=""
+              {...(side === "foot" ? { x: u, y: 0, width: long, height: deep } : { x: 0, y: u, width: deep, height: long })}
+              style={{ fill: "transparent", pointerEvents: "all" }}
+              onPointerEnter={(e) => e.pointerType !== "touch" && onPoint(r)}
+              onPointerLeave={() => onPoint(null)}
+            />
+          );
+        })}
     </g>
   );
 }
@@ -66,6 +79,8 @@ export const Dims = memo(function Dims({ frame, s, rows, posOf, picked, alone }:
   const thick = thickOf(s);
   const at = (list: Item[]) => list.map((i) => footprint(posOf(i), i.size));
   const boxes = picked ? [picked] : withInRow(at(rows.filter((i) => i.rack)), at(rows.filter((i) => !i.rack)));
+  // The part of a line that is pointed at lies over the floor as far as it goes: which aisle it is, is seen.
+  const [over, setOver] = useState<{ side: Side; from: number; to: number } | null>(null);
   const one = (side: Side, long: number, axis: "x" | "y") => {
     const letters = (runs: Run[]) => lettered(runs, s, LETTER);
     const parts = letters(chainOf(boxes, long, axis));
@@ -74,13 +89,22 @@ export const Dims = memo(function Dims({ frame, s, rows, posOf, picked, alone }:
     const whole = letters([{ from: 0, to: long, full: false }]);
     return (
       <>
-        {near && <Line side={side} v={alone ? ALONE : NEAR} runs={near} s={s} picked={!!picked} />}
+        {near && <Line side={side} v={alone ? ALONE : NEAR} runs={near} s={s} picked={!!picked} onPoint={(r) => setOver(r && { side, from: r.from, to: r.to })} />}
         {!(alone && near) && <Line side={side} v={near ? NEAR + STEP : alone ? ALONE : NEAR} runs={whole} s={s} />}
       </>
     );
   };
   return (
     <g data-dims="" className="mono" style={{ fill: "var(--ink-2)", fontSize: 11, pointerEvents: "none" }}>
+      {over && (
+        <g data-band="">
+          <rect {...(over.side === "foot" ? { x: over.from * s, y: 0, width: (over.to - over.from) * s, height: D * s } : { x: 0, y: over.from * s, width: W * s, height: (over.to - over.from) * s })} style={{ fill: "color-mix(in oklab, var(--page-accent) 12%, transparent)" }} />
+          <path
+            d={[over.from, over.to].map((mm) => (over.side === "foot" ? `M${crisp(mm * s)} 0V${D * s}` : `M0 ${crisp(mm * s)}H${W * s}`)).join("")}
+            style={{ fill: "none", stroke: "var(--page-accent)", strokeDasharray: "4 3", opacity: 0.6 }}
+          />
+        </g>
+      )}
       <g data-side="foot" transform={`translate(0 ${Math.round(D * s) + thick})`}>
         {one("foot", W, "x")}
       </g>
