@@ -1,7 +1,7 @@
 // A window of any width: the menu gives its words up one at a time, no page is wider than its window while it is made
 // narrower, rows of figures come out even, a pane that goes to another place glides there, and the button that saves a
 // sheet stays over the keys of a phone. What a second look found is at the end, one step for each.
-import { Api, password, sleep } from "./lib.mjs";
+import { Api, password, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
@@ -259,27 +259,30 @@ export default async function flow(t) {
   });
 
   await t.step("an open menu and another width", async () => {
-    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1300, height: 800 } } });
+    // Wide enough for all of the words beside a scroll bar as well, which takes 12 px in WebKit.
+    const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1400, height: 800 } } });
     await page.locator("main h1").first().waitFor();
     await sleep(500);
     const open = () => page.locator("[role=dialog]").count();
     const inBar = () => page.evaluate(() => !!document.activeElement?.closest("header") && document.activeElement.getClientRects().length > 0 && getComputedStyle(document.activeElement).visibility === "visible");
     await page.locator("header nav [data-manage]").click();
-    await size(page, 1300, 640);
+    await size(page, 1400, 640);
     await t.check("it stays while the window gets lower, as by the keys of a phone", (await open()) === 1);
     await size(page, 800, 640);
     await sleep(60);
     await t.check("narrower, it is closed at once and the keyboard is in the bar", (await open()) === 0 && (await inBar()), `${await open()} open`);
     await page.locator("header nav [data-list]").click();
-    await size(page, 1300, 800);
+    await size(page, 1400, 800);
     await sleep(60);
     await t.check("the list closes where all of its pages are words again, and the keyboard is in the bar", (await open()) === 0 && (await inBar()), `${await open()} open`);
+    await t.check("all of them are words there", (await page.locator("header nav [data-list][data-out]").count()) === 1);
     // A word that has the keyboard and goes into the list hands it on, and has it back.
     await page.locator("header nav [data-word]").last().focus();
     await size(page, 800, 800);
-    const on = await page.evaluate(() => document.activeElement?.matches("[data-list]"));
-    await size(page, 1300, 800);
-    await t.check("the keyboard goes into the list with a word, and comes out with it", on && (await page.evaluate(() => document.activeElement?.matches("[data-word]"))));
+    const at = (what) => waitFor(() => page.evaluate((w) => !!document.activeElement?.matches(w), what), 3000);
+    const on = await at("[data-list]");
+    await size(page, 1400, 800);
+    await t.check("the keyboard goes into the list with a word, and comes out with it", on && (await at("[data-word]")), `${on ? "went" : "did not go"} into it`);
     await page.close();
     const phone = (await t.open("admin", "/audit", { ctx: { viewport: { width: 390, height: 700 }, hasTouch: true } })).page;
     await phone.locator("main h1").first().waitFor();
