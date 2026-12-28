@@ -211,8 +211,11 @@ it("the words of a probe stand where there is no rack", () => {
   // In an aisle that is narrower than they are they go under it, and with something there over it.
   expect(besideOf(probe, 40, 26, [right, left], floor)).toEqual({ x: 280, y: 212, w: 40, d: 26 });
   expect(besideOf(probe, 40, 26, [right, left, { x: 280, y: 214, w: 40, d: 20 }], floor)).toEqual({ x: 280, y: 162, w: 40, d: 26 });
-  // Racks on every side: where they always were. So it is at the wall.
+  // A little longer than the aisle is wide, they cover the least of the racks under it; and to its right where that is as
+  // little as anywhere.
+  expect(besideOf(probe, 56, 26, [right, left], floor)).toEqual({ x: 272, y: 212, w: 56, d: 26 });
   expect(besideOf(probe, 90, 26, [right, left], floor).x).toBe(314);
+  // At the wall, to the other side.
   expect(besideOf({ x: 575, y: 190, w: 20, d: 20 }, 50, 26, [], floor).x).toBe(521);
 });
 

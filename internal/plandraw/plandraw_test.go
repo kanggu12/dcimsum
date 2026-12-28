@@ -354,6 +354,7 @@ func TestWordsOfAProbeAreClearOfRacks(t *testing.T) {
 		{probe, 50, []box{right}, box{236, 187, 50, 26}},
 		{probe, 40, []box{right, left}, box{280, 212, 40, 26}},
 		{probe, 40, []box{right, left, {280, 214, 40, 20}}, box{280, 162, 40, 26}},
+		{probe, 56, []box{right, left}, box{272, 212, 56, 26}},
 		{probe, 90, []box{right, left}, box{314, 187, 90, 26}},
 		{box{575, 190, 20, 20}, 50, nil, box{521, 187, 50, 26}},
 	} {

@@ -309,13 +309,20 @@ export function clearAlong(run: Box, long: number, high: number, racks: Box[], f
 
 // besideOf is where the words of a small thing go, long and high as they are: to its right, or else to the side of it, under
 // it or over it, where there is no rack: with the plan turned, the words of a probe in an aisle lay on the rack beside it.
-// Where every side has one they stand to its right.
+// Where every side has one they stand where they cover the least of them: in a narrow aisle a letter's width at both ends.
 export function besideOf(of: Box, long: number, high: number, racks: Box[], floor: Box): Box {
   const [cx, cy] = [of.x + of.w / 2, of.y + of.d / 2];
   const at = (x: number, y: number): Box => ({ x, y, w: long, d: high });
   const sides = [at(of.x + of.w + 4, cy - high / 2), at(of.x - 4 - long, cy - high / 2), at(cx - long / 2, of.y + of.d + 2), at(cx - long / 2, of.y - 2 - high)];
   const inside = (b: Box) => b.x >= floor.x && b.y >= floor.y && b.x + b.w <= floor.x + floor.w && b.y + b.d <= floor.y + floor.d;
-  return sides.find((b) => inside(b) && !racks.some((r) => overlaps(b, r))) ?? sides[0]!;
+  const shared = (a: number, along: number, b: number, other: number) => Math.max(0, Math.min(a + along, b + other) - Math.max(a, b));
+  const covered = (b: Box) => racks.reduce((sum, r) => sum + shared(b.x, b.w, r.x, r.w) * shared(b.y, b.d, r.y, r.d), 0);
+  let [best, least] = [sides[0]!, Infinity];
+  for (const b of sides) {
+    const much = inside(b) ? covered(b) : Infinity;
+    if (much < least) [best, least] = [b, much];
+  }
+  return best;
 }
 
 // metres shows millimetres as metres with at most two decimals, for the fields of a room's size.

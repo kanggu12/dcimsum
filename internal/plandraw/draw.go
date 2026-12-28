@@ -682,17 +682,24 @@ func clearAlong(run box, long, high float64, racks []box, floor box) (float64, b
 }
 
 // besideOf is where the words of a small thing go: to its right, or else to the side of it, under it or over it, where there
-// is no rack. As the page has them (lib/floor.ts).
+// is no rack, or the least of any. As the page has them (lib/floor.ts).
 func besideOf(of box, long, high float64, racks []box, floor box) box {
 	cx, cy := of.x+of.w/2, of.y+of.d/2
 	sides := []box{{of.x + of.w + 4, cy - high/2, long, high}, {of.x - 4 - long, cy - high/2, long, high}, {cx - long/2, of.y + of.d + 2, long, high}, {cx - long/2, of.y - 2 - high, long, high}}
+	best, least := sides[0], math.Inf(1)
 	for _, at := range sides {
-		inside := at.x >= floor.x && at.y >= floor.y && at.x+at.w <= floor.x+floor.w && at.y+at.d <= floor.y+floor.d
-		if inside && !slices.ContainsFunc(racks, at.over) {
-			return at
+		if at.x < floor.x || at.y < floor.y || at.x+at.w > floor.x+floor.w || at.y+at.d > floor.y+floor.d {
+			continue
+		}
+		covered := 0.0
+		for _, r := range racks {
+			covered += max(0, min(at.x+at.w, r.x+r.w)-max(at.x, r.x)) * max(0, min(at.y+at.d, r.y+r.d)-max(at.y, r.y))
+		}
+		if covered < least {
+			best, least = at, covered
 		}
 	}
-	return sides[0]
+	return best
 }
 
 // over tells whether two boxes cover any of the same ground.
