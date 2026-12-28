@@ -254,7 +254,10 @@ export default async function (t) {
       await t.check(`size: the server is told 80 by 25 on ${name}`, lines[0].said.some((m) => m.type === "resize" && m.cols === 80 && m.rows === 25), JSON.stringify(lines[0].said));
       if (name === "a laptop") {
         // The dock opens as high as letters that can be read need it, and not only as the smallest do.
-        const letters = await page.locator(".dock-pane:not(.hidden) .xterm-rows").evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+        // They are made to fit a moment after it has grown.
+        const size = () => page.locator(".dock-pane:not(.hidden) .xterm-rows").evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+        await waitFor(async () => (await size()) >= 12, 5000);
+        const letters = await size();
         const share = await dock(page).evaluate((e) => e.offsetHeight / innerHeight);
         await t.check("size: its letters are as large as those of a shell, or nearly, with the page still over it", letters >= 12 && share <= 0.61, `${letters} px in ${share.toFixed(2)} of the window`);
         const more = dock(page).getByRole("button", { name: "More", exact: true });
