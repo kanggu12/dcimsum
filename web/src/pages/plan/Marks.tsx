@@ -2,6 +2,8 @@
 // picked, the lines that show what is in line, the distances to what stands next to it, and the
 // tape measure. All of it in screen pixels over the drawing, so that a step of the pointer
 // redraws these few marks and not the hall under them.
+import { useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { handleAt, handles, lengthText, type Gap, type Guide, type Handle, type Point } from "../../lib/draw";
 import { millimetres } from "../../lib/dims";
 import type { Box, View } from "../../lib/floor";
@@ -24,12 +26,76 @@ export function handlesFor(kind: string, b: Box, s: number): Handle[] {
   return handles.filter((h) => h.length === 2 || ((h === "n" || h === "s" ? b.w : b.d) * s >= 44));
 }
 
+// noteOf is where the length of a gap is written: in the middle of its line, or beside it where the line is too
+// short, and never over the wall at either side. None where there is no line to speak of.
+function noteOf(g: Gap, view: View, wide: number): Point | null {
+  const at = (p: Point) => ({ x: view.tx + p.x * view.s, y: view.ty + p.y * view.s });
+  const [a, b] = [at(g.from), at(g.to)];
+  const flat = g.side === "left" || g.side === "right";
+  const long = Math.abs(flat ? b.x - a.x : b.y - a.y);
+  if (long < 6) return null;
+  const half = textWidth(lengthText(g.mm), 6.6) / 2 + 6;
+  const fits = long >= (flat ? 2 * half + 8 : 26);
+  const x = flat || fits ? (a.x + b.x) / 2 : a.x + half + 6;
+  const [lo, hi] = [view.tx + half + 2, view.tx + wide * view.s - half - 2];
+  return { x: hi > lo ? Math.min(Math.max(x, lo), hi) : x, y: flat && !fits ? a.y - 16 : (a.y + b.y) / 2 };
+}
+
+// GapField is the length of a gap as it is typed, on the plan where it is read: Enter moves what is picked, Escape
+// leaves it.
+export function GapField({ gap, view, wide, onSet, onDone }: { gap: Gap; view: View; wide: number; onSet: (mm: number) => void; onDone: () => void }) {
+  const { t } = useT();
+  const [text, setText] = useState(String(gap.mm));
+  const left = useRef(false);
+  const at = noteOf(gap, view, wide);
+  if (!at) return null;
+  const mm = Number(text.replace(/[,\s]/g, "").replace(/mm$/i, "") || NaN);
+  const done = (take: boolean) => {
+    // Taken away as it is done, the field is left once more.
+    if (left.current) return;
+    left.current = true;
+    if (take && Number.isFinite(mm) && mm >= 0) onSet(Math.round(mm));
+    onDone();
+  };
+  return (
+    <input
+      className="field mono absolute h-7 w-[84px] -translate-x-1/2 -translate-y-1/2 px-2 text-center"
+      style={{ left: at.x, top: at.y }}
+      autoFocus
+      inputMode="numeric"
+      aria-label={t("plan.gap")}
+      aria-invalid={!(mm >= 0)}
+      value={text}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => done(true)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter" || e.key === "Escape") done(e.key === "Enter");
+      }}
+    />
+  );
+}
+
 // Note is a few words on a plate of their own, with an edge of the paper round it, so that they
 // read over anything: over a row of racks the plate alone ran into their names.
-function Note({ x, y, children }: { x: number; y: number; children: string }) {
+function Note({ x, y, children, onPress, touch }: { x: number; y: number; children: string; onPress?: () => void; touch?: boolean }) {
   const w = Math.round(textWidth(children, 6.6) + 12);
   return (
-    <g style={{ pointerEvents: "none" }}>
+    <g
+      {...(onPress
+        ? {
+            className: "pl-note",
+            // Its press is not one on the floor under it, which would let go of what is picked.
+            onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
+            onDoubleClick: (e: React.MouseEvent) => e.stopPropagation(),
+            onClick: onPress,
+          }
+        : { style: { pointerEvents: "none" } })}
+    >
+      {onPress && touch && <rect x={x - w / 2 - 8} y={y - 20} width={w + 16} height={40} fill="transparent" />}
       <rect x={crisp(x - w / 2)} y={crisp(y - 9)} width={w} height={18} style={{ fill: "var(--ink)", stroke: "var(--panel)", strokeWidth: 1 }} />
       <text className="mono" x={crisp(x - w / 2) + w / 2} y={crisp(y - 9) + 13} textAnchor="middle" style={{ fill: "var(--panel)", fontSize: 11, fontWeight: 500 }}>
         {children}
@@ -69,6 +135,9 @@ export function Marks({
   ghost,
   guides,
   gaps,
+  wide,
+  typing,
+  onType,
   around,
   pull,
   sized,
@@ -79,6 +148,11 @@ export function Marks({
   ghost: Ghost | null;
   guides: Guide[];
   gaps: Gap[];
+  // wide is the room's width, past which no length is written. typing is the side whose length is being typed, and
+  // onType what a press on one does.
+  wide: number;
+  typing?: Gap["side"];
+  onType?: (side: Gap["side"]) => void;
   // around is the box about several things picked, drawn so that what moves together is seen.
   around: Box | null;
   // pull is the thing whose handles are shown.
@@ -135,12 +209,8 @@ export function Marks({
         const x2 = X(g.to.x);
         const y2 = Y(g.to.y);
         const flat = g.side === "left" || g.side === "right";
-        const text = lengthText(g.mm);
-        const long = Math.abs(flat ? x2 - x1 : y2 - y1);
-        if (long < 6) return null;
-        const room = flat ? textWidth(text, 6.6) + 20 : 26;
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
+        const at = noteOf(g, view, wide);
+        if (!at) return null;
         const style = { stroke: "var(--ink-2)", pointerEvents: "none" } as const;
         return (
           <g key={g.side} data-gap={g.side}>
@@ -149,9 +219,11 @@ export function Marks({
             ) : (
               <path d={`M${crisp(x1)} ${y1}V${y2}M${x1 - 4} ${crisp(y1)}H${x1 + 5}M${x1 - 4} ${crisp(y2)}H${x1 + 5}`} style={style} fill="none" />
             )}
-            <Note x={flat || long >= room ? mx : x1 + textWidth(text, 6.6) / 2 + 12} y={flat && long < room ? y1 - 16 : my}>
-              {text}
-            </Note>
+            {typing !== g.side && (
+              <Note x={at.x} y={at.y} touch={touch} onPress={onType && (() => onType(g.side))}>
+                {lengthText(g.mm)}
+              </Note>
+            )}
           </g>
         );
       })}

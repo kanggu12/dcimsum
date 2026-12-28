@@ -40,10 +40,11 @@ describe("the numbers of a chain", () => {
       expect(readable(l)).toBe(c.readable);
     }),
   );
-  it("never lie over one another on the far side of the line", () => {
+  it("never lie over one another on the far side of the line, nor past the end of the room", () => {
     for (let s = 0.004; s < 0.2; s *= 1.1)
-      cases.chains.forEach((_, n) => {
+      cases.chains.forEach((c, n) => {
         const under = lettered(chain(n), s, 6.6).filter((x) => x.side === "under");
+        under.filter((u) => c.long * s > u.wide + 8).forEach((u) => expect(Math.min(u.at, c.long * s - u.at) - u.wide / 2).toBeGreaterThan(3.9));
         under.slice(1).forEach((u, i) => expect(u.at - u.wide / 2).toBeGreaterThan(under[i]!.at + under[i]!.wide / 2));
       });
   });

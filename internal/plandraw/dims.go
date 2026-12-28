@@ -138,11 +138,19 @@ func lettered(chain []run, s, wide float64) []letter {
 		out[i] = l
 	}
 	var under []*letter
+	end := 0.0
+	if len(chain) > 0 {
+		end = chain[len(chain)-1].to * s
+	}
 	for _, full := range []bool{false, true} {
 		for i := range out {
 			l := &out[i]
 			if l.full != full || l.side != "" {
 				continue
+			}
+			// Beside a wall it keeps clear of the line that the whole length ends on there.
+			if room := l.wide/2 + 4; end >= 2*room {
+				l.at = math.Min(math.Max(l.at, room), end-room)
 			}
 			if !slices.ContainsFunc(under, func(u *letter) bool { return math.Abs(u.at-l.at) < (u.wide+l.wide)/2+apart }) {
 				l.side = "under"

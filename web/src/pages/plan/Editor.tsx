@@ -82,6 +82,7 @@ import {
   copyNames,
   coverOf,
   gapsOf,
+  gapTo,
   guidesOf,
   keptIn,
   holdIn,
@@ -99,6 +100,7 @@ import {
   spread,
   wallSpot,
   type Align,
+  type Gap,
   type Guide,
   type Handle,
   type Point,
@@ -117,7 +119,7 @@ import { DeviceForm } from "../../components/DeviceForm";
 import { RackForm, RoomForm } from "./forms";
 import { ExportMenu, usePlanPicture } from "./Export";
 import { About, HoverCard } from "./HoverCard";
-import { CableLines, Marks } from "./Marks";
+import { CableLines, GapField, Marks } from "./Marks";
 import { Here } from "./Here";
 import { PlanMenu, type MenuItem } from "./Menu";
 import { PicturePanel, usePicture } from "./Picture";
@@ -249,6 +251,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const [naming, setNaming] = useState<string | null>(null);
   const [touch, setTouch] = useState(false);
   const [preview, setPreview] = useState<Record<string, Pos> | null>(null);
+  // typing is the side of what is picked whose distance is being typed.
+  const [typing, setTyping] = useState<Gap["side"] | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [paint, setPaint] = useState<Paint>(() => {
     const p = recall("paint") as Paint | null;
@@ -1239,12 +1243,12 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   // tell writes where on the floor the pointer is, by itself: a render for every step of the
   // pointer would draw the page again for a few digits.
   const spot = useRef<HTMLSpanElement>(null);
+  // In millimetres, as the fields of the panel; a pixel is some ten of them.
+  const tens = (mm: number) => Math.round(mm / 10) * 10;
   const tell = (p: Point | null) => {
     if (!spot.current || !room) return;
     // As it is stored, which is how its tiles are named.
     const at = p && view ? floor.storePoint(toFloor(view, p.x, p.y)) : null;
-  // In millimetres, as the fields of the panel; a pixel is some ten of them.
-  const tens = (mm: number) => Math.round(mm / 10) * 10;
     const on = at && at.x >= 0 && at.y >= 0 && at.x < room.width_mm && at.y < room.depth_mm;
     spot.current.textContent = on ? `${tens(at.x)}, ${tens(at.y)} mm  ${tileName(Math.floor(at.x / tile))}${Math.floor(at.y / tile) + 1}` : "";
   };
@@ -2184,6 +2188,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     [[t("plan.keys.arrows")], t("plan.keys.nudge"), "change"],
     [["Shift", t("plan.keys.arrows")], t("plan.keys.nudge_far"), "change"],
     [["Alt", t("plan.keys.arrows")], t("plan.keys.nudge_fine"), "change"],
+    [[t("plan.keys.click")], t("plan.keys.gap"), "change"],
     [["Alt", t("plan.keys.click")], t("plan.keys.below"), "pick"],
     [["Alt"], t("plan.keys.no_snap"), "change"],
     [["Ctrl", "S"], t("action.save"), "change"],
@@ -2255,12 +2260,16 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const around = editing ? bounds(picked.map(boxOf)) : null;
   const gaps = (() => {
     if (!around || drawing || marquee || sized || !roomBox || picked.every((i) => i.obj && !solid(i) && i.obj.kind !== "door")) return [];
-    return gapsOf(
+    const all = gapsOf(
       around,
       boxes.filter((x) => solid(x.i) && !selected.has(x.i.key)).map((x) => x.b),
       roomBox,
     );
+    // How far the walls are is said beside them already.
+    return hidden.has("dims") ? all : all.filter((g) => !g.wall);
   })();
+  // The distance that is being typed, at its place on the plan. What is held where it is cannot go there.
+  const typed = typing && !preview && loose.length === picked.length ? gaps.find((g) => g.side === typing) : undefined;
   // What is being drawn, as one box, for its size beside the pointer.
   const ghostBox = ghost ? bounds([...ghost.racks.map((x) => x.box), ...(ghost.thing ? [ghost.thing.box] : [])]) : null;
 
@@ -2466,11 +2475,29 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
                     ghost={ghost}
                     guides={ghost ? ghost.guides : guides}
                     gaps={gaps}
+                    wide={floor.room.w}
+                    typing={typed?.side}
+                    onType={!preview && loose.length > 0 && loose.length === picked.length ? setTyping : undefined}
                     around={!drawing && picked.length > 1 && !marquee ? around : null}
                     pull={!drawing && loose.length === 1 && picked.length === 1 && picked[0]!.obj ? { box: sized?.box ?? boxOf(picked[0]!), kind: picked[0]!.obj.kind } : null}
                     sized={sized?.box ?? (pen?.dragged ? ghostBox : null)}
                     tape={tape}
                     touch={touch}
+                  />
+                )
+              }
+              over={
+                typed && (
+                  <GapField
+                    key={typed.side}
+                    gap={typed}
+                    view={view}
+                    wide={floor.room.w}
+                    onSet={(mm) => {
+                      const by = gapTo(typed, mm);
+                      if (by.x || by.y) nudge(by.x, by.y);
+                    }}
+                    onDone={() => setTyping(null)}
                   />
                 )
               }

@@ -68,6 +68,8 @@ export type Letter = Run & { text: string; at: number; wide: number; side: "over
 
 // APART is what numbers beside one another keep between them, in pixels.
 const APART = 5;
+// CLEAR is what one keeps from the line at the end of a side.
+const CLEAR = 4;
 
 // lettered places the numbers of a chain drawn at s pixels a millimetre, in letters of a width: over
 // the line where the part is long enough, or else on its other side where no other number is. The
@@ -78,8 +80,13 @@ export function lettered(chain: readonly Run[], s: number, letter: number): Lett
     return { ...r, text, at: ((r.from + r.to) / 2) * s, wide: text.length * letter, side: (r.to - r.from) * s >= text.length * letter + APART ? "over" : "" };
   });
   const under: Letter[] = [];
+  const end = (chain.at(-1)?.to ?? 0) * s;
   for (const l of [...out].sort((a, b) => Number(a.full) - Number(b.full) || a.from - b.from)) {
-    if (l.side || under.some((u) => Math.abs(u.at - l.at) < (u.wide + l.wide) / 2 + APART)) continue;
+    if (l.side) continue;
+    // Beside a wall it keeps clear of the line that the whole length ends on there.
+    const room = l.wide / 2 + CLEAR;
+    if (end >= 2 * room) l.at = Math.min(Math.max(l.at, room), end - room);
+    if (under.some((u) => Math.abs(u.at - l.at) < (u.wide + l.wide) / 2 + APART)) continue;
     l.side = "under";
     under.push(l);
   }

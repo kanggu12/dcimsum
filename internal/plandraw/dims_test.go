@@ -80,6 +80,17 @@ func TestLengthsAsThePageHasThem(t *testing.T) {
 			t.Errorf("%s: %q, readable %v", want.Name, got, readable(ls))
 		}
 	}
+	// None of them goes past the end of the room, whatever the scale.
+	for k := range c.Chains {
+		for s := 0.004; s < 0.2; s *= 1.1 {
+			end := c.Chains[k].Long * s
+			for _, l := range lettered(chain(k), s, 6.6) {
+				if l.side == "under" && end > l.wide+8 && math.Min(l.at, end-l.at)-l.wide/2 < 3.9 {
+					t.Errorf("%s at %.3f: %s stands at %.1f of %.1f", c.Chains[k].Name, s, l.text, l.at, end)
+				}
+			}
+		}
+	}
 	for mm, want := range map[float64]string{450: "450", 1000: "1,000", 1205.4: "1,205", 12000: "12,000", 1234567: "1,234,567"} {
 		if got := millimetres(mm); got != want {
 			t.Errorf("%v is %s, want %s", mm, got, want)

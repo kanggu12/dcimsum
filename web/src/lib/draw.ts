@@ -243,7 +243,14 @@ export function guidesOf(b: Box, others: Box[]): Guide[] {
 // Distances
 
 // Gap is the free floor between a box and what is next to it on one side, or the wall.
-export type Gap = { side: "left" | "right" | "top" | "bottom"; mm: number; from: Point; to: Point };
+// wall is whether nothing stands between it and the wall of the room.
+export type Gap = { side: "left" | "right" | "top" | "bottom"; mm: number; wall: boolean; from: Point; to: Point };
+
+// gapTo is how far a thing has to move for the free floor at one of its sides to be so long.
+export function gapTo(g: Gap, mm: number): Point {
+  const by = g.side === "left" || g.side === "top" ? mm - g.mm : g.mm - mm;
+  return g.side === "left" || g.side === "right" ? { x: by, y: 0 } : { x: 0, y: by };
+}
 
 // holdIn is how far a box has to move to lie inside the room: nothing for one that does. One
 // longer than the room is wide stands at its left and top wall.
@@ -385,7 +392,7 @@ export function gapsOf(b: Box, others: Box[], room: Box): Gap[] {
     const lo = lies ? Math.max(b.y, met?.y ?? b.y) : Math.max(b.x, met?.x ?? b.x);
     const hi = lies ? Math.min(b.y + b.d, met ? met.y + met.d : b.y + b.d) : Math.min(b.x + b.w, met ? met.x + met.w : b.x + b.w);
     const mid = (lo + hi) / 2;
-    out.push({ side: name, mm: Math.round(mm), from: lies ? { x: edge, y: mid } : { x: mid, y: edge }, to: lies ? { x: far, y: mid } : { x: mid, y: far } });
+    out.push({ side: name, mm: Math.round(mm), wall: !met, from: lies ? { x: edge, y: mid } : { x: mid, y: edge }, to: lies ? { x: far, y: mid } : { x: mid, y: far } });
   };
   side("left");
   side("right");

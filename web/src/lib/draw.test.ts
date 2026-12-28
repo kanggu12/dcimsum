@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignBoxes, besideGaps, copyNames, follow, gapsIn, gapsOf, guidesOf, handleAt, keptIn, holdIn, inWall, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, scaleText, snapBox, spread, wallBox, wallSpot } from "./draw";
+import { alignBoxes, besideGaps, copyNames, follow, gapsIn, gapsOf, gapTo, guidesOf, handleAt, keptIn, holdIn, inWall, layRows, lengthText, nameRun, nextRow, posOfBox, readingOrder, resizeBox, rowLabel, scaleBar, scaleText, snapBox, spread, wallBox, wallSpot } from "./draw";
 import { footprint, type Box } from "./floor";
 
 const room: Box = { x: 0, y: 0, w: 12000, d: 9000 };
@@ -148,6 +148,14 @@ describe("distances", () => {
     expect(Object.fromEntries(gaps.map((g) => [g.side, g.mm]))).toEqual({ left: 1200, right: 1200, top: 1200, bottom: 1200 });
     // The line to the rack on the right stands in what the two share.
     expect(gaps.find((g) => g.side === "right")!.from).toEqual({ x: 1800, y: 2100 });
+    // What is beside the wall and what is beside another thing are told apart.
+    expect(gaps.filter((g) => g.wall).map((g) => g.side)).toEqual(["left", "top"]);
+  });
+
+  it("says how far a thing goes for one of them to be another", () => {
+    const gaps = gapsOf(at(1200, 1200), [at(1200, 3600), at(3000, 1800)], room);
+    const to = (side: string, mm: number) => gapTo(gaps.find((g) => g.side === side)!, mm);
+    expect([to("left", 900), to("right", 900), to("top", 1500), to("bottom", 1500)]).toEqual([{ x: -300, y: 0 }, { x: 300, y: 0 }, { x: 0, y: 300 }, { x: 0, y: -300 }]);
   });
 
   it("gives nothing where two things touch", () => {

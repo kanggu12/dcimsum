@@ -39,6 +39,8 @@ const css = `
 .pl-item:hover .pl-body { stroke: var(--page-accent); }
 .pl-draw .pl-item:hover:not(.pl-sel) .pl-body { stroke: var(--ink-3); }
 .pl-sel .pl-body, .pl-sel:hover .pl-body { stroke: var(--page-accent); stroke-width: 3; }
+.pl-note { cursor: text; }
+.pl-note:hover rect:last-of-type { fill: var(--page-accent) !important; }
 .pl-hit { fill: transparent; stroke: transparent; stroke-width: 10; }
 /* A drawing on white paper lit the dark plan up, and the lines of one without any paper were black
    on black: dark and light change places there, and the colours stay what they are. A photo does not. */
@@ -100,6 +102,7 @@ export function Drawing({
   marquee,
   under,
   marks,
+  over,
   units,
   dims,
   alone,
@@ -142,6 +145,8 @@ export function Drawing({
   // what editing draws (Marks.tsx).
   under?: ReactNode;
   marks?: ReactNode;
+  // over is what lies on the picture and is none: a field for a length that is typed.
+  over?: ReactNode;
   // units are the UPSes, cooling units and sensors that room objects stand for, by the objects' ids: what
   // each says is written under its name.
   units?: ReadonlyMap<number, Unit>;
@@ -219,6 +224,7 @@ export function Drawing({
           </svg>
         </div>
       </div>
+      {over}
       <Sky find={cellOf} urgent={urgent} />
       {/* Beside the picture and not in it: they stay at the edges while it moves. */}
       <svg width={width} height={height} className="pointer-events-none absolute inset-0" aria-hidden="true">

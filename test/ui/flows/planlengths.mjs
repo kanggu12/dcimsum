@@ -106,9 +106,30 @@ export default async function (t) {
     const held = await said("foot", "picked");
     await page.mouse.up();
     await t.check("lengths: they follow it under the hand", held === "4,800 600 3,600", held);
-    // The free floor beside it is told in the same way, in millimetres.
-    const gap = await page.locator("[data-gap=right]").textContent().catch(() => "");
-    await t.check("lengths: the floor beside it in millimetres too", gap.trim() === "3,600 mm", gap);
+    // The floor to what stands beside it is told by the thing itself, and that to a wall by the lines alone.
+    const gaps = () => page.locator("[data-marks] [data-gap]").evaluateAll((all) => all.map((g) => `${g.dataset.gap} ${g.textContent}`).join());
+    await t.check("lengths: the floor beside it, and to no wall a second time", await waitFor(async () => (await gaps()) === "left 1,200 mm"), await gaps());
+  });
+
+  await t.step("a distance that is typed", async () => {
+    const field = page.getByRole("textbox", { name: "Distance (mm)" });
+    const note = page.locator("[data-gap=left] .pl-note");
+    const at = await note.boundingBox();
+    await note.click();
+    await field.waitFor();
+    const box = await field.boundingBox();
+    const middle = (b) => b.x + b.width / 2;
+    await t.check("lengths: a press on it asks for another, where it is written", (await field.inputValue()) === "1200" && Math.abs(middle(box) - middle(at)) < 2, `${await field.inputValue()} at ${middle(box)}, ${middle(at)}`);
+    await page.keyboard.type("900");
+    await page.keyboard.press("Enter");
+    await t.check("lengths: the rack goes there", await waitFor(async () => (await said("foot", "picked")) === "4,500 600 3,900"), await said("foot", "picked"));
+    await t.check("lengths: and the field is gone", (await field.count()) === 0);
+    await note.click();
+    await page.keyboard.type("50");
+    await page.keyboard.press("Escape");
+    await t.check("lengths: Escape leaves it as it was, and still picked", (await field.count()) === 0 && (await said("foot", "picked")) === "4,500 600 3,900", await said("foot", "picked"));
+    await page.keyboard.press("Control+z");
+    await t.check("lengths: it is undone as any other move", await waitFor(async () => (await said("foot", "picked")) === "4,800 600 3,600"), await said("foot", "picked"));
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Escape");
   });
@@ -116,7 +137,13 @@ export default async function (t) {
   await t.step("put out of sight", async () => {
     await page.goto(`${t.base}/plan/${room.id}`);
     await page.locator("[data-dims]").waitFor();
-    const paper = await page.locator("[data-paper]").boundingBox();
+    // Where it comes to rest: a slow browser is still on its way there.
+    let paper = null;
+    await waitFor(async () => {
+      const was = JSON.stringify(paper);
+      await sleep(250);
+      return JSON.stringify((paper = await page.locator("[data-paper]").boundingBox())) === was;
+    });
     const svg = async (hide) => String(await page.evaluate(async (u) => (await fetch(u)).text(), `${t.base}/api/v1/rooms/${room.id}/plan.svg${hide}`));
     const whole = await svg("");
     await t.check("lengths: the picture taken along has them", />9,000</.test(whole) && />2,700</.test(whole) && />Dimensions \(mm\)</.test(whole));
