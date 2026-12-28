@@ -395,7 +395,7 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
           }}
         />
         {state === "connecting" && (
-          <div className="absolute inset-0 grid place-items-center p-4 text-[#d4d4d4]" role="status">
+          <div className="absolute inset-0 grid place-items-center p-4 text-[#cfd4d9]" role="status">
             <span className="inline-flex items-center gap-2.5">
               <span className="dot dot-info dot-wait" />
               {t("screen.connecting", { name: screen.device })}

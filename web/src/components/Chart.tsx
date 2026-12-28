@@ -18,7 +18,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatTime, useT } from "../i18n";
 import { between, extent, piled, scale, smooth, tickText, timeTicks, zoneOffset, type Values } from "../lib/chart";
-import { heatStops, type Hue, type Warmth } from "../lib/hues";
+import { heatStops, restOf, type Hue, type Warmth } from "../lib/hues";
 import { calm } from "../lib/motion";
 import { wallOf } from "../lib/quiet";
 import { useSlide } from "../lib/slide";
@@ -398,6 +398,7 @@ export function Chart({
   const { sweep, handlers } = useSweep({ frame, slot, at, onAt, onSpan, onBack, onHere: setHere });
   const time = (ms: number) => formatTime(ctx, new Date(ms).toISOString());
   const paint = (tone: Line["tone"]) => paintOf(hue, form, tone);
+  const rest = restOf(hue);
   const edge = form === "line" && hue === "heat" ? `url(#${id}-heat)` : paint("main");
 
   // What the box by the pointer lists: the picked lines, then the others from the highest down.
@@ -483,10 +484,14 @@ export function Chart({
                   drawn.bars!.map(
                     (b) =>
                       b && (
-                        <g key={b.i} opacity={shown === null ? (b === drawn.top ? 1 : 0.72) : b.i === shown ? 1 : 0.5}>
-                          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={paint("main")} />
+                        <g
+                          key={b.i}
+                          fill={(shown === null ? b === drawn.top : b.i === shown) ? paint("main") : (rest ?? paint("main"))}
+                          opacity={shown === null ? (b === drawn.top || rest ? 1 : 0.72) : b.i === shown ? 1 : rest ? 0.7 : 0.5}
+                        >
+                          <rect x={b.x} y={b.y} width={b.w} height={b.h} />
                           {/* How high it went within the step, as a cap over its average. */}
-                          {b.top > b.v && y(b.v) - y(b.top) >= 2 && <rect x={b.x} y={y(b.top)} width={b.w} height={1.5} fill={paint("main")} />}
+                          {b.top > b.v && y(b.v) - y(b.top) >= 2 && <rect x={b.x} y={y(b.top)} width={b.w} height={1.5} />}
                         </g>
                       ),
                   )}

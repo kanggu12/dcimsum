@@ -49,28 +49,28 @@ func degrees(v float64, heat Heat) string {
 // page, written out, as a picture has no style sheet of its own.
 const (
 	fine    = "#3f90b9"
-	warnDot = "#f0c543"
+	warnDot = "#eab739"
 	badDot  = "#ff5251"
 	tealDot = "#42a3fd"
-	offDot  = "#7a7a7a"
-	unsaid  = "#a3a3a3"
+	offDot  = "#7e848a"
+	unsaid  = "#a1a7ad"
 	// A node that was set aside, and a device that is a node of no cluster.
-	asideDot = "#c4c4c4"
-	bareTint = "#424242"
+	asideDot = "#c3c8cc"
+	bareTint = "#424549"
 	// The levels, by what they are of: units, power, weight, and air from cold to mild.
 	roomTint = "#589cf6"
-	wattTint = "#f0dda9"
-	wattLow  = "#3f3a2f"
-	wattHigh = "#feeab2"
-	massTint = "#c3c9cd"
-	massLow  = "#3a3e41"
-	massHigh = "#d5dadd"
+	wattTint = "#e8ca87"
+	wattLow  = "#423927"
+	wattHigh = "#f6dc98"
+	massTint = "#c5cbd2"
+	massLow  = "#3a3e42"
+	massHigh = "#d6dbe1"
 	coldTint = "#24648b"
-	mildTint = "#eae8dd"
+	mildTint = "#eae8df"
 )
 
 // spare are the colours of roles without one of their own, in the order of the roles.
-var spare = []string{"#32a0c5", "#b69d3a", "#2d74ca", "#df7789", "#518133"}
+var spare = []string{"#32a0c5", "#bb9842", "#2d74ca", "#df7789", "#518133"}
 
 // stats is what the devices of a rack say together.
 type stats struct {

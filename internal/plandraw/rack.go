@@ -17,10 +17,10 @@ import (
 // with when it is lit.
 const (
 	bayDark = "#0e0e0e"
-	unit    = "#2c2c2c"
-	plain   = "#424242"
-	onLight = "#141414"
-	track   = "#2d2d2d"
+	unit    = "#2b2c2f"
+	plain   = "#424549"
+	onLight = "#15171a"
+	track   = "#2c2d2f"
 )
 
 // The widths of letters on a plate, as shares of their size.

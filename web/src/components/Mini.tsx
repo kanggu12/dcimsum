@@ -5,7 +5,7 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { between, cells, extent, smooth, type Values } from "../lib/chart";
-import { heatOf, heatStops, shadeOf, type Hue, type Warmth } from "../lib/hues";
+import { heatOf, heatStops, restOf, shadeOf, type Hue, type Warmth } from "../lib/hues";
 import { slats } from "../lib/wall";
 import { useWidth } from "./Chart";
 import { numberWriter } from "../lib/writers";
@@ -218,7 +218,7 @@ export function Day({ values, other, form, hue = "load", warmth, min, max, heigh
               </linearGradient>
             )}
           </defs>
-          {"bars" in d && d.bars!.map((b, i) => b && <rect key={i} x={b.x} y={height - b.h} width={b.w} height={b.h} style={{ fill: colour }} opacity={0.85} />)}
+          {"bars" in d && d.bars!.map((b, i) => b && <rect key={i} x={b.x} y={height - b.h} width={b.w} height={b.h} style={{ fill: restOf(hue) ?? colour }} opacity={restOf(hue) ? 1 : 0.85} />)}
           {"edge" in d && (
             <>
               {d.area && <path d={d.area} fill={`url(#${id}-a)`} />}

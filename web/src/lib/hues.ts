@@ -4,6 +4,10 @@
 // of a warning and of trouble exactly where the settings have their limits.
 export type Hue = "load" | "room" | "watt" | "steel" | "air" | "heat";
 
+// restOf is the colour of columns that nothing points at. Gold with the page showing through it is khaki, so power has a
+// deeper gold for it; what else stands in columns only fades.
+export const restOf = (hue: Hue): string | null => (hue === "watt" ? "var(--watt-rest)" : null);
+
 // How many steps a shade is cut into: few enough that cells of one step can be drawn as one
 // shape, and enough that the steps are not seen.
 export const STEPS = 14;

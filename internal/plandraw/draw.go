@@ -57,17 +57,17 @@ type Plan struct {
 // The greys of a light sheet of paper and of a cabinet on it.
 const (
 	paper   = "#ffffff"
-	ink     = "#141414"
-	ink2    = "#3f3f3f"
-	ink3    = "#525252"
-	line    = "#e3e3e3"
-	edge    = "#b9b9b9"
-	block   = "#f1f1f2"
-	mass    = "#3f3f41"
-	cabinet = "#222222"
-	frame   = "#3e3e3e"
-	onDark  = "#eeeeee"
-	onDark2 = "#c4c4c4"
+	ink     = "#15171a"
+	ink2    = "#3b3f44"
+	ink3    = "#4e5359"
+	line    = "#e1e3e7"
+	edge    = "#b5b9bf"
+	block   = "#eff0f3"
+	mass    = "#3b4045"
+	cabinet = "#212223"
+	frame   = "#3d4043"
+	onDark  = "#edeff0"
+	onDark2 = "#c3c8cc"
 )
 
 const (

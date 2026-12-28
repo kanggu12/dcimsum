@@ -271,7 +271,7 @@ func letter(d *Delivery, from *mail.Address) []byte {
 }
 
 // mailTones are the colours of the strip beside a line in a mail, dark enough on white and light enough on black.
-var mailTones = map[string]string{"critical": "#d64545", "warning": "#c98a1b", "good": "#3d9a5f", "plain": "#8a8f98"}
+var mailTones = map[string]string{"critical": "#d64545", "warning": "#b88a17", "good": "#3d9a5f", "plain": "#8a8f98"}
 
 // The start and the end of a message in HTML as mail programs read it: tables, and every style with its element.
 // It loads nothing.

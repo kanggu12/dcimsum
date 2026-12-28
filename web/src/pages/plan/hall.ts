@@ -289,7 +289,7 @@ export function openHall(canvas: HTMLCanvasElement, anyway = false): Hall | null
     const glass: One[] = [];
     const shells: Cuboid[] = [];
     const ghosts: Cuboid[] = [];
-    const [BODY, TOP] = [new Color("#2e2e30"), new Color("#39393b")];
+    const [BODY, TOP] = [new Color("#2d2f31"), new Color("#393c3f")];
     for (const [rack, k] of r.racks.entries()) {
       const turned = k.front === "x0" || k.front === "x1";
       const wide = turned ? k.y1 - k.y0 : k.x1 - k.x0;
@@ -365,9 +365,9 @@ export function openHall(canvas: HTMLCanvasElement, anyway = false): Hall | null
     many(bays, keep(new MeshBasicMaterial({ color: BAY })));
     // What is a colour with a meaning has no light or shadow on it: it is the one of the legend.
     many(lit, keep(new MeshBasicMaterial({ toneMapped: false })));
-    many(glass, keep(new MeshStandardMaterial({ color: r.dark ? "#cfd3d6" : "#5c6064", transparent: true, opacity: 0.13, depthWrite: false, roughness: 0.4 })));
-    edges(shells, 0xffffff, 0.16);
-    edges(ghosts, r.dark ? 0xd5d5d5 : 0x55585c, 0.75);
+    many(glass, keep(new MeshStandardMaterial({ color: r.dark ? "#cbd1d7" : "#5a6067", transparent: true, opacity: 0.13, depthWrite: false, roughness: 0.4 })));
+    edges(shells, 0xe2e9f1, 0.19);
+    edges(ghosts, r.dark ? 0xced4da : 0x52575d, 0.75);
 
     // The units, as tall as they are, with what one knows each by on top.
     const blocks: One[] = [];
@@ -376,9 +376,9 @@ export function openHall(canvas: HTMLCanvasElement, anyway = false): Hall | null
     const rings: One[] = [];
     const hubs: One[] = [];
     const drums: One[] = [];
-    const unitInk = new Color(r.dark ? "#4a4a4d" : "#dcdcde");
-    const dark = new Color(r.dark ? "#1b1b1c" : "#8e8e92");
-    const hub = new Color(r.dark ? "#7d7d80" : "#f4f4f5");
+    const unitInk = new Color(r.dark ? "#484b4f" : "#dadde1");
+    const dark = new Color(r.dark ? "#1a1b1d" : "#8a9097");
+    const hub = new Color(r.dark ? "#7f858b" : "#f3f5f7");
     for (const i of r.things) {
       if (i.clear) {
         clear.push(i);
@@ -431,7 +431,7 @@ export function openHall(canvas: HTMLCanvasElement, anyway = false): Hall | null
       else steel.push({ ...y, x1: y.x0 + 18 }, { ...y, x0: y.x1 - 18 });
       for (let v = 150; v < (across ? w : d); v += 300) steel.push(across ? { ...y, x0: y.x0 + v, x1: y.x0 + v + 22, z1: y.z0 + 22 } : { ...y, y0: y.y0 + v, y1: y.y0 + v + 22, z1: y.z0 + 22 });
     }
-    many(steel, solid(r.dark ? "#8b8b8f" : "#6f6f73", 0.5), { cast: true });
+    many(steel, solid(r.dark ? "#8f959c" : "#6b7077", 0.5), { cast: true });
     fresh = true;
   }
 

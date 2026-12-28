@@ -111,7 +111,7 @@ function Viewer({ photos, at, writing, operator, onShow, onClose, onHold }: Show
       // Larger than the buttons of a bar: it is pressed again and again, by a thumb too.
       <button
         type="button"
-        className={`absolute top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-xs border border-line-2 bg-[var(--button)] transition-colors hover:bg-[#323233] disabled:opacity-50 disabled:hover:bg-[var(--button)] ${way < 0 ? "left-3" : "right-3"}`}
+        className={`absolute top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-xs border border-line-2 bg-[var(--button)] transition-colors hover:bg-[#303235] disabled:opacity-50 disabled:hover:bg-[var(--button)] ${way < 0 ? "left-3" : "right-3"}`}
         disabled={!photos[at + way]}
         onClick={() => to(way)}
         aria-label={words}

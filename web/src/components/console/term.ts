@@ -312,7 +312,7 @@ export function openTerm(host: HTMLElement, o: TermOptions): TermHandle {
 
   const marks = () => {
     const dark = look() === looks.dark;
-    return { matchBackground: dark ? "#4a4526" : "#f1e3a8", activeMatchBackground: dark ? "#eed36a" : "#d9a400", matchOverviewRuler: "#888888", activeMatchColorOverviewRuler: "#888888" };
+    return { matchBackground: dark ? "#463d24" : "#efdfae", activeMatchBackground: dark ? "#e8c56a" : "#ca9400", matchOverviewRuler: "#888888", activeMatchColorOverviewRuler: "#888888" };
   };
   const send = (s: string) => {
     pressed = performance.now();

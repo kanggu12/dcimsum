@@ -137,16 +137,16 @@ const unsaid = { mark: "var(--ink-3)", dashes: true };
 export const OFF_HALF = "var(--off-dot)";
 const some = { ...lit("--fine"), half: true };
 // The level of a measure stands at the side of a rack in the colour of what it is: units in clear
-// blue, power in lemon, weight in steel, air in the colour of its degrees. The part past 90 % of what there is
-// to be had is golden yellow.
+// blue, power in gold, weight in steel, air in the colour of its degrees. The part past 90 % of what there is
+// to be had is the deeper gold of a warning.
 export const FULL = 0.9;
 
 // Roles without a colour of their own get one of these, in the order of the roles, so the plan
 // can still tell them apart. They are muted, and not the status colours.
-// No violet, magenta, navy or orange among them: an ice blue, a sand yellow, a deep ice blue, a rose and a
+// No violet, magenta, navy or orange among them: an ice blue, a soft gold, a deep ice blue, a rose and a
 // leaf green, in an order whose neighbours stay apart for colour-blind eyes too (checked with
 // the dataviz palette check, dark and light). The rack's legend names each one in words.
-const spare = ["oklch(0.7 0.11 226)", "oklch(0.7 0.12 95)", "oklch(0.51 0.115 240)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
+const spare = ["oklch(0.7 0.11 226)", "oklch(0.695 0.112 87)", "oklch(0.51 0.115 240)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
 
 // Kind is what has a colour and a name in the legend: a role, or a team when the racks are painted by whose they are.
 export type Kind = Pick<S["DeviceRole"], "id" | "name"> & { color?: string };
@@ -195,7 +195,7 @@ export const topOf = (h: Heat) => Math.max(h.hot, COLD + 10);
 // Look is how one rack is drawn: its light (the colour of the strip along its front, and whether
 // its outline takes it), whether its outline is dashed (not real yet), the legend entry it counts
 // under, a short note under its name, and how high its gauge stands: the units used, the power or
-// the temperature. Past FULL the gauge is golden yellow, but for a plain one, whose end means
+// the temperature. Past FULL the gauge is the gold of a warning, but for a plain one, whose end means
 // nothing of the kind.
 // A light is in two halves where some of the devices are on and some are off, and a row of dashes
 // where there are devices and nothing is known of them: with none at all they looked like a rack
@@ -203,7 +203,7 @@ export const topOf = (h: Heat) => Math.max(h.hot, COLD + 10);
 export type Look = { mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; key: string; note?: string; noteTone?: "warn" | "bad"; gauge?: number; tint?: string; heat?: boolean; plain?: boolean };
 
 // levels is the share of a rack its gauge fills in the colour of a measure, and the share over it
-// in golden yellow.
+// in that gold.
 export const levels = (l: Look) => ({ base: Math.min(l.gauge ?? 0, l.plain ? 1 : FULL), over: l.plain ? 0 : Math.max(0, (l.gauge ?? 0) - FULL) });
 
 export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: Kind[], scale: Scale | null = null, heat: Heat = usualHeat): Look {

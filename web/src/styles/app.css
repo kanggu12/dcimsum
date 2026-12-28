@@ -7,10 +7,12 @@
    What a pane says comes before the glass: panes are thick enough that their words read over the
    lightest and the darkest of what can lie behind them, which test/ui/measure.mjs checks for
    every word of every page.
-   Black, white and greys carry the page. The main button is ink. An ice blue marks what is
+   Black, white and silver carry the page: a grey here leans to blue by so little that nobody would
+   call it that, and is metal beside the black where a grey of nothing is drab. The main button is
+   ink in the light and a plate of silver in the dark. An ice blue marks what is
    picked, the focus and what a measure fills (a rack's units, a room's space, the kinds of
    device in its steps); it is never a wash over a whole page. Every other colour is a status
-   (green, golden yellow, red, a clear blue, weighed alike in OKLCH), shaped as well as coloured.
+   (green, gold, red, a clear blue, weighed alike in OKLCH), shaped as well as coloured.
    Titles and big figures are set in Unbounded, the name's wide face. Corners are 2px and square;
    only what is round by nature is round (a switch, a status light, a radio button). Motion is
    soft and a little springy, and only answers a change. */
@@ -81,7 +83,7 @@
   --ray: rgb(255 255 255 / 0.85);
   --ray-tail: rgb(255 255 255 / 0.3);
   /* The edge of a pane near the pointer, and that of what breathes. */
-  --near: rgb(0 0 0 / 0.5);
+  --near: rgb(20 34 54 / 0.5);
   --breath: color-mix(in oklab, var(--bad-dot), black 28%);
   /* How wide a page gets at the most: all of a window of 3200 px, past which a row is a long way for the eye. */
   --page: 3200px;
@@ -89,10 +91,13 @@
   --drop-row: 32px;
   /* The ground of a terminal, as lib/console.ts draws on it. */
   --term: #fcfcfd;
-  --desk: #e2e3e4;
-  /* The darkest and the lightest of the desk's pictures, as they are made. */
-  --desk-low: #d7d7d7;
-  --desk-high: #fdfdfd;
+  --desk: #e1e3e7;
+  /* The darkest and the lightest of the desk, its pictures in silver. */
+  --desk-low: #d1d4d7;
+  --desk-high: #f7f9fc;
+  /* What the pictures, which are grey, are multiplied by: silver, a grey that leans to blue by so little that nobody
+     would call it that. Of what is dark it leaves the black. */
+  --desk-metal: #f8fbff;
   --desk-trays: url("../assets/trays-light.webp");
   --desk-units: url("../assets/units-light.webp");
   --desk-lines: url("../assets/lines-light.webp");
@@ -100,10 +105,10 @@
   /* Opaque, for what must hide what is under it. */
   --panel: #ffffff;
   /* A step off it, as solid: a block standing in a room. */
-  --block: #f1f1f2;
+  --block: #eff0f3;
   /* The plan: a room's floor, the mass of its walls and pillars, and what stands keeps dark. */
   --floor: #ffffff;
-  --mass: #3f3f41;
+  --mass: oklch(0.37 0.011 250);
   --shade: rgb(0 0 0 / 0.16);
   /* The glass: a pane on the page; what floats over other panes (the bar, a menu, a toast);
      what is read over the page (a sheet, a dialog). The thin one is for a few large words with
@@ -120,39 +125,39 @@
   --glass-sheet: rgb(251 251 252 / 0.76);
   --glass-side: rgb(251 251 252 / 0.86);
   --glass-drop: rgb(254 254 255 / 0.78);
-  --drop-line: rgb(0 0 0 / 0.42);
-  --drop-on: rgb(0 0 0 / 0.065);
+  --drop-line: rgb(20 34 54 / 0.42);
+  --drop-on: rgb(20 34 54 / 0.065);
   --drop-shadow: 0 10px 18px -10px rgb(0 0 0 / 0.16), 0 28px 48px -16px rgb(0 0 0 / 0.3);
   --drop-shadow-up: 0 -10px 18px -10px rgb(0 0 0 / 0.16), 0 -28px 48px -16px rgb(0 0 0 / 0.3);
   /* A pane's edge, where it catches the light (the top left corner and, less, the one across
      from it) and where it does not; and the line round what floats. */
   --edge-lit: #ffffff;
   --panel-edge: rgb(255 255 255 / 0.7);
-  --glass-line: rgb(0 0 0 / 0.1);
+  --glass-line: rgb(20 34 54 / 0.11);
   --rim: rgb(255 255 255 / 0.95);
   /* A band in a pane (a group's row, a button under the pointer): see-through, as the pane is. */
-  --panel-2: rgb(0 0 0 / 0.035);
-  --code: rgb(0 0 0 / 0.055);
+  --panel-2: rgb(20 34 54 / 0.038);
+  --code: rgb(20 34 54 / 0.058);
   /* A box of the cable diagram: opaque, as the lines run behind it. */
-  --map-box: #fbfbfc;
-  --map-box-on: color-mix(in oklab, var(--accent) 14%, #fbfbfc);
+  --map-box: #fafbfc;
+  --map-box-on: color-mix(in oklab, var(--accent) 14%, #fafbfc);
   /* A table's head, over the rows that scroll under it. */
-  --table-head: rgb(249 249 250);
-  --line: rgb(0 0 0 / 0.11);
-  --line-soft: rgb(0 0 0 / 0.07);
-  --line-2: rgb(0 0 0 / 0.2);
+  --table-head: rgb(248 249 251);
+  --line: rgb(20 34 54 / 0.125);
+  --line-soft: rgb(20 34 54 / 0.08);
+  --line-2: rgb(20 34 54 / 0.22);
   /* A field's edge: 3:1 against the field, the least for the edge of a control to be seen; at
      1.8:1 an empty field on the sign-in page all but vanished. */
-  --field-line: #868686;
-  --ink: #141414;
-  --ink-2: #3f3f3f;
-  --ink-3: #525252;
+  --field-line: oklch(0.615 0.013 250);
+  --ink: #15171a;
+  --ink-2: oklch(0.365 0.01 250);
+  --ink-3: oklch(0.44 0.012 250);
   /* A field is cut into the glass: whiter than the pane in the light, darker in the dark. */
   --field: rgb(255 255 255 / 0.74);
   --button: rgb(255 255 255 / 0.6);
-  --track: rgb(0 0 0 / 0.1);
-  --hover: rgb(0 0 0 / 0.05);
-  --press: rgb(0 0 0 / 0.1);
+  --track: rgb(20 34 54 / 0.105);
+  --hover: rgb(20 34 54 / 0.052);
+  --press: rgb(20 34 54 / 0.105);
   /* Corners: 2px everywhere; named by use, so one can change without the others. */
   --r-sm: 2px;
   --r-field: 2px;
@@ -164,9 +169,9 @@
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --glide: cubic-bezier(0.22, 1, 0.36, 1);
   /* The main button: ink, the strongest thing on the glass. */
-  --primary: #141414;
+  --primary: #16181b;
   --on-primary: #ffffff;
-  --primary-hover: #333333;
+  --primary-hover: #343940;
   /* Ice blue: what is picked and what has the focus, and a faint wash of it. */
   --accent: oklch(0.46 0.09 236);
   --accent-soft: oklch(0.6 0.1 236 / 0.15);
@@ -174,7 +179,7 @@
   /* The page's accent, kept for what is drawn inside a cabinet but marks it on the page (a
      picked rack on the plan). */
   --page-accent: oklch(0.52 0.1 236);
-  --page-ink: #4a4a4a;
+  --page-ink: oklch(0.41 0.011 250);
   /* The mark's lid. */
   --brand: oklch(0.62 0.1 234);
   --ring: oklch(0.55 0.1 236 / 0.34);
@@ -195,11 +200,13 @@
   --cell-bmc: oklch(0.5 0.018 235);
   --room-lo: oklch(0.91 0.02 234);
   --room-hi: oklch(0.43 0.085 237);
-  --watt: oklch(0.68 0.085 86);
+  --watt: oklch(0.74 0.1 85);
+  /* Columns of power that nothing points at: a deeper gold of its own, as the bright one with the page showing through it is khaki. */
+  --watt-rest: oklch(0.8 0.082 86);
   --tok-str: oklch(0.42 0.08 80);
   --tok-name: oklch(0.41 0.085 236);
-  --watt-lo: oklch(0.93 0.03 88);
-  --watt-hi: oklch(0.55 0.08 82);
+  --watt-lo: oklch(0.93 0.035 88);
+  --watt-hi: oklch(0.56 0.09 82);
   /* Weight is steel: a gray that is clearly of the drawing and not the gray of what is off. */
   --steel: oklch(0.45 0.022 235);
   --steel-lo: oklch(0.88 0.008 235);
@@ -208,24 +215,24 @@
   --air-lo: oklch(0.92 0.006 230);
   --air-hi: oklch(0.5 0.03 230);
   --into: oklch(0.58 0.13 236);
-  --outof: oklch(0.45 0.012 240);
-  /* What a cable is: copper grey, glass the blues of light, InfiniBand rose, power lemon. Lines
+  --outof: oklch(0.45 0.014 250);
+  /* What a cable is: copper silver, glass the blues of light, InfiniBand rose, power gold. Lines
      and swatches take --wire from the kind. */
-  --wire-copper: oklch(0.56 0 0);
+  --wire-copper: oklch(0.57 0.012 250);
   --wire-fiber: oklch(0.62 0.13 232);
   --wire-aoc: oklch(0.72 0.1 205);
   --wire-dac: oklch(0.45 0.08 238);
   --wire-infiniband: oklch(0.6 0.17 5);
-  --wire-power: oklch(0.68 0.085 86);
+  --wire-power: oklch(0.74 0.1 85);
   /* The wall of racks: the ground a slat stands on, a unit that is free, and a machine with
      nothing wrong, which is quiet so that what is wrong is not. */
-  --wall: #f4f5f5;
-  --unlit: rgb(0 0 0 / 0.075);
+  --wall: #f2f3f6;
+  --unlit: rgb(20 34 54 / 0.08);
   --fine: oklch(0.72 0.085 234);
   --cold: oklch(0.6 0.12 238);
   /* The words on a tab or a block in one of these. */
   --on-tab: #ffffff;
-  --mild: oklch(0.93 0.015 100);
+  --mild: oklch(0.93 0.012 95);
   --data-1: oklch(0.4 0.075 238);
   --data-2: oklch(0.52 0.09 236);
   --data-3: oklch(0.63 0.09 234);
@@ -241,16 +248,16 @@
   --shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 20px 44px -18px rgb(0 0 0 / 0.32);
   --ground: 0 1px 0 rgb(0 0 0 / 0.05);
   /* What waits behind a dialog is out of focus (.veil), so that it takes less of a shade. */
-  --scrim: rgb(226 227 229 / 0.32);
+  --scrim: rgb(225 227 231 / 0.32);
   /* Under a menu: hardly a shade, so that the page shows through its glass. */
-  --scrim-soft: rgb(226 227 229 / 0.2);
+  --scrim-soft: rgb(225 227 231 / 0.2);
   /* Status, weighed the same in OKLCH: text tones and dot/bar tones. */
   --ok: oklch(0.49 0.13 150);
   --ok-dot: oklch(0.64 0.17 150);
-  /* A warning is golden yellow, the colour of caution; the dot a little deeper, so it holds on
+  /* A warning is gold, the yellow of caution without its lemon and well clear of orange; the dot a little deeper, so it holds on
      white (its shape says the status too). */
-  --warn: oklch(0.47 0.098 80);
-  --warn-dot: oklch(0.72 0.15 84);
+  --warn: oklch(0.458 0.097 80);
+  --warn-dot: oklch(0.7 0.145 83);
   --bad: oklch(0.47 0.18 27);
   --bad-dot: oklch(0.6 0.21 25);
   /* A red deep enough for white words on it: the main button of a deletion. */
@@ -261,7 +268,7 @@
      read as how full something is. */
   --teal: oklch(0.5 0.14 250);
   --teal-dot: oklch(0.6 0.17 250);
-  --off-dot: oklch(0.72 0 0);
+  --off-dot: oklch(0.72 0.01 250);
   /* A status light: flat on a light surface; on a dark one it glows a little (below). */
   --lit: 0 0 0 0;
   --lit-fade: 100%;
@@ -279,15 +286,16 @@
   --term: #0e0e0f;
   --desk: #101010;
   --desk-low: #060606;
-  --desk-high: #343434;
+  --desk-high: #303234;
+  --desk-metal: #ecf5ff;
   --desk-trays: url("../assets/trays-dark.webp");
   --desk-units: url("../assets/units-dark.webp");
   --desk-lines: url("../assets/lines-dark.webp");
   --desk-sheets: url("../assets/sheets-dark.webp");
   --panel: #161617;
-  --block: #1f1f20;
-  --floor: #1a1a1b;
-  --mass: #5b5b5d;
+  --block: #1e1f21;
+  --floor: #191a1c;
+  --mass: oklch(0.5 0.007 250);
   --shade: rgb(0 0 0 / 0.5);
   --glass-panel: rgb(23 23 24 / 0.62);
   --glass-lift: 1.3;
@@ -299,41 +307,41 @@
   --glass-sheet: rgb(24 24 25 / 0.7);
   --glass-side: rgb(24 24 25 / 0.82);
   --glass-drop: rgb(27 27 28 / 0.74);
-  --drop-line: rgb(255 255 255 / 0.34);
-  --drop-on: rgb(255 255 255 / 0.1);
+  --drop-line: oklch(0.88 0.014 250 / 0.38);
+  --drop-on: oklch(0.88 0.014 250 / 0.11);
   --drop-shadow: 0 10px 18px -8px rgb(0 0 0 / 0.5), 0 30px 54px -14px rgb(0 0 0 / 0.8);
   --drop-shadow-up: 0 -10px 18px -8px rgb(0 0 0 / 0.5), 0 -30px 54px -14px rgb(0 0 0 / 0.8);
-  --edge-lit: rgb(255 255 255 / 0.42);
-  --panel-edge: rgb(255 255 255 / 0.1);
-  --glass-line: rgb(255 255 255 / 0.13);
-  --near: rgb(255 255 255 / 0.85);
+  --edge-lit: oklch(0.95 0.008 250 / 0.52);
+  --panel-edge: oklch(0.88 0.014 250 / 0.13);
+  --glass-line: oklch(0.88 0.014 250 / 0.155);
+  --near: oklch(0.95 0.008 250 / 0.88);
   --breath: color-mix(in oklab, var(--bad-dot), white 45%);
-  --rim: rgb(255 255 255 / 0.2);
-  --panel-2: rgb(255 255 255 / 0.045);
-  --code: rgb(255 255 255 / 0.08);
-  --map-box: #262627;
-  --map-box-on: color-mix(in oklab, var(--accent) 22%, #262627);
-  --table-head: rgb(28 28 29);
-  --line: rgb(255 255 255 / 0.12);
-  --line-soft: rgb(255 255 255 / 0.075);
-  --line-2: rgb(255 255 255 / 0.21);
-  --field-line: #747475;
-  --ink: #f0f0f0;
-  --ink-2: #cfcfcf;
-  --ink-3: #b0b0b0;
+  --rim: oklch(0.94 0.01 250 / 0.23);
+  --panel-2: oklch(0.88 0.014 250 / 0.05);
+  --code: oklch(0.88 0.014 250 / 0.09);
+  --map-box: #252629;
+  --map-box-on: color-mix(in oklab, var(--accent) 22%, #252629);
+  --table-head: rgb(27 28 30);
+  --line: oklch(0.88 0.014 250 / 0.14);
+  --line-soft: oklch(0.88 0.014 250 / 0.085);
+  --line-2: oklch(0.88 0.014 250 / 0.27);
+  --field-line: oklch(0.59 0.013 250);
+  --ink: oklch(0.96 0.003 250);
+  --ink-2: oklch(0.865 0.008 250);
+  --ink-3: oklch(0.765 0.011 250);
   --field: rgb(6 6 7 / 0.56);
-  --button: rgb(255 255 255 / 0.085);
-  --track: rgb(255 255 255 / 0.14);
-  --hover: rgb(255 255 255 / 0.065);
-  --press: rgb(255 255 255 / 0.12);
-  --primary: #f2f2f2;
-  --on-primary: #0b0b0b;
-  --primary-hover: #ffffff;
+  --button: oklch(0.88 0.014 250 / 0.085);
+  --track: oklch(0.88 0.014 250 / 0.15);
+  --hover: oklch(0.88 0.014 250 / 0.072);
+  --press: oklch(0.88 0.014 250 / 0.13);
+  --primary: oklch(0.905 0.007 250);
+  --on-primary: #0b0c0e;
+  --primary-hover: oklch(0.975 0.003 250);
   --accent: oklch(0.85 0.075 230);
   --accent-soft: oklch(0.8 0.08 230 / 0.17);
   --focus: oklch(0.82 0.08 230);
   --page-accent: oklch(0.82 0.08 230);
-  --page-ink: #c9c9c9;
+  --page-ink: oklch(0.84 0.009 250);
   --brand: oklch(0.82 0.075 230);
   --ring: oklch(0.82 0.08 230 / 0.4);
   --data: oklch(0.79 0.115 230);
@@ -345,31 +353,32 @@
   --cell-bmc: oklch(0.52 0.012 232);
   --room-lo: oklch(0.31 0.02 235);
   --room-hi: oklch(0.73 0.095 233);
-  --watt: oklch(0.9 0.07 90);
-  --tok-str: oklch(0.88 0.075 88);
+  --watt: oklch(0.85 0.092 87);
+  --watt-rest: oklch(0.73 0.094 85);
+  --tok-str: oklch(0.85 0.092 87);
   --tok-name: var(--accent);
-  --watt-lo: oklch(0.35 0.02 88);
-  --watt-hi: oklch(0.94 0.075 91);
-  --steel: oklch(0.83 0.01 230);
-  --steel-lo: oklch(0.36 0.008 230);
-  --steel-hi: oklch(0.88 0.01 230);
+  --watt-lo: oklch(0.35 0.032 84);
+  --watt-hi: oklch(0.9 0.09 89);
+  --steel: oklch(0.84 0.011 250);
+  --steel-lo: oklch(0.36 0.009 250);
+  --steel-hi: oklch(0.89 0.01 250);
   --air: oklch(0.75 0.02 230);
   --air-lo: oklch(0.32 0.008 230);
   --air-hi: oklch(0.8 0.03 230);
   --into: oklch(0.79 0.115 230);
-  --outof: oklch(0.87 0.008 235);
-  --wire-copper: oklch(0.72 0 0);
+  --outof: oklch(0.87 0.009 250);
+  --wire-copper: oklch(0.75 0.011 250);
   --wire-fiber: oklch(0.79 0.115 230);
   --wire-aoc: oklch(0.86 0.08 200);
   --wire-dac: oklch(0.6 0.085 237);
   --wire-infiniband: oklch(0.74 0.14 5);
-  --wire-power: oklch(0.9 0.07 90);
+  --wire-power: oklch(0.85 0.092 87);
   --wall: #151516;
-  --unlit: rgb(255 255 255 / 0.07);
+  --unlit: oklch(0.88 0.014 250 / 0.075);
   --fine: oklch(0.55 0.085 234);
   --cold: oklch(0.48 0.09 240);
   --on-tab: #0b0b0b;
-  --mild: oklch(0.93 0.015 100);
+  --mild: oklch(0.93 0.012 95);
   --data-1: oklch(0.88 0.06 230);
   --data-2: oklch(0.77 0.08 231);
   --data-3: oklch(0.66 0.085 233);
@@ -386,8 +395,8 @@
   /* On a dark desk colours are lighter, not dimmer. */
   --ok: oklch(0.78 0.15 150);
   --ok-dot: oklch(0.74 0.17 150);
-  --warn: oklch(0.87 0.13 92);
-  --warn-dot: oklch(0.83 0.15 90);
+  --warn: oklch(0.85 0.12 88);
+  --warn-dot: oklch(0.795 0.147 85.5);
   --bad: oklch(0.77 0.14 27);
   --bad-dot: oklch(0.67 0.2 25);
   --danger-fill: oklch(0.52 0.19 26);
@@ -395,7 +404,7 @@
   --info-dot: oklch(0.74 0.12 238);
   --teal: oklch(0.79 0.12 248);
   --teal-dot: oklch(0.68 0.16 250);
-  --off-dot: oklch(0.56 0 0);
+  --off-dot: oklch(0.59 0.012 250);
   /* In the dark a status light glows, as an LED on a machine does. */
   --lit: 0 0 7px 0;
   --lit-fade: 35%;
@@ -404,61 +413,61 @@
 /* A rack, wherever it is drawn: a graphite cabinet in either theme. What is inside it takes the
    cabinet's own tones, so its plates, names and LEDs read as they would on the real thing. */
 .cabinet {
-  --panel: #222222;
-  --panel-2: #282828;
-  --line: #323232;
-  --line-soft: #2c2c2c;
-  --line-2: #424242;
+  --panel: #212223;
+  --panel-2: #272829;
+  --line: #313336;
+  --line-soft: #2b2c2f;
+  --line-2: #424549;
   /* The dashes round what is seen from behind: in --line-2 they were lost on the bay's black. */
-  --behind: #7c7c7c;
-  --ink: #eeeeee;
-  --ink-2: #c4c4c4;
-  --ink-3: #a3a3a3;
-  --hover: rgb(255 255 255 / 0.06);
+  --behind: oklch(0.59 0.012 250);
+  --ink: oklch(0.95 0.003 250);
+  --ink-2: oklch(0.83 0.008 250);
+  --ink-3: oklch(0.725 0.011 250);
+  --hover: oklch(0.88 0.014 250 / 0.07);
   /* What is picked in a rack: the ice, light as in the dark theme. */
   --accent: oklch(0.85 0.075 230);
   --accent-soft: oklch(0.8 0.08 230 / 0.17);
   --data: oklch(0.77 0.08 230);
   --ground: none;
   --ok: oklch(0.8 0.15 150);
-  --warn: oklch(0.88 0.13 92);
+  --warn: oklch(0.86 0.12 88);
   --bad: oklch(0.77 0.15 27);
   --ok-dot: oklch(0.76 0.18 150);
-  --warn-dot: oklch(0.84 0.15 90);
+  --warn-dot: oklch(0.805 0.147 85.5);
   --bad-dot: oklch(0.68 0.21 25);
   --info-dot: oklch(0.76 0.12 238);
   --teal-dot: oklch(0.7 0.16 250);
-  --off-dot: oklch(0.58 0 0);
+  --off-dot: oklch(0.61 0.012 250);
   --lit: 0 0 5px 0;
   --lit-fade: 45%;
   /* The frame, the empty bay inside it, and a device's plate: three flat greys. */
-  --rail: #1b1b1b;
+  --rail: #1a1b1d;
   --bay: #0e0e0e;
-  --face: #313131;
+  --face: #2f3133;
   /* The holes of the rails; what is cut into a plate and what stands out of it; and the same of
      what is seen from behind. */
   --hole: #070707;
-  --cut: #181818;
-  --rim: #666666;
-  --ghost: rgb(255 255 255 / 0.055);
-  --ghost-2: rgb(255 255 255 / 0.14);
+  --cut: #17181a;
+  --rim: oklch(0.53 0.012 250);
+  --ghost: oklch(0.88 0.014 250 / 0.06);
+  --ghost-2: oklch(0.88 0.014 250 / 0.15);
   /* The measures, as in the dark theme, and a machine with nothing wrong. */
-  --track: rgb(255 255 255 / 0.13);
+  --track: oklch(0.88 0.014 250 / 0.14);
   --fine: oklch(0.62 0.1 234);
   --load: oklch(0.79 0.115 230);
   --load-lo: oklch(0.33 0.045 236);
   --load-hi: oklch(0.83 0.11 228);
   --room: oklch(0.69 0.15 256);
-  --watt: oklch(0.9 0.07 90);
-  --tok-str: oklch(0.88 0.075 88);
+  --watt: oklch(0.85 0.092 87);
+  --tok-str: oklch(0.85 0.092 87);
   --tok-name: var(--accent);
-  --watt-lo: oklch(0.35 0.02 88);
-  --watt-hi: oklch(0.94 0.075 91);
-  --steel: oklch(0.83 0.01 230);
-  --steel-lo: oklch(0.36 0.008 230);
-  --steel-hi: oklch(0.88 0.01 230);
+  --watt-lo: oklch(0.35 0.032 84);
+  --watt-hi: oklch(0.9 0.09 89);
+  --steel: oklch(0.84 0.011 250);
+  --steel-lo: oklch(0.36 0.009 250);
+  --steel-hi: oklch(0.89 0.01 250);
   --cold: oklch(0.48 0.09 240);
-  --mild: oklch(0.93 0.015 100);
+  --mild: oklch(0.93 0.012 95);
 }
 /* Its ink is what words in it have unless they say otherwise. Outside every layer it won over what
    they said: the name of the rack picked in 3D was white on white. */
@@ -471,19 +480,19 @@
 /* A photo over the whole window: near black in either theme, so that nothing round it is lighter
    than the photo, with the dark theme's words, buttons and fields on it. */
 .stage {
-  --ink: #f0f0f0;
-  --ink-2: #cfcfcf;
-  --ink-3: #b0b0b0;
-  --line-2: rgb(255 255 255 / 0.21);
-  --field-line: #747475;
+  --ink: oklch(0.96 0.003 250);
+  --ink-2: oklch(0.865 0.008 250);
+  --ink-3: oklch(0.765 0.011 250);
+  --line-2: oklch(0.88 0.014 250 / 0.27);
+  --field-line: oklch(0.59 0.013 250);
   --field: #060607;
-  --button: #1f1f20;
-  --hover: rgb(255 255 255 / 0.1);
-  --press: rgb(255 255 255 / 0.16);
+  --button: #1e1f21;
+  --hover: oklch(0.88 0.014 250 / 0.11);
+  --press: oklch(0.88 0.014 250 / 0.17);
   --accent: oklch(0.85 0.075 230);
   --focus: oklch(0.82 0.08 230);
   --ring: oklch(0.82 0.08 230 / 0.4);
-  --track: rgb(255 255 255 / 0.14);
+  --track: oklch(0.88 0.014 250 / 0.15);
   background: #0b0b0c;
 }
 
@@ -604,7 +613,8 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background: var(--desk-trays) 50% 50% / cover no-repeat;
+    background: linear-gradient(var(--desk-metal), var(--desk-metal)), var(--desk-trays) 50% 50% / cover no-repeat;
+    background-blend-mode: multiply;
   }
   /* The desk of one part of the app, over the page's own (components/Desk.tsx). */
   .desk {
@@ -625,13 +635,13 @@
     }
   }
   .desk[data-desk="units"] {
-    background-image: var(--desk-units);
+    background-image: linear-gradient(var(--desk-metal), var(--desk-metal)), var(--desk-units);
   }
   .desk[data-desk="lines"] {
-    background-image: var(--desk-lines);
+    background-image: linear-gradient(var(--desk-metal), var(--desk-metal)), var(--desk-lines);
   }
   .desk[data-desk="sheets"] {
-    background-image: var(--desk-sheets);
+    background-image: linear-gradient(var(--desk-metal), var(--desk-metal)), var(--desk-sheets);
   }
   /* A plan being edited: the desk's plain tone over most of its picture. */
   .desk::after {

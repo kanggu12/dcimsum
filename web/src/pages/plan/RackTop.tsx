@@ -8,7 +8,7 @@ import { textWidth } from "../../lib/text";
 import { levels, OFF_HALF, type Look, type Slat } from "./paint";
 
 // DARK is the ink on a plate that is lit: black on red and on yellow alike.
-const DARK = "#141414";
+const DARK = "#15171a";
 
 // The smallest rack, in pixels, that has its devices drawn in it: a unit is then about a pixel.
 const ROOMY = { w: 14, h: 44 };
