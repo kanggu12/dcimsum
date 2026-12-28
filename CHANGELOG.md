@@ -5,6 +5,14 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.15.1] - 2026-12-28
+
+The drives of some more servers are in the list.
+
+### Fixed
+
+- A drive whose speed the BMC gives as text was left out of the drives of its device.
+
 ## [0.15.0] - 2026-12-28
 
 A sheet of devices can make its rooms in the site you choose, an agent can set the credential of devices, and the pages
