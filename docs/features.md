@@ -22,8 +22,8 @@ Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their 
 rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above, with the devices drawn in
 each rack, or in 3D, and colored by health, power, inlet temperature or space. It is dimensioned like a building's
 drawing, in millimeters: the room from wall to wall, and the rows of racks with the aisles between them, or with a rack
-selected, where that one stands. A search from an open plan goes to the
-rack on it, with the device marked. A deep room is turned to lie across a wide window, and is drawn on as it lies.
+selected, where that one stands. A search from an open plan goes to the rack on it, with the device marked. A deep room
+is turned to lie across a wide window, and is drawn on as it lies.
 
 <p>
   <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-dark.webp" width="100%">
@@ -34,10 +34,10 @@ rack on it, with the device marked. A deep room is turned to lie across a wide w
 One drag lays a row of racks, named and numbered, or several rows that face each other over their aisles, and the next
 row put down or copied faces the one before it. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn
 to size, and edges snap to what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are
-read off the drawing, and all of it can be undone until it is saved in one step. A rack put where something stands is
-marked on the floor and named beside it. A drawing left unsaved is offered again the next time, and the names of who
-else has the room open stand beside its name. When two people change the same rack, what each changed is saved together,
-and only where both changed the same is it asked whose stays.
+read off the drawing and typed on it, and all of it can be undone until it is saved in one step. A rack put where
+something stands is marked on the floor and named beside it. A drawing left unsaved is offered again the next time, and
+the names of who else has the room open stand beside its name. When two people change the same rack, what each changed
+is saved together, and only where both changed the same is it asked whose stays.
 
 ### Background picture, export and print
 
