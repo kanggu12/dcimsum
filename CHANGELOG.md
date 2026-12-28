@@ -5,9 +5,10 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.15.2] - 2026-12-28
+## [0.15.3] - 2026-12-28
 
 Rows over one another are columns too, and a serial console opens with letters that can be read.
+There is no 0.15.2: it was tagged and not published, as a test of it asked too early on a slow machine.
 
 ### Changed
 
