@@ -109,6 +109,12 @@
   /* The plan: a room's floor, the mass of its walls and pillars, and what stands keeps dark. */
   --floor: #ffffff;
   --mass: oklch(0.37 0.011 250);
+  /* A plan: the ground between the two faces of a wall, its hatching, its faces, and the thin
+     lines that lengths are written on. */
+  --wall-in: #f6f7f8;
+  --hatch: oklch(0.6 0.012 250);
+  --face-line: oklch(0.33 0.011 250);
+  --dim: oklch(0.6 0.012 250);
   --shade: rgb(0 0 0 / 0.16);
   /* The glass: a pane on the page; what floats over other panes (the bar, a menu, a toast);
      what is read over the page (a sheet, a dialog). The thin one is for a few large words with
@@ -296,6 +302,10 @@
   --block: #1e1f21;
   --floor: #191a1c;
   --mass: oklch(0.5 0.007 250);
+  --wall-in: oklch(0.225 0.004 250);
+  --hatch: oklch(0.52 0.008 250);
+  --face-line: oklch(0.74 0.009 250);
+  --dim: oklch(0.56 0.009 250);
   --shade: rgb(0 0 0 / 0.5);
   --glass-panel: rgb(23 23 24 / 0.62);
   --glass-lift: 1.3;

@@ -15,12 +15,14 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { besideGaps, gapsIn } from "../../lib/draw";
+import { withInRow } from "../../lib/dims";
 import { aimed, byPad, clamp, footprint, nearer, PINCH, share, SOFT, wheelZoom, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Lens, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
 import { recall } from "../../lib/keep";
 import { calm } from "../../lib/motion";
+import { DIMS3D, drawLengths } from "./dims3d";
 import { nameOf, rowsOf, wordPx } from "./Drawing";
 import { floorPicture } from "./floorPicture";
 import type { Hall, HallSlat, RGBA } from "./hall";
@@ -150,9 +152,12 @@ export function Plan3D({
   plant,
   sought,
   letters = 1,
+  dims = false,
 }: {
   // letters is how many times as large the names in it are as on a page.
   letters?: number;
+  // dims is whether the lengths are written on the ground beside the two walls nearest to the eye.
+  dims?: boolean;
   room: S["Room"];
   items: Item[];
   posOf: (i: Item) => Pos;
@@ -264,7 +269,13 @@ export function Plan3D({
     // same then for every turn of it, or it would grow and shrink while it is turned.
     const home = (k: number) => {
       const l = lens({ W, D, k, yaw: camHome.yaw, pitch: camHome.pitch, cx: 0, cy: 0, ox: 0, oy: 0, eye });
-      return bounds([0, 2100].flatMap((z) => l.poly([[0, 0, z], [W, 0, z], [W, D, z], [0, D, z]]) ?? []));
+      // The lengths lie at the left and the foot of it then. Their room is kept also without them, or
+      // the view would jump as they are switched.
+      const out = letters === 1 ? DIMS3D / k : 0;
+      return bounds([
+        ...[0, 2100].flatMap((z) => l.poly([[0, 0, z], [W, 0, z], [W, D, z], [0, D, z]]) ?? []),
+        ...(l.poly([[-out, 0, 0], [W, 0, 0], [W, D + out, 0], [-out, D, 0]]) ?? []),
+      ]);
     };
     const fill = (b: ReturnType<typeof bounds>) => Math.min((w - left - 56) / (b.x1 - b.x0), (tall - 20) / (b.y1 - b.y0));
     // Twice, as what is nearer grows more than the rest.
@@ -424,6 +435,15 @@ export function Plan3D({
       }
       c.stroke();
     }
+    lengths(c, of.k, to);
+  };
+
+  // lengths writes how long the room is and where its racks stand, once they stand.
+  const lengths = (c: CanvasRenderingContext2D, k: number, to: Lens) => {
+    if (!dims || rise.current < 1) return;
+    const at = (of: (i: Item) => boolean) => solids.filter((s) => of(s.item)).map((s) => ({ x: s.x0, y: s.y0, w: s.x1 - s.x0, d: s.y1 - s.y0 }));
+    const boxes = withInRow(at((i) => !!i.rack), at((i) => i.obj?.kind === "cooling"));
+    drawLengths(c, { W: room.width_mm, D: room.depth_mm }, { k, to, boxes, font: `11px ${getComputedStyle(frame.current!).getPropertyValue("--font-mono")}`, colour: palette.get });
   };
 
   // draw draws the view as it is now.
@@ -694,6 +714,7 @@ export function Plan3D({
         c.stroke();
       }
     }
+    lengths(c, k, to);
     shapes.current = found;
   };
   // The newest draw, for what calls it later: a frame of a movement, a change of theme.
