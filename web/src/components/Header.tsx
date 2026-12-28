@@ -493,7 +493,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // the block comes to it or leaves: more slowly, both were for a while of the colour of what they stood on.
   const link = ({ isActive }: { isActive: boolean }) =>
     `relative flex h-7 flex-none pointer-coarse:h-12 items-center rounded-xs px-[clamp(6px,calc(6px+(100vw-1280px)/80),8px)] text-[14px] font-medium whitespace-nowrap ${isActive ? "text-[var(--on-primary)] [transition:background-color_200ms,opacity_200ms,color_80ms_50ms]" : "hover:bg-[var(--hover)] [transition:background-color_200ms,opacity_200ms,color_60ms]"}`;
-  const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
+  // Its shade is as high under a finger as under a mouse, though more of it takes the press: as high as that, it ended
+  // 4 px from the edges of the bar.
+  const barButton = (open: boolean) =>
+    `relative isolate flex h-7 flex-none items-center before:absolute before:inset-0 before:-z-10 before:rounded-xs before:transition-colors before:duration-150 hover:before:bg-[var(--hover)] pointer-coarse:h-10 pointer-coarse:before:inset-y-1.5 ${open ? "before:bg-[var(--hover)]" : ""}`;
   // What the page waits for, and not what is asked for ahead of a press.
   const fetching = useIsFetching({ predicate: (q) => q.isActive() }) > 0;
   const pages = (list: Item[], close: () => void) =>
@@ -652,7 +655,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
             label={t("menu.account")}
             width={320}
             button={(open, toggle) => (
-              <button className={`${barButton(open)} relative gap-1 px-2.5 font-medium`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
+              <button className={`${barButton(open)} gap-1 px-2.5 font-medium`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
                 <UserRound size={16} className={named ? "sm:hidden" : ""} />
                 <span ref={who} className={`flex items-center gap-1 max-sm:hidden ${named ? "" : "invisible absolute right-0"}`}>
                   <span className="max-w-[140px] truncate pt-px">{me.user.display_name || me.user.username}</span>
