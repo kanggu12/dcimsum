@@ -43,6 +43,8 @@ export default async function (t) {
     const before = await drawn(page, racks.G11).boundingBox();
     await find(page, "G11");
     await waitFor(() => picked(page) === String(racks.G11.id));
+    // A browser that paints without a graphics card may take a second to set off.
+    await waitFor(async () => ((await drawn(page, racks.G11).boundingBox())?.width ?? 0) > before.width * 2);
     await sleep(800);
     const after = await drawn(page, racks.G11).boundingBox();
     await t.check("find: a rack found stays on the plan, picked", new URL(page.url()).pathname === `/plan/${hall.id}` && picked(page) === String(racks.G11.id), page.url());
