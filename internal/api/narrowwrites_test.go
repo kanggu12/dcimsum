@@ -478,8 +478,7 @@ func (w *world) wordOf(what string) string {
 // are free. So the same changes, made by one who sees everything and by one who sees a part of it, leave the same database.
 func TestNarrowWritesLeaveTheSame(t *testing.T) {
 	times := regexp.MustCompile(`[0-9]{13}`)
-	var after []map[string]string
-	for _, everywhere := range []bool{true, false} {
+	leaves := func(everywhere bool) map[string]string {
 		w := newWorld(t)
 		// In their hall there are cables to other rooms, a neighbor of the switch that is elsewhere, and circuits whose
 		// source is nobody's.
@@ -513,7 +512,13 @@ func TestNarrowWritesLeaveTheSame(t *testing.T) {
 		for table, text := range rows {
 			rows[table] = times.ReplaceAllString(text, "T")
 		}
-		after = append(after, rows)
+		return rows
+	}
+	// Readings are kept by the hour, so both are made in the same one: once more when it ended meanwhile.
+	var after []map[string]string
+	for hour := int64(0); hour != time.Now().Unix()/3600; {
+		hour = time.Now().Unix() / 3600
+		after = []map[string]string{leaves(true), leaves(false)}
 	}
 	for table, one := range after[0] {
 		if other := after[1][table]; one != other {

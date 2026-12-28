@@ -236,6 +236,19 @@ export async function still(locator, ms = 4000) {
   }, ms);
 }
 
+// press is the mouse on the middle of a thing, once nothing lies over it. A click of Playwright that finds something there
+// tries again and moves the window for it, so what is asked where the window stands takes this one.
+export async function press(page, locator) {
+  await waitFor(() =>
+    locator.evaluate((e) => {
+      const b = e.getBoundingClientRect();
+      return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+    }),
+  );
+  const b = await locator.boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+}
+
 // flick drags from one point to another and lets go in the same breath as the last step, as a quick hand does on a
 // busy machine: nothing is drawn in between, and what is held has to end where the hand did all the same.
 export async function flick(page, from, to) {

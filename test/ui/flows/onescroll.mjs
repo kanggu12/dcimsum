@@ -2,7 +2,7 @@
 // window's size, but for a table that is too wide for a small one, and all of them end alike. The head of a list goes
 // along under the bar and its foot at the foot of the window; another order, filter or page begins at the head, and back
 // is where the window was. What hangs from a field goes with it, and not under the bar.
-import { Api, password, sleep, waitFor } from "./lib.mjs";
+import { Api, password, press, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
@@ -179,7 +179,7 @@ export default async function flow(t) {
     await t.check("back from a device is where the window was, on that page of the list", page.url().includes("offset=") && (await waitFor(async () => (await head(page)).y === 700, 4000)), `${page.url()} ${JSON.stringify(await head(page))}`);
     // At the top already, nothing moves.
     await to(page, 60);
-    await page.getByRole("button", { name: "Previous page" }).click();
+    await press(page, page.getByRole("button", { name: "Previous page" }));
     await waitFor(() => !page.url().includes("offset="), 3000);
     await sleep(500);
     await t.check("with its head in sight it stays where it is", (await head(page)).y === 60, JSON.stringify(await head(page)));
@@ -211,7 +211,7 @@ export default async function flow(t) {
       await sleep(400);
       await to(page, 420);
       const at = path === "/cables" ? page.locator("main tbody tr button").filter({ visible: true }).nth(12) : rows.nth(12).locator("td").nth(1);
-      await at.click();
+      await press(page, at);
       await page.locator("[role=dialog]").first().waitFor();
       await sleep(400);
       const open = await page.evaluate(() => scrollY);
@@ -297,7 +297,7 @@ export default async function flow(t) {
     await sleep(300);
     await row.scrollIntoViewIfNeeded();
     const was = await page.evaluate(() => scrollY);
-    await row.click();
+    await press(page, row);
     await waitFor(() => page.url().includes("device="), 3000);
     await page.locator("main [data-label]").first().waitFor();
     await sleep(300);
