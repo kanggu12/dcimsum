@@ -19,7 +19,7 @@ import { SearchPalette } from "./components/Search";
 import { Shortcuts } from "./components/Shortcuts";
 import { DemoWait } from "./components/DemoWait";
 import { Tips } from "./components/Tips";
-import { I18nProvider, browserLocale, useT, useWords, type Locale } from "./i18n";
+import { I18nProvider, browserLocale, systemLocale, useT, useWords, type Locale } from "./i18n";
 import { useFlow } from "./lib/flow";
 import { followHand } from "./lib/hand";
 import { keyOf } from "./lib/keys";
@@ -137,8 +137,8 @@ export function App() {
   const rest = useRest();
   const setup = useSetup(setupNeeded || !!rest);
   const user = me.data?.user;
-  // Of the person signed in, or before that of the browser.
-  const locale = useWords((user?.locale as Locale) || browserLocale(), user?.id, async (here) => (await readAgain(here)) === true);
+  // Of the person signed in, who may have left it to the browser, or before that the one last used here.
+  const locale = useWords(user ? (user.locale as Locale) || systemLocale() : browserLocale(), user?.id, async (here) => (await readAgain(here)) === true);
   const theme: Theme = user ? (user.theme as Theme) : storedTheme();
   useTheme(theme);
   useScreenKeys();

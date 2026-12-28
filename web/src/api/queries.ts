@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { ask } from "./ask";
 import { ApiError, api, call, ifMatch, setCsrf, type S } from "./client";
 import { hasWork } from "../components/Leave";
-import { keep, recall } from "../lib/keep";
+import { forget, keep, recall } from "../lib/keep";
 import { forgetReads } from "../lib/reads";
 import { forgetSeen } from "../lib/recent";
 import { roomNames, type RoomNames } from "../lib/rooms";
@@ -101,7 +101,9 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<unknown> {
   const picked = () => queryClient.setQueryData<S["Me"] | null>(["me"], (m) => (m ? { ...m, user: { ...m.user, ...p } } : m));
   if (!queryClient.getQueryData<S["Me"] | null>(["me"])) return prefsQueue;
   picked();
+  // The system's language is the browser's from now on: the one picked before was still taken for it.
   if (p.locale) keep("locale", p.locale);
+  else if (p.locale === "") forget("locale");
   if (p.theme !== undefined) keep("theme", p.theme);
   prefsQueue = prefsQueue.then(async () => {
     if (refused) picked();

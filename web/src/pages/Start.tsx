@@ -11,7 +11,7 @@ import { Combo, Field, PasswordField } from "../components/Fields";
 import { Wordmark } from "../components/Logo";
 import { Imprint } from "../components/Project";
 import { I18nProvider, useT, type Locale } from "../i18n";
-import { keep } from "../lib/keep";
+import { forget, keep } from "../lib/keep";
 import { CollectStep } from "./setup/CollectStep";
 import { Foot } from "./setup/Foot";
 import { ReadyStep } from "./setup/ReadyStep";
@@ -84,7 +84,9 @@ function useSignedIn() {
   const qc = useQueryClient();
   return (me: S["Me"]) => {
     setCsrf(me.csrf ?? "");
+    // Somebody with no language of their own has the browser's, and not that of who was signed in here before.
     if (me.user.locale) keep("locale", me.user.locale);
+    else forget("locale");
     keep("theme", me.user.theme);
     qc.setQueryData(["me"], me);
   };

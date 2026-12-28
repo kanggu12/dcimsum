@@ -88,11 +88,13 @@ export function formatNumber(locale: Locale, n: number) {
   return numberWriter(locale === "ko" ? "ko-KR" : "en-US").format(n);
 }
 
-// The locale to start with when the user has not chosen one: the browser's.
+// The language that the browser asks for.
+export const systemLocale = (): Locale => (navigator.language.toLowerCase().startsWith("ko") ? "ko" : "en");
+
+// The locale to start with before anybody is signed in: the one last used in this browser, or else the browser's own.
 export function browserLocale(): Locale {
   const stored = recall("locale");
-  if (stored === "en" || stored === "ko") return stored;
-  return navigator.language.toLowerCase().startsWith("ko") ? "ko" : "en";
+  return stored === "en" || stored === "ko" ? stored : systemLocale();
 }
 
 type Ctx = { locale: Locale; t: (key: string, vars?: Vars) => string; tz: string };
