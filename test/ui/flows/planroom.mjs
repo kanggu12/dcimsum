@@ -139,4 +139,21 @@ export default async function (t) {
   });
 
   await t.check("room: no error on the page", page.errors.length === 0, page.errors.join(" | "));
+
+  // How long the words of the tools are is up to the language and the room: with a long name the last of them went to a
+  // line of its own, where some of them as signs leave all on one.
+  await t.step("the tools with a long name", async () => {
+    const long = await api.post("/rooms", { site_id: site.id, name: "Second hall of the east building", width_mm: 13200, depth_mm: 11400, tile_mm: 600 });
+    const { page: wide } = await t.open("admin", `/plan/${long.id}?edit=1`, { ctx: { viewport: { width: 1920, height: 868 } } });
+    await wide.getByRole("button", { name: "Done" }).waitFor();
+    for (const [width, signs] of [[1920, false], [1420, true], [1380, true], [1920, false]]) {
+      await wide.setViewportSize({ width, height: 868 });
+      const seen = () => wide.evaluate(() => {
+        const bar = document.querySelector("main h1").closest(".glass");
+        const tops = [...bar.children].filter((e) => e.offsetHeight > 20).map((e) => e.offsetTop + e.offsetHeight / 2);
+        return { line: Math.max(...tops) - Math.min(...tops) < 10, signs: !/Fit/.test(bar.innerText) };
+      });
+      await t.check(`tools: on one line at ${width}, ${signs ? "some as signs" : "in words"}`, await waitFor(async () => { const at = await seen(); return at.line && at.signs === signs; }, 4000), JSON.stringify(await seen()));
+    }
+  });
 }
