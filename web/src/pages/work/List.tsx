@@ -21,6 +21,7 @@ import { whenOf } from "../../lib/work";
 import { OrderForm } from "./OrderForm";
 import { Sign } from "../../components/Signs";
 import { PageFoot, usePaged } from "../../components/Paged";
+import { slat } from "../../lib/slat";
 
 type Show = "open" | "done" | "all";
 
@@ -44,7 +45,7 @@ export function Progress({ done, n }: { done: number; n: number }) {
     <span className="flex items-center gap-2.5">
       {/* The slatted track the rack page fills with its units, here with the steps done. */}
       <span data-drawing className="track inline-block h-1.5 w-16 flex-none" aria-hidden="true">
-        <span className="in-grow block h-full bg-[var(--data)]" style={{ width: `${(done / n) * 100}%` }} />
+        <span className="in-grow block h-full bg-[var(--data)]" style={{ width: slat((done / n) * 100) }} />
       </span>
       <span className="tabular-nums">{t("work.steps_of", { done, n })}</span>
     </span>

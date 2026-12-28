@@ -50,6 +50,7 @@ import { monthYear, WarrantyMonths, warrantyMonth } from "../components/Warranty
 import { TicketMark } from "../components/Tickets";
 import { everywhere, noneFor } from "../lib/where";
 import { PageFoot, usePaged } from "../components/Paged";
+import { slat } from "../lib/slat";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
@@ -976,7 +977,7 @@ function Share({ v, at, title, className, hue = "load" }: { v: number | null | u
         <span className="relative inline-block w-[52px]">
           <span className={loud(at)}>{Math.round(v)}%</span>
           <span data-drawing aria-hidden="true" className="track absolute inset-x-0 top-[21px] block h-[3px]">
-            <span className="in-grow block h-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: colour }} />
+            <span className="in-grow block h-full" style={{ width: slat(v), background: colour }} />
           </span>
         </span>
       )}

@@ -26,6 +26,7 @@ import { systemWay, ways } from "../../lib/ways";
 import { Since, useDevice, useFacts } from "./parts";
 import { bankCell, probeCells } from "./probes";
 import { numberWriter } from "../../lib/writers";
+import { slat } from "../../lib/slat";
 
 // useGraph is the readings of some metrics of a device over the last hours.
 export function useGraph(id: number, hours: number, metric: readonly string[], keep = false) {
@@ -501,7 +502,7 @@ function Lasts({ minutes: m }: { minutes: number }) {
 function Level({ share, hue = "load" }: { share: number; hue?: "load" | "air" }) {
   return (
     <span data-drawing aria-hidden="true" className="track block h-3">
-      <span className="in-grow block h-full" style={{ width: `${Math.min(100, share)}%`, background: share >= 100 ? "var(--bad-dot)" : `var(--${hue})` }} />
+      <span className="in-grow block h-full" style={{ width: slat(share), background: share >= 100 ? "var(--bad-dot)" : `var(--${hue})` }} />
     </span>
   );
 }

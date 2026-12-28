@@ -20,8 +20,11 @@ export function AddressStrip({ prefix: p }: { prefix: S["Prefix"] }) {
     <span className="relative block h-5 w-full" role="img" aria-label={t("ip.strip", { used: p.used, size: p.size.toLocaleString("en-US") })}>
       <span data-drawing className="flex h-[16px] items-end gap-px">
         {runs.map((n, i) => (
-          <span key={i} className="track relative h-full min-w-0 flex-1 overflow-hidden">
-            {n > 0 && <span className="absolute inset-x-0 bottom-0 bg-[var(--load)]" style={{ height: `${Math.max(18, Math.min(100, (100 * n) / each))}%` }} />}
+          // A run has whole slats only: the sliver of one more at its end stood against the next run's first.
+          <span key={i} className="h-full min-w-0 flex-1">
+            <span className="track relative block h-full [width:max(min(100%,3px),round(down,100%,var(--slat)))]">
+              {n > 0 && <span className="absolute inset-x-0 bottom-0 bg-[var(--load)]" style={{ height: `${Math.max(18, Math.min(100, (100 * n) / each))}%` }} />}
+            </span>
           </span>
         ))}
       </span>

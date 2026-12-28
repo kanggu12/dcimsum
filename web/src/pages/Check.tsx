@@ -22,6 +22,7 @@ import { idOf } from "../lib/route";
 import { shrink } from "../lib/shrink";
 import { ReadSerial, units, VerdictWord, Where } from "./rack/Checked";
 import { mayAt } from "../lib/where";
+import { slat } from "../lib/slat";
 
 type Check = S["RackCheck"];
 type Item = S["RackCheckItem"];
@@ -200,7 +201,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
           {!open && <span>{found ? t("check.found.some", { n: found }) : partial ? t("check.nothing_found") : t("check.clean")}</span>}
         </div>
         <span data-drawing className="track block h-1.5" aria-hidden="true">
-          <span className="in-grow block h-full bg-[var(--data)]" style={{ width: `${total ? (100 * marked) / total : 100}%` }} />
+          <span className="in-grow block h-full bg-[var(--data)]" style={{ width: slat(total ? (100 * marked) / total : 100) }} />
         </span>
       </div>
 

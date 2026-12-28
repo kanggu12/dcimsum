@@ -13,6 +13,7 @@ import { kinds } from "../../lib/kinds";
 import { inOrder } from "../../lib/text";
 import { tooHeavy, weightText } from "../../lib/weight";
 import { DayOfPower } from "./DayOfPower";
+import { slat } from "../../lib/slat";
 
 type Rack = S["Rack"];
 
@@ -351,9 +352,9 @@ function Bar({ share, hue, limit, over }: { share: number; hue: "room" | "watt" 
   const calm = limit === undefined ? full : Math.min(full, limit);
   return (
     <span data-drawing className="track flex h-2.5 w-full" aria-hidden="true">
-      <span className="in-grow flex h-full w-full">
-        <span className="block h-full" style={{ width: `${calm}%`, background: over ? "var(--bad-dot)" : `var(--${hue})` }} />
-        {full > calm && <span className="block h-full bg-[var(--warn-dot)]" style={{ width: `${full - calm}%` }} />}
+      <span className="in-grow relative block h-full w-full">
+        {full > calm && <span className="absolute inset-y-0 left-0 bg-[var(--warn-dot)]" style={{ width: slat(full) }} />}
+        <span className="absolute inset-y-0 left-0" style={{ width: full > calm ? `min(${slat(calm)}, ${slat(full)} - var(--slat))` : slat(calm), background: over ? "var(--bad-dot)" : `var(--${hue})` }} />
       </span>
     </span>
   );

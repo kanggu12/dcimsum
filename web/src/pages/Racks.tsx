@@ -41,6 +41,7 @@ import { tooHeavy, weightText } from "../lib/weight";
 import { noneFor, placesFor, racksFor } from "../lib/where";
 import { PageFoot, useTurned } from "../components/Paged";
 import { offsetOf } from "../lib/route";
+import { slat, slatFrom } from "../lib/slat";
 
 type RackRow = S["Rack"];
 
@@ -460,7 +461,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                           <span data-drawing className="track relative hidden h-2.5 w-20 flex-none overflow-hidden sm:block 2xl:w-[clamp(112px,9vw,280px)]" aria-hidden="true" title={r.reserved_u > 0 ? t("rack.reserved_u", { n: r.reserved_u }) : undefined}>
                             <Level pct={Math.round((100 * r.used_u) / r.height_u)} />
                             {/* What is reserved, after what is taken: hatched, as in the drawing of the rack. */}
-                            {r.reserved_u > 0 && <span className="absolute inset-y-0" style={{ left: `${(100 * r.used_u) / r.height_u}%`, width: `${(100 * Math.min(r.reserved_u, r.height_u - r.used_u)) / r.height_u}%`, backgroundImage: hatched("room") }} />}
+                            {r.reserved_u > 0 && <span className="absolute inset-y-0" style={{ ...slatFrom((100 * r.used_u) / r.height_u, Math.min(100, (100 * (r.used_u + r.reserved_u)) / r.height_u)), backgroundImage: hatched("room") }} />}
                           </span>
                           {/* To the right, as all figures: "9 / 42" ended before the "21 / 42" over it. */}
                           <span className="min-w-[46px] text-right whitespace-nowrap tabular-nums max-sm:flex-1">
@@ -476,7 +477,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                             the numbers say it alone: with the bar the list went past its pane in English. */}
                         {watts != null && !!r.power_budget_w ? (
                           <span data-drawing className="track hidden h-2.5 w-20 flex-none text-left xl:block 2xl:w-[clamp(112px,9vw,280px)]" aria-hidden="true">
-                            <span className="in-grow block h-full" style={{ width: `${Math.min(100, (100 * watts) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
+                            <span className="in-grow block h-full" style={{ width: slat((100 * watts) / r.power_budget_w), background: over ? "var(--bad-dot)" : "var(--watt)" }} />
                           </span>
                         ) : (
                           // Its room is left, so that the figures stand under each other.

@@ -7,6 +7,7 @@ import { kwText } from "../../lib/facts";
 import { Lately } from "../dashboard/DayOfPower";
 import { useSize } from "../../lib/size";
 import { Big } from "./Big";
+import { slat } from "../../lib/slat";
 
 export function PowerScene({ rooms, racks, tall }: { rooms: S["Room"][]; racks: S["Rack"][]; tall: boolean }) {
   const chain = useQuery(ask.chain()).data;
@@ -39,7 +40,7 @@ export function PowerScene({ rooms, racks, tall }: { rooms: S["Room"][]; racks: 
                   <span className="mono text-[19px] font-semibold">{r.rack_name}</span>
                 </span>
                 <span data-drawing aria-hidden="true" className="track block h-4">
-                  <span className="block h-full [transition:width_600ms_var(--glide)]" style={{ width: `${Math.min(100, r.share ?? (100 * r.load_w!) / most)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
+                  <span className="block h-full [transition:width_600ms_var(--glide)]" style={{ width: slat(r.share ?? (100 * r.load_w!) / most), background: over ? "var(--bad-dot)" : "var(--watt)" }} />
                 </span>
                 <span className={`text-right text-[19px] tabular-nums ${over ? "text-bad" : ""}`}>
                   {kwText(locale, r.load_w!)}

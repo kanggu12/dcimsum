@@ -14,6 +14,7 @@ import { FactTable, Toned } from "./Facts";
 import { gaugeRange } from "./looks";
 import { Section } from "./parts";
 import { reveal } from "../../lib/parts";
+import { slat } from "../../lib/slat";
 
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -206,7 +207,7 @@ function Supplies({ rows }: { rows: Row[] }) {
               <Toned tone={toneOf("state", state)}>{valueText(state, "string", undefined, locale, t)}</Toned>
             </span>
             <span data-drawing aria-hidden="true" className="track block h-3 max-sm:order-last max-sm:col-span-2">
-              <span className="in-grow block h-full [transition:width_500ms_var(--glide)]" style={{ width: `${input !== null && capacity ? Math.min(100, (100 * input) / capacity) : 0}%`, background: inkOf(level) ?? "var(--watt)" }} />
+              <span className="in-grow block h-full [transition:width_500ms_var(--glide)]" style={{ width: slat(input !== null && capacity ? (100 * input) / capacity : 0), background: inkOf(level) ?? "var(--watt)" }} />
             </span>
             <span className="text-right whitespace-nowrap tabular-nums max-sm:hidden">
               {input === null ? "-" : withUnit(locale, Math.round(input), "watts")}

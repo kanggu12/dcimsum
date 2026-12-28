@@ -10,6 +10,7 @@ import { useMe } from "../api/queries";
 import { useTitled } from "../lib/title";
 import { narrow } from "../lib/where";
 import { Sk } from "./Skeleton";
+import { slat } from "../lib/slat";
 
 // The light each device status shows, like the LED on a front panel.
 export function StatusDot({ status }: { status: string }) {
@@ -393,11 +394,11 @@ export function Bar({ parts, total }: { parts: { value: number; className: strin
 // yellow only for the part past 90 %, so that a nearly full rack reads as nearly full and not as
 // an alarm (the whole bar in yellow made the warning colour outweigh the brand on the overview).
 export function Level({ pct }: { pct: number }) {
-  const ok = Math.min(pct, 90);
   return (
-    <span className="in-grow flex h-full w-full">
-      <span className="block h-full flex-none bg-[var(--room)]" style={{ width: `${ok}%` }} />
-      {pct > 90 && <span className="block h-full flex-none bg-[var(--warn-dot)]" style={{ width: `${pct - 90}%` }} />}
+    <span className="in-grow relative block h-full w-full">
+      {/* The golden part is under the other, and shows by a slat at least. */}
+      {pct > 90 && <span className="absolute inset-y-0 left-0 bg-[var(--warn-dot)]" style={{ width: slat(pct) }} />}
+      <span className="absolute inset-y-0 left-0 bg-[var(--room)]" style={{ width: pct > 90 ? `min(${slat(90)}, ${slat(pct)} - var(--slat))` : slat(pct) }} />
     </span>
   );
 }

@@ -307,9 +307,9 @@ export function Few({ rows, height = 96 }: { rows: { key: string; values: Values
   );
 }
 
-// slatsAt is so many upright slats in one shape, each a step further, the first in the place from; inset is how far a line
-// is drawn from their edge, for an outline.
-const slatsAt = (from: number, n: number, step: number, wide: number, inset: number, high: number) => Array.from({ length: n }, (_, k) => `M${+((from + k) * step + inset).toFixed(2)} ${inset}h${+wide.toFixed(2)}v${high}h${-wide.toFixed(2)}z`).join("");
+// slatsAt is so many upright slats in one shape, the first in the place from; x is where the one in a place begins, and inset
+// how far a line is drawn from their edge, for an outline.
+const slatsAt = (from: number, n: number, x: (place: number) => number, wide: number, inset: number, high: number) => Array.from({ length: n }, (_, k) => `M${x(from + k) + inset} ${inset}h${wide}v${high}h${-wide}z`).join("");
 
 // Parts is one whole split into its parts, a slat for each thing that is counted, as long as there
 // is room for one each: how many there are is seen as well as how they are split. A part that is
@@ -325,6 +325,10 @@ export function Parts({ parts, height = 22, fill = false, grow = false }: { part
   const n = each.reduce((a, b) => a + b, 0);
   // Few things are not stretched into slabs: a slat is twelve pixels wide at most.
   const w = n ? Math.min(fill ? Infinity : 14, (width + 2) / n) : 0;
+  // All of them are as wide, and each begins on a pixel of the screen: between two, the edges of some were
+  // brighter than those of others. What is left of the width goes between them, so that the last ends where it does.
+  const wide = Math.max(1, Math.floor(w) - 2);
+  const x = (place: number) => Math.round(n > 1 ? (place * (n * w - 2 - wide)) / (n - 1) : 0);
   let at = 0;
   return (
     <div ref={box} className={grow ? "relative max-h-24 flex-auto" : ""} style={grow ? { minHeight: height } : { height }} role="img" aria-label={shown.map((p) => `${p.label} ${p.value}`).join(", ")}>
@@ -340,9 +344,9 @@ export function Parts({ parts, height = 22, fill = false, grow = false }: { part
                 <rect x={from * w} width={each[i]! * w} height={height} fill="transparent" />
                 {/* One shape for all slats of a part, for what the blocks have one. */}
                 {p.hollow ? (
-                  <path d={slatsAt(from, each[i]!, w, Math.max(1, w - 3), 0.5, height - 1)} fill="none" vectorEffect="non-scaling-stroke" style={{ stroke: p.colour }} />
+                  <path d={slatsAt(from, each[i]!, x, Math.max(1, wide - 1), 0.5, height - 1)} fill="none" vectorEffect="non-scaling-stroke" style={{ stroke: p.colour }} />
                 ) : (
-                  <path d={slatsAt(from, each[i]!, w, w - 2, 0, height)} style={{ fill: p.colour }} />
+                  <path d={slatsAt(from, each[i]!, x, wide, 0, height)} style={{ fill: p.colour }} />
                 )}
               </g>
             );

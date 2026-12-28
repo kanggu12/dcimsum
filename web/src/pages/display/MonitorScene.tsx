@@ -6,6 +6,7 @@ import type { RoomNames } from "../../lib/rooms";
 import { Figures, pct, Racks, useMeasured, waitsFor } from "../monitor/Systems";
 import { useSize } from "../../lib/size";
 import { Big } from "./Big";
+import { slat } from "../../lib/slat";
 
 const nothing = () => {};
 const ROW = 64;
@@ -44,7 +45,7 @@ export function MonitorScene({ rows, limits, rooms, tall }: { rows: S["SystemRow
                   </span>
                   <span className="text-[22px] font-medium tabular-nums">{pct(v)}</span>
                   <span data-drawing aria-hidden="true" className="track col-span-2 block h-2">
-                    <span className="block h-full [transition:width_600ms_var(--glide)]" style={{ width: `${v}%`, background: of.shade(Math.max(45, v)).css }} />
+                    <span className="block h-full [transition:width_600ms_var(--glide)]" style={{ width: slat(v), background: of.shade(Math.max(45, v)).css }} />
                   </span>
                 </li>
               );

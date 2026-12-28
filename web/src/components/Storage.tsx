@@ -10,6 +10,7 @@ import { bytes } from "../lib/format";
 import { ErrorNote, ProblemLine } from "./Bits";
 import { useToast } from "./Layer";
 import { Sk, SkText } from "./Skeleton";
+import { slat } from "../lib/slat";
 
 export const useStorage = () =>
   useQuery({
@@ -39,9 +40,9 @@ export function StorageState() {
 // is left is the bar's empty end.
 function Disk({ parts, all }: { parts: { key: string; label: string; bytes: number; colour: string }[]; all: number }) {
   return (
-    <div data-drawing className="track flex h-2.5 gap-px overflow-hidden" role="img" aria-label={parts.map((p) => `${p.label} ${bytes(p.bytes)}`).join(", ")}>
+    <div data-drawing className="track flex h-2.5 overflow-hidden" role="img" aria-label={parts.map((p) => `${p.label} ${bytes(p.bytes)}`).join(", ")}>
       {parts.map((p) => (
-        <span key={p.key} title={`${p.label} ${bytes(p.bytes)}`} style={{ width: `${(p.bytes / all) * 100}%`, minWidth: p.bytes > 0 ? 2 : 0, background: p.colour }} />
+        <span key={p.key} title={`${p.label} ${bytes(p.bytes)}`} className="flex-none" style={{ width: slat((p.bytes / all) * 100), background: p.colour }} />
       ))}
     </div>
   );

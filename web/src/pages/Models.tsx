@@ -25,6 +25,7 @@ import { nameOf, sorted, stands, toFill, wattText, type Col, type ModelRow } fro
 import { kgText } from "../lib/weight";
 import { everywhere } from "../lib/where";
 import { ModelMini } from "../components/ModelFace";
+import { slat } from "../lib/slat";
 
 const shows = ["gaps", "unsupported", "unused"] as const;
 
@@ -226,7 +227,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                           {/* What one drew of what one may: with one of them alone there is no share to draw. */}
                           {seen != null && most != null ? (
                             <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left 2xl:block" aria-hidden="true">
-                              <span className="in-grow block h-full" style={{ width: `${Math.min(100, (100 * seen) / most)}%`, background: seen > most ? "var(--bad-dot)" : "var(--watt)" }} />
+                              <span className="in-grow block h-full" style={{ width: slat((100 * seen) / most), background: seen > most ? "var(--bad-dot)" : "var(--watt)" }} />
                             </span>
                           ) : (
                             <span className="hidden w-28 flex-none 2xl:block" />

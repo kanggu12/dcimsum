@@ -18,6 +18,7 @@ import type { RoomNames } from "../../lib/rooms";
 import { spreadOf } from "../../lib/spread";
 import { inOrder } from "../../lib/text";
 import { Columns, Median, Silent, Tile } from "./parts";
+import { slat } from "../../lib/slat";
 
 type Row = S["SystemRow"];
 
@@ -176,7 +177,7 @@ export function Systems({ rows, limits, rooms }: { rows: Row[]; limits: (key: st
                   </Link>
                   <span className="tabular-nums">{pct(v)}</span>
                   <span data-drawing aria-hidden="true" className="track col-span-2 mt-1 block h-1.5">
-                    <span className="in-grow block h-full" style={{ width: `${v}%`, background: shade(Math.max(45, v)).css }} />
+                    <span className="in-grow block h-full" style={{ width: slat(v), background: shade(Math.max(45, v)).css }} />
                   </span>
                 </li>
               );

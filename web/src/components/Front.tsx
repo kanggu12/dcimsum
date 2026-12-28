@@ -2,6 +2,7 @@
 // is looked at by a measure.
 import { memo } from "react";
 import { backOf, frontOf } from "../lib/front";
+import { slat, slatFrom } from "../lib/slat";
 
 // Front draws lib/front.ts's shapes over the plate's own colour. A machine that is off or not in
 // service yet stands back.
@@ -22,8 +23,8 @@ export const Front = memo(function Front({ id, kind, u, w, h, gpu, outlets, bays
 export function Meter({ share, colour, coming = 0, ink }: { share: number; colour: string; coming?: number; ink?: string }) {
   return (
     <span className="track flex h-2.5" aria-hidden="true">
-      <span className="in-grow block h-full transition-[width] duration-300" style={{ width: `${share * 100}%`, background: colour }} />
-      {coming > 0 && <span data-coming="" className="block h-full" style={{ width: `${Math.min(coming, 1 - share) * 100}%`, background: ink }} />}
+      <span className="in-grow block h-full transition-[width] duration-300" style={{ width: slat(share * 100), background: colour }} />
+      {coming > 0 && <span data-coming="" className="block h-full" style={{ width: slatFrom(share * 100, Math.min(1, share + coming) * 100).width, background: ink }} />}
     </span>
   );
 }
