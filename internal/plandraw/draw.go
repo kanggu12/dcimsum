@@ -17,7 +17,7 @@ import (
 )
 
 // Layers are the sheets of a plan that can be left out, as the page can put them out of sight.
-var Layers = []string{"racks", "walls", "units", "trays", "words", "picture"}
+var Layers = []string{"racks", "walls", "units", "trays", "words", "dims", "picture"}
 
 // layerOf is the sheet a thing on the floor is on.
 func layerOf(kind string) string {
@@ -64,6 +64,8 @@ const (
 	edge    = "#b5b9bf"
 	block   = "#eff0f3"
 	mass    = "#3b4045"
+	hatch   = "#8c9198"
+	dimLine = "#7d8289"
 	cabinet = "#212223"
 	frame   = "#3d4043"
 	onDark  = "#edeff0"
@@ -75,8 +77,15 @@ const (
 	mono = `"JetBrains Mono", Consolas, Menlo, ui-monospace, monospace`
 )
 
-// The room round the floor: the tiles' names stand in it at the top and the left.
-const margin = 48
+// The room round the floor: the tiles' names stand in it at the top and the left, and at the foot and
+// the right the lengths, which take more. sheet is where the frame of the drawing runs, pad where words
+// begin within it, and title how high the block at its foot is.
+const (
+	margin = 62
+	sheet  = 16
+	pad    = 34
+	title  = 58
+)
 
 // page is the picture as it is written.
 type page struct {
@@ -144,15 +153,19 @@ func Draw(in Plan) []byte {
 	}
 	// A rack 600 mm wide is 60 pixels, in which its name can be read. A small room is drawn
 	// larger, and a floor of hundreds of metres smaller.
+	hidden := func(layer string) bool { return slices.Contains(in.Hide, layer) }
 	long := float64(max(r.WidthMM, r.DepthMM))
 	s := math.Min(math.Max(0.1, math.Min(0.16, 1000/long)), 6000/long)
-	p := &page{s: s, x0: margin, y0: 120, w: w}
+	p := &page{s: s, w: w}
 	floorW, floorD := float64(r.WidthMM)*s, float64(r.DepthMM)*s
-	total := math.Max(640, floorW+2*margin)
+	right, under := float64(margin), p.wall()+30
+	if !hidden("dims") {
+		right, under = sheet+18+dimRoom+p.wall(), p.wall()+dimRoom+34
+	}
+	total := math.Max(780, margin+floorW+right)
 	// A narrow room stands in the middle of what its name and legend take.
-	p.x0 = (total - floorW) / 2
+	p.x0, p.y0 = margin+(total-margin-right-floorW)/2, sheet+22+p.wall()+18
 
-	hidden := func(layer string) bool { return slices.Contains(in.Hide, layer) }
 	racks := in.Racks
 	if hidden("racks") {
 		racks = nil
@@ -223,6 +236,7 @@ func Draw(in Plan) []byte {
 	if !hidden("walls") {
 		doors = in.Objects
 	}
+	p.f(`<pattern id="cut" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v5" stroke="%s" stroke-width="2.2"/></pattern>`+"\n", hatch)
 	p.walls(r, doors, floorW, floorD)
 	p.f(`<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/>`+"\n", n(p.x0), n(p.y0), n(floorW), n(floorD), paper)
 	if pic := r.Picture; pic != nil && len(in.Picture) > 0 && !hidden("picture") {
@@ -250,21 +264,30 @@ func Draw(in Plan) []byte {
 	for _, t := range things {
 		t.name()
 	}
-	y := p.y0 + floorD + 42
-	if !hidden("racks") {
-		y = p.legend(in, legend(in.Paint, looks, in.Devices, in.Roles, w, in.Heat), notes(in.Paint, looks, sc, w, in.Heat), total, y)
+	if !hidden("dims") {
+		at := make([]box, len(racks))
+		for i := range racks {
+			at[i] = foot(racks[i].XMM, racks[i].YMM, racks[i].WidthMM, racks[i].DepthMM, racks[i].Rotation)
+		}
+		var cooling []box
+		for i := range in.Objects {
+			if o := &in.Objects[i]; o.Kind == "cooling" && !hidden("units") {
+				cooling = append(cooling, foot(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation))
+			}
+		}
+		p.dims(withInRow(at, cooling), float64(r.WidthMM), float64(r.DepthMM))
 	}
-	y = p.ruler(total, y)
+	y := p.y0 + floorD + under
+	if !hidden("racks") {
+		y = p.legend(in, legend(in.Paint, looks, in.Devices, in.Roles, w, in.Heat), notes(in.Paint, looks, sc, w, in.Heat), total, y) + 24
+	}
+	y = p.block(in, total, y)
 	body.Write(p.Bytes())
 	p.Reset()
 
 	p.f(`<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s" font-family='%s'>`+"\n", n(total), n(y), n(total), n(y), sans)
 	p.f("<title>%s</title>\n", esc(r.Name))
 	p.f(`<rect width="%s" height="%s" fill="%s"/>`+"\n", n(total), n(y), paper)
-	p.text(margin, 42, 22, ink, "start", bold, fit(r.Name, 22, total-2*margin))
-	size := w.of("plan.room.size_tiles", "w", metres(r.WidthMM), "d", metres(r.DepthMM), "tile", r.TileMM)
-	p.text(margin, 64, 12, ink2, "start", "", fit(r.SiteName+", "+size, 12, total-2*margin-130))
-	p.text(total-margin, 64, 12, ink2, "end", "", in.At.Format("2006-01-02 15:04"))
 	p.Write(body.Bytes())
 	p.f("</svg>\n")
 	return p.Bytes()
@@ -310,6 +333,15 @@ func (p *page) tiles(r *model.Room, w, d float64) {
 		p.f(`<path d="%s" fill="none" stroke="%s"/>`+"\n", path.String(), edge)
 	}
 	t := p.wall()
+	// A stroke at each joint of the tiles beside the walls, between their names, as on a ruler.
+	var marks strings.Builder
+	for v, by := 0.0, float64(every(step, 6))*step; v < w+by; v += by {
+		fmt.Fprintf(&marks, "M%s %sv-4", n(p.x0+math.Min(v, w)), n(p.y0-t))
+	}
+	for v, by := 0.0, float64(every(step, 6))*step; v < d+by; v += by {
+		fmt.Fprintf(&marks, "M%s %sh-4", n(p.x0-t), n(p.y0+math.Min(v, d)))
+	}
+	p.f(`<path d="%s" fill="none" stroke="%s" stroke-width=".8"/>`+"\n", marks.String(), dimLine)
 	cols, rows := int(math.Ceil(w/step-1e-6)), int(math.Ceil(d/step-1e-6))
 	least := 16.0
 	if cols > 26 {
@@ -390,7 +422,8 @@ func (p *page) object(o *model.RoomObject) {
 	case "zone":
 		p.rect(b, ink3, ink3, ` fill-opacity=".07" stroke-dasharray="6 4"`)
 	case "wall":
-		p.rect(b, ink2, ink3, "")
+		// Hatched between its faces, as what a plan cuts through is.
+		p.rect(b, "url(#cut)", mass, "")
 	case "column":
 		p.rect(b, ink3, ink3, "")
 		lines(fmt.Sprintf("M%s %sl%s %sM%s %sl%s %s", n(b.x), n(b.y), n(b.w), n(b.d), n(b.x+b.w), n(b.y), n(-b.w), n(b.d)), paper)
@@ -408,7 +441,7 @@ func (p *page) object(o *model.RoomObject) {
 				fmt.Fprintf(&d, "M%s %sh%s", n(b.x), n(b.y+v), n(b.w))
 			}
 		}
-		lines(d.String(), "#8f8f8f")
+		lines(d.String(), "#8b9097")
 	case "tile":
 		p.rect(b, block, ink3, "")
 		// Rows of holes, as many as can be told apart, up to eight a side.
@@ -477,9 +510,10 @@ func (p *page) object(o *model.RoomObject) {
 		head, shaft, y := math.Min(b.w/2, half*1.6), math.Max(0.75, half*0.35), b.y+half
 		p.f(`<path d="M%s %sH%sV%sL%s %sL%s %sV%sH%sZ" fill="%s"/>`, n(b.x), n(y-shaft), n(b.x+b.w-head), n(b.y), n(b.x+b.w), n(y), n(b.x+b.w-head), n(b.y+b.d), n(y+shaft), n(b.x), ink3)
 	case "door":
-		// The leaf at its hinge and the arc it sweeps.
+		// The leaf standing open at its hinge, as thick as one is, the arc it sweeps and the sill.
 		r, y := math.Min(b.w, b.d), b.y+b.d
-		p.f(`<path d="M%s %sV%sA%s %s 0 0 1 %s %s" fill="none" stroke="%s"/><path d="M%s %sh%s" stroke="%s" stroke-width="2"/>`, n(b.x), n(y), n(y-r), n(r), n(r), n(b.x+r), n(y), ink3, n(b.x), n(y), n(b.w), ink2)
+		p.f(`<path d="M%s %sA%s %s 0 0 1 %s %sH%s" fill="none" stroke="%s" stroke-width=".8"/>`, n(b.x), n(y-r), n(r), n(r), n(b.x+r), n(y), n(b.x), dimLine)
+		p.rect(box{b.x, y - r, math.Max(2.5, 45*p.s), r}, "none", mass, "")
 	case "label":
 		// Words alone.
 	default:
@@ -667,13 +701,13 @@ func (b box) over(r box) bool {
 }
 
 // legend writes what the racks are painted by and how many there are of each, in lines as wide as
-// the picture, and gives where the ruler goes: on its last line when there is room for it.
+// the picture, and gives where the last of them stands.
 func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) float64 {
-	x := float64(margin)
+	x := float64(pad)
 	// put gives the place of the next words, on another line when they do not go on this one.
 	put := func(w float64) float64 {
-		if x > margin && x+w > total-margin {
-			x, y = margin, y+22
+		if x > pad && x+w > total-pad {
+			x, y = pad, y+22
 		}
 		at := x
 		x += w + 22
@@ -682,7 +716,7 @@ func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) flo
 	title := p.w["plan.paint.by."+in.Paint]
 	p.text(put(width(title, 12)), y, 12, ink, "start", bold, title)
 	for _, r := range rows {
-		words := fit(r.words, 12, total-2*margin-60)
+		words := fit(r.words, 12, total-2*pad-60)
 		count := strconv.Itoa(r.count)
 		if r.devices > 0 {
 			// Of one, English has it without the last letter.
@@ -732,29 +766,53 @@ func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) flo
 	for _, s := range notes {
 		p.text(put(width(s, 12)), y, 12, ink3, "start", "", s)
 	}
-	if x+rulerRoom > total-margin {
-		return y + 26
-	}
 	return y
 }
 
-// rulerRoom is the most that the bar of the scale takes with its words.
-const rulerRoom = 230
+// block draws the frame of the drawing and the block at its foot that says what it is of: the room and
+// its site, how large it is, a bar of a round length, so that it can be measured on paper at whatever
+// size it is printed, and when it was drawn. It gives where the picture ends.
+func (p *page) block(in Plan, total, y float64) float64 {
+	r := in.Room
+	end, right := y+title, total-sheet
+	p.f(`<path d="M%d %dH%sV%sH%dz" fill="none" stroke="%s" stroke-width="1.5"/>`, sheet, sheet, n(right), n(end), sheet, ink)
+	// From the right: the date, the bar, the size; the name has the rest, in smaller letters if it is long.
+	long, says := p.scaleBar(total / 8)
+	date := right - 120
+	bar := date - 36 - long - 8 - width(says, 12)
+	size := p.w.of("plan.room.size_tiles", "w", metres(r.WidthMM), "d", metres(r.DepthMM), "tile", r.TileMM)
+	from := bar - 36 - width(size, 12)
+	p.f(`<path d="M%d %sH%sM%s %sV%sM%s %sV%sM%s %sV%s" fill="none" stroke="%s"/>`+"\n", sheet, n(y), n(right), n(from), n(y), n(end), n(bar), n(y), n(end), n(date), n(y), n(end), ink)
+	letters := 18.0
+	if width(r.Name, letters) > from-pad-14 {
+		letters = 13
+	}
+	p.text(pad, y+27, letters, ink, "start", bold, fit(r.Name, letters, from-pad-14))
+	p.text(pad, y+45, 12, ink2, "start", "", fit(r.SiteName, 12, from-pad-14))
+	p.text(from+18, y+25, 12, ink, "start", "", size)
+	if !slices.Contains(in.Hide, "dims") {
+		p.text(from+18, y+45, 12, ink2, "start", "", p.w["plan.layers.dims"])
+	}
+	p.f(`<path d="M%s %sv5h%sv-5" fill="none" stroke="%s"/>`+"\n", n(bar+18), n(y+28), n(long), ink2)
+	p.text(bar+18+long+8, y+34, 12, ink, "start", "", says)
+	p.text(date+18, y+25, 12, ink, "start", "", in.At.Format("2006-01-02"))
+	p.text(date+18, y+45, 12, ink2, "start", "", in.At.Format("15:04"))
+	return end + sheet
+}
 
-// ruler draws a bar of a round length, so that the picture can be measured on paper at whatever
-// size it is printed, and gives where the picture ends.
-func (p *page) ruler(total, y float64) float64 {
-	mm := 1000.0
+// scaleBar is how long the bar of the scale is and what it says: the longest round length that has room,
+// which is more on a large sheet, as that is looked at from further away.
+func (p *page) scaleBar(room float64) (float64, string) {
+	mm := 500.0
 	for _, v := range []float64{1000, 2000, 5000, 10000, 20000, 50000, 100000} {
-		if v*p.s <= 160 {
+		if v*p.s <= math.Max(120, room) {
 			mm = v
 		}
 	}
-	w := mm * p.s
-	x := total - margin - w
-	p.f(`<path d="M%s %sv5h%sv-5" fill="none" stroke="%s"/>`+"\n", n(x), n(y-5), n(w), ink2)
-	p.text(x-8, y, 11, ink2, "end", "", metres(int64(mm))+" m")
-	return y + 28
+	if mm < 1000 {
+		return mm * p.s, "500 mm"
+	}
+	return mm * p.s, metres(int64(mm)) + " m"
 }
 
 // unsafeName is what is left out of a file name.

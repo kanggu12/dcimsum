@@ -420,7 +420,7 @@ func (p *page) boxOf(r *model.Rack) box {
 // thick they are.
 func (p *page) walls(r *model.Room, objects []model.RoomObject, w, d float64) float64 {
 	t := p.wall()
-	p.f(`<path d="M%s %sh%sv%sh%szM%s %sh%sv%sh%sz" fill="%s" fill-rule="evenodd"/>`+"\n",
+	p.f(`<path d="M%s %sh%sv%sh%szM%s %sh%sv%sh%sz" fill="url(#cut)" stroke="%s" fill-rule="evenodd"/>`+"\n",
 		n(p.x0-t), n(p.y0-t), n(w+2*t), n(d+2*t), n(-w-2*t), n(p.x0), n(p.y0), n(w), n(d), n(-w), mass)
 	near := func(v float64) bool { return math.Abs(v) < 60 }
 	for i := range objects {
@@ -442,8 +442,7 @@ func (p *page) walls(r *model.Room, objects []model.RoomObject, w, d float64) fl
 		default:
 			continue
 		}
-		p.rect(gap, paper, "none", "")
-		p.f("\n")
+		p.opening(gap, o.Rotation%180 == 0)
 	}
 	return t
 }
@@ -462,15 +461,27 @@ func (p *page) openings(w *model.RoomObject, objects []model.RoomObject) {
 		if level {
 			from, to := math.Max(b.x, f.x), math.Min(b.x+b.w, f.x+f.w)
 			if front >= f.y-60 && front <= f.y+f.d+60 && to-from >= 1 {
-				p.rect(box{p.x(from), p.y(f.y) - 1, (to - from) * p.s, f.d*p.s + 2}, paper, "none", "")
+				p.opening(box{p.x(from), p.y(f.y), (to - from) * p.s, f.d * p.s}, true)
 			}
 			continue
 		}
 		from, to := math.Max(b.y, f.y), math.Min(b.y+b.d, f.y+f.d)
 		if front >= f.x-60 && front <= f.x+f.w+60 && to-from >= 1 {
-			p.rect(box{p.x(f.x) - 1, p.y(from), f.w*p.s + 2, (to - from) * p.s}, paper, "none", "")
+			p.opening(box{p.x(f.x), p.y(from), f.w * p.s, (to - from) * p.s}, false)
 		}
 	}
+}
+
+// opening is where a wall is open: the paper between its two ends, and its faces thin across it.
+func (p *page) opening(b box, level bool) {
+	down := fmt.Sprintf("M%s %sv%sM%s %sv%s", n(b.x), n(b.y), n(b.d), n(b.x+b.w), n(b.y), n(b.d))
+	flat := fmt.Sprintf("M%s %sh%sM%s %sh%s", n(b.x), n(b.y), n(b.w), n(b.x), n(b.y+b.d), n(b.w))
+	over, ends, faces := box{b.x - 1, b.y, b.w + 2, b.d}, flat, down
+	if level {
+		over, ends, faces = box{b.x, b.y - 1, b.w, b.d + 2}, down, flat
+	}
+	p.rect(over, paper, "none", "")
+	p.f(`<path d="%s" fill="none" stroke="%s" stroke-width=".8"/><path d="%s" fill="none" stroke="%s"/>`+"\n", faces, dimLine, ends, mass)
 }
 
 // wall is how thick the room's walls are drawn.

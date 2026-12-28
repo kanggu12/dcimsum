@@ -1,0 +1,682 @@
+{
+ "about": "Which cooling units are of a row; racks in a room, a side of it, and the parts it is cut into: whether racks stand there and how long it is; then the numbers at a scale and which side of the line each stands on. Held to by web/src/lib/dims.ts and internal/plandraw/dims.go.",
+ "chains": [
+  {
+   "name": "two rows and the aisles about them, down the room",
+   "boxes": [
+    {
+     "x": 1800,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 2400,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3000,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3600,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4200,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4800,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5400,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 6000,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 1800,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 2400,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3000,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3600,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4200,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4800,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5400,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 6000,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "long": 9000,
+   "axis": "y",
+   "want": [
+    [
+     false,
+     1800
+    ],
+    [
+     true,
+     1200
+    ],
+    [
+     false,
+     1800
+    ],
+    [
+     true,
+     1200
+    ],
+    [
+     false,
+     3000
+    ]
+   ]
+  },
+  {
+   "name": "the same across it, where one row stands behind the other",
+   "boxes": [
+    {
+     "x": 1800,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 2400,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3000,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3600,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4200,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4800,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5400,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 6000,
+     "y": 1800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 1800,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 2400,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3000,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3600,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4200,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4800,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5400,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 6000,
+     "y": 4800,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "long": 12000,
+   "axis": "x",
+   "want": [
+    [
+     false,
+     1800
+    ],
+    [
+     true,
+     4800
+    ],
+    [
+     false,
+     5400
+    ]
+   ]
+  },
+  {
+   "name": "racks a finger apart are one row",
+   "boxes": [
+    {
+     "x": 1000,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 1620,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "long": 5000,
+   "axis": "x",
+   "want": [
+    [
+     false,
+     1000
+    ],
+    [
+     true,
+     1220
+    ],
+    [
+     false,
+     2780
+    ]
+   ]
+  },
+  {
+   "name": "a gap one can walk through is a gap",
+   "boxes": [
+    {
+     "x": 1000,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 2200,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "long": 5000,
+   "axis": "x",
+   "want": [
+    [
+     false,
+     1000
+    ],
+    [
+     true,
+     600
+    ],
+    [
+     false,
+     600
+    ],
+    [
+     true,
+     600
+    ],
+    [
+     false,
+     2200
+    ]
+   ]
+  },
+  {
+   "name": "a rack at the wall comes first",
+   "boxes": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "long": 3000,
+   "axis": "x",
+   "want": [
+    [
+     true,
+     600
+    ],
+    [
+     false,
+     2400
+    ]
+   ]
+  },
+  {
+   "name": "less than a millimetre from a wall is at the wall",
+   "boxes": [
+    {
+     "x": 0.4,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 2399.7,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "long": 3000,
+   "axis": "x",
+   "want": [
+    [
+     true,
+     600.4
+    ],
+    [
+     false,
+     1799.3
+    ],
+    [
+     true,
+     600.3
+    ]
+   ]
+  },
+  {
+   "name": "what stands out of the room is cut at its wall",
+   "boxes": [
+    {
+     "x": -300,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 9000,
+     "y": 0,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "long": 3000,
+   "axis": "x",
+   "want": [
+    [
+     true,
+     300
+    ],
+    [
+     false,
+     2700
+    ]
+   ]
+  },
+  {
+   "name": "a room without racks has its whole length alone",
+   "boxes": [],
+   "long": 9000,
+   "axis": "y",
+   "want": []
+  },
+  {
+   "name": "and so has one filled from wall to wall",
+   "boxes": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 3000,
+     "d": 1200
+    }
+   ],
+   "long": 3000,
+   "axis": "x",
+   "want": []
+  }
+ ],
+ "letters": [
+  {
+   "name": "long enough for all",
+   "chain": 0,
+   "s": 0.06,
+   "letter": 6.6,
+   "want": [
+    "over",
+    "over",
+    "over",
+    "over",
+    "over"
+   ],
+   "readable": true
+  },
+  {
+   "name": "the racks give way, and one number goes under the line",
+   "chain": 3,
+   "s": 0.03,
+   "letter": 6.6,
+   "want": [
+    "under",
+    "",
+    "under",
+    "",
+    "over"
+   ],
+   "readable": true
+  },
+  {
+   "name": "too far off to read",
+   "chain": 0,
+   "s": 0.008,
+   "letter": 6.6,
+   "want": [
+    "under",
+    "",
+    "",
+    "",
+    "under"
+   ],
+   "readable": false
+  }
+ ],
+ "rows": [
+  {
+   "name": "a cooling unit in the row is of the row",
+   "racks": [
+    {
+     "x": 3300,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3900,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4500,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5100,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "cooling": [
+    {
+     "x": 3000,
+     "y": 1200,
+     "w": 300,
+     "d": 1200
+    }
+   ],
+   "want": 1
+  },
+  {
+   "name": "two of them beside one another",
+   "racks": [
+    {
+     "x": 3300,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3900,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4500,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5100,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "cooling": [
+    {
+     "x": 2700,
+     "y": 1200,
+     "w": 300,
+     "d": 1200
+    },
+    {
+     "x": 3000,
+     "y": 1200,
+     "w": 300,
+     "d": 1200
+    }
+   ],
+   "want": 2
+  },
+  {
+   "name": "in a row that runs down the room",
+   "racks": [
+    {
+     "x": 1000,
+     "y": 1000,
+     "w": 1200,
+     "d": 600
+    },
+    {
+     "x": 1000,
+     "y": 1900,
+     "w": 1200,
+     "d": 600
+    }
+   ],
+   "cooling": [
+    {
+     "x": 1000,
+     "y": 1600,
+     "w": 1200,
+     "d": 300
+    }
+   ],
+   "want": 1
+  },
+  {
+   "name": "one deeper than the racks stands by itself",
+   "racks": [
+    {
+     "x": 3300,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3900,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4500,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5100,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "cooling": [
+    {
+     "x": 2400,
+     "y": 900,
+     "w": 900,
+     "d": 1800
+    }
+   ],
+   "want": 0
+  },
+  {
+   "name": "and so does one at the wall, or across the aisle",
+   "racks": [
+    {
+     "x": 3300,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 3900,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 4500,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    },
+    {
+     "x": 5100,
+     "y": 1200,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "cooling": [
+    {
+     "x": 0,
+     "y": 1200,
+     "w": 900,
+     "d": 1200
+    },
+    {
+     "x": 3300,
+     "y": 3600,
+     "w": 600,
+     "d": 1200
+    }
+   ],
+   "want": 0
+  },
+  {
+   "name": "or in a room without racks",
+   "racks": [],
+   "cooling": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 300,
+     "d": 1200
+    },
+    {
+     "x": 300,
+     "y": 0,
+     "w": 300,
+     "d": 1200
+    }
+   ],
+   "want": 0
+  }
+ ]
+}

@@ -48234,12 +48234,12 @@
             }
           },
           {
-            "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan.",
+            "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the lengths beside the walls, the picture under the plan.",
             "explode": false,
             "in": "query",
             "name": "hide",
             "schema": {
-              "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan.",
+              "description": "What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the lengths beside the walls, the picture under the plan.",
               "items": {
                 "enum": [
                   "racks",
@@ -48247,6 +48247,7 @@
                   "units",
                   "trays",
                   "words",
+                  "dims",
                   "picture"
                 ],
                 "type": "string"
