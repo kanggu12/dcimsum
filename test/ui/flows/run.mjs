@@ -11,7 +11,9 @@
 // Run by scripts/flows.sh; FLOWS=forms,layers runs only the files whose names contain those, and
 // PART=1/2 every second one of what is left, from the first. SLOW=1 has every answer of the API come late and
 // in another order than it was asked for, as on a bad line: what a page takes once and too early is found so.
-// Another number is another order. BROWSER=firefox or webkit (what Safari is made of) takes that one, not Chromium.
+// Another number is another order. CPU=4 has Chromium compute four times slower, as the machines of the CI do at times:
+// a check that asks too early fails then, and here rather than there. BROWSER=firefox or webkit (what Safari is made
+// of) takes that one, not Chromium.
 // AGAIN=1 runs an area with a failed check once more, from an empty folder: what passes then is told as ONCE and
 // does not fail the run. That is for the CI alone, whose machines are slow. Here a ONCE is read like a FAIL: the
 // rack that was put down short of where it had been dragged was one.
@@ -39,6 +41,8 @@ const late = (url) => {
 };
 
 const kind = process.env.BROWSER || "chromium";
+const cpu = Number(process.env.CPU || 1);
+if (!(cpu >= 1) || (cpu > 1 && kind !== "chromium")) throw new Error(`CPU=${process.env.CPU} is not one such as 4, or not for ${kind}`);
 // With the scroll bars that a person has: hidden, as they are by default, one that should not be there was seen by nobody.
 const browser = await playwright[kind].launch(kind === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {});
 const results = [];
@@ -121,6 +125,7 @@ async function run(file, i, turn) {
         });
       }
       const page = await ctx.newPage();
+      if (cpu > 1) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpu });
       // Firefox gives up on an address that is asked for while the page is still going to another.
       const goto = page.goto.bind(page);
       page.goto = async (url, o) => {

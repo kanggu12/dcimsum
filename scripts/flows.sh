@@ -11,6 +11,7 @@
 # LAB=1 tells the flows that the lab is there. PART=1/2 runs the first half of the areas, 2/2 the other.
 # SLOW=1 (2, 3 ...) has the answers of the API come late and out of order; the waits of some checks are too
 # short for that, so what fails there is read before it is believed.
+# CPU=4 has Chromium compute four times slower, as a busy machine of the CI does: run new checks with it once.
 # BROWSER=firefox or webkit takes that browser in place of Chromium. AGAIN=1 gives an area that failed a second try,
 # as the CI does for Firefox.
 #
@@ -40,7 +41,7 @@ cp internal/importer/testdata/opendcim/refusals.json "$work/opendcim-refusals.js
 status=0
 tar -c -C "$work" dcimsum pretend flows netbox.mjs opendcim.mjs vault.mjs opendcim-answers.json opendcim-refusals.json | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
-  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" -e LAB="${LAB-}" -e PART="${PART-}" -e SLOW="${SLOW-}" -e BROWSER="${BROWSER-}" -e AGAIN="${AGAIN-}" \
+  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" -e LAB="${LAB-}" -e PART="${PART-}" -e SLOW="${SLOW-}" -e CPU="${CPU-}" -e BROWSER="${BROWSER-}" -e AGAIN="${AGAIN-}" \
   ${NET:+--network "$NET"} \
   mcr.microsoft.com/playwright:v1.66.1-noble sh -c '
     set -e
