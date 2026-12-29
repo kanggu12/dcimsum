@@ -46,6 +46,9 @@ type seat struct {
 	n     int
 	alone atomic.Bool
 	lost  chan struct{}
+	// refused is how often it was not answered as the database was away, and begun how often it was told the
+	// last number.
+	refused, begun atomic.Int64
 }
 
 func (s *seat) Others() int {
@@ -69,13 +72,19 @@ func (s *seat) Tell(_ context.Context, body string) error {
 }
 
 func (s *seat) LastTold(context.Context) (int64, error) {
+	if s.b.down.Load() {
+		s.refused.Add(1)
+		return 0, errors.New("the database is away")
+	}
 	s.b.mu.Lock()
 	defer s.b.mu.Unlock()
+	s.begun.Add(1)
 	return int64(len(s.b.said)), nil
 }
 
 func (s *seat) Told(_ context.Context, since int64, also []int64) (out []store.Told, more bool, err error) {
 	if s.b.down.Load() {
+		s.refused.Add(1)
 		return nil, false, errors.New("the database is away")
 	}
 	s.b.mu.Lock()
@@ -123,6 +132,17 @@ func next(t *testing.T, page <-chan events.Event) events.Event {
 		t.Fatal("the page was told nothing")
 	}
 	return events.Event{}
+}
+
+// more waits until a server has seen something once more.
+func more(t *testing.T, what string, n *atomic.Int64) {
+	t.Helper()
+	before := n.Load()
+	for end := time.Now().Add(15 * time.Second); n.Load() == before; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a server never saw " + what)
+		}
+	}
 }
 
 // What happens at one server is told to the pages at the other, once and with all that is in it.
@@ -223,17 +243,19 @@ func TestRelayLate(t *testing.T) {
 // A database that goes on from a copy which has not got everything gives out numbers again: what is
 // told with them is read.
 func TestRelayNumbersAgain(t *testing.T) {
-	b, _, ev, pages := relays(t)
+	b, seats, ev, pages := relays(t)
 	for i := range 5 {
 		ev[0].Changed("rack", int64(i+1))
 		change(t, pages[1])
 	}
 	b.down.Store(true)
-	time.Sleep(2 * hearEvery)
+	more(t, "that the database is away", &seats[1].refused)
 	b.mu.Lock()
 	b.said, b.by = b.said[:1], b.by[:1]
 	b.mu.Unlock()
 	b.down.Store(false)
+	// The resync that comes by itself some seconds after a server has begun does not say that it looked.
+	more(t, "where the numbers are now", &seats[1].begun)
 	if e := next(t, pages[1]); e.Type != "resync" {
 		t.Errorf("%+v", e)
 	}
