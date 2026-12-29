@@ -50,7 +50,7 @@ export function firstRacks(r: Rows, room: { w: number; d: number; tile: number }
       taken.add(name.toLowerCase());
       out.push({
         name,
-        row_label: rowLabel(first),
+        row_label: rowLabel(follow(first, 1)),
         x_mm: x0 + n * CABINET.w,
         y_mm: y0 + row * (CABINET.d + AISLE),
         width_mm: CABINET.w,
@@ -62,9 +62,10 @@ export function firstRacks(r: Rows, room: { w: number; d: number; tile: number }
       });
     }
     // Each row begins at the number of the first, S-101 after R-101. A name that says no row, as Rack-01 does, counts on
-    // where the row before ended.
-    const next = nextRow(first, taken);
-    first = next ? next.replace(/\d+$/, "") + /\d+$/.exec(first)![0] : follow(first, r.each);
+    // where the row before ended. One without a number has it from its second rack on: A, A-2, and then B, B-2.
+    const number = /\d+$/.exec(first)?.[0] ?? "";
+    const next = nextRow(number ? first : first + "1", taken);
+    first = next ? next.replace(/\d+$/, "") + number : follow(first, r.each);
   }
   return out;
 }

@@ -66,3 +66,9 @@ test("a room may be made without racks", () => {
   expect(firstRacks({ rows: 0, each: 0, height: 42 }, { w: 9000, d: 9000, tile: 600 })).toEqual([]);
   expect(fits({ rows: 0, each: 6, height: 42 }, { w: 1000, d: 1000 })).toBe(true);
 });
+
+test("a first rack without a number begins its row all the same", () => {
+  const racks = firstRacks({ rows: 3, each: 3, height: 42, first: "A" }, { w: 9000, d: 12000, tile: 600 });
+  expect(racks.map((r) => r.name)).toEqual(["A", "A-2", "A-3", "B", "B-2", "B-3", "C", "C-2", "C-3"]);
+  expect(racks.map((r) => r.row_label)).toEqual(["A", "A", "A", "B", "B", "B", "C", "C", "C"]);
+});
