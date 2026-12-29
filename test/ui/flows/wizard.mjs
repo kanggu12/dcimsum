@@ -1,5 +1,6 @@
-// The first run from its link to a room full of racks: the steps forward and back, the plan that
-// follows the numbers, both accounts, the last step and what the overview says is still to do.
+// The first run from its link to a room full of racks with their power: the steps forward, back and passed over, the plan that
+// follows the numbers, both accounts, the last step and what the overview says is still to do. The devices of it are looked for
+// in wizardfind.mjs, against machines that answer.
 import { login, password, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
@@ -41,7 +42,7 @@ export default async function (t) {
     await page.keyboard.press("ArrowDown");
     const example = (await steps()).length;
     await page.keyboard.press("ArrowDown");
-    await t.check("wizard: the steps to come follow the choice", all === 6 && file.on === "true" && file.steps === 5 && example === 3, `${all}, ${file.steps}, ${example}`);
+    await t.check("wizard: the steps to come follow the choice", all === 8 && file.on === "true" && file.steps === 5 && example === 3, `${all}, ${file.steps}, ${example}`);
     await next();
     await page.getByLabel("Racks per row").waitFor();
   });
@@ -99,7 +100,7 @@ export default async function (t) {
     await page.getByRole("button", { name: "Create room" }).click();
     await page.getByRole("button", { name: "Create room" }).and(page.locator(":enabled")).waitFor();
     await page.getByRole("button", { name: "Create room" }).click();
-    await page.getByLabel("User name").first().waitFor();
+    await page.getByRole("button", { name: "Create power" }).waitFor();
     const rooms = (await api.get("/rooms")).items;
     const sites = (await api.get("/sites")).items;
     const made = (await api.get("/racks")).items;
@@ -109,11 +110,36 @@ export default async function (t) {
 
   await t.step("back to the room", async () => {
     await page.getByRole("button", { name: "Back" }).click();
-    await page.getByText("24 racks").waitFor();
+    await page.locator("dl").getByText(/24 racks|^24$/).first().waitFor();
     const shown = await waitFor(async () => (await racks()) === 24, 3000);
     const form = await page.getByLabel("Racks per row").count();
     await t.check("wizard: going back shows the room that was made, not its form again", !!shown && form === 0, `drawn=${!!shown}, form fields=${form}`);
     await next();
+  });
+
+  await t.step("power", async () => {
+    const make = page.getByRole("button", { name: "Create power" });
+    await make.waitFor();
+    const lines = () => page.locator("svg [data-feed]").count();
+    await page.getByText(/^Creates .*48 circuits/).waitFor();
+    const two = { lines: await lines(), ends: await page.locator("svg [data-feed] circle").count() };
+    await page.getByText("One side", { exact: true }).click();
+    await page.getByText(/^Creates .*24 circuits/).waitFor();
+    const one = { lines: await lines(), ends: await page.locator("svg [data-feed] circle").count() };
+    await t.check("wizard: the drawing brings each side of the power to every rack", two.lines === 2 && two.ends === 48 && one.lines === 1 && one.ends === 24, JSON.stringify({ two, one }));
+    await page.getByText("Two sides, A and B", { exact: true }).click();
+    // Two sides out of one panel are not two: said at the field, and nothing to press.
+    const second = page.getByRole("group", { name: "B", exact: true }).getByLabel("Panel");
+    await second.fill("PDP-A");
+    const refused = await waitFor(async () => (await page.locator(".error-text").count()) === 1 && (await make.isDisabled()), 4000);
+    await second.fill("PDP-B");
+    await page.getByText(/^Creates .*48 circuits/).waitFor();
+    const nothing = (await api.get("/power/sources")).items.length === 0;
+    await make.and(page.locator(":enabled")).click();
+    await page.getByLabel("User name").first().waitFor();
+    const circuits = (await api.get("/power/circuits")).items.length;
+    const pdus = (await api.get("/devices?kind=pdu&limit=1")).total;
+    await t.check("wizard: the power is looked at first and then made, a circuit and a PDU of each side for every rack", !!refused && nothing && circuits === 48 && pdus === 48, `refused=${!!refused}, nothing before=${nothing}, ${circuits} circuits, ${pdus} PDUs`);
   });
 
   await t.step("accounts", async () => {
@@ -134,10 +160,24 @@ export default async function (t) {
     // The page read again in the middle of it comes back to this step.
     await t.check("wizard: half an account is not saved, and only an account that is not root's is asked about sudo", half && sudo === 1 && forRoot === 0, `half=${half}, sudo asked ${sudo}, for root ${forRoot}`);
     await save.click();
-    await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
+    await page.getByLabel("Targets", { exact: true }).waitFor();
     const creds = (await api.get("/credentials")).items.map((c) => `${c.kind} ${c.username} ${c.sudo}`).sort();
     const rules = (await api.get("/credential-rules")).items.map((r) => `${r.purpose} ${r.match}`).sort();
     await t.check("wizard: both accounts are kept, each with a rule for every device", creds.join() === "bmc ADMIN none,ssh_password ops password" && rules.join() === "bmc all,ssh all", `${creds} | ${rules}`);
+  });
+
+  await t.step("passed over and gone back to", async () => {
+    const list = page.locator("ol").first();
+    await page.getByRole("button", { name: "Skip", exact: true }).click();
+    await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
+    const lines = await steps();
+    await t.check("wizard: the list of steps says what was given in each, and what was passed over", /Server room[\s\S]*Hall A, 24 racks/.test(lines[3]) && /48 circuits/.test(lines[4]) && /SSH ops, BMC ADMIN/.test(lines[5]) && /Skipped/.test(lines[6]), lines.join(" | ").replace(/\s+/g, " "));
+    await list.getByRole("button", { name: /^Power/ }).click();
+    await waitFor(async () => /Power to the racks/.test(await heading()), 3000);
+    const there = await page.getByRole("button", { name: "Create power" }).count();
+    await list.getByRole("button", { name: /^Done/ }).click();
+    await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
+    await t.check("wizard: a step that was open is a press away, and shows what was made in it", there === 0);
   });
 
   await t.step("ready", async () => {
@@ -156,7 +196,17 @@ export default async function (t) {
     await page.getByRole("heading", { name: "Getting started" }).waitFor();
     const guide = page.locator("section").filter({ has: page.getByRole("heading", { name: "Getting started" }) });
     const done = await guide.getByLabel("Done").count();
-    await t.check("wizard: the overview ticks what is done and leads to the rest", done === 2 && /2\/5/.test(await guide.innerText()), `${done} ticked`);
+    await t.check("wizard: the overview ticks what is done and leads to the rest", done === 3 && /3\/8/.test(await guide.innerText()), `${done} ticked`);
+    // The one that is next has the button; it can be passed over, and another chosen by its name.
+    const now = () => guide.locator("[aria-current=step]").innerText();
+    const first = await now();
+    await guide.getByRole("button", { name: "Skip", exact: true }).click();
+    const second = await now();
+    await guide.getByRole("button", { name: /^Cables/ }).click();
+    const link = await guide.getByRole("link").getAttribute("href");
+    await page.reload();
+    await guide.getByLabel("Skipped").waitFor();
+    await t.check("wizard: a step of the guide is passed over, and stays so", /Devices/.test(first) && /Collection/.test(second) && link === "/cables" && (await guide.getByLabel("Skipped").count()) === 1, `${first} | ${second} | ${link}`);
     await guide.getByRole("button", { name: "Hide" }).click();
     await page.reload();
     await page.getByRole("heading", { name: "Dashboard" }).waitFor();
