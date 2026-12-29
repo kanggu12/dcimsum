@@ -5,6 +5,29 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.17.2] - 2026-12-30
+
+A large room is set up on PostgreSQL, MySQL and MariaDB as fast as it is on SQLite, and what was found by opening
+dcimsum in Safari itself and by a gateway on a slow line is fixed.
+
+### Changed
+
+- The power of a room is written in one go. On PostgreSQL 1,000 racks took 22 seconds and take less than one, as every
+  circuit, PDU and plug was a round trip to the database of its own.
+- Devices found in the network are recorded a hundred with each write. On PostgreSQL 500 of them took five seconds and
+  take less than two. One that is refused still leaves the others.
+
+### Fixed
+
+- In Safari the names of the columns were cut off, or lay over one another, on the Power, IP addresses and Teams pages.
+- In a Safari that was just started, the first setup showed a piece of hatching on the floor of the room it drew.
+- A gateway on a slow line was taken for gone while a long answer of a device was coming over it.
+- When the line to a gateway broke, an answer that was on its way was taken for whole.
+- When the line to a gateway broke while it handed over what it had read, its devices could be read again a few seconds
+  before all of that was stored.
+- In the display mode on a phone, the number of a part ran into the words after it.
+- In the demo, the note that its server is still loading lay over the keys at the foot of the floor plan.
+
 ## [0.17.1] - 2026-12-29
 
 The first setup goes all the way: from the room to its power, the devices in the network and their first collection.
