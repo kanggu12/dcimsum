@@ -35,6 +35,13 @@ export function Guide({ o }: { o: S["Overview"] }) {
     keep(HIDDEN, "begun");
     setState("begun");
   }, [begun, state]);
+  // Once all of it was done it is over: a device that comes later, in no rack yet, is no first step.
+  const over = !!known && !guide && state === "begun";
+  useEffect(() => {
+    if (!over) return;
+    keep(HIDDEN, "off");
+    setState("off");
+  }, [over]);
   const now = guide?.steps.find((s) => s.key === picked) ?? guide?.steps.find((s) => s.key === guide.now);
   const links = useQuery({ queryKey: ["cables", "links", { limit: 1 }], queryFn: () => call(api.GET("/cables/links", { params: { query: { limit: 1 } } })), enabled: on && now?.key === "cables" });
   const homeless = useQuery({ queryKey: ["devices", { unplaced: true, limit: MOST }], queryFn: () => call(api.GET("/devices", { params: { query: { unplaced: true, limit: MOST } } })), enabled: on && now?.key === "place" });
