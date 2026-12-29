@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -218,36 +219,19 @@ func (s *Server) registerBuildPower(api huma.API) {
 			if in.Body.DryRun {
 				return errDry
 			}
-			// An entry for each, as for one that is made alone: its history starts there.
+			// An entry for each, as for one that is made alone: its history starts there. All are read and written together.
+			var edits []*edit
 			for i := range out.Sources {
 				v := &out.Sources[i]
-				if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_source", ID: v.ID, Summary: v.Name, After: v}); err != nil {
-					return err
-				}
+				edits = append(edits, &edit{Action: "create", Entity: "power_source", ID: v.ID, Summary: v.Name, After: v})
 			}
 			for i := range out.Panels {
 				v := &out.Panels[i]
-				if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_panel", ID: v.ID, Summary: v.Name, After: v}); err != nil {
-					return err
-				}
+				edits = append(edits, &edit{Action: "create", Entity: "power_panel", ID: v.ID, Summary: v.Name, After: v})
 			}
-			// The new circuits with the PDUs that are on them, read a panel at a time.
-			made := map[int64]*model.PowerCircuit{}
-			circuit := func(id int64) (*model.PowerCircuit, error) {
-				if made[id] == nil {
-					c, err := s.store.GetPowerCircuit(ctx, store.Seen(tx), id)
-					if err != nil {
-						return nil, err
-					}
-					list, err := s.store.ListPowerCircuits(ctx, store.Seen(tx), c.PanelID)
-					if err != nil {
-						return nil, err
-					}
-					for i := range list {
-						made[list[i].ID] = &list[i]
-					}
-				}
-				return made[id], nil
+			made, err := s.madeInBuild(ctx, tx, out)
+			if err != nil {
+				return err
 			}
 			for _, r := range out.Racks {
 				for _, f := range r.Feeds {
@@ -256,28 +240,22 @@ func (s *Server) registerBuildPower(api huma.API) {
 						continue
 					}
 					if f.NewPDU {
-						d, err := s.store.GetDevice(ctx, store.Seen(tx), f.PDU.ID)
-						if err != nil {
-							return err
+						d := made.pdus[f.PDU.ID]
+						if d == nil {
+							return store.ErrNotFound
 						}
-						if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "device", ID: d.ID, Summary: d.Name, After: d}); err != nil {
-							return err
-						}
+						edits = append(edits, &edit{Action: "create", Entity: "device", ID: d.ID, Summary: d.Name, After: d})
 					}
 					if f.PDU != nil {
-						if err := s.audit(ctx, tx, &edit{Action: "circuit", Entity: "device", ID: f.PDU.ID, Summary: f.PDU.Name,
-							Before: map[string]*int64{"circuit_id": nil}, After: map[string]*int64{"circuit_id": &f.Circuit.ID}}); err != nil {
-							return err
-						}
+						edits = append(edits, &edit{Action: "circuit", Entity: "device", ID: f.PDU.ID, Summary: f.PDU.Name,
+							Before: map[string]*int64{"circuit_id": nil}, After: map[string]*int64{"circuit_id": &f.Circuit.ID}})
 					}
 					if f.NewCircuit {
-						c, err := circuit(f.Circuit.ID)
-						if err != nil {
-							return err
+						c := made.circuits[f.Circuit.ID]
+						if c == nil {
+							return store.ErrNotFound
 						}
-						if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_circuit", ID: c.ID, Summary: c.PanelName + " " + c.Name, After: c}); err != nil {
-							return err
-						}
+						edits = append(edits, &edit{Action: "create", Entity: "power_circuit", ID: c.ID, Summary: c.PanelName + " " + c.Name, After: c})
 					}
 					circuits = append(circuits, f.Circuit.ID)
 					if f.PDU != nil {
@@ -285,7 +263,7 @@ func (s *Server) registerBuildPower(api huma.API) {
 					}
 				}
 			}
-			return nil
+			return s.audit(ctx, tx, edits...)
 		})
 		if err != nil && !errors.Is(err, errDry) {
 			return nil, s.fail(ctx, err)
@@ -303,4 +281,48 @@ func (s *Server) registerBuildPower(api huma.API) {
 		}
 		return &struct{ Body model.PowerBuilt }{Body: *out}, nil
 	})
+}
+
+// builtChain is what a build made, by their ids: the circuits with the PDUs that are on them.
+type builtChain struct {
+	circuits map[int64]*model.PowerCircuit
+	pdus     map[int64]*model.Device
+}
+
+// madeInBuild reads the new circuits and PDUs of a build back, some hundred at a time.
+func (s *Server) madeInBuild(ctx context.Context, tx *sql.Tx, out *model.PowerBuilt) (*builtChain, error) {
+	made := &builtChain{circuits: map[int64]*model.PowerCircuit{}, pdus: map[int64]*model.Device{}}
+	var ids []int64
+	for _, r := range out.Racks {
+		for _, f := range r.Feeds {
+			if f.NewPDU {
+				ids = append(ids, f.PDU.ID)
+			}
+			if !f.NewCircuit || made.circuits[f.Circuit.ID] != nil {
+				continue
+			}
+			// With the first new one of a panel all of that panel.
+			c, err := s.store.GetPowerCircuit(ctx, store.Seen(tx), f.Circuit.ID)
+			if err != nil {
+				return nil, err
+			}
+			list, err := s.store.ListPowerCircuits(ctx, store.Seen(tx), c.PanelID)
+			if err != nil {
+				return nil, err
+			}
+			for i := range list {
+				made.circuits[list[i].ID] = &list[i]
+			}
+		}
+	}
+	for part := range slices.Chunk(ids, 500) {
+		list, err := s.store.GetDevices(ctx, store.Seen(tx), part)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list {
+			made.pdus[list[i].ID] = &list[i]
+		}
+	}
+	return made, nil
 }

@@ -37,10 +37,14 @@ func (s *Store) BuildPower(ctx context.Context, tx *sql.Tx, in *model.PowerBuild
 	if err := b.read(ctx); err != nil {
 		return nil, err
 	}
+	b.out.Racks = make([]model.PowerBuiltRack, 0, len(racks))
 	for i := range racks {
 		if err := b.rack(ctx, &racks[i]); err != nil {
 			return nil, err
 		}
+	}
+	if err := b.write(ctx); err != nil {
+		return nil, err
 	}
 	// With what they feed now: a source was read before it had its panel, and a panel before its circuits.
 	for i, v := range b.out.Sources {
@@ -96,6 +100,108 @@ type powerBuild struct {
 	pdus map[int64][]rackPDU
 	// names are the names of devices that are taken, and racks those of the room's racks, in small letters.
 	names, racks map[string]bool
+	// What the racks are to get, written when all of them were gone through: a room of a thousand racks took 84,000
+	// statements one by one, each of them a way to the server of the database and back.
+	circuits []newCircuit
+	strips   []newStrip
+	plugs    []plug
+}
+
+// newCircuit and newStrip are a circuit and a PDU to be made, with where the answer names them: their ids come with the
+// rows. plug is a PDU to go on a circuit.
+type (
+	newCircuit struct {
+		in  *model.PowerCircuitInput
+		ref *model.PowerRef
+	}
+	newStrip struct {
+		in  *model.DeviceInput
+		ref *model.PowerRef
+	}
+	plug struct{ pdu, circuit *model.PowerRef }
+)
+
+// write makes the circuits and the PDUs of all racks and plugs them in.
+func (b *powerBuild) write(ctx context.Context) error {
+	if len(b.circuits) > 0 {
+		if err := b.writeCircuits(ctx); err != nil {
+			return err
+		}
+	}
+	if len(b.strips) > 0 {
+		in := make([]*model.DeviceInput, len(b.strips))
+		for i, v := range b.strips {
+			in[i] = v.in
+		}
+		ids, err := createStanding(ctx, b.tx, in)
+		if err != nil {
+			return err
+		}
+		for i, v := range b.strips {
+			v.ref.ID = ids[i]
+		}
+	}
+	if len(b.plugs) == 0 {
+		return nil
+	}
+	// As SetPDUCircuit, for PDUs that were found on no circuit.
+	pdus, circuits := make([]int64, len(b.plugs)), make([]int64, len(b.plugs))
+	for i, v := range b.plugs {
+		pdus[i], circuits[i] = v.pdu.ID, v.circuit.ID
+	}
+	if err := mayChange(ctx, b.tx, "devices", pdus...); err != nil {
+		return err
+	}
+	if err := mayChange(ctx, b.tx, "power_circuits", circuits...); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			err = &PlaceError{Detail: refusedFor("power_circuits")}
+		}
+		return err
+	}
+	rows := batch{tx: b.tx, into: "INSERT INTO pdu_circuits (device_id, circuit_id)"}
+	for i := range pdus {
+		if err := rows.add(ctx, pdus[i], circuits[i]); err != nil {
+			return err
+		}
+	}
+	return rows.write(ctx)
+}
+
+// writeCircuits makes the circuits.
+func (b *powerBuild) writeCircuits(ctx context.Context) error {
+	type key struct {
+		panel int64
+		name  string
+	}
+	in, panels := make([]*model.PowerCircuitInput, len(b.circuits)), []int64{}
+	for i, v := range b.circuits {
+		in[i] = v.in
+		if !slices.Contains(panels, v.in.PanelID) {
+			panels = append(panels, v.in.PanelID)
+		}
+	}
+	if err := insertRows(ctx, b.tx, "power_circuits", in); err != nil {
+		return err
+	}
+	named := map[key]int64{}
+	err := each(ctx, b.tx, "SELECT id, panel_id, name FROM power_circuits WHERE panel_id IN ("+inList(panels)+")", nil, func(rows *sql.Rows) error {
+		var id int64
+		var k key
+		err := rows.Scan(&id, &k.panel, &k.name)
+		named[k] = id
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, len(b.circuits))
+	for i, v := range b.circuits {
+		if ids[i] = named[key{v.in.PanelID, strings.TrimSpace(v.in.Name)}]; ids[i] == 0 {
+			return fmt.Errorf("the new circuit %s is not there", v.in.Name)
+		}
+		v.ref.ID = ids[i]
+	}
+	return stays(ctx, b.tx, "power_circuits", ids...)
 }
 
 // buildSide is a side with its source and its panel, nil for one that is not there. It is made for the first rack that needs
@@ -447,30 +553,27 @@ func (b *powerBuild) feed(ctx context.Context, r *model.Rack, i int, free *[]rac
 	side := &b.sides[i]
 	feed := &model.PowerBuiltFeed{Side: side.Side}
 	volts, amps, phases := b.in.Volts, b.in.Amps, b.in.Phases
-	var id int64
 	// The circuit has the name of the rack that it goes to, as its label on the panel does. One of that name with nothing on it
 	// is this rack's, from a time without PDUs: it stays as it is, and a new PDU is of what it gives.
 	if c := b.emptyOf(side, r.Name); c != nil {
-		id, volts, amps, phases = c.ID, c.Volts, c.Amps, c.Phases
+		volts, amps, phases = c.Volts, c.Amps, c.Phases
 		feed.Circuit = &model.PowerRef{Level: "circuit", ID: c.ID, Name: c.Name}
 	} else {
 		if err := b.ready(ctx, i); err != nil {
 			return nil, err
 		}
 		name := b.freeCircuit(side, r.Name)
-		var err error
-		if id, err = b.s.CreatePowerCircuit(ctx, b.tx, &model.PowerCircuitInput{PanelID: side.panel.ID, Name: name, Volts: volts, Amps: amps, Phases: phases}); err != nil {
-			return nil, err
-		}
+		feed.Circuit, feed.NewCircuit = &model.PowerRef{Level: "circuit", Name: name}, true
+		b.circuits = append(b.circuits, newCircuit{&model.PowerCircuitInput{PanelID: side.panel.ID, Name: name, Volts: volts, Amps: amps, Phases: phases}, feed.Circuit})
 		b.out.Circuits++
-		feed.Circuit, feed.NewCircuit = &model.PowerRef{Level: "circuit", ID: id, Name: name}, true
 	}
 	if at := b.mine(*free, i); at >= 0 {
 		p := (*free)[at]
 		*free = slices.Delete(slices.Clone(*free), at, at+1)
 		feed.PDU = &model.PowerRef{Level: "pdu", ID: p.id, Name: p.name}
+		b.plugs = append(b.plugs, plug{feed.PDU, feed.Circuit})
 		b.out.Plugged++
-		return feed, b.s.SetPDUCircuit(ctx, b.tx, p.id, &id)
+		return feed, nil
 	}
 	if b.in.NoPDUs {
 		return feed, nil
@@ -484,20 +587,17 @@ func (b *powerBuild) feed(ctx context.Context, r *model.Rack, i int, free *[]rac
 	if r.Status == "planned" || r.Status == "staged" {
 		status = r.Status
 	}
-	d := model.DeviceInput{Name: freeName(b.names, cutTo(r.Name, 100-len([]rune(end)))+end, 100), Kind: "pdu", Status: status, RackID: &r.ID, FullDepth: true, CollectEnabled: true,
+	d := &model.DeviceInput{Name: freeName(b.names, cutTo(r.Name, 100-len([]rune(end)))+end, 100), Kind: "pdu", Status: status, RackID: &r.ID, FullDepth: true, CollectEnabled: true,
 		PDUVolts: &volts, PDUAmps: &amps, PDUPhases: phases, PDUOutlets: b.in.Outlets}
 	d.Face, d.SSHPort, d.BMCProtocol, d.BMCTLS = "rear", 22, "auto", "pin"
 	// The first side at the left of the rack's rear and the second at its right; the others go where fewer are.
 	if len(b.sides) > 1 && i < 2 {
 		d.StandSide = [2]string{"left", "right"}[i]
 	}
-	pdu, err := b.s.CreateDevice(ctx, b.tx, &d, false)
-	if err != nil {
-		return nil, err
-	}
+	feed.PDU, feed.NewPDU = &model.PowerRef{Level: "pdu", Name: d.Name}, true
+	b.strips, b.plugs = append(b.strips, newStrip{d, feed.PDU}), append(b.plugs, plug{feed.PDU, feed.Circuit})
 	b.out.PDUs++
-	feed.PDU, feed.NewPDU = &model.PowerRef{Level: "pdu", ID: pdu, Name: d.Name}, true
-	return feed, b.s.SetPDUCircuit(ctx, b.tx, pdu, &id)
+	return feed, nil
 }
 
 // emptyOf takes the circuit of a rack's name that nothing is plugged into, if there is one. Where that name is taken by one

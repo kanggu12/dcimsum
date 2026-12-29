@@ -982,6 +982,52 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	return id, recheck(ctx, tx, id)
 }
 
+// createStanding is CreateDevice for many at once that stand along racks that are there: in no unit, with no address, team
+// or field, and with names that the caller found free. What else is asked of a new device has nothing to say of those. The
+// ids are in the order of in.
+func createStanding(ctx context.Context, tx *sql.Tx, in []*model.DeviceInput) ([]int64, error) {
+	racks := make([]int64, len(in))
+	for i, d := range in {
+		Standing(d)
+		if d.RackID == nil || d.PositionU != nil || d.HeightU != 0 || reachOf(d).any() || d.TeamID != nil || d.RoleID != nil || len(d.Fields) > 0 {
+			return nil, fmt.Errorf("the device %s is not one that only stands in its rack", d.Name)
+		}
+		racks[i] = *d.RackID
+	}
+	slices.Sort(racks)
+	racks = slices.Compact(racks)
+	if err := mayPutIntoAll(ctx, tx, racks...); err != nil {
+		return nil, err
+	}
+	if err := insertRows(ctx, tx, "devices", in); err != nil {
+		return nil, err
+	}
+	named := make(map[string]int64, len(in))
+	for part := range slices.Chunk(racks, 1000) {
+		err := each(ctx, tx, "SELECT id, name FROM devices WHERE rack_id IN ("+inList(slices.Clone(part))+")", nil, func(rows *sql.Rows) error {
+			var id int64
+			var name string
+			err := rows.Scan(&id, &name)
+			named[name] = id
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	ids := make([]int64, len(in))
+	for i, d := range in {
+		if ids[i] = named[strings.TrimSpace(d.Name)]; ids[i] == 0 {
+			return nil, fmt.Errorf("the new device %s is not there", d.Name)
+		}
+	}
+	if err := stays(ctx, tx, "devices", ids...); err != nil {
+		return nil, err
+	}
+	// Nothing was seen of a new device yet that its record could disagree with (RecomputeDrift).
+	return ids, recomputeIssuesOf(ctx, tx, ids)
+}
+
 // checkTaken refuses the name and the addresses of another device, and says which one has them: the
 // database refuses them as well, and names the column alone. name and before are what the device has
 // now. Only what a write changes is looked up, so that one of thousands of devices asks for nothing.

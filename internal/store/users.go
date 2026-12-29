@@ -360,20 +360,24 @@ type AuditFilter struct {
 
 // AddAudit records a change. Of a change that nothing was asked about yet it asks whether the person may make it, by
 // what the entry says that it is of.
-func (s *Store) AddAudit(ctx context.Context, tx *sql.Tx, e *model.AuditEntry) error {
-	if limited(ctx) && !accessingOf(ctx).write.is() && e.EntityID != nil {
-		if (e.Entity == "user" || e.Entity == "calendar") && *e.EntityID == AccessOf(ctx).User {
-			Theirs(ctx)
-		} else if table, ok := entityTables[e.Entity]; ok {
-			if err := mayChange(ctx, tx, table, *e.EntityID); err != nil {
-				return err
+func (s *Store) AddAudit(ctx context.Context, tx *sql.Tx, entries ...*model.AuditEntry) error {
+	b := batch{tx: tx, into: "INSERT INTO audit (at, user_id, token_id, actor, action, entity, entity_id, summary, before, after, request_id, ip)"}
+	now := model.Now()
+	for _, e := range entries {
+		if limited(ctx) && !accessingOf(ctx).write.is() && e.EntityID != nil {
+			if (e.Entity == "user" || e.Entity == "calendar") && *e.EntityID == AccessOf(ctx).User {
+				Theirs(ctx)
+			} else if table, ok := entityTables[e.Entity]; ok {
+				if err := mayChange(ctx, tx, table, *e.EntityID); err != nil {
+					return err
+				}
 			}
 		}
+		if err := b.add(ctx, now, e.UserID, e.TokenID, e.Actor, e.Action, e.Entity, e.EntityID, e.Summary, e.Before, e.After, e.RequestID, e.IP); err != nil {
+			return err
+		}
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO audit (at, user_id, token_id, actor, action, entity, entity_id, summary, before, after, request_id, ip)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		model.Now(), e.UserID, e.TokenID, e.Actor, e.Action, e.Entity, e.EntityID, e.Summary, e.Before, e.After, e.RequestID, e.IP)
-	return err
+	return b.write(ctx)
 }
 
 // auditDetailInList is the most that before and after of one entry may hold together, in bytes,

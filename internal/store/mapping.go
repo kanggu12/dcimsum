@@ -172,6 +172,24 @@ func insertPart(ctx context.Context, tx *sql.Tx, table string, in any) (int64, e
 	return insertID(ctx, tx, "INSERT INTO "+table+" ("+list+") VALUES ("+marks+")", args...)
 }
 
+// insertRows is insertRow for many things of one table, some hundred with a statement. It says no ids, which not every
+// database gives for more than one row: the caller looks them up by the names, and asks whether they are the person's to
+// make (stays).
+func insertRows[T any](ctx context.Context, tx *sql.Tx, table string, in []*T) error {
+	now := model.Now()
+	b := batch{tx: tx, into: "INSERT INTO " + table + " (" + names(columnsOf(reflect.TypeFor[T]())) + ", version, created_at, updated_at)"}
+	for _, v := range in {
+		cols, args := values(v)
+		if err := tidyName(cols, args); err != nil {
+			return err
+		}
+		if err := b.add(ctx, append(args, 1, now, now)...); err != nil {
+			return mapError(err)
+		}
+	}
+	return mapError(b.write(ctx))
+}
+
 // insertID runs an INSERT of one row and gives back the id the database gave it.
 func insertID(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64, error) {
 	var id int64

@@ -108,12 +108,24 @@ func mayChange(ctx context.Context, q querier, table string, ids ...int64) error
 // mayPutInto is whether the person may put a device into a rack, which takes the role where the rack is: that a device of
 // theirs stands in a rack of others gives them no room in it for another.
 func mayPutInto(ctx context.Context, q querier, rack *int64) error {
-	if rack == nil || !limited(ctx) {
+	if rack == nil {
 		return nil
 	}
-	err := mayChange(ctx, q, "racks", *rack)
+	return mayPutIntoAll(ctx, q, *rack)
+}
+
+// mayPutIntoAll is mayPutInto for a device into each of several racks.
+func mayPutIntoAll(ctx context.Context, q querier, racks ...int64) error {
+	if len(racks) == 0 || !limited(ctx) {
+		return nil
+	}
+	err := mayChange(ctx, q, "racks", racks...)
 	if errors.Is(err, ErrNotFound) {
-		return &FieldError{Code: "not_found", Field: "rack_id", Detail: fmt.Sprintf("there is no rack with id %d", *rack)}
+		detail := "one of the racks is not there"
+		if len(racks) == 1 {
+			detail = fmt.Sprintf("there is no rack with id %d", racks[0])
+		}
+		return &FieldError{Code: "not_found", Field: "rack_id", Detail: detail}
 	}
 	return err
 }
@@ -200,8 +212,8 @@ func mayKeep(ctx context.Context, q querier, device int64) error {
 }
 
 // stays is that a row is still the person's to change after a change of it.
-func stays(ctx context.Context, q querier, table string, id int64) error {
-	err := mayChange(ctx, q, table, id)
+func stays(ctx context.Context, q querier, table string, ids ...int64) error {
+	err := mayChange(ctx, q, table, ids...)
 	var pe *PlaceError
 	if err == nil || !errors.As(err, &pe) && !errors.Is(err, ErrNotFound) {
 		return err

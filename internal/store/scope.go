@@ -330,6 +330,8 @@ type scoping struct {
 	hint string
 	// columns are those of the tables of which some are left empty.
 	columns map[string][]string
+	// said is told each statement, for a test that counts them.
+	said func(query string)
 }
 
 // learnColumns looks up the columns of the tables of which a person may see some.
@@ -379,6 +381,9 @@ var errScope = errors.New("this statement is not one that can be held to what a 
 // sql is a statement with the views it needs in front, for what a context sees. writes is of the connection that
 // writes, which reads everything but for what is read through Seen.
 func (c *scoping) sql(ctx context.Context, query string, writes bool) (string, error) {
+	if c.said != nil {
+		c.said(query)
+	}
 	sc := scopeOf(ctx)
 	if sc == nil || writes && ctx.Value(heldKey{}) == nil {
 		return query, nil

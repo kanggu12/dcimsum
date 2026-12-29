@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // batch writes rows to a table, many with each statement: a statement is a trip to the server of
@@ -32,6 +34,8 @@ func (b *batch) add(ctx context.Context, row ...any) error {
 		case string:
 			b.size += len(v)
 		case []byte:
+			b.size += len(v)
+		case model.RawJSON:
 			b.size += len(v)
 		case sql.NullString:
 			b.size += len(v.String)

@@ -51,23 +51,27 @@ func (s *Server) change(ctx context.Context, fn func(tx *sql.Tx) (*edit, error))
 // collection, which writes no entry, changes devices many times a second.
 func (s *Server) audited() { s.events.Changed("audit", 0) }
 
-// audit writes an entry for e, with who made the request.
-func (s *Server) audit(ctx context.Context, tx *sql.Tx, e *edit) error {
+// audit writes an entry for each edit, with who made the request.
+func (s *Server) audit(ctx context.Context, tx *sql.Tx, edits ...*edit) error {
 	p, ri := principal(ctx), request(ctx)
-	entry := &model.AuditEntry{
-		Action: e.Entity + "." + e.Action, Entity: e.Entity, Summary: e.Summary,
-		RequestID: ri.ID, IP: ri.IP, Before: jsonOf(e.Before), After: jsonOf(e.After),
-	}
-	if e.ID != 0 {
-		entry.EntityID = &e.ID
-	}
-	if p != nil {
-		entry.UserID, entry.Actor = &p.UserID, p.Actor()
-		if p.TokenID != 0 {
-			entry.TokenID = &p.TokenID
+	entries := make([]*model.AuditEntry, len(edits))
+	for i, e := range edits {
+		entry := &model.AuditEntry{
+			Action: e.Entity + "." + e.Action, Entity: e.Entity, Summary: e.Summary,
+			RequestID: ri.ID, IP: ri.IP, Before: jsonOf(e.Before), After: jsonOf(e.After),
 		}
+		if e.ID != 0 {
+			entry.EntityID = &e.ID
+		}
+		if p != nil {
+			entry.UserID, entry.Actor = &p.UserID, p.Actor()
+			if p.TokenID != 0 {
+				entry.TokenID = &p.TokenID
+			}
+		}
+		entries[i] = entry
 	}
-	return s.store.AddAudit(ctx, tx, entry)
+	return s.store.AddAudit(ctx, tx, entries...)
 }
 
 // jsonOf is v as JSON for the audit log; nothing is null.
