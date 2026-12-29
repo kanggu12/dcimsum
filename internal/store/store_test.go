@@ -913,6 +913,15 @@ func TestOverview(t *testing.T) {
 			in := device("n" + itoa(i))
 			p := pos
 			in.RackID, in.PositionU, in.HeightU = &rack, &p, 2
+			address := "192.0.2." + itoa(i+1)
+			switch i {
+			case 0:
+				in.HostIP = &address
+			case 1:
+				in.BMCAddress = &address
+			default:
+				in.SNMPAddress = &address
+			}
 			if _, err := s.CreateDevice(ctx, tx, &in, true); err != nil {
 				return err
 			}
@@ -926,13 +935,13 @@ func TestOverview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Units 1-2, 2-3, 2-3: three distinct units of 42.
+	// Units 1-2, 2-3, 2-3: three distinct units of 42. The one without an address waits for no collection.
 	never, n, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Never: true, Limit: 10})
-	if err != nil || n != 4 || len(never) != 4 {
+	if err != nil || n != 3 || len(never) != 3 {
 		t.Fatalf("never collected: %d %v", n, err)
 	}
 	if o.Devices != 4 || o.ByStatus["active"] != 3 || o.ByStatus["planned"] != 1 || o.ByStatus["failed"] != 0 ||
-		o.Unplaced != 1 || o.UnitsUsed != 3 || o.UnitsTotal != 42 || o.Power["unknown"] != 4 || o.NeverCollected != 4 {
+		o.Unplaced != 1 || o.UnitsUsed != 3 || o.UnitsTotal != 42 || o.Power["unknown"] != 4 || o.NeverCollected != 3 {
 		t.Fatalf("%+v", o)
 	}
 	// The two lists the numbers of the page lead to: in a rack, and in none.

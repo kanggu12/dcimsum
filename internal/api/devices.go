@@ -33,7 +33,7 @@ type DeviceFilters struct {
 	Failing bool     `query:"failing" doc:"Only devices whose last collection failed."`
 	Health  string   `query:"health" enum:",ok,warning,critical,unknown" doc:"Only devices in one state of health; unknown is those nothing was read of in the last day."`
 	Issue   string   `query:"issue" maxLength:"40" doc:"Only devices with an open fault of this kind, by its code in /issues."`
-	Never   bool     `query:"never" doc:"Only devices set to be collected that never were."`
+	Never   bool     `query:"never" doc:"Only devices set to be collected that never were, of those that have an address."`
 	Cluster int64    `query:"cluster" minimum:"0" doc:"Only devices that are nodes of this cluster."`
 	Node    string   `query:"node" enum:",down,firing,drained,unknown,ready,none" doc:"Only devices that a cluster says are in this state; none is those that are no node of any."`
 	// Unconfirmed is the list an admin works through: the devices collection sends nothing to.

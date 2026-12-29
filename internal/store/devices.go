@@ -39,7 +39,7 @@ type DeviceFilter struct {
 	// a state, or with none devices that are no node of any.
 	Cluster int64
 	Node    string
-	// Never is devices that are set to be collected and never were.
+	// Never is devices that are set to be collected and never were (neverCollected).
 	Never bool
 	// Unconfirmed is devices whose way of being reached waits for an admin to confirm it.
 	Unconfirmed bool
@@ -218,7 +218,7 @@ func (f DeviceFilter) where() (string, []any) {
 		conds = append(conds, "d.id IN ("+failing+")")
 	}
 	if f.Never {
-		conds = append(conds, "d.collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)")
+		conds = append(conds, neverCollected)
 	}
 	if f.Unconfirmed {
 		// The same mark the collection checks before it opens a credential, so that the list
