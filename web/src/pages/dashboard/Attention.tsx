@@ -67,7 +67,7 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
         // The rows share out the height of the pane, as far as they still read as one list. Two columns where there is room, and
         // in each the lights, the numbers and the words stand under each other. Under the last of them there is no line: it ran beside the edge of the pane.
         <ul
-          className="-mb-px grid max-h-[calc(var(--rows)*46px+1px)] flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[400px]:max-h-[calc(var(--half)*46px+1px)] @min-[400px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
+          className="-mb-px grid max-h-[calc(var(--rows)*50px+1px)] flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[400px]:max-h-[calc(var(--half)*50px+1px)] @min-[400px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
           style={{ gridAutoRows: "minmax(34px, auto)", "--rows": list.length, "--half": Math.ceil(list.length / 2) } as CSSProperties}
         >
           {list.map(({ n, key, to }) => (
