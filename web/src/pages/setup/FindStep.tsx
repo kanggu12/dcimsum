@@ -15,7 +15,7 @@ import { canPick, halves, idOfMachine, itemOf, shutOut, tidy, type Machine } fro
 import { nearby } from "../../lib/nearby";
 import { Progress, working } from "../find/Progress";
 import { SignWord } from "../find/SignWord";
-import { Foot } from "./Foot";
+import { Foot, Unread } from "./Foot";
 import { useMade } from "./made";
 
 // How many rows the window has room for, between five and twelve: the card stays in one view.
@@ -28,12 +28,19 @@ const NONE: ReadonlyMap<number, boolean> = new Map();
 
 const wordsOf = (targets: string) => tidy(targets).split(", ").filter(Boolean);
 
-export function FindStep({ next, over, back }: { next: () => void; over: () => void; back: () => void }) {
+type Ways = { next: () => void; over: () => void; back: () => void };
+
+export function FindStep(ways: Ways) {
+  const made = useMade();
+  // Without the accounts it would look for devices and sign in to none.
+  return made.unread ? <Unread of={made.unread} back={ways.back} over={ways.over} /> : <Search made={made} {...ways} />;
+}
+
+function Search({ made, next, over, back }: Ways & { made: ReturnType<typeof useMade> }) {
   const { t } = useT();
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
-  const made = useMade();
   const [ssh, bmc] = [made.account("ssh"), made.account("bmc")];
   const res = useQuery({ queryKey: ["scan"], queryFn: () => call(api.GET("/scan")), refetchInterval: (q) => (working(q.state.data?.scan) ? 1500 : false) });
   const scan = res.data?.scan ?? null;
@@ -52,6 +59,8 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
   const [typed, setTyped] = useState<string | null>(null);
   const targets = typed ?? (scan ? tidy(scan.targets) : (near[0]?.cidr ?? ""));
   const [sign, setSign] = useState(true);
+  // Once some were added and others wait for an answer, the keyboard goes on to the way on.
+  const [added, setAdded] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
   const { fe, stray } = useFieldText(err);
 
@@ -60,7 +69,9 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
     onSuccess: () => {
       setErr(null);
       setWhy(new Map());
-      void qc.invalidateQueries({ queryKey: ["scan"] });
+      setAdded(false);
+      // Not over before the look is seen at work: a second Enter would ask for another.
+      return qc.invalidateQueries({ queryKey: ["scan"] });
     },
     onError: (e) => (e instanceof ApiError && e.problem.fields?.length ? setErr(e) : toast(problem(e), "bad")),
   });
@@ -94,7 +105,8 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
       put(left.map(([id]) => id), false);
       await Promise.all(["scan", "overview", "devices"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       // On to the last step, where the collection is seen at work, unless something here waits for an answer.
-      if (!left.length && !machines.some((m) => m.state === "new" && shutOut(m))) next();
+      if (!left.length && !machines.some((m) => m.state === "new" && shutOut(m) && !list.includes(m))) next();
+      else setAdded(true);
     },
     onError: (e) => toast(problem(e), "bad"),
   });
@@ -117,7 +129,7 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!running && !start.isPending && targets.trim()) start.mutate();
+    if (made.ready && !running && !start.isPending && targets.trim()) start.mutate();
   };
   const refused = machines.some((m) => !m.device && [m.ssh?.sign_in, m.bmc?.sign_in].includes("refused"));
   return (
@@ -159,7 +171,7 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
                 <Square className="size-3!" fill="currentColor" /> {t("job.stop")}
               </button>
             ) : (
-              <button key="start" className={`btn ${picked.length || made.devices ? "" : "btn-primary"} max-sm:w-full`} disabled={start.isPending || !targets.trim()}>
+              <button key="start" className={`btn ${picked.length || made.devices ? "" : "btn-primary"} max-sm:w-full`} disabled={!made.ready || start.isPending || !targets.trim()}>
                 <Radar size={14} /> {t(scan ? "setup.find.again" : "find.start")}
               </button>
             )}
@@ -253,15 +265,15 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
         )}
         {picked.length > 0 ? (
           <>
-            <button type="button" className="btn btn-quiet" disabled={add.isPending} onClick={made.devices ? next : over}>
+            <button type="button" className="btn btn-quiet max-sm:-mr-[13px]" disabled={add.isPending} onClick={made.devices ? next : over}>
               {t(made.devices ? "action.next" : "setup.skip")}
             </button>
-            <button type="button" className="btn btn-primary" disabled={add.isPending} onClick={() => add.mutate(picked)}>
+            <button type="button" className="btn btn-primary max-sm:w-full" disabled={add.isPending} onClick={() => add.mutate(picked)}>
               <Plus size={14} /> {t(collects ? "setup.find.add" : "find.add", { n: picked.length })}
             </button>
           </>
         ) : made.devices > 0 ? (
-          <button type="button" className="btn btn-primary" onClick={next}>
+          <button type="button" className="btn btn-primary" onClick={next} autoFocus={added}>
             {t("action.next")}
           </button>
         ) : (

@@ -8,6 +8,7 @@ import { useT } from "../../i18n";
 import { MOST, placing } from "../../lib/placing";
 import { SIDES } from "../chain/Build";
 import { Blueprint } from "./Blueprint";
+import { ErrorNote } from "../../components/Bits";
 import { useMade } from "./made";
 import type { Begun } from "./rest";
 import { Split } from "./Split";
@@ -82,6 +83,7 @@ export function ReadyStep({ begun, open, back }: { begun: Begun; open: (to: stri
   );
   return (
     <div className="flex flex-col gap-4">
+      {made.unread && <ErrorNote error={made.unread.error} retry={made.unread.retry} />}
       {begun === "new" && room ? (
         <Split picture={<Blueprint className="flex-1" room={room} racks={made.racks} feeds={made.panels.length === 2 ? SIDES : made.panels.slice(0, 4).map((p) => p.name)} />}>
           {summary}

@@ -5,6 +5,11 @@ import { login, password, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
+// lost is a request that the server answers and whose answer never comes.
+const lost = async (r) => {
+  await r.fetch();
+  await r.abort();
+};
 const away = (r) => r.fulfill({ status: 503, json: { status: 503, title: "", code: "stopping", detail: "stopping" } });
 
 export default async function (t) {
@@ -30,8 +35,11 @@ export default async function (t) {
     await press("Next");
     await page.getByRole("radio", { name: /Draw a new server room/ }).waitFor();
     await t.check("rough: the name can be gone back to from the list before anything was chosen", name === "North campus", `"${name}"`);
+    await page.route("**/api/v1/setup/finish", lost, { times: 1 });
     await press("Next");
-    await button("Create room").waitFor();
+    await page.locator(".text-bad").first().waitFor();
+    await press("Next");
+    await t.check("rough: a choice whose answer was lost is taken the second time", !!(await waitFor(async () => (await button("Create room").count()) === 1)));
   });
 
   await t.step("a room cut short", async () => {
@@ -43,9 +51,14 @@ export default async function (t) {
     await page.unroute("**/api/v1/rooms");
     await page.reload();
     await button("Create room").waitFor();
-    // The room is there and its racks are not, and the page is read again: only the racks are asked for.
-    await page.route("**/api/v1/rooms/*/layout", away);
+    // The room is there and the answer was lost: what is left to make are its racks, and nobody has to read the page again.
+    await page.route("**/api/v1/rooms", (r) => (r.request().method() === "POST" ? lost(r) : r.fallback()));
     await press("Create room");
+    await button("Create racks").waitFor();
+    await page.unroute("**/api/v1/rooms");
+    // The racks are not there, and the page is read again: only they are asked for.
+    await page.route("**/api/v1/rooms/*/layout", away);
+    await press("Create racks");
     await failed.waitFor();
     await page.unroute("**/api/v1/rooms/*/layout");
     await page.reload();
@@ -120,9 +133,24 @@ export default async function (t) {
     await press("Save and continue");
     // The one that was taken stands there with its name, to be changed as any other.
     await button("Change").waitFor();
+    // Passed over now, it signs in with the one that there is.
+    await press("Skip");
+    const sign = await waitFor(async () => (await page.getByText(/Sign in to read names and models \(SSH root\)/).count()) === 1);
+    await t.check("rough: with one of two accounts taken the search signs in with that", !!sign);
+    await page.route("**/api/v1/credential-rules", away);
+    await page.reload();
+    await retry.waitFor({ timeout: 30_000 });
+    const scans = await button("Scan").count();
+    await page.unroute("**/api/v1/credential-rules");
+    await retry.click();
+    await button("Scan").waitFor();
+    await t.check("rough: it is not searched without the accounts when they cannot be read", scans === 0, `${scans} buttons`);
+    await press("Back");
     await button("Change").click();
     await page.getByLabel("User name").first().fill("operator");
     await secret.first().fill("right for nodes");
+    await page.getByLabel("User name").last().fill("ADMIN");
+    await secret.last().fill("right for bmcs");
     await press("Save and continue");
     await page.getByLabel("Targets", { exact: true }).waitFor();
     const kept = (await api.get("/credentials")).items.map((c) => `${c.kind} ${c.username}`).sort();
@@ -146,6 +174,13 @@ export default async function (t) {
   await t.step("the way out", async () => {
     await press("Skip");
     await button("Open dcimsum").waitFor();
+    await page.route("**/api/v1/power/panels", away);
+    await page.reload();
+    const said = await retry.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    await page.unroute("**/api/v1/power/panels");
+    await retry.click();
+    await waitFor(async () => /2 panels/.test(await page.locator("dl").innerText()));
+    await t.check("rough: the last step says what it could not read, and reads it again", said && (await retry.count()) === 0);
     await page.route("**/api/v1/info", async (r) => (await sleep(2000), r.fallback()));
     await press("Open dcimsum");
     const seen = new Set();
@@ -185,6 +220,11 @@ export default async function (t) {
     await sheet.getByText("There are no racks to feed yet.").waitFor();
     const to = await sheet.getByRole("link", { name: "Open the floor plan" }).getAttribute("href");
     await t.check("rough: with no rack anywhere the power sheet says so and leads to the plan", to === "/plan" && (await sheet.getByRole("combobox").count()) === 0, to);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.route((url) => url.pathname.endsWith("/api/v1/rooms"), away);
+    await page.goto(t.base + "/power?build=1");
+    const why = await sheet.getByRole("button", { name: "Try again" }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    await t.check("rough: the power sheet says when the rooms cannot be read", why);
     await t.check("rough: no error in the page in all of it", page.errors.length === 0, page.errors.join(" | "));
   });
 }

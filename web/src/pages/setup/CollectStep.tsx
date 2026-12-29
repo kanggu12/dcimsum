@@ -6,32 +6,21 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
-import { ErrorNote, useProblemText } from "../../components/Bits";
+import { useProblemText } from "../../components/Bits";
 import { useFieldText } from "../../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented } from "../../components/Fields";
 import { useT } from "../../i18n";
-import { Foot } from "./Foot";
+import { Foot, Unread, unread } from "./Foot";
 
 type Purpose = "ssh" | "bmc";
 type SSH = "ssh_password" | "ssh_key";
 type Sudo = "none" | "nopasswd" | "password";
 
 export function CollectStep({ next, over, back }: { next: () => void; over: () => void; back?: () => void }) {
-  const { t } = useT();
   const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
   const credentials = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
-  const failed = [rules, credentials].filter((q) => q.error && !q.data);
-  if (failed[0])
-    return (
-      <div className="flex flex-col gap-4">
-        <ErrorNote error={failed[0].error} retry={() => failed.forEach((q) => void q.refetch())} />
-        <Foot back={back}>
-          <button type="button" className="btn" onClick={over}>
-            {t("setup.skip")}
-          </button>
-        </Foot>
-      </div>
-    );
+  const failed = unread([rules, credentials]);
+  if (failed) return <Unread of={failed} back={back} over={over} />;
   // As high as the form that comes, so that the card does not grow under the pointer.
   if (!rules.data || !credentials.data) return <div className="min-h-[300px]" aria-busy="true" />;
   // The account every device gets already, of each way: for someone who comes back to the step.
@@ -39,11 +28,10 @@ export function CollectStep({ next, over, back }: { next: () => void; over: () =
     const rule = rules.data.items.find((r) => r.purpose === p && r.match === "all");
     return rule && credentials.data.items.find((c) => c.id === rule.credential_id);
   };
-  const loose = (name: string, p: Purpose) => credentials.data.items.find((c) => c.name === name && (c.kind === "bmc") === (p === "bmc"));
-  return <Accounts there={{ ssh: there("ssh"), bmc: there("bmc") }} loose={loose} next={next} over={over} back={back} />;
+  return <Accounts there={{ ssh: there("ssh"), bmc: there("bmc") }} next={next} over={over} back={back} />;
 }
 
-function Accounts({ there, loose, next, over, back }: { there: Record<Purpose, S["Credential"] | undefined>; loose: (name: string, p: Purpose) => S["Credential"] | undefined; next: () => void; over: () => void; back?: () => void }) {
+function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Credential"] | undefined>; next: () => void; over: () => void; back?: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
@@ -100,6 +88,7 @@ function Accounts({ there, loose, next, over, back }: { there: Record<Purpose, S
     return a.secret ? undefined : t("setup.collect.needs_name");
   };
 
+  const reread = () => Promise.all(["credentials", "credential-rules"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || half) return;
@@ -115,21 +104,25 @@ function Accounts({ there, loose, next, over, back }: { there: Record<Purpose, S
           of === "ssh"
             ? { name: has?.name ?? t("setup.collect.name.ssh"), kind: way, username: ssh.username.trim(), secret: ssh.secret, passphrase: way === "ssh_key" ? ssh.passphrase : "", sudo }
             : { name: has?.name ?? t("setup.collect.name.bmc"), kind: "bmc", username: bmc.username.trim(), secret: bmc.secret, sudo: "none" };
-        // One of the step's own name without its rule was left when the step was cut short.
-        const was = has ?? done[of]?.of ?? loose(body.name, of);
+        // One of the step's own name was left when the step was cut short, or when the answer to it was lost.
+        const same = (c: S["Credential"]) => c.name === body.name && (c.kind === "bmc") === (body.kind === "bmc");
+        const was = has ?? done[of]?.of ?? (await call(api.GET("/credentials"))).items.find(same);
         const now = was
           ? await call(api.PUT("/credentials/{id}", { params: { path: { id: was.id } }, body, headers: ifMatch(was.version) }))
           : await call(api.POST("/credentials", { body }));
-        done[of] = { of: now, rule: !!has };
         // The rule of one that was there gives it to every device already.
-        if (!has) await call(api.POST("/credential-rules", { body: { purpose: of, match: "all", value: "", credential_id: now.id, priority: 0 } }));
+        const ruled = !!has || !!was && (await call(api.GET("/credential-rules"))).items.some((r) => r.match === "all" && r.credential_id === was.id);
+        done[of] = { of: now, rule: ruled };
+        if (!ruled) await call(api.POST("/credential-rules", { body: { purpose: of, match: "all", value: "", credential_id: now.id, priority: 0 } }));
         done[of] = { of: now, rule: true };
         const saved = of;
         setChanging((x) => ({ ...x, [saved]: false }));
       }
-      await Promise.all(["credentials", "credential-rules"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      await reread();
       next();
     } catch (e) {
+      // The other steps go by what there is: one of the two may have been saved.
+      void reread();
       // The first of the two may have been saved: it stands there with its name, to be changed as any other.
       setMade(done);
       setErr({ of, error: e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", code: "internal", detail: String(e) }) });

@@ -9,36 +9,25 @@ import { Field } from "../../components/Fields";
 import { useT } from "../../i18n";
 import { firstRacks, fits, MOST_EACH, MOST_ROWS, roomFor } from "../../lib/firstplan";
 import { Blueprint } from "./Blueprint";
-import { Foot } from "./Foot";
+import { Foot, Unread, unread } from "./Foot";
 import { Split } from "./Split";
 
 const TILE = 600;
 
-// over passes the step by.
-export function RoomStep({ next, over, back }: { next: () => void; over: () => void; back: () => void }) {
-  const { t } = useT();
+// over passes the step by. done is whether it was gone through before.
+export function RoomStep({ done, next, over, back }: { done: boolean; next: () => void; over: () => void; back: () => void }) {
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   const racks = useQuery({ queryKey: ["racks", {}], queryFn: () => call(api.GET("/racks")) });
   // While it is being made the form stays, though the room is there before its racks are.
   const [making, setMaking] = useState(false);
-  const failed = [rooms, racks].filter((q) => q.error && !q.data);
-  if (failed[0])
-    return (
-      <div className="flex flex-col gap-4">
-        <ErrorNote error={failed[0].error} retry={() => failed.forEach((q) => void q.refetch())} />
-        <Foot back={back}>
-          <button type="button" className="btn" onClick={over}>
-            {t("setup.skip")}
-          </button>
-        </Foot>
-      </div>
-    );
+  const failed = unread([rooms, racks]);
+  if (failed) return <Unread of={failed} back={back} over={over} />;
   // As high as the form that comes, so that the card does not grow under the pointer.
   if (!rooms.data || !racks.data) return <div className="min-h-[470px]" aria-busy="true" />;
   const room = rooms.data.items[0];
   const mine = racks.data.items.filter((r) => r.room_id === room?.id);
   // A room without racks is one whose making was cut short, or that was wanted so: its racks can still be put in.
-  return room && mine.length && !making ? <Made room={room} racks={mine} next={next} /> : <NewRoom room={room} busy={making} setBusy={setMaking} next={next} over={over} back={back} />;
+  return room && mine.length && !making ? <Made room={room} racks={mine} next={next} /> : <NewRoom room={room} rows={room && done ? 0 : 2} busy={making} setBusy={setMaking} next={next} over={over} back={back} />;
 }
 
 // Made is the step for someone who comes back to it: the room is there, and is shown.
@@ -76,29 +65,32 @@ const whole = (v: string) => (v === "" ? null : Math.min(999, Math.max(0, Math.r
 // metres is a size in millimetres as it is typed.
 const metres = (mm: number) => String(Math.round(mm / 100) / 10);
 
-// room is one that is there already without a rack: only its racks are to be made.
-function NewRoom({ room, busy, setBusy, next, over, back }: { room?: S["Room"]; busy: boolean; setBusy: (on: boolean) => void; next: () => void; over: () => void; back: () => void }) {
+// room is one that is there already without a rack: only its racks are to be made. rows is how many are offered: none where
+// the room was wanted without.
+function NewRoom({ room: there, rows: offer, busy, setBusy, next, over, back }: { room?: S["Room"]; rows: number; busy: boolean; setBusy: (on: boolean) => void; next: () => void; over: () => void; back: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   // Names that do for a first room, to be typed over by someone who has others.
-  const [site, setSite] = useState(() => room?.site_name ?? t("plan.site.name.example"));
-  const [name, setName] = useState(() => room?.name ?? t("plan.room.name.example"));
-  const [rows, setRows] = useState<number | null>(2);
+  const [site, setSite] = useState(() => t("plan.site.name.example"));
+  const [name, setName] = useState(() => t("plan.room.name.example"));
+  const [rows, setRows] = useState<number | null>(offer);
   const [each, setEach] = useState<number | null>(6);
   const [height, setHeight] = useState<number | null>(42);
   const [first, setFirst] = useState("A01");
   // The sizes somebody typed; empty while they follow the racks.
-  const [own, setOwn] = useState<{ w?: string; d?: string }>(() => (room ? { w: metres(room.width_mm), d: metres(room.depth_mm) } : {}));
+  const [own, setOwn] = useState<{ w?: string; d?: string }>({});
   const [err, setErr] = useState<unknown>(null);
   // What was made before something failed is not made again on the next try.
-  const [made, setMade] = useState<{ site?: number; room?: S["Room"] }>(() => ({ site: room?.site_id, room }));
+  const [made, setMade] = useState<{ site?: number; room?: S["Room"] }>({});
+  // The room as it is, however it came to be known: made here, found when the step was opened, or made on another page.
+  const room = made.room ?? there;
 
   const many = (rows ?? 0) > MOST_ROWS || (each ?? 0) > MOST_EACH;
   const high = (height ?? 0) > 100;
   const plan = { rows: Math.min(MOST_ROWS, rows ?? 0), each: Math.min(MOST_EACH, each ?? 0), height: Math.min(100, height ?? 42) };
   const offered = roomFor(plan);
-  const w = made.room ? made.room.width_mm : own.w === undefined ? offered.w : Math.round(Number(own.w) * 1000);
-  const d = made.room ? made.room.depth_mm : own.d === undefined ? offered.d : Math.round(Number(own.d) * 1000);
+  const w = room ? room.width_mm : own.w === undefined ? offered.w : Math.round(Number(own.w) * 1000);
+  const d = room ? room.depth_mm : own.d === undefined ? offered.d : Math.round(Number(own.d) * 1000);
   const sized = w >= 1000 && d >= 1000 && w <= 1_000_000 && d <= 1_000_000;
   const fit = !sized || fits(plan, { w, d });
   const racks = useMemo(
@@ -107,26 +99,31 @@ function NewRoom({ room, busy, setBusy, next, over, back }: { room?: S["Room"]; 
   );
   const drawnRacks = useMemo(() => racks.map((r) => ({ ...r, width_mm: r.width_mm ?? 0, depth_mm: r.depth_mm ?? 0 })), [racks]);
   const drawn = { width_mm: sized ? w : offered.w, depth_mm: sized ? d : offered.d, tile_mm: TILE };
-  const ok = !!site.trim() && !!name.trim() && sized && fit && !many && !high && (height ?? 0) >= 1;
+  const ok = (!!room || (!!site.trim() && !!name.trim())) && sized && fit && !many && !high && (height ?? 0) >= 1;
   const wrong = many ? t("setup.room.most", { rows: MOST_ROWS, each: MOST_EACH }) : high ? t("setup.room.high") : !sized ? t("setup.room.size") : !fit ? t("setup.room.tight") : "";
 
+  const reread = () => Promise.all(["sites", "rooms", "racks", "overview"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!ok || busy) return;
     setBusy(true);
     setErr(null);
-    const done = { ...made };
+    const done = { site: made.site ?? room?.site_id, room };
     try {
-      // A site of this name is there when the room failed after it and the page was read again.
+      // What is there of these names is what an earlier try has made, when it was cut short or its answer was lost.
       done.site ??= (await call(api.GET("/sites"))).items.find((s) => s.name.toLowerCase() === site.trim().toLowerCase())?.id;
       done.site ??= (await call(api.POST("/sites", { body: { name: site.trim() } }))).id;
+      done.room ??= (await call(api.GET("/rooms"))).items.find((r) => r.site_id === done.site && r.name.toLowerCase() === name.trim().toLowerCase());
       done.room ??= await call(api.POST("/rooms", { body: { site_id: done.site, name: name.trim(), width_mm: w, depth_mm: d, tile_mm: TILE } }));
       const room_id = done.room.id;
-      if (racks.length) await call(api.POST("/rooms/{id}/layout", { params: { path: { id: room_id } }, body: { add_racks: racks.map((r) => ({ ...r, room_id })) } }));
+      const stand = (await call(api.GET("/racks"))).items.some((r) => r.room_id === room_id);
+      if (racks.length && !stand) await call(api.POST("/rooms/{id}/layout", { params: { path: { id: room_id } }, body: { add_racks: racks.map((r) => ({ ...r, room_id })) } }));
       // With the room and its racks known before the next step, which feeds them.
-      await Promise.all(["sites", "rooms", "racks", "overview"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      await reread();
       next();
     } catch (e) {
+      // The other steps go by what there is, and so does this one when it is opened again.
+      void reread();
       setMade(done);
       setErr(e);
       setBusy(false);
@@ -151,14 +148,14 @@ function NewRoom({ room, busy, setBusy, next, over, back }: { room?: S["Room"]; 
     <form onSubmit={save} className="flex flex-col gap-4">
       <Split picture={<Blueprint className="flex-1" room={drawn} racks={drawnRacks} />}>
         <div className="grid grid-cols-2 items-end gap-4">
-          {text(t("plan.site.name"), site, setSite, { most: 100, disabled: !!made.site })}
-          {text(t("plan.room.name"), name, setName, { most: 100, disabled: !!made.room, focus: !room })}
+          {text(t("plan.site.name"), room?.site_name ?? site, setSite, { most: 100, disabled: !!room || !!made.site })}
+          {text(t("plan.room.name"), room?.name ?? name, setName, { most: 100, disabled: !!room, focus: !room })}
           {number(t("setup.room.rows"), rows ?? "", (v) => setRows(whole(v)), { min: 0, max: MOST_ROWS, invalid: !fit || (rows ?? 0) > MOST_ROWS, focus: !!room })}
           {number(t("setup.room.each"), each ?? "", (v) => setEach(whole(v)), { min: 0, max: MOST_EACH, invalid: !fit || (each ?? 0) > MOST_EACH })}
           {text(t("setup.room.first"), first, setFirst, { most: 40, mono: true })}
           {number(t("plan.rack.height"), height ?? "", (v) => setHeight(whole(v)), { min: 1, max: 100, unit: "U", invalid: high })}
-          {number(t("plan.room.width"), own.w ?? metres(offered.w), (v) => setOwn({ ...own, w: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
-          {number(t("plan.room.depth"), own.d ?? metres(offered.d), (v) => setOwn({ ...own, d: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
+          {number(t("plan.room.width"), room ? metres(room.width_mm) : (own.w ?? metres(offered.w)), (v) => setOwn({ ...own, w: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!room, invalid: !fit })}
+          {number(t("plan.room.depth"), room ? metres(room.depth_mm) : (own.d ?? metres(offered.d)), (v) => setOwn({ ...own, d: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!room, invalid: !fit })}
         </div>
         {/* Under the numbers, always there: how many racks, or what does not go. */}
         <p className={`mt-4 min-h-10 text-balance ${wrong ? "text-bad" : "text-ink-3"}`} role={wrong ? "alert" : undefined}>
@@ -171,13 +168,13 @@ function NewRoom({ room, busy, setBusy, next, over, back }: { room?: S["Room"]; 
         )}
       </Split>
       {/* Until something was made: with a site there, the example has no place any more. */}
-      <Foot back={made.site ? undefined : back} busy={busy}>
+      <Foot back={room || made.site ? undefined : back} busy={busy}>
         <button type="button" className="btn btn-quiet" disabled={busy} onClick={over}>
           {t("setup.skip")}
         </button>
         <button className="btn btn-primary" disabled={!ok || busy}>
           {/* In a room that is there only the racks are still to come. */}
-          {t(!made.room ? "setup.room.make" : racks.length ? "setup.room.make.racks" : "action.next")}
+          {t(!room ? "setup.room.make" : racks.length ? "setup.room.make.racks" : "action.next")}
         </button>
       </Foot>
     </form>

@@ -3,7 +3,7 @@ import { withCode } from "./Code";
 import { Art, type Subject } from "./Art";
 import { ChevronRight, Power } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Link } from "react-router";
+import { Link, useInRouterContext } from "react-router";
 import { ApiError } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { useMe } from "../api/queries";
@@ -228,6 +228,8 @@ export function ErrorNote({ error, retry, bare }: { error: unknown; retry?: () =
 export function Blockers({ blockers }: { blockers: { entity: string; id: number; name: string; by?: string; unseen?: boolean }[] }) {
   const { t } = useT();
   const href = (b: { entity: string; id: number }) => entityHref(b.entity, b.id);
+  // The first run has no pages to go to yet: there the names stand by themselves.
+  const linked = useInRouterContext();
   return (
     <div className="mt-1 text-ink-2">
       {t("error.in_use.blockers")}{" "}
@@ -242,7 +244,7 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
             {/* One in a place that who is signed in does not see is there, and no more is said of it. */}
             {b.unseen ? (
               t("teams.other.thing")
-            ) : h ? (
+            ) : h && linked ? (
               <Link className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]" to={h}>
                 {name}
               </Link>

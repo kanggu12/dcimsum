@@ -11,7 +11,7 @@ export default function Steps({ stand, open }: { stand: Stand; open: (to: string
   // Each says which step it is of: a save may end when another one is open.
   const from = stand.step;
   const [next, over, back] = [() => move("on", from), () => move("over", from), () => move("back", from)];
-  if (stand.step === "room") return <RoomStep next={next} over={over} back={back} />;
+  if (stand.step === "room") return <RoomStep done={stand.far !== "room" && !stand.passed.includes("room")} next={next} over={over} back={back} />;
   if (stand.step === "power") return <PowerStep next={next} over={over} back={back} />;
   if (stand.step === "collect") return <CollectStep next={next} over={over} back={back} />;
   if (stand.step === "find") return <FindStep next={next} over={over} back={back} />;

@@ -534,6 +534,8 @@ function StartStep({ begun, example, choice, onChoice, back, onDone }: { begun: 
       await call(api.POST("/setup/finish", { body: { start: choice === "example" ? "example" : "empty" } }));
       onDone();
     } catch (err) {
+      // Set up by a request whose answer was lost: what was asked for is there.
+      if (err instanceof ApiError && err.code === "setup_done") return onDone();
       setError(problem(err));
       setBusy(false);
     }

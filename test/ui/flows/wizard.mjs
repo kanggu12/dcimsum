@@ -98,8 +98,12 @@ export default async function (t) {
   await t.step("room saved on the second try", async () => {
     await page.route("**/api/v1/rooms/*/layout", (r) => r.abort(), { times: 1 });
     await page.getByRole("button", { name: "Create room" }).click();
-    // The room is there by now, and what is left to make are its racks.
-    await page.getByRole("button", { name: "Create racks" }).and(page.locator(":enabled")).click();
+    // The room is there by now, and what is left to make are its racks. They are made and the answer is lost: the step
+    // shows them.
+    await page.getByRole("button", { name: "Create racks" }).and(page.locator(":enabled")).waitFor();
+    await page.route("**/api/v1/rooms/*/layout", async (r) => (await r.fetch(), r.abort()), { times: 1 });
+    await page.getByRole("button", { name: "Create racks" }).click();
+    await next();
     await page.getByRole("button", { name: "Create power" }).waitFor();
     const rooms = (await api.get("/rooms")).items;
     const sites = (await api.get("/sites")).items;

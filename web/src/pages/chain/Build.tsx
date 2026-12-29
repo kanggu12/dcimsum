@@ -14,6 +14,7 @@ import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { inOrder } from "../../lib/text";
 import { typedNumber } from "../../lib/typed";
+import { unread } from "../setup/Foot";
 import { NumberField, useAgain } from "./forms";
 
 type Side = { source: string; kind: "ups" | "utility"; panel: string };
@@ -185,13 +186,15 @@ export function BuildSheet({ room: at, onDone, onClose }: { room?: number; onDon
   const toast = useToast();
   const again = useAgain();
   const { build, set, dirty } = useBuild();
-  const rooms = useQuery(ask.rooms()).data?.items;
+  const halls = useQuery(ask.rooms());
+  const rooms = halls.data?.items;
   const [picked, setPicked] = useState<number | null>(at ?? null);
   const all = useQuery({ queryKey: ["racks", {}], queryFn: () => call(api.GET("/racks")) });
   const racks = all.data?.items;
   // The rooms with racks: in another there is nothing to feed.
   const with_ = useMemo(() => (rooms ?? []).filter((r) => racks?.some((k) => k.room_id === r.id)), [rooms, racks]);
   const room = picked ?? with_[0]?.id ?? 0;
+  const failed = unread([halls, all]);
   const none = !!rooms && !!racks && !racks.length;
   const mine = useMemo(() => (racks ?? []).filter((r) => r.room_id === room), [racks, room]);
   const rows = useMemo(() => {
@@ -238,8 +241,8 @@ export function BuildSheet({ room: at, onDone, onClose }: { room?: number; onDon
       }
       width={600}
     >
-      {all.error && !racks ? (
-        <ErrorNote bare error={all.error} retry={() => void all.refetch()} />
+      {failed ? (
+        <ErrorNote bare error={failed.error} retry={failed.retry} />
       ) : none ? (
         <Empty
           of="racks"

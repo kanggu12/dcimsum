@@ -4,12 +4,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError, api, call } from "../../api/client";
-import { ErrorNote } from "../../components/Bits";
 import { useFieldText } from "../../components/EditSheet";
 import { useT } from "../../i18n";
 import { bodyOf, BuildFields, SIDES, useBuild, useBuildAhead, useBuildWords } from "../chain/Build";
 import { Blueprint, sideInk } from "./Blueprint";
-import { Foot } from "./Foot";
+import { Foot, Unread } from "./Foot";
 import { useMade } from "./made";
 import { Split } from "./Split";
 
@@ -20,17 +19,7 @@ export function PowerStep(ways: Ways) {
   const made = useMade();
   // While it is being made the form stays, though its panels are there before all of it was read again.
   const [making, setMaking] = useState(false);
-  if (made.error)
-    return (
-      <div className="flex flex-col gap-4">
-        <ErrorNote error={made.error} retry={made.retry} />
-        <Foot back={ways.back}>
-          <button type="button" className="btn" onClick={ways.over}>
-            {t("setup.skip")}
-          </button>
-        </Foot>
-      </div>
-    );
+  if (made.unread) return <Unread of={made.unread} back={ways.back} over={ways.over} />;
   if (!made.ready) return <div className="min-h-[470px]" aria-busy="true" />;
   // Nothing to feed: the room was passed over, or has no racks.
   if (!made.room || !made.racks.length)

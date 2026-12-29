@@ -2,6 +2,7 @@
 // while devices are being collected from, whose numbers then come again by themselves.
 import { useQuery } from "@tanstack/react-query";
 import { api, call, type S } from "../../api/client";
+import { unread } from "./Foot";
 
 type Purpose = "ssh" | "bmc";
 
@@ -23,7 +24,6 @@ export function useMade(on = true) {
     refetchInterval: (q) => ((q.state.data?.never_collected ?? 0) > 0 ? 3000 : false),
   });
   const asked = [rooms, racks, panels, circuits, rules, credentials, overview];
-  const failed = asked.filter((q) => q.error && !q.data);
   const room = rooms.data?.items[0];
   const mine = racks.data?.items.filter((r) => r.room_id === room?.id) ?? [];
   const inRoom = panels.data?.items.filter((p) => p.room_id === room?.id) ?? [];
@@ -35,8 +35,7 @@ export function useMade(on = true) {
   return {
     ready: asked.every((q) => !!q.data),
     // Why some of it is not known, and the way to ask for it once more.
-    error: failed[0]?.error,
-    retry: () => failed.forEach((q) => void q.refetch()),
+    unread: unread(asked),
     room,
     racks: mine,
     panels: inRoom,

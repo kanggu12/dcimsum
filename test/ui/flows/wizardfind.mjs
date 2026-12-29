@@ -2,7 +2,7 @@
 // a step before, a BMC that lets nobody in and is left out until its password is right, all of it recorded and collected from
 // with one press, and the way on from there into the racks. Every address is of 127.0.0.0/8: nothing leaves the container.
 import { spawn } from "node:child_process";
-import { login, password, waitFor } from "./lib.mjs";
+import { login, password, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
@@ -80,11 +80,25 @@ async function flow(t) {
 
   await t.step("a password that is refused", async () => {
     await targets.fill("127.0.4.1-6, 127.0.4.101-106");
+    let asked = 0;
+    page.on("request", (r) => void (asked += r.method() === "POST" && r.url().endsWith("/api/v1/scan") ? 1 : 0));
+    // Twice, before the first look is seen at work.
+    await page.route("**/api/v1/scan", async (r) => (r.request().method() === "GET" && (await sleep(400)), r.fallback()));
+    await targets.press("Enter");
+    await sleep(150);
     await targets.press("Enter");
     // Six servers that let one in, and six BMCs that do not, the last of them not tried any more: whose they are nobody
     // knows yet.
     const six = await waitFor(async () => (await page.getByRole("button", { name: /Add 6 devices and collect/ }).count()) === 1, 30_000);
     const held = (await api.get("/scan")).machines.filter((m) => m.bmc?.sign_in === "held").length;
+    await page.unroute("**/api/v1/scan");
+    await t.check("wizard: Enter pressed twice looks once", asked === 1, `${asked} asked for`);
+    // On a phone the four buttons go into more lines than one.
+    const was = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const out = await page.locator(".panel .btn").evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).filter((b) => b.width && (b.left < 0 || b.right > innerWidth)).length);
+    await page.setViewportSize(was);
+    await t.check("wizard: on a phone every button of the step is in the window", out === 0, `${out} outside`);
     const typing = await targets.evaluate((el) => el === document.activeElement);
     await t.check("wizard: the BMCs that were not tried any more are not ticked either", !!six && held > 0, `six=${!!six}, ${held} not tried`);
     await t.check("wizard: the keyboard stays in the range while it is looked through", typing);
