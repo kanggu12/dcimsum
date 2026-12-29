@@ -1201,7 +1201,12 @@
     padding-inline: 0;
     border-inline-width: 0;
   }
-  /* The same for one that begins a row and keeps its face under the pointer: its padding and its line
+  /* A quiet button in a pane that scrolls: its face reaches 6 px past its words, line and all, so that
+     the ring of the keyboard has its room between the face and the pane's edge, which would cut it. */
+  .btn-snug {
+    padding-inline: 5px;
+  }
+  /* The same as btn-flush for one that begins a row and keeps its face under the pointer: its padding and its line
      reach past the edge, and its word or sign stands on it. So does the one a sheet's foot begins
      with (Delete), which stood 13 px in from the fields over it. */
   .btn-lead,
