@@ -237,6 +237,57 @@ func TestBuildPowerAgain(t *testing.T) {
 		device(e, map[string]any{"name": "broken", "status": "failed"})
 		run(e, map[string]any{"sides": abSides()[:1]}, "A01 A:A01/A01-PDU-A+")
 	})
+	t.Run("a panel of the same source is the same side, whatever the source's word is", func(t *testing.T) {
+		for _, word := range []string{"", "A", "1"} {
+			e := fresh(t)
+			source := e.do("POST", "/power/sources", map[string]any{"name": "UPS-A", "side": word}).want(t, 201).body["id"]
+			panel := e.do("POST", "/power/panels", map[string]any{"room_id": 1, "source_id": source, "name": "OLD-A"}).want(t, 201).body["id"]
+			plug(e, device(e, map[string]any{"name": "strip"}), e.do("POST", "/power/circuits", map[string]any{"panel_id": panel, "name": "7", "volts": 230, "amps": 16}).want(t, 201).body["id"])
+			run(e, nil, "A01 A:/strip B:A01/A01-PDU-B+")
+		}
+	})
+	t.Run("a circuit that was counted on is found again", func(t *testing.T) {
+		e := fresh(t)
+		one := abSides()[:1]
+		run(e, map[string]any{"sides": one}, "A01 A:A01/A01-PDU-A+")
+		// The rack is called otherwise from now on, and another one has its name.
+		body := map[string]any{"room_id": 1, "x_mm": 1200, "y_mm": 6000, "width_mm": 600, "depth_mm": 1200, "height_u": 42}
+		named := func(name string) map[string]any { body["name"] = name; return body }
+		e.do("PUT", "/racks/1", named("B07"), "If-Match", e.do("GET", "/racks/1", nil).header.Get("ETag")).want(t, 200)
+		body["x_mm"] = 3000
+		id := int64(e.do("POST", "/racks", named("A01")).want(t, 201).body["id"].(float64))
+		bare := map[string]any{"sides": one, "no_pdus": true, "rack_ids": []int64{id}}
+		made(e, run(e, bare, "A01 A:A01-2"), 1, 0, 0)
+		made(e, run(e, bare, "A01 A:A01-2"), 0, 0, 0)
+		made(e, run(e, map[string]any{"sides": one, "rack_ids": []int64{id}}, "A01 A:A01-2/A01-PDU-A-2+"), 0, 1, 0)
+	})
+	t.Run("a side of more words than one", func(t *testing.T) {
+		for _, w := range [][2]string{{"Feed-A", "Feed-B"}, {"UPS A", "UPS B"}} {
+			e := fresh(t)
+			device(e, map[string]any{"name": "A01-PDU-" + w[1]})
+			run(e, map[string]any{"sides": []map[string]any{{"side": w[0], "source": "U1", "panel": "P1"}, {"side": w[1], "source": "U2", "panel": "P2"}}},
+				fmt.Sprintf("A01 %[1]s:A01/A01-PDU-%[1]s+ %[2]s:A01/A01-PDU-%[2]s", w[0], w[1]))
+		}
+	})
+	t.Run("a PDU behind a UPS is plugged in", func(t *testing.T) {
+		e := fresh(t)
+		run(e, map[string]any{"sides": abSides()[:1], "no_pdus": true}, "A01 A:A01")
+		ups := device(e, map[string]any{"name": "rack-ups", "kind": "ups", "position_u": 1, "height_u": 2})
+		plug(e, ups, 1)
+		strip := device(e, map[string]any{"name": "strip"})
+		e.do("POST", "/cables", map[string]any{"kind": "power", "a": map[string]any{"device_id": strip, "port": "IN"}, "b": map[string]any{"device_id": ups, "port": "1"}}).want(t, 201)
+		run(e, nil, "A01 A:/rack-ups B:A01/A01-PDU-B+")
+	})
+	t.Run("a new PDU is not failed because its rack is", func(t *testing.T) {
+		for of, want := range map[string]string{"failed": "active", "planned": "planned"} {
+			e := fresh(t)
+			e.do("PUT", "/racks/1", map[string]any{"room_id": 1, "name": "A01", "status": of, "x_mm": 1200, "y_mm": 6000, "width_mm": 600, "depth_mm": 1200, "height_u": 42}, "If-Match", e.do("GET", "/racks/1", nil).header.Get("ETag")).want(t, 200)
+			run(e, nil, "A01 A:A01/A01-PDU-A+ B:A01/A01-PDU-B+")
+			if got := e.do("GET", "/devices?q=A01-PDU-A", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["status"]; got != want {
+				t.Errorf("in a rack that is %s: %v", of, got)
+			}
+		}
+	})
 	t.Run("nothing is made for racks that are fed", func(t *testing.T) {
 		e := fresh(t)
 		run(e, nil, "A01 A:A01/A01-PDU-A+ B:A01/A01-PDU-B+")

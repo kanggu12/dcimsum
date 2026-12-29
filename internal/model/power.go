@@ -89,7 +89,7 @@ type PDUCircuitInput struct {
 // PowerBuildInput is what a room's chain of power is made of in one go.
 type PowerBuildInput struct {
 	RoomID  int64            `json:"room_id" minimum:"1"`
-	RackIDs []int64          `json:"rack_ids,omitempty" minItems:"1" maxItems:"1000" doc:"The racks that are fed; all of the room when left out."`
+	RackIDs []int64          `json:"rack_ids,omitempty" minItems:"1" maxItems:"1000" doc:"The racks that are fed; all of the room when left out or null."`
 	Sides   []PowerBuildSide `json:"sides" minItems:"1" maxItems:"4" nullable:"false" doc:"The ways that power comes to a rack, such as A and B: each rack gets a circuit of each, with a PDU on it."`
 	// The circuits are alike, and the PDUs are of what their circuits give.
 	Volts   int64  `json:"volts" minimum:"1" maximum:"1000" doc:"The rated voltage of the circuits and their PDUs, between two phases when they have three."`

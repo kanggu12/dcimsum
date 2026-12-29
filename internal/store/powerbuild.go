@@ -23,11 +23,14 @@ func (s *Store) BuildPower(ctx context.Context, tx *sql.Tx, in *model.PowerBuild
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return nil, err
 	}
-	racks, err := s.racksToFeed(ctx, tx, in)
+	racks, all, err := s.racksToFeed(ctx, tx, in)
 	if err != nil {
 		return nil, err
 	}
-	b := &powerBuild{s: s, tx: tx, in: in, out: &model.PowerBuilt{Sources: []model.PowerSource{}, Panels: []model.PowerPanel{}, Racks: []model.PowerBuiltRack{}}}
+	b := &powerBuild{s: s, tx: tx, in: in, out: &model.PowerBuilt{Sources: []model.PowerSource{}, Panels: []model.PowerPanel{}, Racks: []model.PowerBuiltRack{}}, racks: map[string]bool{}}
+	for _, r := range all {
+		b.racks[strings.ToLower(r.Name)] = true
+	}
 	if err := b.above(ctx); err != nil {
 		return nil, err
 	}
@@ -61,25 +64,25 @@ func (s *Store) BuildPower(ctx context.Context, tx *sql.Tx, in *model.PowerBuild
 	return b.out, nil
 }
 
-// racksToFeed are the racks that were named, or all of the room, in the order that people count them in.
-func (s *Store) racksToFeed(ctx context.Context, tx *sql.Tx, in *model.PowerBuildInput) ([]model.Rack, error) {
-	all, err := s.ListRacks(ctx, seen{tx}, RackFilter{RoomID: in.RoomID})
-	if err != nil {
-		return nil, err
+// racksToFeed are the racks that were named, or all of the room, in the order that people count them in, and then all of the
+// room in any case.
+func (s *Store) racksToFeed(ctx context.Context, tx *sql.Tx, in *model.PowerBuildInput) (asked, all []model.Rack, err error) {
+	if all, err = s.ListRacks(ctx, seen{tx}, RackFilter{RoomID: in.RoomID}); err != nil {
+		return nil, nil, err
 	}
 	sortNatural(all, func(r model.Rack) (int64, string) { return 0, r.Name })
 	if in.RackIDs == nil {
 		if len(all) == 0 {
-			return nil, &FieldError{Code: "invalid", Field: "room_id", Detail: "there is no rack in the room yet"}
+			return nil, nil, &FieldError{Code: "invalid", Field: "room_id", Detail: "there is no rack in the room yet"}
 		}
-		return all, nil
+		return all, all, nil
 	}
 	for i, id := range in.RackIDs {
 		if !slices.ContainsFunc(all, func(r model.Rack) bool { return r.ID == id }) {
-			return nil, &FieldError{Code: "not_found", Field: "rack_ids[" + itoa(i) + "]", Detail: fmt.Sprintf("there is no rack with id %d in the room", id)}
+			return nil, nil, &FieldError{Code: "not_found", Field: "rack_ids[" + itoa(i) + "]", Detail: fmt.Sprintf("there is no rack with id %d in the room", id)}
 		}
 	}
-	return slices.DeleteFunc(all, func(r model.Rack) bool { return !slices.Contains(in.RackIDs, r.ID) }), nil
+	return slices.DeleteFunc(slices.Clone(all), func(r model.Rack) bool { return !slices.Contains(in.RackIDs, r.ID) }), all, nil
 }
 
 // powerBuild is one such run.
@@ -91,8 +94,8 @@ type powerBuild struct {
 	sides []buildSide
 	// pdus are the PDUs of each rack.
 	pdus map[int64][]rackPDU
-	// names are the names of devices that are taken, in small letters.
-	names map[string]bool
+	// names are the names of devices that are taken, and racks those of the room's racks, in small letters.
+	names, racks map[string]bool
 }
 
 // buildSide is a side with its source and its panel, nil for one that is not there. It is made for the first rack that needs
@@ -119,7 +122,10 @@ type rackPDU struct {
 	status  string
 	circuit int64
 	panel   int64
+	source  int64
 	side    string
+	// behind is one that is plugged into another PDU or a UPS with a cable that is on record.
+	behind bool
 	// hidden is one that the person does not see: it feeds its rack all the same, and is not named and not theirs to plug in.
 	hidden bool
 }
@@ -250,7 +256,9 @@ func (b *powerBuild) read(ctx context.Context) error {
 		return err
 	}
 	b.pdus = map[int64][]rackPDU{}
-	rows, err = b.tx.QueryContext(ctx, `SELECT d.rack_id, d.id, d.name, d.kind, d.status, ifnull(pc.circuit_id, 0), ifnull(c.panel_id, 0), ifnull(s.side, '') FROM devices d
+	rows, err = b.tx.QueryContext(ctx, `SELECT d.rack_id, d.id, d.name, d.kind, d.status, ifnull(pc.circuit_id, 0), ifnull(c.panel_id, 0), ifnull(p.source_id, 0), ifnull(s.side, ''),
+		EXISTS (SELECT 1 FROM cable_ends e JOIN cables k ON k.id = e.cable_id JOIN cable_ends f ON f.cable_id = e.cable_id AND f.side <> e.side JOIN devices o ON o.id = f.device_id
+			WHERE e.device_id = d.id AND k.kind = 'power' AND o.kind IN ('`+strings.Join(pduKinds, "', '")+`')) FROM devices d
 		JOIN racks r ON r.id = d.rack_id LEFT JOIN pdu_circuits pc ON pc.device_id = d.id LEFT JOIN power_circuits c ON c.id = pc.circuit_id
 		LEFT JOIN power_panels p ON p.id = c.panel_id LEFT JOIN power_sources s ON s.id = p.source_id WHERE d.kind IN ('`+strings.Join(pduKinds, "', '")+`') AND r.room_id = ? ORDER BY d.name, d.id`, b.in.RoomID)
 	if err != nil {
@@ -260,7 +268,7 @@ func (b *powerBuild) read(ctx context.Context) error {
 	for rows.Next() {
 		var rack int64
 		var p rackPDU
-		if err := rows.Scan(&rack, &p.id, &p.name, &p.kind, &p.status, &p.circuit, &p.panel, &p.side); err != nil {
+		if err := rows.Scan(&rack, &p.id, &p.name, &p.kind, &p.status, &p.circuit, &p.panel, &p.source, &p.side, &p.behind); err != nil {
 			return err
 		}
 		b.pdus[rack] = append(b.pdus[rack], p)
@@ -289,10 +297,14 @@ func (b *powerBuild) read(ctx context.Context) error {
 	return rows.Err()
 }
 
-// sideOf is the side that a PDU on a circuit feeds its rack from: that of its panel, or else the one with the word of its
-// source. -1 is none of them.
+// sideOf is the side that a PDU on a circuit feeds its rack from: that of its panel, or else of its source where one side
+// alone has it, or else the one with the word of its source. -1 is none of them.
 func (b *powerBuild) sideOf(p rackPDU) int {
 	if at := slices.IndexFunc(b.sides, func(s buildSide) bool { return s.panel != nil && s.panel.ID == p.panel }); at >= 0 {
+		return at
+	}
+	of := func(s buildSide) bool { return s.source != nil && s.source.ID == p.source }
+	if at := slices.IndexFunc(b.sides, of); at >= 0 && !slices.ContainsFunc(b.sides[at+1:], of) {
 		return at
 	}
 	return slices.IndexFunc(b.sides, func(s buildSide) bool { return s.Side != "" && strings.EqualFold(s.Side, p.side) })
@@ -308,8 +320,9 @@ func (b *powerBuild) rack(ctx context.Context, r *model.Rack) error {
 		side := b.sideOf(p)
 		switch {
 		case p.circuit == 0:
-			// A UPS that is plugged in nowhere may hang on a PDU, and what is on its way out is not plugged in again.
-			if p.kind == "pdu" && p.status != "decommissioning" && p.status != "failed" && !p.hidden {
+			// A UPS that is plugged in nowhere may hang on a PDU, one behind another has its power from that, and what is on
+			// its way out is not plugged in again.
+			if p.kind == "pdu" && !p.behind && p.status != "decommissioning" && p.status != "failed" && !p.hidden {
 				free = append(free, p)
 			}
 		case side >= 0:
@@ -355,8 +368,7 @@ func (b *powerBuild) feed(ctx context.Context, r *model.Rack, i int, free *[]rac
 	var id int64
 	// The circuit has the name of the rack that it goes to, as its label on the panel does. One of that name with nothing on it
 	// is this rack's, from a time without PDUs: it stays as it is, and a new PDU is of what it gives.
-	if c := side.empty[strings.ToLower(r.Name)]; c != nil {
-		delete(side.empty, strings.ToLower(r.Name))
+	if c := b.emptyOf(side, r.Name); c != nil {
 		id, volts, amps, phases = c.ID, c.Volts, c.Amps, c.Phases
 		feed.Circuit = &model.PowerRef{Level: "circuit", ID: c.ID, Name: c.Name}
 	} else {
@@ -385,7 +397,12 @@ func (b *powerBuild) feed(ctx context.Context, r *model.Rack, i int, free *[]rac
 	if side.Side != "" {
 		end += "-" + side.Side
 	}
-	d := model.DeviceInput{Name: freeName(b.names, cutTo(r.Name, 100-len([]rune(end)))+end, 100), Kind: "pdu", Status: r.Status, RackID: &r.ID, FullDepth: true, CollectEnabled: true,
+	// In a rack that is still to come they are too. A rack that failed or is on its way out says nothing about a new PDU.
+	status := "active"
+	if r.Status == "planned" || r.Status == "staged" {
+		status = r.Status
+	}
+	d := model.DeviceInput{Name: freeName(b.names, cutTo(r.Name, 100-len([]rune(end)))+end, 100), Kind: "pdu", Status: status, RackID: &r.ID, FullDepth: true, CollectEnabled: true,
 		PDUVolts: &volts, PDUAmps: &amps, PDUPhases: phases, PDUOutlets: b.in.Outlets}
 	d.Face, d.SSHPort, d.BMCProtocol, d.BMCTLS = "rear", 22, "auto", "pin"
 	// The first side at the left of the rack's rear and the second at its right; the others go where fewer are.
@@ -401,21 +418,42 @@ func (b *powerBuild) feed(ctx context.Context, r *model.Rack, i int, free *[]rac
 	return feed, b.s.SetPDUCircuit(ctx, b.tx, pdu, &id)
 }
 
-// mine is which of the PDUs that are plugged in nowhere belongs to a side: the one whose name ends in the side's word, or
+// emptyOf takes the circuit of a rack's name that nothing is plugged into, if there is one. Where that name is taken by one
+// that feeds something else, it is the one that was counted on from it, but for the name of another rack.
+func (b *powerBuild) emptyOf(side *buildSide, rack string) *model.PowerCircuit {
+	for n := 1; ; n++ {
+		name := strings.ToLower(nameNo(rack, n, 100))
+		if !side.taken[name] {
+			return nil
+		}
+		if c := side.empty[name]; c != nil && (n == 1 || !b.racks[name]) {
+			delete(side.empty, name)
+			return c
+		}
+	}
+}
+
+// mine is which of the PDUs that are plugged in nowhere belongs to a side: the one whose name ends in the side's words, or
 // else the first one whose name ends in no other side's. -1 is none of them.
 func (b *powerBuild) mine(free []rackPDU, i int) int {
 	words := func(name string) []string {
 		return strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	}
 	is := func(p rackPDU, side string) bool {
-		of := words(p.name)
-		if n := len(of); n > 1 && !strings.EqualFold(of[n-1], side) {
-			// A name that was taken has a number after it, as in A01-PDU-A-2.
+		of, end := words(p.name), words(side)
+		ends := func(of []string) bool {
+			return len(end) > 0 && len(of) >= len(end) && slices.EqualFunc(of[len(of)-len(end):], end, strings.EqualFold)
+		}
+		if ends(of) {
+			return true
+		}
+		// A name that was taken has a number after it, as in A01-PDU-A-2.
+		if n := len(of); n > 1 {
 			if _, err := strconv.Atoi(of[n-1]); err == nil {
-				of = of[:n-1]
+				return ends(of[:n-1])
 			}
 		}
-		return side != "" && len(of) > 0 && strings.EqualFold(of[len(of)-1], side)
+		return false
 	}
 	if at := slices.IndexFunc(free, func(p rackPDU) bool { return is(p, b.sides[i].Side) }); at >= 0 {
 		return at
@@ -427,13 +465,21 @@ func (b *powerBuild) mine(free []rackPDU, i int) int {
 
 // freeName is a name that is not taken, counted on from the one that was wanted, and takes it.
 func freeName(taken map[string]bool, name string, most int) string {
-	try := name
-	for n := 2; taken[strings.ToLower(try)]; n++ {
-		end := "-" + itoa(n)
-		try = cutTo(name, most-len(end)) + end
+	n := 1
+	for taken[strings.ToLower(nameNo(name, n, most))] {
+		n++
 	}
-	taken[strings.ToLower(try)] = true
-	return try
+	taken[strings.ToLower(nameNo(name, n, most))] = true
+	return nameNo(name, n, most)
+}
+
+// nameNo is the nth of a name: A01, A01-2, A01-3.
+func nameNo(name string, n, most int) string {
+	if n == 1 {
+		return name
+	}
+	end := "-" + itoa(n)
+	return cutTo(name, most-len(end)) + end
 }
 
 // cutTo is the first n characters of a text.

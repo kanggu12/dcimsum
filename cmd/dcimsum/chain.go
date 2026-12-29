@@ -723,6 +723,13 @@ func chainBuild(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "\n%s %d %s, %d %s, %d %s and %d %s.\n", made, len(v.Sources), plural(len(v.Sources), "source"), len(v.Panels), plural(len(v.Panels), "panel"),
 		v.Circuits, plural(int(v.Circuits), "circuit"), v.PDUs, plural(int(v.PDUs), "PDU"))
+	if v.Plugged > 0 {
+		how := "Plugged in"
+		if *dry {
+			how = "It would plug in"
+		}
+		fmt.Fprintf(stdout, "%s %d %s that %s there already.\n", how, v.Plugged, plural(int(v.Plugged), "PDU"), map[bool]string{true: "was", false: "were"}[v.Plugged == 1])
+	}
 	return nil
 }
 

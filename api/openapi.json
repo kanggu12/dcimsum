@@ -2389,7 +2389,7 @@
             "type": "integer"
           },
           "rack_ids": {
-            "description": "The racks that are fed; all of the room when left out.",
+            "description": "The racks that are fed; all of the room when left out or null.",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -42788,7 +42788,7 @@
     },
     "/power/build": {
       "post": {
-        "description": "Needs the operator role. All of it is made or none. What is there already is used and stays as it is: a source and a panel of the name given, a circuit of the rack's name with nothing on it, a PDU of the rack that is plugged in nowhere, and the feeds a rack has. So it can be run again when racks have come to the room. A circuit is called as its rack is, and a PDU as the rack and the side, such as A01-PDU-B. Made in a dry run, nothing has an id that will last.",
+        "description": "Needs the operator role. All of it is made or none. What is there already is used and stays as it is: a source and a panel of the name given, a circuit of the rack's name with nothing on it, a PDU of the rack that is plugged in nowhere (neither into a circuit nor with a power cable into another PDU or a UPS), and the feeds a rack has. So it can be run again when racks have come to the room. A circuit is called as its rack is, and a PDU as the rack and the side, such as A01-PDU-B. Made in a dry run, nothing has an id that will last.",
         "operationId": "buildPower",
         "requestBody": {
           "content": {

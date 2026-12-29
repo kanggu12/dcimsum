@@ -34,7 +34,7 @@ func chainTools() []*tool {
 
 type buildPowerChainInput struct {
 	Room    string           `json:"room" doc:"The room, by name, SITE/ROOM or id."`
-	Racks   []string         `json:"racks,omitempty" minItems:"1" maxItems:"200" doc:"Only these racks of it, by name or id; all of them when left out."`
+	Racks   []string         `json:"racks,omitempty" nullable:"false" minItems:"1" maxItems:"200" doc:"Only these racks of it, by name or id; all of them when left out."`
 	Sides   []buildPowerSide `json:"sides" minItems:"1" maxItems:"4" doc:"The ways that power comes to a rack; two for racks with two feeds."`
 	Volts   int64            `json:"volts" minimum:"1" maximum:"1000" doc:"The voltage of the circuits, between two phases when they have three."`
 	Amps    int64            `json:"amps" minimum:"1" maximum:"1000" doc:"What the breaker of each circuit allows."`
