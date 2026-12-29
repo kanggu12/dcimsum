@@ -253,7 +253,7 @@ func (s *site) link(ctx context.Context, server string) (bool, error) {
 	// It outlasts ctx by a moment: told to stop, the gateway says so to the server first.
 	lctx, end := context.WithCancel(context.WithoutCancel(ctx))
 	defer end()
-	conn := websocket.NetConn(lctx, c, websocket.MessageBinary)
+	conn := gateway.Hear(websocket.NetConn(lctx, c, websocket.MessageBinary))
 	defer conn.Close()
 	stop := context.AfterFunc(dctx, func() { conn.Close() })
 	cfg := &ssh.ServerConfig{NoClientAuth: true, ServerVersion: "SSH-2.0-dcimsum-gateway"}
@@ -305,7 +305,7 @@ func (s *site) link(ctx context.Context, server string) (bool, error) {
 	gone := make(chan struct{})
 	defer close(gone)
 	silent := make(chan struct{})
-	go s.watch(sc, gone, silent)
+	go s.watch(sc, conn, gone, silent)
 	err = sc.Wait()
 	select {
 	case <-silent:
@@ -365,7 +365,7 @@ func sentTo(server, location string) string {
 }
 
 // watch asks now and then whether the server is there, and closes the connection when it is not.
-func (s *site) watch(sc ssh.Conn, gone, silent chan struct{}) {
+func (s *site) watch(sc ssh.Conn, line *gateway.Heard, gone, silent chan struct{}) {
 	t := time.NewTicker(s.ping)
 	defer t.Stop()
 	for {
@@ -379,17 +379,11 @@ func (s *site) watch(sc ssh.Conn, gone, silent chan struct{}) {
 			defer close(got)
 			_, _, _ = sc.SendRequest(gateway.Ping, true, nil)
 		}()
-		late := time.NewTimer(s.silent)
-		select {
-		case <-got:
-		case <-gone:
-		case <-late.C:
+		if line.Await(got, gone, s.silent) {
 			close(silent)
 			sc.Close()
-			late.Stop()
 			return
 		}
-		late.Stop()
 	}
 }
 

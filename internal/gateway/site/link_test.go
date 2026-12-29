@@ -59,6 +59,8 @@ type line struct {
 	conns []net.Conn
 	cut   bool
 	shut  bool
+	// slow is how many bytes go over it in a second, 0 for as many as come.
+	slow int
 }
 
 func newLine(t *testing.T, to string) *line {
@@ -103,9 +105,12 @@ func (l *line) pass(to, from net.Conn) {
 		n, err := from.Read(b)
 		for {
 			l.mu.Lock()
-			cut := l.cut
+			cut, slow := l.cut, l.slow
 			l.mu.Unlock()
 			if !cut {
+				if slow > 0 {
+					time.Sleep(time.Duration(n) * time.Second / time.Duration(slow))
+				}
 				break
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -276,8 +281,9 @@ func echo(t *testing.T) string {
 // A TCP connection from a gateway carries what a straight one does, to its end in either direction, and one that nobody
 // reads holds up no other.
 func TestTCP(t *testing.T) {
-	f := newFront(t, nil)
-	f.run(f.site(nil))
+	// How soon either end takes the other for gone is not what this is about.
+	f := newFront(t, func(f *front) { f.hub.Quicken(100*time.Millisecond, 10*time.Second, 50*time.Millisecond) })
+	f.run(f.site(func(s *site) { s.silent = 10 * time.Second }))
 	until(t, "the gateway is connected", f.linked)
 	g := f.hub.Gateway(f.id, "Busan")
 	to := echo(t)
@@ -315,6 +321,31 @@ func TestTCP(t *testing.T) {
 	until(t, "one connection is open", func() bool { return f.state().Connections == 1 })
 	stuck.Close()
 	until(t, "none is", func() bool { return f.state().Connections == 0 })
+}
+
+// On a slow line that is full of what a device says the gateway's own answers wait behind that. It is there all the same,
+// and all of it arrives.
+func TestSlowLine(t *testing.T) {
+	f := newFront(t, func(f *front) { f.hub.Quicken(100*time.Millisecond, time.Second, 50*time.Millisecond) })
+	f.run(f.site(func(s *site) { s.silent = time.Second }))
+	until(t, "the gateway is connected", f.linked)
+	f.line.mu.Lock()
+	f.line.slow = 512 << 10
+	f.line.mu.Unlock()
+	c, err := f.hub.Gateway(f.id, "Busan").Dial(t.Context(), "tcp", echo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	sent := make([]byte, 2<<20)
+	rand.Read(sent)
+	go func() {
+		c.Write(sent)
+		c.(interface{ CloseWrite() error }).CloseWrite()
+	}()
+	if got, err := io.ReadAll(c); err != nil || !bytes.Equal(got, sent) {
+		t.Errorf("%d bytes of %d came back: %v", len(got), len(sent), err)
+	}
 }
 
 // The errors of a connection from a gateway are those of one from here, so that whoever asks for it tells a machine that

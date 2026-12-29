@@ -59,7 +59,7 @@ const (
 
 const (
 	// PingEvery is how often each end asks the other whether it is there, and SilentAfter how long that one has to
-	// answer. A line that was cut says nothing of it.
+	// answer. A line that was cut says nothing of it, and one over which something still comes was not (Heard).
 	PingEvery   = 5 * time.Second
 	SilentAfter = 10 * time.Second
 )

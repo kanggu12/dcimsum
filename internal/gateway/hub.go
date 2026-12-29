@@ -107,6 +107,7 @@ type link struct {
 	h    *Hub
 	g    *gate
 	conn ssh.Conn
+	line *Heard
 	hash string
 	from string
 	// first is when it connected from there for the first time.
@@ -268,7 +269,8 @@ func (h *Hub) check(ctx context.Context) {
 
 // Serve talks to a program that connected as a gateway until the connection ends. Its token was looked at, and hash is
 // what that is kept as.
-func (h *Hub) Serve(ctx context.Context, id int64, hash, from string, conn net.Conn) {
+func (h *Hub) Serve(ctx context.Context, id int64, hash, from string, over net.Conn) {
+	conn := Hear(over)
 	defer conn.Close()
 	h.mu.Lock()
 	if h.over {
@@ -300,7 +302,7 @@ func (h *Hub) Serve(ctx context.Context, id int64, hash, from string, conn net.C
 }
 
 // greet makes the SSH connection and hears who is there.
-func (h *Hub) greet(ctx context.Context, id int64, hash, from string, conn net.Conn) (*link, <-chan *ssh.Request, string, error) {
+func (h *Hub) greet(ctx context.Context, id int64, hash, from string, conn *Heard) (*link, <-chan *ssh.Request, string, error) {
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	late := time.AfterFunc(greetTime, func() { conn.Close() })
 	defer late.Stop()
@@ -320,7 +322,7 @@ func (h *Hub) greet(ctx context.Context, id int64, hash, from string, conn net.C
 			_ = r.Reply(false, nil)
 			continue
 		}
-		l := &link{h: h, ctx: ctx, conn: c, hash: hash, from: from, since: time.Now(), ended: make(chan struct{})}
+		l := &link{h: h, ctx: ctx, conn: c, line: conn, hash: hash, from: from, since: time.Now(), ended: make(chan struct{})}
 		err := json.Unmarshal(r.Payload, &l.said)
 		var v *model.Gateway
 		if err == nil {
@@ -631,31 +633,32 @@ func (l *link) there() bool {
 		state []byte
 		err   error
 	}
-	got := make(chan answer, 1)
+	var a answer
+	got := make(chan struct{})
 	go func() {
-		ok, state, err := l.conn.SendRequest(Ping, true, nil)
-		got <- answer{ok, state, err}
+		defer close(got)
+		a.ok, a.state, a.err = l.conn.SendRequest(Ping, true, nil)
 	}()
-	late := time.NewTimer(l.h.silent)
-	defer late.Stop()
-	select {
-	case a := <-got:
-		if a.err != nil {
-			return false
-		}
-		l.proven = sent
-		var s State
-		if json.Unmarshal(a.state, &s) == nil {
-			l.h.mu.Lock()
-			l.state = s
-			l.h.mu.Unlock()
-		}
-		return true
-	case <-l.ended:
-	case <-late.C:
+	if l.line.Await(got, l.ended, l.h.silent) {
 		l.end(model.GatewaySilent)
+		return false
 	}
-	return false
+	select {
+	case <-got:
+	default:
+		return false
+	}
+	if a.err != nil {
+		return false
+	}
+	l.proven = sent
+	var s State
+	if json.Unmarshal(a.state, &s) == nil {
+		l.h.mu.Lock()
+		l.state = s
+		l.h.mu.Unlock()
+	}
+	return true
 }
 
 // first is the connection of a gateway that was there first of those that are left, past the ones in tried.
