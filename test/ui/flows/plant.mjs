@@ -3,7 +3,7 @@
 // and kept across a save of the plan, the UPS's state beside its source on the Power page, the
 // one alarm in the faults, and what a viewer has. The machines are the example's, in the server's
 // memory, so nothing is sent to anyone.
-import { Api, password, waitFor } from "./lib.mjs";
+import { Api, password, sleep, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
@@ -60,6 +60,30 @@ export default async function (t) {
     await drawn(page, ups).waitFor();
     const lit = page.locator('svg [data-unit="warning"], svg [data-lit="warning"]');
     await t.check("plan: a unit whose words do not fit still shows its light", await waitFor(async () => (await lit.count()) === 1, 8000), `${await page.locator("svg [data-unit]").count()} lines, ${await lit.count()} lit`);
+  });
+
+  // The plate under the words of a unit was as wide as its box in a window of 1440, and took the lines of its sides away.
+  await t.step("the lines of a box", async () => {
+    for (const locale of ["en", "ko"]) {
+      await api.post("/users", { username: `box-${locale}`, display_name: "", password, role: "viewer", locale });
+      const { page } = await t.open(`box-${locale}`, `/plan/${hall.id}`);
+      for (const width of [1920, 1536, 1440, 1366, 1280, 1100]) {
+        await page.setViewportSize({ width, height: 900 });
+        await drawn(page, await object("UPS-A")).waitFor();
+        await sleep(700);
+        const seen = await page.evaluate(() => {
+          const mid = (e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+          const boxes = [...document.querySelectorAll('svg [data-key^="room_object:"] rect.pl-body')];
+          return [...document.querySelectorAll("svg [data-unit], svg [data-lit]")].filter((g) => g.querySelector("text")).map((g) => {
+            const [x, y] = mid(g.querySelector("text"));
+            const of = boxes.filter((e) => { const b = e.getBoundingClientRect(); return x > b.left && x < b.right && y > b.top && y < b.bottom; }).sort((a, b) => a.getBBox().width - b.getBBox().width)[0]?.getBoundingClientRect();
+            const parts = [...g.querySelectorAll("rect, text, circle")].map((e) => e.getBoundingClientRect());
+            return { says: g.textContent, room: of ? Math.min(...parts.map((b) => Math.min(b.left - of.left, of.right - b.right, b.top - of.top, of.bottom - b.bottom))) : -99 };
+          });
+        });
+        await t.check(`plan: what a unit says leaves the lines of its box at ${width} in ${locale}`, seen.length > 0 && seen.every((u) => u.room >= 0.9), JSON.stringify(seen.map((u) => [u.says, Math.round(u.room * 10) / 10])));
+      }
+    }
   });
 
   await t.step("tie", async () => {

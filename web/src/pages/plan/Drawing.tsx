@@ -837,11 +837,13 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
   if (reading) {
     const wide = textWidth(reading, 6.8) * (UNIT_PX / 12);
     const dot = unitDot[unit!.level];
+    // The plate under them, which ends inside the box: as wide as it, it took the lines of its sides away.
+    const under = Math.min(Math.max(long, wide + (dot ? 10 : 0)) + 8, along - 2);
     // The two lines stand about the middle: the name above, the reading under it.
     const [ny, ry] = [cy - Math.round(UNIT_PX * 0.55), cy + Math.round(px * 0.95)];
     return (
       <g transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined} data-unit={unit!.level}>
-        {lined.has(o.kind) && <rect x={cx - Math.max(long, wide + (dot ? 10 : 0)) / 2 - 4} y={ny - px * 0.72} width={Math.max(long, wide + (dot ? 10 : 0)) + 8} height={ry - ny + px * 1.3} style={{ fill: "var(--block)" }} />}
+        {lined.has(o.kind) && <rect x={cx - under / 2} y={ny - px * 0.72} width={under} height={ry - ny + px * 1.3} style={{ fill: "var(--block)" }} />}
         <text x={cx} y={ny + Math.round(px * 0.34)} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: px }}>
           {text}
         </text>
@@ -862,9 +864,9 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
           round the letters left the lines in sight between them, striking the name through. */}
       {lined.has(o.kind) && !low && (
         <rect
-          x={cx - (long + dotted) / 2 - 4}
+          x={cx - Math.min(long + dotted + 8, along - 2) / 2}
           y={cy - px * 0.72}
-          width={long + dotted + 8}
+          width={Math.min(long + dotted + 8, along - 2)}
           height={px * 1.44}
           style={{ fill: o.kind === "tray" ? "var(--panel)" : "var(--block)" }}
         />
@@ -903,10 +905,10 @@ export function alongOf(text: string, w: number, h: number, says?: UnitLine): nu
 type UnitLine = ReturnType<typeof unitLine>;
 
 // readingIn is what of a unit's own line goes under its name: all of it or the reading alone, where that fits along the box
-// and two lines fit across it.
+// and two lines fit across it. All of it has more room at its ends: where it is tight the short one looks better.
 function readingIn(line: UnitLine, across: number, along: number, px = 12): string {
-  const fits = (words: string) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (line.level === "ok" ? 0 : 10) + 5 <= along;
-  return across >= px + UNIT_PX + 14 ? (fits(line.text) ? line.text : fits(line.short) ? line.short : "") : "";
+  const fits = (words: string, room: number) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (line.level === "ok" ? 0 : 10) + room <= along;
+  return across >= px + UNIT_PX + 14 ? (fits(line.text, 10) ? line.text : fits(line.short, 5) ? line.short : "") : "";
 }
 
 // FloorObject draws one thing on the floor that is not a rack, each kind by its silhouette, all
