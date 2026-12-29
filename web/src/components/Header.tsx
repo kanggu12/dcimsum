@@ -390,7 +390,7 @@ function DemoMark() {
       button={(open, toggle) => (
         <button className="demo-mark" data-open={open || undefined} data-here={server.here || undefined} style={{ "--share": (server.here || server.at === "failed" ? 100 : server.share) / 100 } as CSSProperties} onClick={toggle} aria-expanded={open}>
           <span className="demo-mark-sign">
-            <Play size={11} fill="currentColor" strokeWidth={0} />
+            <Play size={12} fill="currentColor" strokeWidth={0} />
           </span>
           <span className="px-2.5">{t("demo.mark")}</span>
         </button>
