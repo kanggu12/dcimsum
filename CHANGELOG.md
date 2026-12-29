@@ -5,6 +5,44 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.16.0] - 2026-12-29
+
+The floor plan is dimensioned like a building's drawing, and the grays and yellows of the app are silver and gold.
+
+### Added
+
+- Dimensions on the floor plan, in millimeters: the room from wall to wall, and nearer to the wall the rows of racks and
+  the aisles between them. A cooling unit that stands in a row counts as part of it. With a rack or anything else
+  selected they say where that stands and how large it is, also while it is dragged. They are there while the plan is
+  edited, turned or seen in 3D, and are switched off under Show. A length that is pointed at is shown on the floor.
+- While the plan is edited, a distance to what stands beside the selection can be clicked and typed.
+- An exported or printed plan is a sheet with a frame, the same dimensions and a title block with the room, its site, its
+  size, a scale bar and the date. `GET /rooms/{id}/plan.svg` leaves the dimensions out with `hide=dims`.
+
+### Changed
+
+- Walls on the plan are hatched between their faces and end at a door, doors have a leaf with a thickness and a sill, and
+  the edge of the room has a mark at each joint of the tiles, on the page and in the exported plan.
+- Distances on the plan, and the place of the pointer, are in millimeters throughout, as the fields beside it are:
+  `1,800 mm` where it said `1.8 m`. How far the walls are is said by the dimensions alone.
+- The flat grays of the app are a cool silver, and its yellows gold: power in the charts, warnings, and the spare role
+  of the example. The backgrounds, the terminal, the 3D view and the mails have the same colors.
+- What is filled of a bar ends between two of its slats, where it lit a sliver of one, and the small bars on the
+  dashboard have slats of one width, no longer hairs on a phone. The small plans in the list of rooms have walls and
+  doors like the large one.
+- What has not been read yet is said in words on the dashboard, where it showed a dash as large as a figure, and on the
+  BMC tab of a device in line with the sections under it.
+
+### Fixed
+
+- The button of a page that is not there said "Go to the overview", a name the dashboard no longer has.
+- The headings over the power of the racks and over the end of support of the models stood 14 px beside their columns.
+- The used addresses of a network were drawn with lines of uneven width.
+- The words of a sensor in a narrow aisle lay over the names of the racks beside it.
+- With a long room name the last tool over the plan went to a line of its own.
+- On a phone the lines of what needs attention are high enough for a finger, and the shade of an open menu's button no
+  longer nearly touches the edges of the bar.
+
 ## [0.15.3] - 2026-12-28
 
 Rows over one another are columns too, and a serial console opens with letters that can be read.
