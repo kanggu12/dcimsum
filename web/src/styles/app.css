@@ -2519,8 +2519,10 @@
   .list-rows thead th {
     background: none;
   }
+  /* Placed, though none of them moves: in Safari the words of a cell that is not stay where the columns were before the rows
+     came, cut off at the new ones. */
   .list-rows .table thead th {
-    position: static;
+    position: relative;
   }
   /* As high as the list, for the glass to go down in as far as the head does. */
   .list-glass {
