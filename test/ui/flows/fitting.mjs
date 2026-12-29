@@ -36,9 +36,11 @@ export default async function flow(t) {
         await page.goto(t.base + path);
         await page.locator("main h1").first().waitFor();
         await settled(page);
-        const s = await look(page);
         // A list of groups is as long as most of its pages are, and the tree of the power is whole.
         const may = path === "/drift" || path === "/power" || path === "/models" ? 0.25 * h : 4;
+        // How many rows there is room for is known once the first are drawn, and then the list is asked for as long.
+        let s;
+        await waitFor(async () => (s = await look(page)).over <= may && !s.near.length, 3000);
         if (s.over > may) wrong.push(`${path} ${w}x${h}: ${s.over} px over the window`);
         if (s.near.length) wrong.push(`${path} ${w}x${h}: ${s.near.join("; ")}`);
       }
