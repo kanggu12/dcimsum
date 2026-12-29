@@ -7,6 +7,29 @@ date when the release is tagged.
 
 ## [Unreleased]
 
+The first setup goes all the way: from the room to its power, the devices in the network and their first collection.
+
+### Added
+
+- The setup has a step for the power of the racks: two sides or one, each with a source and a panel, and a circuit with
+  a PDU for every rack, drawn over the room as they are typed.
+- The setup has a step that looks for the devices in the network with the accounts given before, and records and reads
+  them with one press. A BMC that refused the password is left out, as it may be of a server that is on the list.
+- Every step of the setup can be gone back to from the list at the left, which says what was given in each. The room's
+  first rack can be named, and the others count on from it.
+- **Set up a room's power** on the Power page, for a room or one of its rows, with `POST /power/build`, `dcimsum
+  power-chain build` and the tool `build_power_chain`. What feeds a rack stays, and PDUs that are plugged in nowhere are
+  used first.
+- **Discover devices** offers the networks the server stands in, beside those on record. `GET /scan/networks` and
+  `dcimsum discover --networks` list them.
+- **Getting started** on the dashboard goes on after the first collection, to places in the racks for the devices, their
+  cables and their power. A step can be skipped.
+
+### Changed
+
+- The setup draws the room like the floor plan, with its walls and lengths, and uses the width of the window.
+- Devices without an address, such as PDUs, no longer count as never collected on the dashboard.
+
 ### Fixed
 
 - The ring of the keyboard round the last button of the plan's legend was cut at the edge of the legend.

@@ -37,9 +37,11 @@ fill in the same example data center. It is taken out again under **Import and e
 
 ## 1. The room
 
-The setup asks for the size of the room and how many racks stand in it, and draws them. Open the room on **Floor plan**,
-and **Edit plan** puts the rest in: drag along the floor for a row of racks, and pick walls, doors, cooling units and
-UPSes from the bar. A picture of the building can lie under it to draw after. Nothing is stored until **Save**.
+The setup asks for the size of the room and how many racks stand in it, draws them, and goes on to their power, the
+accounts and the devices. What was skipped there is under **Getting started** on the dashboard. Open the room on **Floor
+plan**, and **Edit plan** puts the rest in: drag along the floor for a row of racks, and pick walls, doors, cooling
+units and UPSes from the bar. A picture of the building can lie under it to draw after. Nothing is stored until
+**Save**.
 
 Rack names matter more than the drawing: a list, a label and a phone at the rack all go by them. Select a row in the
 editor to number it at once.
@@ -57,7 +59,8 @@ Three ways, and they mix:
   added, changed or refused before anything is stored. A NetBox and an openDCIM are read the same way ([Connecting
   dcimsum](connections.md#following-a-netbox)).
 - **You have a network.** **Devices**, **Discover devices** asks a range of addresses who answers SSH or as a BMC. With
-  an account to sign in with, each comes with its model and serial number, a server together with its BMC.
+  an account to sign in with, each comes with its model and serial number, a server together with its BMC. The networks
+  on record and those the server stands in are offered; `dcimsum discover --networks` lists the latter.
 - **You have the rack in front of you.** A click on free units of a rack puts one device there, or a numbered row of
   them.
 
@@ -126,14 +129,22 @@ dcimsum links --record
 
 ## 6. The power
 
-On **Power**, from the top down: the UPSes or the utility feed, the panels they feed, the circuits of each panel,
-several in one go, and into each circuit its PDU. Then the power cables of the servers, from each power supply to an
-outlet. In a terminal, where a list is quicker than a page:
+On **Power**, **Set up a room's power** makes it for all racks of a room, or for one row: a UPS or utility feed and a
+panel for each side, and for every rack a circuit of each with a PDU on it. It says first what it would make, takes PDUs
+that stand in the racks already, and can be run again when racks have come.
 
 ```sh
-dcimsum power-chain add source UPS-A --side A --rated 80000
-dcimsum power-chain add panel PP-A1 --room "Hall A" --source UPS-A --volts 400 --amps 250
-dcimsum power-chain add circuit PP-A1/A1-01 --volts 230 --amps 32 --count 12
+dcimsum power-chain build --room "Hall A" --side A --side B --volts 230 --amps 32 --dry-run
+dcimsum power-chain build --room "Hall A" --side A --side B --volts 230 --amps 32
+```
+
+What is different somewhere is added by itself, from the top down: a source, a panel, the circuits of a panel, several
+in one go, and into each circuit its PDU. Then the power cables of the servers, from each power supply to an outlet.
+
+```sh
+dcimsum power-chain add source UPS-C --side A --rated 80000
+dcimsum power-chain add panel PP-C1 --room "Hall A" --source UPS-C --volts 400 --amps 250
+dcimsum power-chain add circuit PP-C1/C1-01 --volts 230 --amps 32 --count 12
 ```
 
 From then on the page says what each part carries, what it would carry if its partner failed, and which devices have

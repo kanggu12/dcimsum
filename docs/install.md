@@ -294,9 +294,9 @@ it.
 **In a browser**, the link opens the setup with the code filled in. The code can also be typed by hand, from a console
 with no clipboard: it has no letters that look alike, and case, dashes and spaces do not count. After the admin, the
 name and the time zone, it asks how to begin: with a new server room, for which it takes the size and the number of
-racks and draws them; with a list or another tool's record to import; or with the example data center, which can be
-deleted at any time. Then it takes the accounts with which dcimsum reads the servers and the BMCs. The room and the
-accounts can be skipped and made later.
+racks and draws them, and then how power comes to them; with a list or another tool's record to import; or with the
+example data center, which can be deleted at any time. Then it takes the accounts with which dcimsum reads the servers
+and the BMCs, and looks for those in the networks you name. Each of these can be skipped and made later.
 
 **In a terminal** on the server's machine, `dcimsum setup` asks the same questions, and shows no password. It finds the
 code in the data folder; that of the service takes root:

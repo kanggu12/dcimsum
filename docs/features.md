@@ -360,9 +360,10 @@ PDU is plugged into. The Power page draws them as a one-line diagram, with each 
 shows what each rack has left of its budget and the way of each power cable of a device. It says what goes dark and what
 loses its second feed when a source, a panel, a circuit or a PDU fails. A device whose power cables all go through one
 part, and a part that would be over its rating if the other side failed, are issues. A cable into a dead power supply
-counts as giving no power. The circuits of a panel are added many at a time, on the page or with `dcimsum power-chain
-add circuit PANEL/A1-01 --count 12`, and a large chain opens with its panels folded, each with its load and what is over
-its rating in it.
+counts as giving no power. A room gets all of it in one go, a circuit of each side with a PDU for every rack, on the
+page or with `dcimsum power-chain build`; the circuits of one panel are added many at a time with `dcimsum power-chain
+add circuit PANEL/A1-01 --count 12`. A large chain opens with its panels folded, each with its load and what is over its
+rating in it.
 
 <p>
   <img alt="The Power page of the example: UPS-A and UPS-B on mains with 43 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 56 percent for either UPS, and how many devices it feeds. A tab beside it has the 53 racks with what each draws of its budget." src="assets/screen-power-dark.webp" width="100%">
@@ -550,10 +551,24 @@ fast it grows and when the disk is full.
 
 ### The first setup
 
-The first start prints a link to a short setup in the browser: the admin account, a name and a time zone, and how to
-begin, which is a first room drawn from its size and number of racks, a list or a NetBox to import, or the example. It
-ends with the accounts that servers and BMCs are read with. `dcimsum setup` does the first of it in a terminal, for a
-server without a browser near it.
+The first start prints a link to a setup in the browser that goes from an empty server to racks, power and devices that
+are being read: the admin account, a name and a time zone, and how to begin, which is a new room, a list or a NetBox to
+import, or the example.
+
+<p>
+  <img alt="The fifth step of the setup, Power: the steps done are listed at the left with what was given in each. The fields ask for two sides with a UPS and a panel each, the voltage and the breaker. Beside them the room is drawn with its lengths and twelve racks, and two lines that go from the panels at the wall to every rack." src="assets/screen-setup-dark.webp" width="100%">
+</p>
+
+- **The room** is drawn as its numbers are typed, with the rows of racks and their names.
+- **The power** of all of it is made in one go: a source and a panel for each side, and for every rack a circuit of each
+  with a PDU on it. The Power page does the same for any room later, and leaves what feeds a rack as it is.
+- **The devices** are looked for in a network, with the accounts given a step before. The networks the server stands in
+  are offered. What let dcimsum in comes ticked, with its name and its model, and is recorded and read with one press; a
+  password that was refused is seen at once.
+
+Each step can be skipped, and gone back to from the list at the left. What is left is on the dashboard: places in the
+racks for the devices, their cables, alerts. `dcimsum setup` does the first of it in a terminal, for a server without a
+browser near it.
 
 ### Users and sign-in
 

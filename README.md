@@ -73,8 +73,8 @@ kubectl logs statefulset/dcimsum
 kubectl port-forward service/dcimsum 8740:8740
 ```
 
-The first start prints a link to a short setup in the browser, which can fill in an example data center to look around
-in. [The first days with dcimsum](docs/guide.md) goes on from there, and [Installing](docs/install.md) has systemd,
+The first start prints a link to a setup in the browser that draws the first room and its power and finds the devices in
+your network, or fills in an example data center to look around in. [The first days with dcimsum](docs/guide.md) goes on from there, and [Installing](docs/install.md) has systemd,
 Docker Compose and the rest.
 
 ## What it does
