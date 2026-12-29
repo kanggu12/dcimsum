@@ -23,15 +23,19 @@ type link struct {
 
 // inside are the names of the bridges and tunnels that containers, virtual machines and VPNs make on a host: what is
 // behind them is no equipment. A bridge that somebody made for the network of the host is called otherwise.
-var inside = regexp.MustCompile(`^(docker|br-[0-9a-f]{12}$|virbr|lxcbr|lxdbr|podman|cni|flannel|cali|cilium|kube|nodelocaldns|weave|tun|tap|wg|tailscale|zt|ppp)`)
+var inside = regexp.MustCompile(`^(docker|br-[0-9a-f]{12}$|virbr|lxcbr|lxdbr|incusbr|vmnet|vboxnet|podman|cni|cbr\d|flannel|cali|cilium|kube|nodelocaldns|weave|ovn|antrea|tun|tap|wg|tailscale|zt|ppp)`)
 
 // Nearby are the networks that this server stands in, by address, as targets of a scan. One of more than a /20 is given as
-// the /24 around the server: a scan takes 4096 addresses. In a container with a network of its own there are none.
+// the /24 around the server: a scan takes 4096 addresses. In a container of an application, with a network of its own, there
+// are none; one that runs a whole system, as those of Proxmox do, is on the network as a machine is.
 func Nearby() []string {
 	ifs, err := net.Interfaces()
 	if err != nil {
 		return nil
 	}
+	// systemd says there what kind of container it runs in, and says nothing on a machine.
+	b, _ := os.ReadFile("/run/systemd/container")
+	system := strings.TrimSpace(string(b)) == "lxc"
 	var links []link
 	for _, i := range ifs {
 		if i.Flags&net.FlagUp == 0 || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
@@ -49,7 +53,7 @@ func Nearby() []string {
 		}
 		links = append(links, l)
 	}
-	return near(links)
+	return near(links, system)
 }
 
 // kindOf reads what an interface is. The end of a container's own network says nothing of itself but that it has a peer:
@@ -70,11 +74,11 @@ func kindOf(dir string) string {
 	return ""
 }
 
-// near sorts the networks out of the interfaces.
-func near(links []link) []string {
+// near sorts the networks out of the interfaces. In a container that runs a whole system the end of a pair is its card.
+func near(links []link, system bool) []string {
 	var out []netip.Prefix
 	for _, l := range links {
-		if l.kind == "veth" || inside.MatchString(l.name) {
+		if l.kind == "veth" && !system || inside.MatchString(l.name) {
 			continue
 		}
 		for _, p := range l.addrs {

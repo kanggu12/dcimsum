@@ -125,8 +125,8 @@ func discoverCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	switch {
-	case *near && (len(targets) > 0 || *last):
-		return errors.New("--networks goes with no addresses and not with --last")
+	case *near && (len(targets) > 0 || *last || *add || *fix || *dry):
+		return errors.New("--networks only prints networks: it goes with no addresses, and with --json alone")
 	case *near:
 		c, err := loadClient()
 		if err != nil {
@@ -135,6 +135,9 @@ func discoverCmd(args []string, stdout, stderr io.Writer) error {
 		list, _, err := listOf[string](c, "/scan/networks")
 		if err != nil {
 			return err
+		}
+		if *l.asJSON {
+			return l.json(list)
 		}
 		if len(list) == 0 {
 			fmt.Fprintln(stdout, "The server knows of no network that it stands in; one in a container does not see its host's.")

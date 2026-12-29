@@ -27,13 +27,18 @@ func TestNear(t *testing.T) {
 		{"a network too large to look through is the part around the server", []link{at("eth0", "", "10.20.4.17/8"), at("eth1", "", "10.20.4.18/16")}, []string{"10.20.4.0/24"}},
 		{"what containers, machines and tunnels made is left out", []link{
 			at("docker0", "bridge", "172.17.0.1/16"), at("br-0a1b2c3d4e5f", "bridge", "172.18.0.1/16"), at("virbr0", "bridge", "192.168.122.1/24"), at("tun0", "", "10.8.0.2/24"), at("cni0", "bridge", "10.244.0.1/24"),
+			at("incusbr0", "bridge", "10.7.1.1/24"), at("cbr0", "bridge", "10.244.1.1/24"), at("vmnet8", "", "192.168.88.1/24"), at("vboxnet0", "", "192.168.56.1/24"), at("ovn-k8s-mp0", "", "10.128.0.2/23"), at("antrea-gw0", "", "10.10.1.1/24"),
 		}, nil},
 		{"a container with a network of its own", []link{at("eth0", "veth", "172.17.0.2/16")}, nil},
 		{"public addresses, a single one and a pair", []link{at("eth0", "", "203.0.113.7/24", "10.0.0.1/32", "10.0.0.4/31")}, nil},
 	} {
-		if got := near(c.links); !slices.Equal(got, c.want) {
+		if got := near(c.links, false); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, not %v", c.what, got, c.want)
 		}
+	}
+	// One that runs a whole system has its card on the network of the machines, and the containers in it are left out.
+	if got := near([]link{at("eth0", "veth", "192.168.1.40/24"), at("docker0", "bridge", "172.17.0.1/16")}, true); !slices.Equal(got, []string{"192.168.1.0/24"}) {
+		t.Errorf("a container of a system: %v", got)
 	}
 }
 
