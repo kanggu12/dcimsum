@@ -9,9 +9,11 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
-// neverCollected picks the devices that are set to be collected and never were. One without any address is not of them: a
-// patch panel, or a PDU that says nothing over the network, waits for no collection.
-const neverCollected = `d.collect_enabled = 1 AND (ifnull(d.host_ip, '') <> '' OR ifnull(d.bmc_address, '') <> '' OR ifnull(d.snmp_address, '') <> '')
+// neverCollected picks the devices that are set to be collected and never were. One without a way to be read is not of
+// them: a patch panel, or a PDU that says nothing over the network, waits for no collection, and neither does one that is
+// only planned.
+const neverCollected = `d.collect_enabled = 1 AND d.status <> 'planned'
+	AND (ifnull(d.host_ip, '') <> '' OR ifnull(d.bmc_address, '') <> '' AND d.bmc_protocol <> 'none' OR ifnull(d.snmp_address, '') <> '' AND d.snmp_enabled = 1)
 	AND NOT EXISTS (SELECT 1 FROM runs n WHERE n.device_id = d.id)`
 
 // Overview is the counts the front page shows, read in one go: the page must not fetch every
@@ -46,7 +48,7 @@ type Overview struct {
 	// have. A run refused because the device's connection waits for an admin is not a failure:
 	// nothing was tried, and ReachUnconfirmed counts those devices.
 	Failing int64 `json:"failing"`
-	// NeverCollected counts devices that are set to be collected and never were, of those that have an address to read.
+	// NeverCollected counts devices that are set to be collected and never were, of those that have a way to be read.
 	NeverCollected int64 `json:"never_collected"`
 	// Collected counts devices collection has seen: those it holds any fact of. With none, the
 	// record has nothing to be compared with, and no drift means nothing.

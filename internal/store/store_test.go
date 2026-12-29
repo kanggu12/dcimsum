@@ -935,13 +935,13 @@ func TestOverview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Units 1-2, 2-3, 2-3: three distinct units of 42. The one without an address waits for no collection.
+	// Units 1-2, 2-3, 2-3: three distinct units of 42. The one without an address waits for no collection, and neither does the one that is only planned.
 	never, n, err := s.ListDevices(ctx, s.Read(), DeviceFilter{Never: true, Limit: 10})
-	if err != nil || n != 3 || len(never) != 3 {
+	if err != nil || n != 2 || len(never) != 2 {
 		t.Fatalf("never collected: %d %v", n, err)
 	}
 	if o.Devices != 4 || o.ByStatus["active"] != 3 || o.ByStatus["planned"] != 1 || o.ByStatus["failed"] != 0 ||
-		o.Unplaced != 1 || o.UnitsUsed != 3 || o.UnitsTotal != 42 || o.Power["unknown"] != 4 || o.NeverCollected != 3 {
+		o.Unplaced != 1 || o.UnitsUsed != 3 || o.UnitsTotal != 42 || o.Power["unknown"] != 4 || o.NeverCollected != 2 {
 		t.Fatalf("%+v", o)
 	}
 	// The two lists the numbers of the page lead to: in a rack, and in none.

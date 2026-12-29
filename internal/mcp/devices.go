@@ -69,7 +69,7 @@ type listDevicesInput struct {
 	Node        string   `json:"node,omitempty" enum:"down,firing,drained,unknown,ready,none" doc:"Only devices that a cluster says are in this state; none is those that are no node of any."`
 	Drift       bool     `json:"drift,omitempty" doc:"Only devices whose record disagrees with what collection saw."`
 	Failing     bool     `json:"failing,omitempty" doc:"Only devices whose last collection failed."`
-	Never       bool     `json:"never_collected,omitempty" doc:"Only devices set to be collected that never were, of those that have an address."`
+	Never       bool     `json:"never_collected,omitempty" doc:"Only devices set to be collected that never were, of those that have a way to be read."`
 	Unconfirmed bool     `json:"unconfirmed,omitempty" doc:"Only devices that wait for an admin to confirm how they are reached."`
 	AccessPath  string   `json:"access_path,omitempty" doc:"Only devices that are reached on this access path, they or their BMCs, by its name or id. That takes the operator role, as the paths do."`
 	Gateway     string   `json:"gateway,omitempty" doc:"Only devices that are reached through this gateway, they or their BMCs, by its name or id."`

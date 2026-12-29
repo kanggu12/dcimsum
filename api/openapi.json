@@ -33312,12 +33312,12 @@
             }
           },
           {
-            "description": "Only devices set to be collected that never were, of those that have an address.",
+            "description": "Only devices set to be collected that never were, of those that have a way to be read.",
             "explode": false,
             "in": "query",
             "name": "never",
             "schema": {
-              "description": "Only devices set to be collected that never were, of those that have an address.",
+              "description": "Only devices set to be collected that never were, of those that have a way to be read.",
               "type": "boolean"
             }
           },
@@ -34098,12 +34098,12 @@
             }
           },
           {
-            "description": "Only devices set to be collected that never were, of those that have an address.",
+            "description": "Only devices set to be collected that never were, of those that have a way to be read.",
             "explode": false,
             "in": "query",
             "name": "never",
             "schema": {
-              "description": "Only devices set to be collected that never were, of those that have an address.",
+              "description": "Only devices set to be collected that never were, of those that have a way to be read.",
               "type": "boolean"
             }
           },
@@ -36865,12 +36865,12 @@
             }
           },
           {
-            "description": "Only devices set to be collected that never were, of those that have an address.",
+            "description": "Only devices set to be collected that never were, of those that have a way to be read.",
             "explode": false,
             "in": "query",
             "name": "never",
             "schema": {
-              "description": "Only devices set to be collected that never were, of those that have an address.",
+              "description": "Only devices set to be collected that never were, of those that have a way to be read.",
               "type": "boolean"
             }
           },
@@ -37298,12 +37298,12 @@
             }
           },
           {
-            "description": "Only devices set to be collected that never were, of those that have an address.",
+            "description": "Only devices set to be collected that never were, of those that have a way to be read.",
             "explode": false,
             "in": "query",
             "name": "never",
             "schema": {
-              "description": "Only devices set to be collected that never were, of those that have an address.",
+              "description": "Only devices set to be collected that never were, of those that have a way to be read.",
               "type": "boolean"
             }
           },
