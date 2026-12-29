@@ -61,8 +61,10 @@ export function firstRacks(r: Rows, room: { w: number; d: number; tile: number }
         rotation: row % 2 ? 180 : 0,
       });
     }
-    // A name that says no row, as Rack-01 does, counts on where the row before ended.
-    first = nextRow(first, taken) || follow(first, r.each);
+    // Each row begins at the number of the first, S-101 after R-101. A name that says no row, as Rack-01 does, counts on
+    // where the row before ended.
+    const next = nextRow(first, taken);
+    first = next ? next.replace(/\d+$/, "") + /\d+$/.exec(first)![0] : follow(first, r.each);
   }
   return out;
 }

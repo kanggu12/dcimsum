@@ -39,6 +39,8 @@ test("the racks count on from the name of the first", () => {
   // One that says no row goes on, and no two racks are called the same.
   expect(named("Rack-01")).toEqual(["Rack:Rack-01", "Rack:Rack-02", "Rack:Rack-03", "Rack:Rack-04"]);
   expect(new Set(named("Cage")).size).toBe(4);
+  // The number a room begins its rows with is kept in each.
+  expect(firstRacks({ rows: 2, each: 2, height: 42, first: "R-101" }, { w: 6000, d: 8000, tile: 600 }).map((r) => r.name)).toEqual(["R-101", "R-102", "S-101", "S-102"]);
   // Emptied, they are named as they are without it.
   expect(named("  ")[0]).toBe("A:A01");
 });

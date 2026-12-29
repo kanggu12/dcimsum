@@ -124,73 +124,73 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
     <form onSubmit={save} className="flex flex-col gap-4">
       <p className="text-ink-2">{t("setup.collect.lead")}</p>
       <div className="-mx-6 grid border-y border-line @min-[620px]:grid-cols-2">
-      <Account title={t("setup.collect.ssh")} kept={kept.ssh} onChange={() => change("ssh")}>
-        <Segmented<SSH>
-          label={t("setup.collect.way")}
-          value={way}
-          onChange={(v) => {
-            setWay(v);
-            setSsh({ ...ssh, secret: "", passphrase: "" });
-            setErr(null);
-          }}
-          options={(["ssh_password", "ssh_key"] as const).map((k) => ({ value: k, label: t(`setup.collect.${k}`) }))}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("access.col.username")} hint={missing("ssh", "username")} error={ofSsh.fe("username")}>
-            {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" spellCheck={false} value={ssh.username} onChange={(e) => setSsh({ ...ssh, username: e.target.value })} aria-invalid={!!ofSsh.fe("username")} />}
-          </Field>
-          {way === "ssh_password" ? (
-            <Field label={t("access.field.password")} hint={missing("ssh", "secret")} error={ofSsh.fe("secret")}>
-              {/* new-password keeps the browser from filling in the admin's own dcimsum password. */}
-              {(id) => <PasswordField id={id} autoComplete="new-password" value={ssh.secret} onChange={(e) => setSsh({ ...ssh, secret: e.target.value })} aria-invalid={!!ofSsh.fe("secret")} />}
+        <Account title={t("setup.collect.ssh")} kept={kept.ssh} onChange={() => change("ssh")}>
+          <Segmented<SSH>
+            label={t("setup.collect.way")}
+            value={way}
+            onChange={(v) => {
+              setWay(v);
+              setSsh({ ...ssh, secret: "", passphrase: "" });
+              setErr(null);
+            }}
+            options={(["ssh_password", "ssh_key"] as const).map((k) => ({ value: k, label: t(`setup.collect.${k}`) }))}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("access.col.username")} hint={missing("ssh", "username")} error={ofSsh.fe("username")}>
+              {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" spellCheck={false} value={ssh.username} onChange={(e) => setSsh({ ...ssh, username: e.target.value })} aria-invalid={!!ofSsh.fe("username")} />}
             </Field>
-          ) : (
-            <Field label={t("access.field.passphrase")} error={ofSsh.fe("passphrase")} optional>
-              {(id) => <PasswordField id={id} autoComplete="new-password" value={ssh.passphrase} onChange={(e) => setSsh({ ...ssh, passphrase: e.target.value })} aria-invalid={!!ofSsh.fe("passphrase")} />}
+            {way === "ssh_password" ? (
+              <Field label={t("access.field.password")} hint={missing("ssh", "secret")} error={ofSsh.fe("secret")}>
+                {/* new-password keeps the browser from filling in the admin's own dcimsum password. */}
+                {(id) => <PasswordField id={id} autoComplete="new-password" value={ssh.secret} onChange={(e) => setSsh({ ...ssh, secret: e.target.value })} aria-invalid={!!ofSsh.fe("secret")} />}
+              </Field>
+            ) : (
+              <Field label={t("access.field.passphrase")} error={ofSsh.fe("passphrase")} optional>
+                {(id) => <PasswordField id={id} autoComplete="new-password" value={ssh.passphrase} onChange={(e) => setSsh({ ...ssh, passphrase: e.target.value })} aria-invalid={!!ofSsh.fe("passphrase")} />}
+              </Field>
+            )}
+            {way === "ssh_key" && (
+              <Field label={t("access.field.key")} hint={missing("ssh", "secret")} error={ofSsh.fe("secret")} className="sm:col-span-2">
+                {(id) => (
+                  <textarea
+                    id={id}
+                    className="field mono"
+                    rows={4}
+                    spellCheck={false}
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                    value={ssh.secret}
+                    onChange={(e) => setSsh({ ...ssh, secret: e.target.value })}
+                    aria-invalid={!!ofSsh.fe("secret")}
+                  />
+                )}
+              </Field>
+            )}
+            {/* Asked of an account that is not root's, once there is one. */}
+            {ssh.username.trim() !== "" && !root && (
+              <Field label={t("access.col.sudo")} hint={t("access.sudo.hint")} error={ofSsh.fe("sudo")} className="sm:col-span-2">
+                {(id) => (
+                  <Combo<Sudo>
+                    id={id}
+                    value={sudo}
+                    onChange={(v) => setSsh({ ...ssh, sudo: v })}
+                    options={(["none", "nopasswd", "password"] as const).filter((s) => s !== "password" || way === "ssh_password").map((s) => ({ value: s, label: t(`access.sudo.${s}`) }))}
+                  />
+                )}
+              </Field>
+            )}
+          </div>
+        </Account>
+        <Account title={t("setup.collect.bmc")} kept={kept.bmc} onChange={() => change("bmc")}>
+          <p className="flex h-7 items-center text-ink-3">{t("setup.collect.bmc.ways")}</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("access.col.username")} hint={missing("bmc", "username")} error={ofBmc.fe("username")}>
+              {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={bmc.username} onChange={(e) => setBmc({ ...bmc, username: e.target.value })} aria-invalid={!!ofBmc.fe("username")} />}
             </Field>
-          )}
-          {way === "ssh_key" && (
-            <Field label={t("access.field.key")} hint={missing("ssh", "secret")} error={ofSsh.fe("secret")} className="sm:col-span-2">
-              {(id) => (
-                <textarea
-                  id={id}
-                  className="field mono"
-                  rows={4}
-                  spellCheck={false}
-                  placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                  value={ssh.secret}
-                  onChange={(e) => setSsh({ ...ssh, secret: e.target.value })}
-                  aria-invalid={!!ofSsh.fe("secret")}
-                />
-              )}
+            <Field label={t("access.field.password")} hint={missing("bmc", "secret")} error={ofBmc.fe("secret")}>
+              {(id) => <PasswordField id={id} autoComplete="new-password" value={bmc.secret} onChange={(e) => setBmc({ ...bmc, secret: e.target.value })} aria-invalid={!!ofBmc.fe("secret")} />}
             </Field>
-          )}
-          {/* Asked of an account that is not root's, once there is one. */}
-          {ssh.username.trim() !== "" && !root && (
-            <Field label={t("access.col.sudo")} hint={t("access.sudo.hint")} error={ofSsh.fe("sudo")} className="sm:col-span-2">
-              {(id) => (
-                <Combo<Sudo>
-                  id={id}
-                  value={sudo}
-                  onChange={(v) => setSsh({ ...ssh, sudo: v })}
-                  options={(["none", "nopasswd", "password"] as const).filter((s) => s !== "password" || way === "ssh_password").map((s) => ({ value: s, label: t(`access.sudo.${s}`) }))}
-                />
-              )}
-            </Field>
-          )}
-        </div>
-      </Account>
-      <Account title={t("setup.collect.bmc")} kept={kept.bmc} onChange={() => change("bmc")}>
-        <p className="flex h-7 items-center text-ink-3">{t("setup.collect.bmc.ways")}</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("access.col.username")} hint={missing("bmc", "username")} error={ofBmc.fe("username")}>
-            {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={bmc.username} onChange={(e) => setBmc({ ...bmc, username: e.target.value })} aria-invalid={!!ofBmc.fe("username")} />}
-          </Field>
-          <Field label={t("access.field.password")} hint={missing("bmc", "secret")} error={ofBmc.fe("secret")}>
-            {(id) => <PasswordField id={id} autoComplete="new-password" value={bmc.secret} onChange={(e) => setBmc({ ...bmc, secret: e.target.value })} aria-invalid={!!ofBmc.fe("secret")} />}
-          </Field>
-        </div>
-      </Account>
+          </div>
+        </Account>
       </div>
       {general && <div className="text-bad">{general}</div>}
       <Foot back={back} busy={busy}>
