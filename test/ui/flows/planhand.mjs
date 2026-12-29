@@ -129,6 +129,9 @@ export default async function (t) {
     const b = await drawn(page, racks.A05).boundingBox();
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     const soft = async (name, act, most) => {
+      // From where the one before has come to its end: pressed late on a busy machine it was still on its way.
+      const wide = () => page.evaluate(() => document.querySelector("[data-paper]").getBoundingClientRect().width);
+      await waitFor(async () => { const w = await wide(); await sleep(150); return w === (await wide()); });
       const looks = watch(1100);
       await sleep(60);
       await act();
