@@ -118,6 +118,8 @@ export default async function flow(t) {
       return { bottom: Math.round(b.bottom), seen: f.contains(at), stands: f.hasAttribute("data-stuck") };
     });
     const start = await head(page);
+    // The browser says that it stands there when it comes to it.
+    await page.locator("main .list-foot[data-stuck]").waitFor({ timeout: 10000 }).catch(() => {});
     const foot = await pager();
     await t.check("what turns its pages is at the foot of the window from the first, clear of its edge", foot.bottom === 606 && foot.seen && foot.stands, JSON.stringify(foot));
     await to(page, 900);
