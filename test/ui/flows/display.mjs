@@ -216,6 +216,23 @@ export default async function flow(t) {
     await page.context().close();
   });
 
+  // Looked at on a phone the views are small, and what is wrong with a device is on one line there too: the number of a part
+  // ran into the words after it.
+  await t.step("on a phone", async () => {
+    const { page } = await t.open("wall", "/display", { fit: true, ctx: { viewport: { width: 390, height: 664 } } });
+    await page.locator("[data-display] .display-fault").first().waitFor();
+    await sleep(800);
+    const lines = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-display] main .display-fault")].map((line) => {
+        const words = [...line.querySelectorAll("span")].filter((e) => e.childElementCount === 0 && e.textContent).map((e) => ({ says: e.textContent, box: e.getBoundingClientRect(), over: getComputedStyle(e).overflowX === "visible" ? e.scrollWidth - e.clientWidth : 0 }));
+        const end = line.getBoundingClientRect().right;
+        return { n: words.length, bad: words.filter((w, i) => w.over > 1 || w.box.right > end + 1 || (i > 0 && w.box.left < words[i - 1].box.right)).map((w) => w.says) };
+      }),
+    );
+    await t.check("display: on a phone the words of a fault stand beside each other", lines.length > 3 && lines.some((l) => l.n === 3) && lines.every((l) => !l.bad.length), JSON.stringify(lines));
+    await page.context().close();
+  });
+
   await t.step("a session that ends", async () => {
     const { page } = await t.open("wall", "/display", { fit: true, ctx: { viewport: { width: 1920, height: 1080 } } });
     await page.locator("[data-display] h2").first().waitFor();

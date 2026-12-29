@@ -2693,6 +2693,22 @@
   .display-fault > * > :last-child:not(:first-child) {
     min-width: 0 !important;
   }
+  /* Under 1024 pixels the line is made for a page, where it goes on below (Health.tsx): on one line here, the number of a
+     part ran into the words after it. */
+  @media (width < 1024px) {
+    .display-fault > * > :first-child > :last-child,
+    .display-fault > * > :last-child:not(:first-child) {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .display-fault > * > :last-child:not(:first-child) {
+      flex: 1 1 0;
+    }
+    .display-news .display-fault > * > :last-child:not(:first-child) {
+      flex: 0 1 auto;
+    }
+  }
   .display-news .display-fault > * {
     flex-wrap: wrap !important;
   }
