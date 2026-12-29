@@ -36,7 +36,7 @@ done
 
 # The pages, and the answers of the server to them, recorded in a browser.
 mkdir "$work/src" "$work/site"
-git ls-files -co --exclude-standard web api internal/webui/webui.go docs/THIRD_PARTY_NOTICES.md | tar -c -T - | tar -x -C "$work/src"
+git ls-files -co --exclude-standard web api internal/webui/webui.go docs/THIRD_PARTY_NOTICES.md docs/assets/card.png | tar -c -T - | tar -x -C "$work/src"
 mkdir "$work/src/server"
 mv "$work/server.wasm.xz" "$work/example.db.xz" "$work/wasm_exec.js" "$work/src/server/"
 tar -c -C "$work/src" . | docker run --rm -i \

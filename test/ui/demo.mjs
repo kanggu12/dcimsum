@@ -100,6 +100,10 @@ await step("the first page", async () => {
   await check("first: it says that it is the demo", await v.page.getByRole("button", { name: "Demo", exact: true }).isVisible());
   await v.page.getByRole("button", { name: "Demo", exact: true }).click();
   await check("first: with the way to install it", (await v.page.getByRole("link", { name: "Install dcimsum" }).getAttribute("href")) === "https://github.com/kanggu12/dcimsum#quick-start");
+  // What a chat shows of a link to it, by an address that leads there from anywhere.
+  const card = await v.page.locator('meta[property="og:image"]').getAttribute("content");
+  const drawnCard = await v.page.evaluate(async (path) => { const i = new Image(); i.src = path; await i.decode().catch(() => {}); return [i.naturalWidth, i.naturalHeight]; }, new URL(card).pathname);
+  await check("first: a link to it has a picture", card === `https://kanggu12.github.io${base}/card.png` && drawnCard.join() === "1280,640", `${card} ${drawnCard}`);
   await check("first: and that the server is still coming", await v.page.getByText(/server is still loading/).isVisible());
   await check("first: nothing goes wrong and nothing is asked of anywhere else", !v.wrong.length, v.wrong.join(" | "));
   await v.c.close();

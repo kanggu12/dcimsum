@@ -20,6 +20,7 @@ const web = fileURLToPath(new URL("..", import.meta.url));
 rmSync(out, { recursive: true, force: true });
 cpSync(join(web, "dist"), out, { recursive: true });
 cpSync(join(web, "../docs/THIRD_PARTY_NOTICES.md"), join(out, "licenses.txt"));
+cpSync(join(web, "../docs/assets/card.png"), join(out, "card.png"));
 const index = readFileSync(join(web, "dist/index.html"), "utf8");
 rmSync(join(out, "index.html"));
 
@@ -38,6 +39,14 @@ const script = (recorded) => `(() => { const RECORDED = ${JSON.stringify(recorde
 
 // The policy is the server's own, but for what a page cannot say of itself.
 const policy = /"Content-Security-Policy", "([^"]+)"/.exec(readFileSync(join(web, "../internal/webui/webui.go"), "utf8"))[1].replace(/; frame-ancestors [^;]+/, "");
+// What a chat or a forum shows of a link to it. The picture is asked for from there, so its address is a whole one.
+const about = "A console for server rooms, in one file. An example data center to look around in, in the browser, with nothing to install.";
+const card = Object.entries({
+  "og:type": "website", "og:site_name": "dcimsum", "og:title": "dcimsum", "og:description": about, "og:url": `https://kanggu12.github.io${base}/`,
+  "og:image": `https://kanggu12.github.io${base}/card.png`, "og:image:width": "1280", "og:image:height": "640",
+  "og:image:alt": "A server room in 3D with its racks colored by health and its lengths written on the floor, beside the name dcimsum",
+}).map(([property, content]) => `\n    <meta property="${property}" content="${content}" />`).join("");
+
 // The answers that a page begins with are asked for beside the app's script, not after it has run.
 const html = (folder, answers = []) =>
   index
@@ -46,7 +55,7 @@ const html = (folder, answers = []) =>
     .replace('data-base=""', `data-base="${base}"`)
     .replace(
       /(<meta charset="utf-8" ?\/?>)/,
-      `$1\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="same-origin" />\n    <meta name="description" content="dcimsum, a console for server rooms, with an example data center to try in the browser." />\n    <script src="${base}/${folder}/page.js"></script>` +
+      `$1\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="same-origin" />\n    <meta name="description" content="${about}" />${card}\n    <meta name="twitter:card" content="summary_large_image" />\n    <script src="${base}/${folder}/page.js"></script>` +
         answers.map((f) => `\n    <link rel="preload" as="fetch" crossorigin href="${base}/${folder}/answers/${f}" />`).join(""),
     );
 
