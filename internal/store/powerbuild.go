@@ -124,7 +124,7 @@ type rackPDU struct {
 	panel   int64
 	source  int64
 	side    string
-	// behind is one that is plugged into another PDU or a UPS with a cable that is on record.
+	// behind is one that has its power from another PDU or a UPS, over a cable that is on record.
 	behind bool
 	// hidden is one that the person does not see: it feeds its rack all the same, and is not named and not theirs to plug in.
 	hidden bool
@@ -240,61 +240,141 @@ func (b *powerBuild) read(ctx context.Context) error {
 		}
 	}
 	b.names = map[string]bool{}
-	rows, err := b.tx.QueryContext(ctx, "SELECT name FROM devices")
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+	// strips are all that give power on, the PDUs and the UPSs of every room.
+	strips := map[int64]bool{}
+	err := each(ctx, b.tx, "SELECT id, name, kind FROM devices", nil, func(rows *sql.Rows) error {
+		var id int64
+		var name, kind string
+		if err := rows.Scan(&id, &name, &kind); err != nil {
 			return err
 		}
 		b.names[strings.ToLower(name)] = true
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	b.pdus = map[int64][]rackPDU{}
-	rows, err = b.tx.QueryContext(ctx, `SELECT d.rack_id, d.id, d.name, d.kind, d.status, ifnull(pc.circuit_id, 0), ifnull(c.panel_id, 0), ifnull(p.source_id, 0), ifnull(s.side, ''),
-		EXISTS (SELECT 1 FROM cable_ends e JOIN cables k ON k.id = e.cable_id JOIN cable_ends f ON f.cable_id = e.cable_id AND f.side <> e.side JOIN devices o ON o.id = f.device_id
-			WHERE e.device_id = d.id AND k.kind = 'power' AND o.kind IN ('`+strings.Join(pduKinds, "', '")+`')) FROM devices d
-		JOIN racks r ON r.id = d.rack_id LEFT JOIN pdu_circuits pc ON pc.device_id = d.id LEFT JOIN power_circuits c ON c.id = pc.circuit_id
-		LEFT JOIN power_panels p ON p.id = c.panel_id LEFT JOIN power_sources s ON s.id = p.source_id WHERE d.kind IN ('`+strings.Join(pduKinds, "', '")+`') AND r.room_id = ? ORDER BY d.name, d.id`, b.in.RoomID)
+		if slices.Contains(pduKinds, kind) {
+			strips[id] = true
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var rack int64
-		var p rackPDU
-		if err := rows.Scan(&rack, &p.id, &p.name, &p.kind, &p.status, &p.circuit, &p.panel, &p.source, &p.side, &p.behind); err != nil {
-			return err
-		}
-		b.pdus[rack] = append(b.pdus[rack], p)
+	// The circuits, what is plugged into them and the PDUs of the room are put together here. As one query PostgreSQL went
+	// through every pair of them for minutes, where it had counted the tables before a large room was made in them.
+	type feed struct {
+		panel, source int64
+		side          string
 	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	feeds, on := map[int64]feed{}, map[int64]int64{}
+	err = each(ctx, b.tx, "SELECT c.id, c.panel_id, ifnull(p.source_id, 0), ifnull(s.side, '') FROM power_circuits c JOIN power_panels p ON p.id = c.panel_id LEFT JOIN power_sources s ON s.id = p.source_id", nil, func(rows *sql.Rows) error {
+		var id int64
+		var f feed
+		err := rows.Scan(&id, &f.panel, &f.source, &f.side)
+		feeds[id] = f
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	err = each(ctx, b.tx, "SELECT device_id, circuit_id FROM pdu_circuits", nil, func(rows *sql.Rows) error {
+		var id, circuit int64
+		err := rows.Scan(&id, &circuit)
+		on[id] = circuit
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	behind, err := b.behind(ctx, strips, on)
+	if err != nil {
 		return err
 	}
 	seeing := map[int64]bool{}
-	rows, err = (seen{b.tx}).QueryContext(ctx, "SELECT id FROM devices WHERE kind IN ('"+strings.Join(pduKinds, "', '")+"')")
+	err = each(ctx, seen{b.tx}, "SELECT id FROM devices WHERE kind IN ('"+strings.Join(pduKinds, "', '")+"')", nil, func(rows *sql.Rows) error {
+		var id int64
+		err := rows.Scan(&id)
+		seeing[id] = true
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	b.pdus = map[int64][]rackPDU{}
+	return each(ctx, b.tx, "SELECT d.rack_id, d.id, d.name, d.kind, d.status FROM devices d JOIN racks r ON r.id = d.rack_id WHERE d.kind IN ('"+strings.Join(pduKinds, "', '")+"') AND r.room_id = ? ORDER BY d.name, d.id", []any{b.in.RoomID}, func(rows *sql.Rows) error {
+		var rack int64
+		var p rackPDU
+		if err := rows.Scan(&rack, &p.id, &p.name, &p.kind, &p.status); err != nil {
+			return err
+		}
+		p.circuit, p.behind, p.hidden = on[p.id], behind[p.id], !seeing[p.id]
+		p.panel, p.source, p.side = feeds[p.circuit].panel, feeds[p.circuit].source, feeds[p.circuit].side
+		b.pdus[rack] = append(b.pdus[rack], p)
+		return nil
+	})
+}
+
+// each reads the rows of a query one after the other.
+func each(ctx context.Context, q querier, query string, args []any, row func(*sql.Rows) error) error {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		if err := row(rows); err != nil {
 			return err
 		}
-		seeing[id] = true
 	}
-	for _, list := range b.pdus {
-		for i := range list {
-			list[i].hidden = !seeing[list[i].id]
+	return closeRows(rows)
+}
+
+// behind are the PDUs and UPSs that have their power from another one, over the cables on record that carry any: followed
+// from those that are on a circuit and the UPSs of the sources. Two that are cabled together and hang on nothing say nothing
+// of which of them feeds the other.
+func (b *powerBuild) behind(ctx context.Context, strips map[int64]bool, on map[int64]int64) (map[int64]bool, error) {
+	links := map[int64][]int64{}
+	err := each(ctx, b.tx, `SELECT a.device_id, b.device_id FROM cables c JOIN cable_ends a ON a.cable_id = c.id AND a.side = 'a' JOIN cable_ends b ON b.cable_id = c.id AND b.side = 'b'
+		WHERE c.kind = 'power' AND c.status <> 'planned'`, nil, func(rows *sql.Rows) error {
+		var one, other int64
+		if err := rows.Scan(&one, &other); err != nil {
+			return err
+		}
+		if strips[one] && strips[other] {
+			links[one], links[other] = append(links[one], other), append(links[other], one)
+		}
+		return nil
+	})
+	if err != nil || len(links) == 0 {
+		return nil, err
+	}
+	fed, next := map[int64]bool{}, []int64{}
+	from := func(id int64) {
+		if !fed[id] {
+			fed[id], next = true, append(next, id)
 		}
 	}
-	return rows.Err()
+	for id := range on {
+		from(id)
+	}
+	err = each(ctx, b.tx, "SELECT device_id FROM power_sources WHERE device_id IS NOT NULL", nil, func(rows *sql.Rows) error {
+		var id int64
+		err := rows.Scan(&id)
+		from(id)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]bool{}
+	for len(next) > 0 {
+		id := next[0]
+		next = next[1:]
+		for _, to := range links[id] {
+			if !fed[to] {
+				out[to] = true
+				from(to)
+			}
+		}
+	}
+	return out, nil
 }
 
 // sideOf is the side that a PDU on a circuit feeds its rack from: that of its panel, or else of its source where one side
@@ -332,6 +412,8 @@ func (b *powerBuild) rack(ctx context.Context, r *model.Rack) error {
 			ways["asked "+itoa(side)] = true
 		case p.side != "":
 			ways["side "+strings.ToLower(p.side)] = true
+		case p.source != 0:
+			ways["source "+strconv.FormatInt(p.source, 10)] = true
 		default:
 			ways["panel "+strconv.FormatInt(p.panel, 10)] = true
 		}
@@ -375,7 +457,7 @@ func (b *powerBuild) feed(ctx context.Context, r *model.Rack, i int, free *[]rac
 		if err := b.ready(ctx, i); err != nil {
 			return nil, err
 		}
-		name := freeName(side.taken, r.Name, 100)
+		name := b.freeCircuit(side, r.Name)
 		var err error
 		if id, err = b.s.CreatePowerCircuit(ctx, b.tx, &model.PowerCircuitInput{PanelID: side.panel.ID, Name: name, Volts: volts, Amps: amps, Phases: phases}); err != nil {
 			return nil, err
@@ -423,12 +505,27 @@ func (b *powerBuild) feed(ctx context.Context, r *model.Rack, i int, free *[]rac
 func (b *powerBuild) emptyOf(side *buildSide, rack string) *model.PowerCircuit {
 	for n := 1; ; n++ {
 		name := strings.ToLower(nameNo(rack, n, 100))
+		if n > 1 && b.racks[name] {
+			continue
+		}
 		if !side.taken[name] {
 			return nil
 		}
-		if c := side.empty[name]; c != nil && (n == 1 || !b.racks[name]) {
+		if c := side.empty[name]; c != nil {
 			delete(side.empty, name)
 			return c
+		}
+	}
+}
+
+// freeCircuit is a name for a new circuit to a rack, counted on where that of the rack is taken, but not to the name of
+// another rack: emptyOf goes by the same names.
+func (b *powerBuild) freeCircuit(side *buildSide, rack string) string {
+	for n := 1; ; n++ {
+		name := nameNo(rack, n, 100)
+		if low := strings.ToLower(name); !side.taken[low] && (n == 1 || !b.racks[low]) {
+			side.taken[low] = true
+			return name
 		}
 	}
 }

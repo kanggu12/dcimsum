@@ -278,6 +278,55 @@ func TestBuildPowerAgain(t *testing.T) {
 		e.do("POST", "/cables", map[string]any{"kind": "power", "a": map[string]any{"device_id": strip, "port": "IN"}, "b": map[string]any{"device_id": ups, "port": "1"}}).want(t, 201)
 		run(e, nil, "A01 A:/rack-ups B:A01/A01-PDU-B+")
 	})
+	t.Run("a PDU that others hang on is plugged in", func(t *testing.T) {
+		// Of the main strip hang a UPS and a second strip, and of that a third: one circuit feeds them all. A cable that is only
+		// planned feeds nothing.
+		e := fresh(t)
+		cable := func(from, to any, port, status string) {
+			e.do("POST", "/cables", map[string]any{"kind": "power", "status": status, "a": map[string]any{"device_id": to, "port": "IN-" + port}, "b": map[string]any{"device_id": from, "port": port}}).want(t, 201)
+		}
+		main := device(e, map[string]any{"name": "main strip"})
+		second, third := device(e, map[string]any{"name": "second"}), device(e, map[string]any{"name": "third"})
+		cable(main, device(e, map[string]any{"name": "rack-ups", "kind": "ups", "position_u": 1, "height_u": 2}), "1", "connected")
+		cable(main, second, "2", "connected")
+		cable(second, third, "3", "connected")
+		made(e, run(e, map[string]any{"sides": abSides()[:1]}, "A01 A:A01/main strip"), 1, 0, 1)
+		run(e, nil, "A01 A:/main strip B:A01/A01-PDU-B+")
+
+		e = fresh(t)
+		one, two := device(e, map[string]any{"name": "one"}), device(e, map[string]any{"name": "two"})
+		plug(e, one, e.do("POST", "/power/circuits", map[string]any{"panel_id": e.do("POST", "/power/panels", map[string]any{"room_id": 1, "name": "P"}).want(t, 201).body["id"], "name": "x", "volts": 230, "amps": 16}).want(t, 201).body["id"])
+		cable(one, two, "1", "planned")
+		made(e, run(e, nil, "A01 A:A01/two"), 1, 0, 1)
+	})
+	t.Run("a circuit does not get the name of another rack", func(t *testing.T) {
+		e := fresh(t)
+		one := map[string]any{"sides": abSides()[:1], "no_pdus": true, "rack_ids": nil}
+		body := map[string]any{"room_id": 1, "name": "A01-2", "x_mm": 3000, "y_mm": 6000, "width_mm": 600, "depth_mm": 1200, "height_u": 42}
+		e.do("POST", "/racks", body).want(t, 201)
+		source := e.do("POST", "/power/sources", map[string]any{"name": "UPS-A", "side": "A"}).want(t, 201).body["id"]
+		panel := e.do("POST", "/power/panels", map[string]any{"room_id": 1, "source_id": source, "name": "PDP-A"}).want(t, 201).body["id"]
+		// The circuit of the first rack's name feeds something that is in no rack.
+		plug(e, device(e, map[string]any{"name": "elsewhere", "rack_id": nil}), e.do("POST", "/power/circuits", map[string]any{"panel_id": panel, "name": "A01", "volts": 230, "amps": 16}).want(t, 201).body["id"])
+		first := feedsOf(e.do("POST", "/power/build", build(one)).want(t, 200))
+		if !strings.Contains(first, "A01 A:A01-3") || !strings.Contains(first, "A01-2 A:A01-2") {
+			t.Fatal(first)
+		}
+		if r := e.do("POST", "/power/build", build(one)).want(t, 200); r.body["circuits"] != float64(0) || feedsOf(r) != first {
+			t.Fatalf("%v more circuits, %s", r.body["circuits"], feedsOf(r))
+		}
+	})
+	t.Run("two panels of one source are one way", func(t *testing.T) {
+		for _, word := range []string{"", "X"} {
+			e := fresh(t)
+			source := e.do("POST", "/power/sources", map[string]any{"name": "UPS-X", "side": word}).want(t, 201).body["id"]
+			for _, n := range []string{"1", "2"} {
+				panel := e.do("POST", "/power/panels", map[string]any{"room_id": 1, "source_id": source, "name": "X" + n}).want(t, 201).body["id"]
+				plug(e, device(e, map[string]any{"name": "strip " + n}), e.do("POST", "/power/circuits", map[string]any{"panel_id": panel, "name": n, "volts": 230, "amps": 16}).want(t, 201).body["id"])
+			}
+			run(e, nil, "A01 A:A01/A01-PDU-A+")
+		}
+	})
 	t.Run("a new PDU is not failed because its rack is", func(t *testing.T) {
 		for of, want := range map[string]string{"failed": "active", "planned": "planned"} {
 			e := fresh(t)
