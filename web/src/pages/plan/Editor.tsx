@@ -2751,7 +2751,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
             the last ones drop out whole rather than being cut through a word; in English, while
             editing, four of them dropped out, so the whole list is one press away. */}
         {!narrow && (
-          <div className="glass absolute inset-x-3 bottom-3 flex h-9 items-start rounded-[var(--r-lg)] px-3.5 text-xs whitespace-nowrap text-ink-2">
+          <div data-hints="" className="glass absolute inset-x-3 bottom-3 flex h-9 items-start rounded-[var(--r-lg)] px-3.5 text-xs whitespace-nowrap text-ink-2">
             {/* The strip's full height inside its edges: 36 px stood 1 px out of them. */}
             <div className="flex h-full min-w-0 flex-1 flex-wrap content-start items-center gap-x-5 overflow-hidden">
               {/* Each entry is the keys pressed together, then what they do. */}
