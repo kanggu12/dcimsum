@@ -366,7 +366,7 @@ func (w *world) versionsIn(op string, v any) {
 }
 
 var (
-	anyTime   = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9:]+)|\b1[0-9]{12}\b|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}`)
+	anyTime   = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9:]+)|\b1[0-9]{12}\b|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}|>([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}:[0-9]{2})</text>`)
 	moreParam = regexp.MustCompile(`\{[a-z]+\}`)
 	// A step of a graph with nothing in it: how many there are is another a moment later.
 	noReading = regexp.MustCompile(`null,?`)
