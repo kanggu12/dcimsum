@@ -149,4 +149,9 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await other.goto(own + "/power");
   await other.locator("main .panel").first().waitFor();
   await shot("chain-empty", false, other);
+  // And its rooms have nothing that feeds them: the sheet that sets all of a room up, with what it would make.
+  await other.goto(own + "/power?build=1");
+  await other.locator("[role=dialog] tbody tr").first().waitFor();
+  await other.waitForTimeout(500);
+  await shot("chain-build", false, other);
 }
