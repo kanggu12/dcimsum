@@ -95,6 +95,13 @@ export default async function flow(t) {
       }
       await t.check(`${path.replace(/\d+$/, "N")}: at no width is it wider than the window`, over.length === 0, over.join(", "));
       await t.check(`${path.replace(/\d+$/, "N")}: a wide window is used`, wide > 0.95, wide.toFixed(2));
+      // Two of them, one in the other, cost the fields and the buttons that are off a line in Safari on a phone.
+      const twice = await page.evaluate(() => {
+        const sides = (e) => e && getComputedStyle(e).overflowX === "clip" && getComputedStyle(e).overflowY === "visible";
+        const cuts = [...document.querySelectorAll("*")].filter(sides);
+        return { one: cuts.length > 0, in: cuts.filter((e) => cuts.some((o) => o !== e && o.contains(e))).map((e) => `${e.tagName} ${e.className}`) };
+      });
+      await t.check(`${path.replace(/\d+$/, "N")}: it is cut at its sides in one place`, twice.one && twice.in.length === 0, twice.in.join(", "));
     }
     await page.close();
   });

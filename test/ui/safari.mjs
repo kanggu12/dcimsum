@@ -3,9 +3,9 @@
 //
 //   node test/ui/safari.mjs mac|iphone SITE OUT      SITE is the folder that scripts/demo.sh filled
 //
-// A page fails that does not come, has an error on it or scrolls sideways, and on the Mac so does one whose list has a head
-// that shows what an earlier drawing left there: the page is photographed as it stands, drawn anew as a whole, and
-// photographed again.
+// A page fails that does not come, has an error on it, scrolls sideways, or has a field or a button of which one line was
+// not drawn. On the Mac so does one whose list has a head that shows what an earlier drawing left there: the page is
+// photographed as it stands, drawn anew as a whole, and photographed again.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { serve } from "../../web/demo/serve.mjs";
@@ -16,7 +16,8 @@ const [kind, folder, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const site = await serve(folder, "/dcimsum");
 const port = 4599;
-const driver = spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] });
+const drive = () => spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] });
+let driver = drive();
 process.on("exit", () => driver.kill());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,6 +51,8 @@ for (let i = 0; !session; i++) {
     // The simulator starts with the first session, and is not always up in the time that the driver gives it.
     if (i > 8) throw e;
     console.log(`no session yet: ${e.message}`);
+    // On a machine that is slow it may have given up altogether.
+    if (driver.exitCode !== null || driver.signalCode) driver = drive();
     await sleep(10000);
   }
 }
@@ -104,7 +107,52 @@ const apart = async (one, two) => {
   return n;
 };
 
+// cut is the fields and buttons of which a photograph has the upper line and not the lower one, or the other way round. The
+// photograph of a phone has the phone's own bar over the page, as high as a mark in the page's corner tells.
+const cut = async (png, bar) => {
+  const img = new Image();
+  img.src = `data:image/png;base64,${png}`;
+  await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d", { willReadFrequently: true });
+  c.drawImage(img, 0, 0);
+  const k = img.width / innerWidth;
+  const point = (x, y) => c.getImageData(Math.round(x * k), Math.floor(y * k) + bar, 1, 1).data;
+  // How far a line stands out from what is beside it, at the clearest of some places along it.
+  const line = (r, y, beside) =>
+    Math.max(
+      ...[0.2, 0.35, 0.5, 0.65, 0.8].map((f) => {
+        const [p, q] = [y, beside].map((v) => point(r.left + r.width * f, v));
+        return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]);
+      }),
+    );
+  const out = [];
+  for (const e of document.querySelectorAll("main .field, main .btn")) {
+    const [r, s] = [e.getBoundingClientRect(), getComputedStyle(e)];
+    if (s.borderTopStyle !== "solid" || s.borderBottomStyle !== "solid" || s.borderTopColor !== s.borderBottomColor || /^rgba.*, 0\)$|\/ 0\)$/.test(s.borderTopColor) || r.width < 20 || r.top < 60 || r.bottom > innerHeight - 90 || r.left < 0 || r.right > innerWidth) continue;
+    const seen = (y) => e.contains(document.elementFromPoint(r.left + r.width / 2, y));
+    if (!seen(r.top + 3) || !seen(r.bottom - 3)) continue;
+    const [over, under] = [line(r, r.top + 0.5, r.top - 1.5), line(r, r.bottom - 0.5, r.bottom + 1.5)];
+    if (Math.max(over, under) > 24 && Math.min(over, under) < Math.max(over, under) / 4) out.push(`${e.placeholder || e.getAttribute("aria-label") || e.textContent} (${over}, ${under})`);
+  }
+  return out;
+};
+const mark = (on) => {
+  document.getElementById("corner")?.remove();
+  if (on) document.body.append(Object.assign(document.createElement("i"), { id: "corner", style: "position:fixed;top:0;left:0;width:20px;height:20px;background:#f0f;z-index:9999" }));
+};
+const barOf = async (png) => {
+  const img = new Image();
+  img.src = `data:image/png;base64,${png}`;
+  await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: 1, height: img.height }).getContext("2d");
+  c.drawImage(img, -12, 0);
+  const d = c.getImageData(0, 0, 1, img.height).data;
+  for (let y = 0; y < img.height; y++) if (d[4 * y] > 200 && d[4 * y + 1] < 60 && d[4 * y + 2] > 200) return y;
+  return -1;
+};
+
 let bad = 0;
+let bar = -1;
 for (const page of pages) {
   const name = page.replace(/\W+/g, "-") || "dashboard";
   const wrong = [];
@@ -118,7 +166,17 @@ for (const page of pages) {
     });
     await until(() => !document.querySelector(".skeleton, [aria-busy=true]"), "its data");
     await sleep(1500);
+    if (bar < 0) {
+      await run(mark, true);
+      await sleep(500);
+      bar = await later(barOf, await ask("GET", at("/screenshot")));
+      if (bar < 0) throw new Error("the page's corner is not in its photograph");
+      await run(mark, false);
+      await sleep(500);
+    }
     const one = await photo(name);
+    const half = await later(cut, one, bar);
+    if (half.length) wrong.push(`a line of these was not drawn: ${half}`);
     if (!phone) {
       await run(redraw);
       await sleep(1800);

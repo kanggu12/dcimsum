@@ -354,7 +354,7 @@ function Shell({ me }: { me: S["Me"] }) {
       <p id={SAID} className="sr-only" aria-live="polite" />
       <div className="shell">
       <Header me={me} online={online} onSearch={() => setSearch(true)} onKeys={() => setKeys(true)} />
-      <main ref={page} id="main" tabIndex={-1} className={`frame overflow-x-clip outline-none ${whole ? "" : "pb-8"}`}>
+      <main ref={page} id="main" tabIndex={-1} className={`frame outline-none ${whole ? "" : "pb-8"}`}>
         <div key={section} className="page-in">
           <Broken at={pathname}>
             <Routes>

@@ -670,7 +670,9 @@
     font-size: 13px;
     line-height: 20px;
   }
-  /* The glass of the bar goes on under the scroll bar's place (.bar::before), and is no width of the page. */
+  /* The glass of the bar goes on under the scroll bar's place (.bar::before), and is no width of the page. This is the one
+     place that cuts the page at its sides: with a second one inside it, Safari on a phone left out the upper or the lower
+     line of the fields and of the buttons that are off. */
   #root {
     overflow-x: clip;
   }
