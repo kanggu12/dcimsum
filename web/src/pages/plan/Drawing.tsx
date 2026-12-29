@@ -8,7 +8,7 @@ import { Sky } from "../../components/Sky";
 import { useT, type Locale } from "../../i18n";
 import { isLocked, type Item, type TextSize } from "../../lib/draft";
 import { gapsIn } from "../../lib/draw";
-import { bounds, besideOf, clearAlong, footprint, gridLines, overlaps, type Box, type Pos, type Size, type View } from "../../lib/floor";
+import { bounds, besideOf, clearAlong, doorWord, footprint, gridLines, overlaps, type Box, type Pos, type Size, type View } from "../../lib/floor";
 import { nameOfTile, spanOf, tilesOf, type Axis, type Frame } from "../../lib/frame";
 import { textWidth } from "../../lib/text";
 import { Dims } from "./Dims";
@@ -721,6 +721,9 @@ const RackName = memo(function RackName({ item: i, pos, s, look, slats }: OfOne 
   );
 }, unchanged);
 
+// leafOf is how thick the leaf of a door is drawn at a scale: 45 mm, and never less than its two lines need.
+const leafOf = (s: number) => Math.max(2.5, 45 * s);
+
 // ThingName is what is written on a floor object, upright whatever its turn, where it fits. standing
 // is where the racks are, for the name of what hangs over them.
 const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, standing }: OfOne & { s: number; floor: Box; unit?: Unit; standing?: Box[] }) {
@@ -734,17 +737,11 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
   const px = big ? wordPx[o.text_size ?? "normal"] : o.kind === "zone" ? zonePx[o.text_size ?? "normal"] : 12;
   const long = (textWidth(text, 6.8) * px) / 12;
   if (o.kind === "door") {
-    // Inside the swing of the leaf, off the hinge: in the middle of its box the name lay on
-    // the arc. The hinge is the corner at the front left before the turn.
-    const r = Math.min(i.size.w, i.size.d) * s;
-    if (long > r * 0.82 || r < 28) return null;
-    const a = (pos.rotation * Math.PI) / 180;
-    const at = (x: number, y: number) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as const;
-    // From the middle of the door to its hinge, and from there across the swing.
-    const [hx, hy] = at((-i.size.w * s) / 2, (i.size.d * s) / 2);
-    const [dx, dy] = at(1, -1);
+    // Inside the swing of the leaf: in the middle of its box the name lay on the arc.
+    const at = doorWord({ w: i.size.w * s, d: i.size.d * s }, pos.rotation, leafOf(s), long, 9);
+    if (!at) return null;
     return (
-      <text x={bx + bw / 2 + hx + Math.sign(dx) * r * 0.42} y={by + bh / 2 + hy + Math.sign(dy) * r * 0.3 + 4} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: 12 }}>
+      <text x={bx + bw / 2 + at.x} y={by + bh / 2 + at.y + 4} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: 12 }}>
         {text}
       </text>
     );
@@ -1069,7 +1066,7 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing, reads
           <rect className="pl-hit" x={rx} y={ry} width={rw} height={rh} style={{ fill: editing ? "color-mix(in oklab, var(--ink-3) 6%, transparent)" : "transparent", stroke: "none" }} />
           <path d={`M${rx} ${ry + rh - r}A${r} ${r} 0 0 1 ${rx + r} ${ry + rh}H${rx}`} style={{ fill: "none", stroke: "var(--dim)", pointerEvents: "none" }} />
           {/* The leaf stands open, as thick as one is, and turns about the foot of it. */}
-          <rect className="pl-body pl-wall" x={rx} y={ry + rh - r} width={Math.max(2.5, 45 * (rw / item.size.w))} height={r} style={{ fill: "var(--floor)", pointerEvents: "none" }} />
+          <rect className="pl-body pl-wall" x={rx} y={ry + rh - r} width={leafOf(rw / item.size.w)} height={r} style={{ fill: "var(--floor)", pointerEvents: "none" }} />
         </g>
       );
     }

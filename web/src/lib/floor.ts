@@ -307,6 +307,24 @@ export function clearAlong(run: Box, long: number, high: number, racks: Box[], f
   return [0, ...(end > 0 ? [end, -end] : []), past, -past].find(clear) ?? null;
 }
 
+// doorWord is the middle of a door's name, counted from the middle of the door: on the floor that the leaf swings over, as
+// far from the leaf as from the arc. The leaf is as thick as leaf, and the name as long and as high as it is. null is where
+// it does not go in between them.
+export function doorWord(size: Size, rotation: number, leaf: number, long: number, high: number): { x: number; y: number } | null {
+  const r = Math.min(size.w, size.d);
+  // The leaf stands beside the name, or with the door turned a quarter it lies over or under it.
+  const [beside, under] = turned(rotation) ? [0, leaf] : [leaf, 0];
+  const v = Math.max(r * 0.3, under + high * 0.9);
+  const end = Math.sqrt(Math.max(0, r * r - (v + high / 2) ** 2));
+  if (end - beside < long + high * 0.4) return null;
+  // The hinge is the corner at the front left before the turn, and the swing goes up and to the right from it.
+  const a = (rotation * Math.PI) / 180;
+  const at = (x: number, y: number) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as const;
+  const [hx, hy] = at(-size.w / 2, size.d / 2);
+  const [dx, dy] = at(1, -1);
+  return { x: hx + (Math.sign(dx) * (beside + end)) / 2, y: hy + Math.sign(dy) * v };
+}
+
 // besideOf is where the words of a small thing go, long and high as they are: to its right, or else to the side of it, under
 // it or over it, where there is no rack: with the plan turned, the words of a probe in an aisle lay on the rack beside it.
 // Where every side has one they stand where they cover the least of them: in a narrow aisle a letter's width at both ends.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aimed, nearer, SOFT, atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, besideOf, clearAlong, metres, sizeOf } from "./floor";
+import { aimed, nearer, SOFT, atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, besideOf, clearAlong, doorWord, metres, sizeOf } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -198,6 +198,23 @@ it("the name of a tray keeps off the racks under it", () => {
   expect(clearAlong(tray, 40, 14, row, floor)).toBe(228);
   expect(clearAlong(tray, 40, 14, row, { ...floor, w: 400 })).toBe(null);
   expect(clearAlong({ x: 0, y: 0, w: 20, d: 400 }, 40, 14, [{ x: 0, y: 0, w: 60, d: 300 }], floor)).toBe(172);
+});
+
+it("a door's name stands between its leaf and the arc, whichever way it is turned", () => {
+  const [r, leaf, long, high] = [66, 3, 50, 9];
+  // The hinge of each turn, from the middle, and whether the leaf stands or lies.
+  const hinges: [number, number, number, boolean][] = [[0, -33, 33, true], [90, -33, -33, false], [180, 33, -33, true], [270, 33, 33, false]];
+  for (const [turn, hx, hy, stands] of hinges) {
+    const at = doorWord({ w: r, d: r }, turn, leaf, long, high)!;
+    // How far the near and the far edges of the name are from the hinge, both ways.
+    const [u, v] = [Math.abs(at.x - hx), Math.abs(at.y - hy)];
+    expect(u - long / 2 - (stands ? leaf : 0)).toBeGreaterThan(2.5);
+    expect(v - high / 2 - (stands ? 0 : leaf)).toBeGreaterThan(2.5);
+    expect(Math.hypot(u + long / 2, v + high / 2)).toBeLessThan(r - 2.5);
+    // It is on the door's own floor.
+    expect(Math.max(Math.abs(at.x), Math.abs(at.y))).toBeLessThan(r / 2);
+  }
+  expect(doorWord({ w: 50, d: 50 }, 0, leaf, long, high)).toBeNull();
 });
 
 // The picture of the plan has the same cases (plandraw_test.go).

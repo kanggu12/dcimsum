@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -234,6 +235,44 @@ func TestDraw(t *testing.T) {
 }
 
 // The picture under the plan goes into the file, which then needs nothing beside it.
+// The name of a door stands between its leaf and the arc, whichever way it is turned.
+func TestDoorName(t *testing.T) {
+	where := regexp.MustCompile(`<text x="([0-9.]+)" y="([0-9.]+)"[^>]*>Entrance</text>`)
+	leaf := regexp.MustCompile(`A([0-9.]+) `)
+	at := func(turn int64) (x, y, r float64) {
+		o := model.RoomObject{RoomObjectInput: model.RoomObjectInput{Kind: "door", Label: "Entrance", XMM: 3000, YMM: 2400, WMM: 1200, DMM: 1200, Rotation: turn}}
+		svg := string(Draw(Plan{Room: &model.Room{RoomInput: model.RoomInput{Name: "R", WidthMM: 9000, DepthMM: 6000, TileMM: 600}}, Objects: []model.RoomObject{o}}))
+		m, a := where.FindStringSubmatch(svg), leaf.FindStringSubmatch(svg)
+		if m == nil || a == nil {
+			t.Fatalf("turned %d: no name or no arc", turn)
+		}
+		x, _ = strconv.ParseFloat(m[1], 64)
+		y, _ = strconv.ParseFloat(m[2], 64)
+		r, _ = strconv.ParseFloat(a[1], 64)
+		return x, y - 4, r
+	}
+	x0, y0, r := at(0)
+	x1, y1, _ := at(90)
+	x2, y2, _ := at(180)
+	x3, y3, _ := at(270)
+	// Turned half round it is as far to the other side, and turned a quarter it is no nearer to the middle.
+	mx, my := (x0+x2)/2, (y0+y2)/2
+	if math.Abs((x1+x3)/2-mx) > 0.2 || math.Abs((y1+y3)/2-my) > 0.2 {
+		t.Errorf("not about one middle: %.1f %.1f and %.1f %.1f", mx, my, (x1+x3)/2, (y1+y3)/2)
+	}
+	half := width("Entrance", 11) / 2
+	for turn, p := range map[int][3]float64{0: {x0 - mx + r/2, my + r/2 - y0, 0}, 90: {x1 - mx + r/2, y1 - my + r/2, 90}, 180: {mx + r/2 - x2, y2 - my + r/2, 0}, 270: {mx + r/2 - x3, my + r/2 - y3, 90}} {
+		// From the hinge: the near end of the name, and its far corner, which the arc goes round.
+		beside, under := 45*r/1200, 0.0
+		if p[2] != 0 {
+			beside, under = under, beside
+		}
+		if p[0]-half < beside+2 || p[1]-4.5 < under+2 || math.Hypot(p[0]+half, p[1]+4.5) > r-2 {
+			t.Errorf("turned %d: the name is at %.1f %.1f from the hinge, half %.1f long, in an arc of %.1f", turn, p[0], p[1], half, r)
+		}
+	}
+}
+
 // A wall drawn inside the room is open where a door is in it, and whole without one.
 func TestDoorOpensAnInnerWall(t *testing.T) {
 	put := func(kind string, x, y, w, d, turn int64) model.RoomObject {

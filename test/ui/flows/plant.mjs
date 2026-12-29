@@ -64,11 +64,12 @@ export default async function (t) {
 
   // The plate under the words of a unit was as wide as its box in a window of 1440, and took the lines of its sides away.
   await t.step("the lines of a box", async () => {
+    const door = await object("Entrance");
     for (const locale of ["en", "ko"]) {
       await api.post("/users", { username: `box-${locale}`, display_name: "", password, role: "viewer", locale });
       const { page } = await t.open(`box-${locale}`, `/plan/${hall.id}`);
-      for (const width of [1920, 1536, 1440, 1366, 1280, 1100]) {
-        await page.setViewportSize({ width, height: 900 });
+      for (const [width, height] of [[1920, 1080], [1536, 864], [1440, 900], [1366, 768], [1280, 800], [1100, 900]]) {
+        await page.setViewportSize({ width, height });
         await drawn(page, await object("UPS-A")).waitFor();
         await sleep(700);
         const seen = await page.evaluate(() => {
@@ -82,6 +83,13 @@ export default async function (t) {
           });
         });
         await t.check(`plan: what a unit says leaves the lines of its box at ${width} in ${locale}`, seen.length > 0 && seen.every((u) => u.room >= 0.9), JSON.stringify(seen.map((u) => [u.says, Math.round(u.room * 10) / 10])));
+        // The name of the door began on its leaf: how far it is from the leaf, and from the arc at its far corner.
+        const name = await page.evaluate((key) => {
+          const text = [...document.querySelectorAll("svg text")].find((e) => e.textContent === "Entrance")?.getBoundingClientRect();
+          const leaf = document.querySelector(`svg [data-key="${key}"] rect.pl-wall`).getBoundingClientRect();
+          return text && { off: text.left - leaf.right, arc: leaf.height - Math.hypot(text.right - leaf.left, leaf.bottom - text.top - 3) };
+        }, `room_object:${door.id}`);
+        await t.check(`plan: the name of the door is clear of its leaf and arc at ${width} in ${locale}`, name ? name.off > 2 && name.arc > 2 : height < 800, JSON.stringify(name));
       }
     }
   });

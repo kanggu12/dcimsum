@@ -513,7 +513,7 @@ func (p *page) object(o *model.RoomObject) {
 		// The leaf standing open at its hinge, as thick as one is, the arc it sweeps and the sill.
 		r, y := math.Min(b.w, b.d), b.y+b.d
 		p.f(`<path d="M%s %sA%s %s 0 0 1 %s %sH%s" fill="none" stroke="%s" stroke-width=".8"/>`, n(b.x), n(y-r), n(r), n(r), n(b.x+r), n(y), n(b.x), dimLine)
-		p.rect(box{b.x, y - r, math.Max(2.5, 45*p.s), r}, "none", mass, "")
+		p.rect(box{b.x, y - r, p.leaf(), r}, "none", mass, "")
 	case "label":
 		// Words alone.
 	default:
@@ -526,6 +526,9 @@ var (
 	wordPx = map[string]float64{"small": 11, "normal": 13, "large": 18, "huge": 26}
 	zonePx = map[string]float64{"small": 11, "normal": 12, "large": 16, "huge": 22}
 )
+
+// leaf is how thick the leaf of a door is drawn: 45 mm, and never less than its two lines need.
+func (p *page) leaf() float64 { return math.Max(2.5, 45*p.s) }
 
 // objectName writes what a thing is called. Walls, columns and doors are plain by their shape;
 // the rest say what they are when nobody has named them.
@@ -555,10 +558,18 @@ func (p *page) objectName(o *model.RoomObject) {
 		at := besideOf(b, long, 13, p.racks, p.floor)
 		p.text(at.x+long/2, at.y+11, 11, ink2, "middle", halo(paper), s)
 	case "door":
-		// In the floor its leaf sweeps, off the middle towards the hinge.
-		dx, dy := -0.08*float64(o.WMM)*p.s, 0.2*float64(o.DMM)*p.s
+		// On the floor its leaf swings over, as far from the leaf as from the arc (doorWord of web/src/lib/floor.ts).
+		w, d := float64(o.WMM)*p.s, float64(o.DMM)*p.s
+		r, beside, under := math.Min(w, d), p.leaf(), 0.0
+		if o.Rotation%180 != 0 {
+			beside, under = under, beside
+		}
+		v := math.Max(r*0.3, under+8)
+		end := math.Sqrt(math.Max(0, r*r-(v+4.5)*(v+4.5)))
 		sin, cos := math.Sincos(float64(o.Rotation) * math.Pi / 180)
-		p.text(cx+dx*cos-dy*sin, cy+dx*sin+dy*cos+4, 11, ink2, "middle", halo(paper), fit(s, 11, math.Min(b.w, b.d)))
+		hx, hy := -w/2*cos-d/2*sin, -w/2*sin+d/2*cos
+		dx, dy := math.Copysign(1, cos+sin), math.Copysign(1, sin-cos)
+		p.text(cx+hx+dx*(beside+end)/2, cy+hy+dy*v+4, 11, ink2, "middle", halo(paper), fit(s, 11, end-beside-5))
 	case "fan", "arrow":
 		p.text(cx, b.y+b.d+12, 11, ink2, "middle", halo(paper), s)
 	default:

@@ -4,7 +4,7 @@
 // floor as a picture.
 import type { S } from "../../api/client";
 import type { Item, TextSize } from "../../lib/draft";
-import { footprint, type Pos } from "../../lib/floor";
+import { doorWord, footprint, type Pos } from "../../lib/floor";
 import type { Look } from "./paint";
 
 // How tall words on the floor are, in millimetres.
@@ -142,10 +142,20 @@ export function floorPicture({
     const text = word(i);
     if (!text) continue;
     const f = footprint(posOf(i), i.size);
+    const write = (px: number) => (c.font = `${kind === "label" ? 600 : 400} ${px}px ${font}`);
+    write(kind === "label" ? words[i.obj!.text_size ?? "normal"] : 170);
+    // A door's stands on the floor its leaf swings over, smaller where that is narrow: in the middle it lay on the arc.
+    let off: { x: number; y: number } | null = { x: 0, y: 0 };
+    if (kind === "door")
+      for (const px of [170, 140, 115]) {
+        write(px);
+        off = doorWord(i.size, posOf(i).rotation, 16, c.measureText(text).width, px * 0.75);
+        if (off) break;
+      }
+    if (!off) continue;
     c.save();
-    c.translate(f.x + f.w / 2, f.y + f.d / 2);
+    c.translate(f.x + f.w / 2 + off.x, f.y + f.d / 2 + off.y);
     if (flipped) c.rotate(Math.PI);
-    c.font = `${kind === "label" ? 600 : 400} ${kind === "label" ? words[i.obj!.text_size ?? "normal"] : 170}px ${font}`;
     c.fillStyle = colour("var(--ink-2)");
     c.fillText(text, 0, 0);
     c.restore();
