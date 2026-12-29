@@ -49,7 +49,9 @@ export function Blueprint({ room, racks, feeds = [], className = "" }: { room: {
   return (
     <div ref={box} className={`relative ${className}`} aria-hidden="true">
       {s > 0 && (
-        <svg width={size.w} height={size.h} className="absolute inset-0 block">
+        // By itself: in a Safari that was just started, the first hatching drawn over the glass of a card had a piece of it left on
+        // the floor of the room.
+        <svg width={size.w} height={size.h} className="absolute inset-0 isolate block">
           <defs>
             <Cut />
           </defs>
