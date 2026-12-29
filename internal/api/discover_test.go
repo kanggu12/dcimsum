@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/pretend"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // plant stores a finished scan with what it found, as if it had run. The addresses are ones kept
@@ -432,5 +434,55 @@ func TestScanAddMany(t *testing.T) {
 	// All of them again: every one is on record, and nothing is made.
 	if r := a.do("POST", "/scan/add", map[string]any{"items": items[:5]}).want(t, 200); r.body["added"] != 0.0 {
 		t.Errorf("again: %s", r.raw)
+	}
+}
+
+// Another program on the same MySQL and a write of found machines are in each other's way, and the database undoes the
+// smaller: the machines are recorded all the same, one by one, and each that is not says why.
+func TestScanAddUndone(t *testing.T) {
+	e := newEnv(t)
+	if k := e.st.Kind(); k != store.MySQL && k != store.MariaDB {
+		t.Skip("the others let one write wait for the other")
+	}
+	a := e.setup()
+	role := a.do("POST", "/roles", map[string]any{"name": "GPU"}).want(t, 201).body["id"]
+	const n = 6
+	finds := make([]model.ScanFind, n)
+	for i := range finds {
+		finds[i] = model.ScanFind{Side: "ssh", Address: fmt.Sprintf("192.0.2.%d", i+1), SignIn: "ok", Serial: fmt.Sprintf("S%d", i), Hostname: fmt.Sprintf("cn%d", i)}
+	}
+	items := make([]map[string]any, n)
+	for i, f := range e.plant(model.ScanInput{}, finds...) {
+		items[i] = map[string]any{"ssh": f.ID}
+	}
+	// The odd one is the first: what is wrong with it is not said of the others, nor theirs of it.
+	items[0]["name"] = "cn\u202eodd"
+	other, err := e.st.Read().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback() }()
+	// It is the larger of the two, and holds the role that the devices are to have.
+	for i := range 400 {
+		if _, err := other.Exec("INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, '1', 1, 'x')", fmt.Sprintf("other%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := other.Exec("UPDATE device_roles SET version = version + 1 WHERE id = ?", role); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan reply)
+	go func() { done <- a.do("POST", "/scan/add", map[string]any{"items": items, "role_id": role}) }()
+	// Until the write has its turn and waits for the role.
+	time.Sleep(2 * time.Second)
+	if _, err := other.Exec("UPDATE meta SET value = value WHERE key LIKE 'writes:%'"); err != nil {
+		t.Fatalf("the other was undone: %v", err)
+	}
+	if err := other.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	r := (<-done).want(t, 200)
+	if r.body["added"] != float64(n-1) || problems(r, 0) != "failed" {
+		t.Fatalf("%s", r.raw)
 	}
 }

@@ -984,8 +984,7 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 }
 
 // createStanding is CreateDevice for many at once that stand along racks that are there: in no unit, with no address, team
-// or field, and with names that the caller found free. What else is asked of a new device has nothing to say of those. The
-// ids are in the order of in.
+// or field. What else is asked of a new device has nothing to say of those. The ids are in the order of in.
 func createStanding(ctx context.Context, tx *sql.Tx, in []*model.DeviceInput) ([]int64, error) {
 	racks := make([]int64, len(in))
 	for i, d := range in {
@@ -998,6 +997,9 @@ func createStanding(ctx context.Context, tx *sql.Tx, in []*model.DeviceInput) ([
 	slices.Sort(racks)
 	racks = slices.Compact(racks)
 	if err := mayPutIntoAll(ctx, tx, racks...); err != nil {
+		return nil, err
+	}
+	if err := namesFree(ctx, tx, in); err != nil {
 		return nil, err
 	}
 	if err := insertRows(ctx, tx, "devices", in); err != nil {
@@ -1027,6 +1029,27 @@ func createStanding(ctx context.Context, tx *sql.Tx, in []*model.DeviceInput) ([
 	}
 	// Nothing was seen of a new device yet that its record could disagree with (RecomputeDrift).
 	return ids, recomputeIssuesOf(ctx, tx, ids)
+}
+
+// namesFree refuses the first of many new devices whose name another has, and says which. The database is asked, as MySQL
+// takes names for one that Go tells apart: a full-width letter and a plain one, or hiragana and katakana.
+func namesFree(ctx context.Context, tx *sql.Tx, in []*model.DeviceInput) error {
+	for part := range slices.Chunk(in, 1000) {
+		names := make([]any, len(part))
+		for i, d := range part {
+			names[i] = strings.TrimSpace(d.Name)
+		}
+		var taken bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM devices WHERE name IN ("+marks(len(names))+"))", names...).Scan(&taken); err != nil {
+			return err
+		}
+		for i := 0; taken && i < len(part); i++ {
+			if err := checkTaken(ctx, tx, 0, part[i], "", reach{}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // checkTaken refuses the name and the addresses of another device, and says which one has them: the

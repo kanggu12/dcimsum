@@ -136,8 +136,12 @@ func (s *Server) registerDiscover(api huma.API) {
 		}
 		for part := range slices.Chunk(todo, addedAtOnce) {
 			devices, refused, err := s.addFound(ctx, part)
+			if err != nil && len(part) > 1 {
+				// What undid all of them, such as another program's hold on the database, need not be in the way of each.
+				devices, refused, err = s.addFoundApart(ctx, part)
+			}
 			for i, r := range part {
-				why := cmp.Or(err, refused[r])
+				why := cmp.Or(refused[r], err)
 				if why == nil {
 					d := devices[i]
 					r.DeviceID = &d.ID
@@ -254,7 +258,9 @@ func (s *Server) addFound(ctx context.Context, rows []*discover.AddRow) (devices
 				return true, nil
 			})
 			if err != nil {
-				return err
+				// A database that undid the whole write says why with the first error, and then only that there is
+				// nothing to go back to.
+				return errors.Join(refused[r], err)
 			}
 		}
 		if len(ids) == 0 {
@@ -279,6 +285,20 @@ func (s *Server) addFound(ctx context.Context, rows []*discover.AddRow) (devices
 		err = nil
 	}
 	return devices, refused, err
+}
+
+// addFoundApart is addFound with a write for each row, so that each has what stood in its own way.
+func (s *Server) addFoundApart(ctx context.Context, rows []*discover.AddRow) ([]*model.Device, map[*discover.AddRow]error, error) {
+	devices, refused := make([]*model.Device, len(rows)), map[*discover.AddRow]error{}
+	for i, r := range rows {
+		one, no, err := s.addFound(ctx, []*discover.AddRow{r})
+		if err = cmp.Or(no[r], err); err != nil {
+			refused[r] = err
+			continue
+		}
+		devices[i] = one[0]
+	}
+	return devices, refused, nil
 }
 
 // errNoneAdded ends a write in which every device was refused: there is nothing to keep.

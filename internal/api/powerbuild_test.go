@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // feedsOf is what a build says of each rack, on a line: the circuit when it was made, and the PDU with a plus when it was.
@@ -381,5 +383,25 @@ func TestBuildPowerInOneRoom(t *testing.T) {
 	}
 	if said[0] != said[1] || !strings.HasPrefix(said[0], "403") {
 		t.Fatalf("%q", said)
+	}
+}
+
+// MySQL takes names for one that differ to a program, as a full-width letter and a plain one: the PDU of such a rack has
+// the name of a device that is there, and the refusal says which.
+func TestBuildPowerNamesWhoIsInTheWay(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	a.do("POST", "/sites", map[string]any{"name": "HQ"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "\uff2101", "x_mm": 0, "y_mm": 0, "width_mm": 600, "depth_mm": 1200, "height_u": 42}).want(t, 201)
+	a.do("POST", "/devices", map[string]any{"name": "A01-PDU-A", "kind": "pdu"}).want(t, 201)
+	r := a.do("POST", "/power/build", map[string]any{"room_id": 1, "sides": abSides(), "volts": 220, "amps": 32})
+	if k := e.st.Kind(); k != store.MySQL && k != store.MariaDB {
+		r.want(t, 200)
+		return
+	}
+	r.want(t, 409)
+	if by, _ := r.body["blockers"].([]any); len(by) != 1 || by[0].(map[string]any)["name"] != "A01-PDU-A" {
+		t.Fatalf("what is in the way: %v", r.body)
 	}
 }
