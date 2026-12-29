@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"strconv"
 	"strings"
@@ -9,8 +10,8 @@ import (
 )
 
 // chainTools look at the chain of power above the PDUs: what each part carries, where a device's
-// power comes from, and what a failure of one part does. Recording the chain is done with
-// api_call, as the Power page does it.
+// power comes from, and what a failure of one part does. A room's chain is made in one go; its parts
+// are changed one at a time with api_call, as the Power page does it.
 func chainTools() []*tool {
 	return []*tool{
 		define("get_power_chain", "Get the power chain",
@@ -25,7 +26,94 @@ func chainTools() []*tool {
 		define("get_plant", "Get the UPSes, cooling units and room sensors",
 			"Lists the UPSes, cooling units and room sensors with what each says over SNMP while it answers: a UPS on its battery, its charge and the minutes left; the air a cooling unit gives and takes back, its fans, a leak and its alarms; temperature, humidity, water, smoke and doors; with the power sources and plan objects each stands for.",
 			reads, viewer, getPlant),
+		define("build_power_chain", "Make a room's power chain",
+			"Makes the power chain of a room in one go, all of it or none: the sources and panels that are not there yet, and for every rack a circuit of each side with a PDU on it. PDUs of the racks that are plugged in nowhere are used before new ones are made, and what feeds a rack already stays, so it can be run again when racks have come. With dry_run it says what would be made and changes nothing.",
+			repeats, operator, buildPowerChain),
 	}
+}
+
+type buildPowerChainInput struct {
+	Room    string           `json:"room" doc:"The room, by name, SITE/ROOM or id."`
+	Racks   []string         `json:"racks,omitempty" maxItems:"200" doc:"Only these racks of it, by name; all of them when left out."`
+	Sides   []buildPowerSide `json:"sides" minItems:"1" maxItems:"4" doc:"The ways that power comes to a rack; two for racks with two feeds."`
+	Volts   int64            `json:"volts" minimum:"1" maximum:"1000" doc:"The voltage of the circuits, between two phases when they have three."`
+	Amps    int64            `json:"amps" minimum:"1" maximum:"1000" doc:"What the breaker of each circuit allows."`
+	Phases  int64            `json:"phases,omitempty" enum:"1,3" doc:"1 when left out."`
+	Outlets int64            `json:"outlets,omitempty" minimum:"1" maximum:"200" doc:"How many outlets each new PDU has."`
+	NoPDUs  bool             `json:"no_pdus,omitempty" doc:"Make no new PDUs."`
+	DryRun  bool             `json:"dry_run,omitempty" doc:"Change nothing, and say what would be made."`
+}
+
+type buildPowerSide struct {
+	Side   string `json:"side" maxLength:"8" doc:"The word for it, such as A."`
+	Source string `json:"source,omitempty" maxLength:"100" doc:"The name of its UPS or other source; UPS and the side when left out, as UPS-A."`
+	Kind   string `json:"kind,omitempty" enum:"ups,utility" doc:"Of a source that is made; ups when left out."`
+	RatedW int64  `json:"rated_w,omitempty" minimum:"1" doc:"Of a source that is made: what it can give, in watts."`
+	Panel  string `json:"panel,omitempty" maxLength:"100" doc:"The name of its panel; PDP and the side when left out, as PDP-A."`
+}
+
+func buildPowerChain(ctx context.Context, c *call, in *buildPowerChainInput) (any, error) {
+	at := Scope{Room: in.Room}
+	_, _, room, err := at.ids(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{"room_id": room, "volts": in.Volts, "amps": in.Amps, "no_pdus": in.NoPDUs, "dry_run": in.DryRun}
+	if in.Phases != 0 {
+		body["phases"] = in.Phases
+	}
+	if in.Outlets != 0 {
+		body["outlets"] = in.Outlets
+	}
+	if len(in.Racks) > 0 {
+		ids := make([]int64, len(in.Racks))
+		for i, name := range in.Racks {
+			at := Scope{Rack: name, Room: in.Room}
+			if _, ids[i], _, err = at.ids(ctx, c); err != nil {
+				return nil, err
+			}
+		}
+		body["rack_ids"] = ids
+	}
+	sides := make([]map[string]any, len(in.Sides))
+	for i, s := range in.Sides {
+		row := map[string]any{"side": s.Side, "source": cmp.Or(s.Source, "UPS-"+s.Side), "panel": cmp.Or(s.Panel, "PDP-"+s.Side)}
+		if s.Kind != "" {
+			row["source_kind"] = s.Kind
+		}
+		if s.RatedW != 0 {
+			row["rated_w"] = s.RatedW
+		}
+		sides[i] = row
+	}
+	body["sides"] = sides
+	var v model.PowerBuilt
+	if err := c.post(ctx, "/power/build", body, &v); err != nil {
+		return nil, err
+	}
+	sources, panels := make([]string, len(v.Sources)), make([]string, len(v.Panels))
+	for i, s := range v.Sources {
+		sources[i] = s.Name
+	}
+	for i, p := range v.Panels {
+		panels[i] = p.Name
+	}
+	racks := make([]map[string]any, len(v.Racks))
+	for i, r := range v.Racks {
+		feeds := make([]map[string]any, len(r.Feeds))
+		for k, f := range r.Feeds {
+			row := map[string]any{"side": f.Side, "new": f.Circuit != nil}
+			if f.Circuit != nil {
+				row["circuit"] = f.Circuit.Name
+			}
+			if f.PDU != nil {
+				row["pdu"], row["new_pdu"] = f.PDU.Name, f.NewPDU
+			}
+			feeds[k] = row
+		}
+		racks[i] = map[string]any{"rack": r.RackName, "feeds": feeds}
+	}
+	return map[string]any{"dry_run": in.DryRun, "made": map[string]any{"sources": sources, "panels": panels, "circuits": v.Circuits, "pdus": v.PDUs}, "pdus_plugged_in": v.Plugged, "racks": racks}, nil
 }
 
 type getPlantInput struct {

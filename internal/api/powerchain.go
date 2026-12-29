@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"unicode/utf8"
 
@@ -100,6 +101,7 @@ func (s *Server) registerPowerChain(api huma.API) {
 	}).register(s, api)
 
 	s.registerAddCircuits(api)
+	s.registerBuildPower(api)
 
 	// Plugging a PDU in is a value of the PDU and no thing of its own to be replaced: it is set, as a
 	// device's own credential is, and the entry of the audit log says what it was before.
@@ -188,5 +190,96 @@ func (s *Server) registerAddCircuits(api huma.API) {
 		s.events.ChangedAll("power_circuit", ids)
 		s.audited()
 		return page(out), nil
+	})
+}
+
+// registerBuildPower declares making the whole chain of a room at once: with a source, a panel, a
+// circuit and a PDU at a time, a room of twelve racks took 52 forms.
+func (s *Server) registerBuildPower(api huma.API) {
+	type BuildInput struct {
+		Body struct {
+			model.PowerBuildInput
+			DryRun bool `json:"dry_run,omitempty" doc:"Work it all out and store nothing: the answer says what would be made."`
+		}
+	}
+	errDry := errors.New("dry run")
+	build := op("buildPower", http.MethodPost, "/power/build", operator, "Make a room's chain of power in one go: its sources and panels, and a circuit and a PDU of each side for every rack", "Power chain")
+	build.Description += " All of it is made or none. What is there already is used and stays as it is: a source and a panel of the name given, a PDU of the rack that is plugged in nowhere, and the feeds a rack has. So it can be run again when racks have come to the room." +
+		" A circuit is called as its rack is, and a PDU as the rack and the side, such as A01-PDU-B. Made in a dry run, nothing has an id that will last."
+	huma.Register(api, build, func(ctx context.Context, in *BuildInput) (*struct{ Body model.PowerBuilt }, error) {
+		var out *model.PowerBuilt
+		var circuits, pdus []int64
+		err := s.store.Write(ctx, func(tx *sql.Tx) (err error) {
+			circuits, pdus = nil, nil
+			b := in.Body.PowerBuildInput
+			if out, err = s.store.BuildPower(ctx, tx, &b); err != nil {
+				return err
+			}
+			if in.Body.DryRun {
+				return errDry
+			}
+			// An entry for each, as for one that is made alone: its history starts there.
+			for i := range out.Sources {
+				v := &out.Sources[i]
+				if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_source", ID: v.ID, Summary: v.Name, After: v}); err != nil {
+					return err
+				}
+			}
+			for i := range out.Panels {
+				v := &out.Panels[i]
+				if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_panel", ID: v.ID, Summary: v.Name, After: v}); err != nil {
+					return err
+				}
+			}
+			for _, r := range out.Racks {
+				for _, f := range r.Feeds {
+					if f.Circuit == nil {
+						continue
+					}
+					if f.NewPDU {
+						d, err := s.store.GetDevice(ctx, store.Seen(tx), f.PDU.ID)
+						if err != nil {
+							return err
+						}
+						if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "device", ID: d.ID, Summary: d.Name, After: d}); err != nil {
+							return err
+						}
+					} else if f.PDU != nil {
+						if err := s.audit(ctx, tx, &edit{Action: "circuit", Entity: "device", ID: f.PDU.ID, Summary: f.PDU.Name,
+							Before: map[string]*int64{"circuit_id": nil}, After: map[string]*int64{"circuit_id": &f.Circuit.ID}}); err != nil {
+							return err
+						}
+					}
+					// With the PDU that is on it.
+					c, err := s.store.GetPowerCircuit(ctx, store.Seen(tx), f.Circuit.ID)
+					if err != nil {
+						return err
+					}
+					if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_circuit", ID: c.ID, Summary: c.PanelName + " " + c.Name, After: c}); err != nil {
+						return err
+					}
+					circuits = append(circuits, c.ID)
+					if f.PDU != nil {
+						pdus = append(pdus, f.PDU.ID)
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, errDry) {
+			return nil, s.fail(ctx, err)
+		}
+		if !in.Body.DryRun {
+			for _, v := range out.Sources {
+				s.events.Changed("power_source", v.ID)
+			}
+			for _, v := range out.Panels {
+				s.events.Changed("power_panel", v.ID)
+			}
+			s.events.ChangedAll("power_circuit", circuits)
+			s.events.ChangedAll("device", pdus)
+			s.audited()
+		}
+		return &struct{ Body model.PowerBuilt }{Body: *out}, nil
 	})
 }

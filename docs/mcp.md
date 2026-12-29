@@ -111,7 +111,7 @@ clients use to decide when to ask the person at them.
 
 ## Only some of the tools
 
-There are 123 tools, and their descriptions take about 33,000 tokens. Clients that look tools up as they need them do
+There are 124 tools, and their descriptions take about 33,000 tokens. Clients that look tools up as they need them do
 well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
 parts it is to have:
 
@@ -180,6 +180,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `what_if_power_fails` | viewer | what goes dark and what is down to one feed when a source, panel, circuit or PDU fails, and the load that moves |
 | `get_power_feeds` | viewer | where each power cable of a device leads: PDU and outlet, circuit, panel and source, and which of its power supplies are out |
 | `get_plant` | viewer | the UPSes, cooling units and room sensors with what each says: on battery, charge and minutes left; supply and return air, fans, a leak and alarms; temperature, humidity, water, smoke and doors |
+| `build_power_chain` | operator | makes the chain of a room in one go: sources, panels, and a circuit and a PDU of each side for every rack; with `dry_run`, says what would be made |
 | **Switching power** | | part `power` |
 | `get_power` | operator | the power state, boot device and light, as the BMC says now, who was signed in to the device when it was last collected, its nodes in the clusters, and the PDU outlets its power cables go to |
 | `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC; with `drain`, the nodes are taken out of work first, and with `put_back` put back once the device is on again; with `via` `outlets`, through the PDU outlets of its power cables, and `outlet` switches one outlet of a PDU |

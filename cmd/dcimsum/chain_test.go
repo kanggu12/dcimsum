@@ -86,6 +86,23 @@ func TestPowerChainCommands(t *testing.T) {
 	refused("plugged into the outlets of one", "power-chain", "plug", "cn001", "C1-1")
 	ok("power-chain", "plug", "pdu-a03-a", "--out")
 	ok("power-chain", "set", "panel", "PP-C1", "--source", "")
+	// A whole room in one go: tried first, then made, and nothing of it twice.
+	refused("say which ways power comes", "power-chain", "build", "--room", "Hall B", "--volts", "230", "--amps", "32")
+	refused("write it as A=SOURCE/PANEL", "power-chain", "build", "--room", "Hall B", "--side", "E=UPS-E", "--volts", "230", "--amps", "32")
+	build := []string{"power-chain", "build", "--room", "Hall B", "--side", "E", "--side", "F=Mains F/MDP", "--volts", "230", "--amps", "32"}
+	if out := ok(append(build, "--dry-run")...); !strings.Contains(out, "nothing was changed. This would make 2 sources, 2 panels") {
+		t.Fatalf("%s", out)
+	}
+	refused(`there is no source "UPS-E"`, "power-chain", "fail", "source", "UPS-E")
+	if out := ok(build...); !strings.Contains(out, "\nMade 2 sources, 2 panels") || !strings.Contains(out, ", new") {
+		t.Fatalf("%s", out)
+	}
+	if out := ok(build...); !strings.Contains(out, "Made 0 sources, 0 panels, 0 circuits and 0 PDUs") || !strings.Contains(out, "fed already") {
+		t.Fatalf("%s", out)
+	}
+	for _, part := range [][2]string{{"panel", "PDP-E"}, {"panel", "MDP"}, {"source", "UPS-E"}, {"source", "Mains F"}} {
+		ok("power-chain", "remove", part[0], part[1])
+	}
 	// A panel of the same name in another room is named with its room.
 	ok("power-chain", "add", "panel", "PP-A1", "--room", "Hall B")
 	// With no circuit before it and no rating of the panel, the voltage has to be said.

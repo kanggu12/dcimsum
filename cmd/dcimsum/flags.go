@@ -98,6 +98,7 @@ var synopsis = map[string]string{
 	"dcimsum power-chain feeds":    "DEVICE",
 	"dcimsum power-chain add":      "source|panel|circuit NAME",
 	"dcimsum power-chain set":      "source|panel|circuit NAME",
+	"dcimsum power-chain build":    "--room ROOM --side A --side B --volts V --amps A",
 	"dcimsum power-chain remove":   "source|panel|circuit NAME",
 	"dcimsum power-chain plug":     "PDU CIRCUIT | PDU --out",
 	"dcimsum power-chain units":    "",
@@ -212,6 +213,14 @@ PANEL/NAME. Each flag is for the parts it names:
   dcimsum power-chain add circuit PP-A1/A1-02 --breaker 2 --count 11
 
 The last line adds A1-02 to A1-12 on the breakers 2 to 12, with the voltage and the amps of the panel's last circuit.`,
+	"dcimsum power-chain build": `Makes a room's chain in one go, all of it or none: a source and a panel for each side, and for
+every rack a circuit of each side with a PDU on it. What is there already is used and stays, so that
+it can be run again when racks have come to the room.
+
+  dcimsum power-chain build --room "Hall A" --side A --side B --volts 230 --amps 32 --dry-run
+  dcimsum power-chain build --room "Hall A" --side A=UPS-1/PP-1 --side B=UPS-2/PP-2 --volts 230 --amps 32
+
+A circuit is called as its rack is, and a new PDU as the rack and the side: A01-PDU-B.`,
 	"dcimsum power-chain set": `Changes only what a flag is given for. A circuit is PANEL/NAME, or NAME alone when no other has it.`,
 	"dcimsum setup": `Sets a new server up: the name of the installation, its time zone, the first admin, and
 whether it starts with the example data center. On a terminal it asks for what no flag says.

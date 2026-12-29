@@ -273,6 +273,9 @@ Rooms and racks:
                                         leak, alarms, temperature, water, smoke
   dcimsum power-chain tie --room ROOM OBJECT DEVICE | OBJECT --none
                                         which device a UPS or cooling unit on the plan stands for
+  dcimsum power-chain build --room ROOM --side A --side B --volts V --amps A [--dry-run]
+                                        make a room's sources and panels, and a circuit and a PDU
+                                        of each side for every rack, in one go
   dcimsum power-chain add | set | remove | plug
                                         record the sources, panels and circuits, and plug PDUs in
                                         (dcimsum power-chain add -h for how)

@@ -64,7 +64,7 @@ var placed = map[string]string{
 
 	"getPowerChain": "", "getPowerFailure": "", "listPlant": "", "listPowerActions": "", "listPowerSteps": "", "listPowerNodes": "", "listPowerOutlets": "",
 	"listPowerSources": "", "getPowerSource": "power_sources",
-	"listPowerPanels": "", "getPowerPanel": "power_panels", "createPowerPanel": "", "updatePowerPanel": "power_panels", "deletePowerPanel": "power_panels", "addPowerCircuits": "power_panels",
+	"listPowerPanels": "", "getPowerPanel": "power_panels", "createPowerPanel": "", "updatePowerPanel": "power_panels", "deletePowerPanel": "power_panels", "addPowerCircuits": "power_panels", "buildPower": "",
 	"listPowerCircuits": "", "getPowerCircuit": "power_circuits", "createPowerCircuit": "", "updatePowerCircuit": "power_circuits", "deletePowerCircuit": "power_circuits",
 	"orderPower": "", "putBackNodes": "", "listSignedIn": "",
 

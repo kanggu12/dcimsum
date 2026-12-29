@@ -23,6 +23,25 @@ func TestPowerChainTools(t *testing.T) {
 	l.works(viewer, "get_power_feeds", obj{"device": "cn001"}, `"side":"B"`)
 }
 
+// A room's chain is made in one go, by an operator, and what is there stays.
+func TestBuildPowerChainTool(t *testing.T) {
+	l := newLab(t)
+	args := func(more obj) obj {
+		v := obj{"room": "Hall B", "sides": []obj{{"side": "C"}, {"side": "D", "source": "Mains", "kind": "utility", "panel": "MDP-D"}}, "volts": 230, "amps": 32}
+		for k, x := range more {
+			v[k] = x
+		}
+		return v
+	}
+	l.works(operator, "build_power_chain", args(obj{"dry_run": true}), `"dry_run":true`, `"UPS-C"`, `"MDP-D"`)
+	l.fails(operator, "what_if_power_fails", obj{"level": "source", "name": "UPS-C"}, `"field":"name"`)
+	l.works(operator, "build_power_chain", args(nil), `"sources":["UPS-C","Mains"]`, `"new":true`)
+	l.works(viewer, "what_if_power_fails", obj{"level": "source", "name": "Mains"}, `"failed":"source Mains"`)
+	l.works(operator, "build_power_chain", args(nil), `"circuits":0`, `"new":false`)
+	l.fails(operator, "build_power_chain", args(obj{"racks": []string{"Z99"}}), `"field":"rack"`)
+	l.fails(viewer, "build_power_chain", args(nil), `only reads`)
+}
+
 // The UPSes and cooling units of the example as they answer: the sources' UPSes on the utility,
 // and the one cooling unit with a filter to change.
 func TestPlantTool(t *testing.T) {

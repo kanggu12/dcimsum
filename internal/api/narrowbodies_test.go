@@ -19,7 +19,7 @@ import (
 
 // othersBy are things that somebody of the hall does not see, by the field of a body that names one.
 var othersBy = map[string][]string{
-	"device_id": {"far away", "of blue", "far pdu", "blue in no rack", "in no rack"}, "rack_id": {"distant", "blue"}, "room_id": {"far", "cage"}, "site_id": {"away"}, "team_id": {"Blue"},
+	"device_id": {"far away", "of blue", "far pdu", "blue in no rack", "in no rack"}, "rack_id": {"distant", "blue"}, "rack_ids": {"distant", "blue"}, "room_id": {"far", "cage"}, "site_id": {"away"}, "team_id": {"Blue"},
 	"source_id": {"source far", "source cage"}, "panel_id": {"panel far", "panel cage"}, "circuit_id": {"circuit far"}, "quiet_time_id": {"quiet far away"}, "photo_id": {"photo far away", "photo of distant"},
 	"cable_id": {"cage to far"}, "access_path_id": {"a path of others"}, "bmc_access_path_id": {"a path of others"}, "assignee_id": {"a stranger"},
 	"reservations": {"units distant", "units blue"}, "racks": {"distant", "blue"}, "devices": {"far away", "of blue"},
@@ -228,7 +228,7 @@ func TestNarrowOthersInBodies(t *testing.T) {
 	all := replacements(w, issue("in the hall"), order, w.one("SELECT min(id) FROM work_steps WHERE work_order_id = ?", order), int64(found))
 	// The requests of the other test are given what never was as well, and what they have besides.
 	all = append(all, changes(parts{device: w.id["in the hall"], other: w.id["core"], pdu: w.id["pdu"], rack: w.id["open"], room: w.id["hall"], site: w.id["near"], cable: w.id["within"], circuit: w.id["circuit hall"],
-		panel: w.id["panel hall"], spare: w.id["spare hall"], check: w.id["check open"], order: order, quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], issue: issue("in the hall"), person: p.id, n: "-b"})...)
+		panel: w.id["panel hall"], source: w.sourceOf("hall"), spare: w.id["spare hall"], check: w.id["check open"], order: order, quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], issue: issue("in the hall"), person: p.id, n: "-b"})...)
 
 	send := func(c change, body any) reply {
 		if m := body.(map[string]any); m["file"] != nil {

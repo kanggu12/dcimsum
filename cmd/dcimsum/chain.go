@@ -36,6 +36,8 @@ func chainCmd(args []string, stdout, stderr io.Writer) error {
 		return chainFeeds(args, stdout, stderr)
 	case "add", "set":
 		return chainWrite(what, args, stdout, stderr)
+	case "build":
+		return chainBuild(args, stdout, stderr)
 	case "remove":
 		return chainRemove(args, stdout, stderr)
 	case "plug":
@@ -593,6 +595,123 @@ func chainRemove(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "Removed the %s %s.\n", words[0], visible(p.Name))
+	return nil
+}
+
+// sideOf reads a side of a chain to build: A, or A=SOURCE/PANEL.
+func sideOf(s string) (map[string]any, error) {
+	side, names, given := strings.Cut(s, "=")
+	source, panel := "UPS-"+side, "PDP-"+side
+	if given {
+		var ok bool
+		if source, panel, ok = strings.Cut(names, "/"); !ok {
+			return nil, fmt.Errorf("%q names no panel: write it as A=SOURCE/PANEL", s)
+		}
+	}
+	if side == "" || source == "" || panel == "" {
+		return nil, fmt.Errorf("%q is no side: write A, or A=SOURCE/PANEL", s)
+	}
+	return map[string]any{"side": side, "source": source, "panel": panel}, nil
+}
+
+// chainBuild makes a room's chain in one go.
+func chainBuild(args []string, stdout, stderr io.Writer) error {
+	fs := chainFlags(stderr, "build")
+	room := fs.String("room", "", "the room whose racks are fed")
+	var sides []map[string]any
+	fs.Func("side", "a way that power comes to the racks, as A, or A=SOURCE/PANEL for other names than UPS-A and PDP-A; give one for each", func(s string) error {
+		v, err := sideOf(s)
+		sides = append(sides, v)
+		return err
+	})
+	var racks []string
+	fs.Func("rack", "only this rack; give one for each", func(s string) error {
+		racks = append(racks, s)
+		return nil
+	})
+	volts := fs.Int64("volts", 0, "the voltage of the circuits, between two phases when they have three")
+	amps := fs.Int64("amps", 0, "what the breaker of each circuit allows")
+	phases := fs.Int64("phases", 1, "1 or 3")
+	rated := fs.Int64("rated", 0, "what each source that is made can give, in watts")
+	outlets := fs.Int64("outlets", 0, "how many outlets each new PDU has")
+	noPDUs := fs.Bool("no-pdus", false, "make no new PDUs: the circuits, with the PDUs of the racks that are plugged in nowhere")
+	dry := fs.Bool("dry-run", false, "say what would be made, and make nothing")
+	asJSON := fs.Bool("json", false, "print JSON, for scripts")
+	if err := parseOnlyFlags(fs, args); err != nil {
+		return err
+	}
+	switch {
+	case *room == "":
+		return errors.New("say which room: --room ROOM")
+	case len(sides) == 0:
+		return errors.New("say which ways power comes to the racks: --side A --side B")
+	case *volts == 0 || *amps == 0:
+		return errors.New("say what the circuits are: --volts 230 --amps 32")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	r, err := findRoom(c, *room)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{"room_id": r.ID, "sides": sides, "volts": *volts, "amps": *amps, "phases": *phases, "no_pdus": *noPDUs, "dry_run": *dry}
+	if *outlets != 0 {
+		body["outlets"] = *outlets
+	}
+	if *rated != 0 {
+		for _, s := range sides {
+			s["rated_w"] = *rated
+		}
+	}
+	if len(racks) > 0 {
+		var ids []int64
+		for _, name := range racks {
+			k, err := c.rackNamed(name, *room)
+			if err != nil {
+				return err
+			}
+			ids = append(ids, k.ID)
+		}
+		body["rack_ids"] = ids
+	}
+	var v model.PowerBuilt
+	if _, err := c.do(http.MethodPost, "/power/build", body, &v); err != nil {
+		return err
+	}
+	if *asJSON {
+		return printJSON(stdout, v)
+	}
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "RACK\tSIDE\tCIRCUIT\tPDU")
+	for _, k := range v.Racks {
+		if len(k.Feeds) == 0 {
+			fmt.Fprintf(w, "%s\t\tfed already\t\n", visible(k.RackName))
+		}
+		for _, f := range k.Feeds {
+			circuit, pdu := "fed already", ""
+			if f.Circuit != nil {
+				circuit = visible(f.Circuit.Name) + ", new"
+			}
+			if f.PDU != nil {
+				pdu = visible(f.PDU.Name)
+				if f.NewPDU {
+					pdu += ", new"
+				}
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", visible(k.RackName), visible(f.Side), circuit, pdu)
+		}
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	made := "Made"
+	if *dry {
+		made = "A dry run, nothing was changed. This would make"
+	}
+	fmt.Fprintf(stdout, "\n%s %d %s, %d %s, %d %s and %d %s.\n", made, len(v.Sources), plural(len(v.Sources), "source"), len(v.Panels), plural(len(v.Panels), "panel"),
+		v.Circuits, plural(int(v.Circuits), "circuit"), v.PDUs, plural(int(v.PDUs), "PDU"))
 	return nil
 }
 

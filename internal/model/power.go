@@ -86,6 +86,53 @@ type PDUCircuitInput struct {
 	CircuitID *int64 `json:"circuit_id" required:"true" minimum:"1" doc:"The circuit; null for none."`
 }
 
+// PowerBuildInput is what a room's chain of power is made of in one go.
+type PowerBuildInput struct {
+	RoomID  int64            `json:"room_id" minimum:"1"`
+	RackIDs []int64          `json:"rack_ids,omitempty" maxItems:"1000" doc:"The racks that are fed; all of the room when left out."`
+	Sides   []PowerBuildSide `json:"sides" minItems:"1" maxItems:"4" nullable:"false" doc:"The ways that power comes to a rack, such as A and B: each rack gets a circuit of each, with a PDU on it."`
+	// The circuits are alike, and the PDUs are of what their circuits give.
+	Volts   int64  `json:"volts" minimum:"1" maximum:"1000" doc:"The rated voltage of the circuits and their PDUs, between two phases when they have three."`
+	Amps    int64  `json:"amps" minimum:"1" maximum:"1000" doc:"What the breaker of each circuit allows."`
+	Phases  int64  `json:"phases,omitempty" enum:"1,3" default:"1"`
+	Outlets *int64 `json:"outlets,omitempty" minimum:"1" maximum:"200" doc:"How many outlets each new PDU has."`
+	NoPDUs  bool   `json:"no_pdus,omitempty" doc:"Make no new PDUs: the circuits, with those PDUs of the racks on them that are plugged in nowhere."`
+}
+
+// PowerBuildSide is one way that power comes to the racks of a room.
+type PowerBuildSide struct {
+	Side       string `json:"side,omitempty" maxLength:"8" doc:"The word the room uses for this way, such as A."`
+	Source     string `json:"source" minLength:"1" maxLength:"100" doc:"The name of the source. One that is on record is used, and otherwise it is made."`
+	SourceKind string `json:"source_kind,omitempty" enum:"ups,utility" default:"ups" doc:"Of a source that is made."`
+	RatedW     *int64 `json:"rated_w,omitempty" minimum:"1" maximum:"100000000" doc:"Of a source that is made: what it can give, in watts."`
+	Panel      string `json:"panel" minLength:"1" maxLength:"100" doc:"The name of the panel in the room. One that is there is used when this source feeds it, and otherwise it is made."`
+}
+
+// PowerBuilt is what came of it: what was made, and what feeds each rack now.
+type PowerBuilt struct {
+	Sources  []PowerSource    `json:"sources" nullable:"false" doc:"The sources that were made."`
+	Panels   []PowerPanel     `json:"panels" nullable:"false" doc:"The panels that were made."`
+	Circuits int64            `json:"circuits" doc:"How many circuits were made."`
+	PDUs     int64            `json:"pdus" doc:"How many PDUs were made."`
+	Plugged  int64            `json:"plugged" doc:"How many PDUs that were there and plugged in nowhere are on a circuit now."`
+	Racks    []PowerBuiltRack `json:"racks" nullable:"false"`
+}
+
+// PowerBuiltRack is a rack with what feeds it now.
+type PowerBuiltRack struct {
+	RackID   int64            `json:"rack_id"`
+	RackName string           `json:"rack_name"`
+	Feeds    []PowerBuiltFeed `json:"feeds" nullable:"false" doc:"One for each side; without a side for which the rack had enough other feeds."`
+}
+
+// PowerBuiltFeed is a side of a rack.
+type PowerBuiltFeed struct {
+	Side    string    `json:"side"`
+	Circuit *PowerRef `json:"circuit" doc:"The circuit that was made for it; null where the side fed the rack already."`
+	PDU     *PowerRef `json:"pdu" doc:"The PDU on it; null where there is none."`
+	NewPDU  bool      `json:"new_pdu"`
+}
+
 // PowerNode is a part of the chain with what it carries.
 type PowerNode struct {
 	Level string `json:"level" enum:"source,panel,circuit,pdu"`

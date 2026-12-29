@@ -122,6 +122,7 @@ func TestTools(t *testing.T) {
 	do("get_power_chain", obj{"room": "Hall A"}, `"name":"UPS-A"`, `"load_w"`, `"rated_w"`)
 	do("what_if_power_fails", obj{"level": "source", "name": "UPS-B"}, `"failed":"source UPS-B"`, `"left_on_one_way"`)
 	do("get_power_feeds", obj{"device": "cn001"}, `"source":"UPS-A"`, `"source":"UPS-B"`)
+	do("build_power_chain", obj{"room": "Hall A", "sides": []obj{{"side": "A"}, {"side": "B"}}, "volts": 230, "amps": 32, "dry_run": true}, `"dry_run":true`)
 	do("get_plant", obj{"room": "Hall A"}, `"device":"crah-2"`, `"power_sources":["UPS-B"]`)
 
 	// Photos, and one of them as a picture.

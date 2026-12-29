@@ -399,6 +399,7 @@ var rolesNeeded = map[string]string{
 	"GET /power/panels/{id}":                     viewer,
 	"PUT /power/panels/{id}":                     operator,
 	"POST /power/panels/{id}/circuits":           operator,
+	"POST /power/build":                          operator,
 	"DELETE /power/panels/{id}":                  operator,
 	"GET /power/circuits":                        viewer,
 	"POST /power/circuits":                       operator,
