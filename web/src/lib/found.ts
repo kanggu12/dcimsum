@@ -22,6 +22,23 @@ export const counts = (list: Machine[]) => {
 // sign in to may be the BMC of another: two servers that were added too soon were four devices.
 export const canPick = (m: Machine) => m.state === "moved" || (m.state === "new" && !m.pending);
 
+const ways = (m: Machine) => [m.ssh?.sign_in, m.bmc?.sign_in];
+const letIn = (m: Machine) => ways(m).includes("ok");
+
+// shutOut is whether a machine let nobody in: refused, or not tried any more as others had refused, and signed in to on
+// neither side.
+export const shutOut = (m: Machine) => !letIn(m) && ways(m).some((w) => w === "refused" || w === "held");
+
+// halves are the new machines that may be the other side of one that is on the list as well. What an address belongs to is
+// known once it was signed in to: until then a server and its BMC are two machines here, and both recorded would be two
+// devices. Of such two the one that is known goes first, and else the one that answers over SSH.
+export function halves(list: readonly Machine[]): ReadonlySet<Machine> {
+  const bmcs = list.filter((m) => m.bmc && !m.ssh);
+  const hosts = list.filter((m) => m.ssh && !m.bmc);
+  const known = bmcs.some(letIn);
+  return new Set([...list.filter(shutOut), ...(hosts.length ? bmcs.filter((m) => !letIn(m)) : []), ...(known ? hosts.filter((m) => !letIn(m)) : [])]);
+}
+
 // itemOf is a machine as the server takes one to record.
 export const itemOf = (m: Machine): S["AddItem"] => ({ ssh: m.ssh?.id ?? 0, bmc: m.bmc?.id ?? 0 });
 

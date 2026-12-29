@@ -11,7 +11,7 @@ import { Field, Toggle } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { Pager } from "../../components/Pager";
 import { useT } from "../../i18n";
-import { canPick, idOfMachine, itemOf, tidy, type Machine } from "../../lib/found";
+import { canPick, halves, idOfMachine, itemOf, shutOut, tidy, type Machine } from "../../lib/found";
 import { nearby } from "../../lib/nearby";
 import { Progress, working } from "../find/Progress";
 import { SignWord } from "../find/SignWord";
@@ -21,8 +21,10 @@ import { useMade } from "./made";
 // How many rows the window has room for, between five and twelve: the card stays in one view.
 const rowsNow = () => Math.max(5, Math.min(12, Math.floor((window.innerHeight - 500) / 37)));
 
-// shut is whether a machine let nobody in: refused on one side, and signed in to on none.
-const shut = (m: Machine) => [m.ssh?.sign_in, m.bmc?.sign_in].includes("refused") && ![m.ssh?.sign_in, m.bmc?.sign_in].includes("ok");
+// The machines ticked and unticked by hand, of the scan they were found by: kept while another step is open.
+let byHand: { job: number; of: ReadonlyMap<number, boolean> } = { job: 0, of: new Map() };
+
+const NONE: ReadonlyMap<number, boolean> = new Map();
 
 const wordsOf = (targets: string) => tidy(targets).split(", ").filter(Boolean);
 
@@ -39,7 +41,7 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
   // Those that let nobody in stand first once the look is over: they are what is still to be seen to.
   const machines = useMemo(() => {
     const all = res.data?.machines ?? [];
-    const first = (m: Machine) => m.state === "new" && shut(m);
+    const first = (m: Machine) => m.state === "new" && shutOut(m);
     return running ? all : [...all.filter(first), ...all.filter((m) => !first(m))];
   }, [res.data, running]);
 
@@ -57,7 +59,6 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
     mutationFn: () => call(api.POST("/scan", { body: { targets, ssh: true, bmc: true, ssh_port: 22, access_path_id: null, ssh_credential_id: (sign && ssh?.id) || null, bmc_credential_id: (sign && bmc?.id) || null, dry_run: false } })),
     onSuccess: () => {
       setErr(null);
-      setTurned(new Map());
       setWhy(new Map());
       void qc.invalidateQueries({ queryKey: ["scan"] });
     },
@@ -69,15 +70,20 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
     onError: (e) => toast(problem(e), "bad"),
   });
 
-  // What is new comes in ticked: whoever looks for devices here wants them. Not so where only a refusal came back, which may
-  // be the BMC of a server that is on the list already: that one waits for the right password. turned are those ticked or
-  // unticked by hand, and why is what kept one from being recorded.
-  const [turned, setTurned] = useState<ReadonlyMap<number, boolean>>(new Map());
+  // What is new comes in ticked: whoever looks for devices here wants them. Not so what may be the other side of a machine
+  // that is on the list as well (halves). hand are those ticked or unticked by hand, and why is what kept one from being
+  // recorded.
+  const [hand, setHand] = useState(byHand);
+  const turned = hand.job === scan?.job_id ? hand.of : NONE;
   const [why, setWhy] = useState<ReadonlyMap<number, string>>(new Map());
   const able = machines.filter((m) => m.state === "new" && canPick(m));
-  const ticked = (m: Machine) => turned.get(idOfMachine(m)) ?? !shut(m);
+  const doubtful = useMemo(() => halves(res.data?.machines ?? []), [res.data]);
+  const ticked = (m: Machine) => turned.get(idOfMachine(m)) ?? !doubtful.has(m);
   const picked = able.filter(ticked);
-  const put = (ids: number[], on: boolean) => setTurned((was) => new Map([...was, ...ids.map((id) => [id, on] as const)]));
+  const put = (ids: number[], on: boolean) => {
+    byHand = { job: scan?.job_id ?? 0, of: new Map([...turned, ...ids.map((id) => [id, on] as const)]) };
+    setHand(byHand);
+  };
   const collects = !!(ssh || bmc);
   const add = useMutation({
     mutationFn: (list: Machine[]) =>
@@ -88,7 +94,7 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
       put(left.map(([id]) => id), false);
       await Promise.all(["scan", "overview", "devices"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       // On to the last step, where the collection is seen at work, unless something here waits for an answer.
-      if (!left.length && !machines.some((m) => m.state === "new" && shut(m))) next();
+      if (!left.length && !machines.some((m) => m.state === "new" && shutOut(m))) next();
     },
     onError: (e) => toast(problem(e), "bad"),
   });
@@ -122,12 +128,13 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
             {(id) => (
               <input
                 id={id}
-                className="field mono"
+                className={`field mono ${running ? "bg-transparent text-ink-3" : ""}`}
                 autoFocus
                 spellCheck={false}
                 autoComplete="off"
                 placeholder="192.0.2.0/24, 192.0.2.10-40"
-                disabled={running}
+                // Not disabled while it looks, which would take the keyboard out of it.
+                readOnly={running}
                 value={targets}
                 onChange={(e) => (setErr(null), setTyped(e.target.value))}
                 // A list copied from a spreadsheet has new lines, which a field of one line drops.

@@ -6,8 +6,8 @@ import { login, password, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
-// Four machines. The BMC of the third has a password of its own.
-const machines = [1, 2, 3, 4].map((n) => ({
+// Six machines. The BMC of the third has a password of its own.
+const machines = [1, 2, 3, 4, 5, 6].map((n) => ({
   ssh: `127.0.4.${n}:22`,
   redfish: `127.0.4.${100 + n}:443`,
   user: "root",
@@ -80,9 +80,14 @@ async function flow(t) {
 
   await t.step("a password that is refused", async () => {
     await targets.fill("127.0.4.1-6, 127.0.4.101-106");
-    await page.getByRole("button", { name: "Scan", exact: true }).click();
-    // Four servers that let one in, and four BMCs that do not: whose they are nobody knows yet.
-    await waitFor(async () => (await page.getByRole("button", { name: /Add 4 devices and collect/ }).count()) === 1, 30_000);
+    await targets.press("Enter");
+    // Six servers that let one in, and six BMCs that do not, the last of them not tried any more: whose they are nobody
+    // knows yet.
+    const six = await waitFor(async () => (await page.getByRole("button", { name: /Add 6 devices and collect/ }).count()) === 1, 30_000);
+    const held = (await api.get("/scan")).machines.filter((m) => m.bmc?.sign_in === "held").length;
+    const typing = await targets.evaluate((el) => el === document.activeElement);
+    await t.check("wizard: the BMCs that were not tried any more are not ticked either", !!six && held > 0, `six=${!!six}, ${held} not tried`);
+    await t.check("wizard: the keyboard stays in the range while it is looked through", typing);
     const first = await page.locator("tbody tr").first().innerText();
     const ticked = await page.locator("tbody input:checked").count();
     await t.check("wizard: what let nobody in stands first and is not ticked, for it may be a server's own BMC", /Refused/i.test(first) && ticked >= 1, `${first.replace(/\s+/g, " ")}, ${ticked} ticked in view`);
@@ -95,18 +100,32 @@ async function flow(t) {
     await page.getByRole("button", { name: "Scan again" }).click();
     await waitFor(async () => (await page.getByRole("progressbar").count()) === 0 && (await row("gpu01").innerText()).includes("127.0.4.101"), 30_000);
     const rows = await page.locator("tbody tr").count();
-    await t.check("wizard: with the right password each BMC is with its server, and the range is still there", kept === "127.0.4.1-6, 127.0.4.101-106" && rows === 5, `"${kept}", ${rows} rows`);
+    await t.check("wizard: with the right password each BMC is with its server, and the range is still there", kept === "127.0.4.1-6, 127.0.4.101-106" && rows === 7, `"${kept}", ${rows} rows`);
+  });
+
+  await t.step("a tick taken out", async () => {
+    const one = page.getByRole("checkbox", { name: /gpu02/ });
+    await one.click();
+    const five = await waitFor(async () => (await page.getByRole("button", { name: /Add 5 devices and collect/ }).count()) === 1, 5000);
+    const step = (n) => page.locator("ol li").nth(n).getByRole("button");
+    await step(5).click();
+    await page.getByRole("button", { name: "Change", exact: true }).first().waitFor();
+    await step(6).click();
+    await one.waitFor();
+    const kept = !(await one.isChecked());
+    await one.click();
+    await t.check("wizard: a tick taken out stays out while another step is looked at", !!five && kept, `five=${!!five}, kept=${kept}`);
   });
 
   await t.step("added and collected", async () => {
-    await press(/Add 4 devices and collect/);
-    await waitFor(async () => (await api.get("/devices?limit=1")).total === 4, 10_000);
+    await press(/Add 6 devices and collect/);
+    await waitFor(async () => (await api.get("/devices?limit=1")).total === 6, 10_000);
     const next = page.getByRole("button", { name: "Next" });
     await next.waitFor();
-    const stays = (await page.getByLabel("Recorded").count()) === 4;
+    const stays = (await page.getByLabel("Recorded").count()) === 6;
     await next.click();
     await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
-    const said = await waitFor(async () => /4 devices/.test(await page.locator("dl").innerText()) && (await page.getByText("Collected", { exact: true }).count()) === 1, 30_000);
+    const said = await waitFor(async () => /6 devices/.test(await page.locator("dl").innerText()) && (await page.getByText("Collected", { exact: true }).count()) === 1, 30_000);
     await t.check("wizard: one press records them and has them collected from", stays && !!said, `kept here=${stays}, ${(await page.locator("dl").innerText()).replace(/\s+/g, " ")}`);
   });
 
@@ -114,8 +133,8 @@ async function flow(t) {
     await page.getByRole("button", { name: /Put devices into racks/ }).click();
     await page.getByRole("heading", { name: "Find a place" }).first().waitFor();
     const ids = new URL(page.url()).searchParams.get("device")?.split(",").length;
-    const named = await waitFor(async () => /gpu01[\s\S]*gpu04/.test(await page.locator("main").innerText()), 5000);
-    await t.check("wizard: the devices are taken along to where they find a place", ids === 4 && !!named, page.url());
+    const named = await waitFor(async () => /gpu01[\s\S]*gpu06/.test(await page.locator("main").innerText()), 5000);
+    await t.check("wizard: the devices are taken along to where they find a place", ids === 6 && !!named, page.url());
   });
 
   await t.step("the same networks later", async () => {
