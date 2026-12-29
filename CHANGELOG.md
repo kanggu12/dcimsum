@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [Unreleased]
+## [0.17.0] - 2026-12-29
 
 The first setup goes all the way: from the room to its power, the devices in the network and their first collection.
 
