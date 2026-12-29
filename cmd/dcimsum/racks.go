@@ -104,6 +104,11 @@ func (c *apiClient) rackNamed(name, room string) (*rackRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	return oneRack(all, name, room)
+}
+
+// oneRack finds a rack by its name in a list that was read, and in a room when one is named.
+func oneRack(all []rackRow, name, room string) (*rackRow, error) {
 	var found []rackRow
 	var rooms []string
 	for _, r := range all {

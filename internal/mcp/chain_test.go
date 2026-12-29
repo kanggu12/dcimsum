@@ -38,7 +38,8 @@ func TestBuildPowerChainTool(t *testing.T) {
 	l.works(operator, "build_power_chain", args(nil), `"sources":["UPS-C","Mains"]`, `"new":true`)
 	l.works(viewer, "what_if_power_fails", obj{"level": "source", "name": "Mains"}, `"failed":"source Mains"`)
 	l.works(operator, "build_power_chain", args(nil), `"circuits":0`, `"new":false`)
-	l.fails(operator, "build_power_chain", args(obj{"racks": []string{"Z99"}}), `"field":"rack"`)
+	l.fails(operator, "build_power_chain", args(obj{"racks": []string{"Z99"}}), `"field":"racks"`)
+	l.fails(operator, "build_power_chain", args(obj{"racks": []string{}}), `racks`)
 	l.fails(viewer, "build_power_chain", args(nil), `only reads`)
 }
 

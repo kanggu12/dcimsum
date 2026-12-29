@@ -2395,6 +2395,7 @@
               "type": "integer"
             },
             "maxItems": 1000,
+            "minItems": 1,
             "type": [
               "array",
               "null"
@@ -16893,14 +16894,17 @@
         "properties": {
           "circuit": {
             "$ref": "#/components/schemas/PowerRef",
-            "description": "The circuit that was made for it; null where the side fed the rack already."
+            "description": "The circuit that was made for it, or the one of the rack's name that was there with nothing on it; null where the side fed the rack already."
+          },
+          "new_circuit": {
+            "type": "boolean"
           },
           "new_pdu": {
             "type": "boolean"
           },
           "pdu": {
             "$ref": "#/components/schemas/PowerRef",
-            "description": "The PDU on it; null where there is none."
+            "description": "The PDU on it, or the UPS; null where there is none. One that the person does not see has its level alone."
           },
           "side": {
             "type": "string"
@@ -16909,6 +16913,7 @@
         "required": [
           "side",
           "circuit",
+          "new_circuit",
           "pdu",
           "new_pdu"
         ],
@@ -42783,7 +42788,7 @@
     },
     "/power/build": {
       "post": {
-        "description": "Needs the operator role. All of it is made or none. What is there already is used and stays as it is: a source and a panel of the name given, a PDU of the rack that is plugged in nowhere, and the feeds a rack has. So it can be run again when racks have come to the room. A circuit is called as its rack is, and a PDU as the rack and the side, such as A01-PDU-B. Made in a dry run, nothing has an id that will last.",
+        "description": "Needs the operator role. All of it is made or none. What is there already is used and stays as it is: a source and a panel of the name given, a circuit of the rack's name with nothing on it, a PDU of the rack that is plugged in nowhere, and the feeds a rack has. So it can be run again when racks have come to the room. A circuit is called as its rack is, and a PDU as the rack and the side, such as A01-PDU-B. Made in a dry run, nothing has an id that will last.",
         "operationId": "buildPower",
         "requestBody": {
           "content": {

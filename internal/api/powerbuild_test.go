@@ -138,3 +138,148 @@ func TestBuildPowerRefuses(t *testing.T) {
 	}
 	e.user(a, "vera", "viewer").do("POST", "/power/build", map[string]any{"room_id": 1, "sides": []map[string]any{side("UPS-A", "PP-1")}, "volts": 220, "amps": 32}).want(t, 403)
 }
+
+// abSides are two sides with a source and a panel each.
+func abSides() []map[string]any {
+	return []map[string]any{{"side": "A", "source": "UPS-A", "panel": "PDP-A"}, {"side": "B", "source": "UPS-B", "panel": "PDP-B"}}
+}
+
+// A build is run again when something changed in the room, and finds what is there whatever way it came to be there.
+func TestBuildPowerAgain(t *testing.T) {
+	build := func(more map[string]any) map[string]any {
+		v := map[string]any{"room_id": 1, "sides": abSides(), "volts": 230, "amps": 16, "rack_ids": []int64{1}}
+		for k, x := range more {
+			v[k] = x
+		}
+		return v
+	}
+	type env struct {
+		*client
+		t *testing.T
+	}
+	fresh := func(t *testing.T) env {
+		a := newEnv(t).setup()
+		planOf(a)
+		return env{a, t}
+	}
+	run := func(e env, more map[string]any, want string) reply {
+		e.t.Helper()
+		r := e.do("POST", "/power/build", build(more)).want(e.t, 200)
+		if got := feedsOf(r); got != want {
+			e.t.Fatalf("%s\nnot\n%s", got, want)
+		}
+		return r
+	}
+	made := func(e env, r reply, circuits, pdus, plugged int) {
+		e.t.Helper()
+		if r.body["circuits"] != float64(circuits) || r.body["pdus"] != float64(pdus) || r.body["plugged"] != float64(plugged) {
+			e.t.Fatalf("%v circuits, %v PDUs, %v plugged in", r.body["circuits"], r.body["pdus"], r.body["plugged"])
+		}
+	}
+	device := func(e env, more map[string]any) any {
+		v := map[string]any{"kind": "pdu", "rack_id": 1, "height_u": 0}
+		for k, x := range more {
+			v[k] = x
+		}
+		return e.do("POST", "/devices", v).want(e.t, 201).body["id"]
+	}
+	idOf := func(e env, name string) any {
+		return e.do("GET", "/devices?q="+name, nil).want(e.t, 200).body["items"].([]any)[0].(map[string]any)["id"]
+	}
+	plug := func(e env, device, circuit any) {
+		e.do("PUT", fmt.Sprintf("/devices/%v/circuit", device), map[string]any{"circuit_id": circuit}).want(e.t, 204)
+	}
+
+	t.Run("circuits without PDUs are made once, and get their PDUs later", func(t *testing.T) {
+		e := fresh(t)
+		bare := map[string]any{"no_pdus": true}
+		made(e, run(e, bare, "A01 A:A01 B:A01"), 2, 0, 0)
+		made(e, run(e, bare, "A01 A:A01 B:A01"), 0, 0, 0)
+		// The new PDUs are of what the circuits give, and not of what is asked for now.
+		made(e, run(e, map[string]any{"amps": 32}, "A01 A:A01/A01-PDU-A+ B:A01/A01-PDU-B+"), 0, 2, 0)
+		if d := e.do("GET", "/devices?q=A01-PDU-A", nil).want(t, 200).body["items"].([]any)[0].(map[string]any); d["pdu_amps"] != float64(16) {
+			t.Fatalf("%v A", d["pdu_amps"])
+		}
+	})
+	t.Run("two PDUs of one side are one way", func(t *testing.T) {
+		e := fresh(t)
+		run(e, map[string]any{"sides": abSides()[:1]}, "A01 A:A01/A01-PDU-A+")
+		plug(e, device(e, map[string]any{"name": "second"}), e.do("POST", "/power/circuits", map[string]any{"panel_id": 1, "name": "x", "volts": 230, "amps": 16}).want(t, 201).body["id"])
+		run(e, nil, "A01 A:/A01-PDU-A B:A01/A01-PDU-B+")
+	})
+	t.Run("a UPS in the rack is a feed", func(t *testing.T) {
+		e := fresh(t)
+		one := map[string]any{"sides": abSides()[:1]}
+		run(e, map[string]any{"sides": abSides()[:1], "no_pdus": true}, "A01 A:A01")
+		plug(e, device(e, map[string]any{"name": "rack-ups", "kind": "ups", "position_u": 1, "height_u": 2}), 1)
+		made(e, run(e, one, "A01 A:/rack-ups"), 0, 0, 0)
+	})
+	t.Run("one source with a panel for each side", func(t *testing.T) {
+		e := fresh(t)
+		sides := map[string]any{"sides": []map[string]any{{"side": "A", "source": "UPS-1", "panel": "PP-A"}, {"side": "B", "source": "UPS-1", "panel": "PP-B"}}}
+		r := run(e, sides, "A01 A:A01/A01-PDU-A+ B:A01/A01-PDU-B+")
+		// The answer counts what hangs on what was made.
+		if s, p := r.body["sources"].([]any), r.body["panels"].([]any); len(s) != 1 || s[0].(map[string]any)["panels"] != float64(2) || len(p) != 2 || p[0].(map[string]any)["circuits"] != float64(1) {
+			t.Fatalf("%v\n%v", s, p)
+		}
+		plug(e, idOf(e, "A01-PDU-A"), nil)
+		made(e, run(e, sides, "A01 A:A01/A01-PDU-A B:/A01-PDU-B"), 0, 0, 1)
+	})
+	t.Run("a number after the side's word is no other word", func(t *testing.T) {
+		e := fresh(t)
+		device(e, map[string]any{"name": "A01-PDU-A-2"})
+		device(e, map[string]any{"name": "A01-PDU-B-2"})
+		run(e, map[string]any{"sides": abSides()[1:]}, "A01 B:A01/A01-PDU-B-2")
+	})
+	t.Run("what is on its way out is not plugged in", func(t *testing.T) {
+		e := fresh(t)
+		device(e, map[string]any{"name": "old", "status": "decommissioning"})
+		device(e, map[string]any{"name": "broken", "status": "failed"})
+		run(e, map[string]any{"sides": abSides()[:1]}, "A01 A:A01/A01-PDU-A+")
+	})
+	t.Run("nothing is made for racks that are fed", func(t *testing.T) {
+		e := fresh(t)
+		run(e, nil, "A01 A:A01/A01-PDU-A+ B:A01/A01-PDU-B+")
+		run(e, map[string]any{"sides": []map[string]any{{"side": "1", "source": "UPS-1", "panel": "PDP-1"}, {"side": "2", "source": "UPS-2", "panel": "PDP-2"}}}, "A01")
+		if n := len(e.do("GET", "/power/sources", nil).want(t, 200).body["items"].([]any)); n != 2 {
+			t.Fatalf("%d sources", n)
+		}
+		// An empty list is no way to say all of them.
+		e.do("POST", "/power/build", build(map[string]any{"rack_ids": []int64{}})).want(t, 422)
+	})
+}
+
+// Somebody with the role in one room builds in it with the sources that are there, as often as they like.
+func TestBuildPowerInOneRoom(t *testing.T) {
+	w := newWorld(t)
+	for _, p := range []struct {
+		name string
+		all  bool
+	}{{"one room", false}, {"sees all", true}} {
+		who := &person{name: p.name, rooms: []string{"hall"}}
+		role := "operator"
+		if p.all {
+			role = "viewer"
+		}
+		w.sign(who, role, p.all, []map[string]any{{"room_id": w.id["hall"], "role": "operator"}})
+		build := func(dry bool, source, panel string) reply {
+			return who.c.do("POST", "/power/build", map[string]any{"room_id": w.id["hall"], "sides": []any{map[string]any{"side": "Z", "source": source, "panel": panel}}, "volts": 230, "amps": 16, "dry_run": dry})
+		}
+		for range 2 {
+			build(true, w.sourceOf("hall"), "PZ").want(t, 200)
+			build(false, w.sourceOf("hall"), "PZ").want(t, 200)
+		}
+	}
+	// A source that they do not see is answered as one that is not there.
+	w.a.do("POST", "/racks", map[string]any{"room_id": w.id["hall"], "name": "unfed", "x_mm": 9000, "y_mm": 9000, "width_mm": 600, "depth_mm": 600, "height_u": 42})
+	who := &person{name: "one room again", rooms: []string{"hall"}}
+	w.sign(who, "operator", false, []map[string]any{{"room_id": w.id["hall"], "role": "operator"}})
+	var said []string
+	for _, source := range []string{w.sourceOf("far"), "nothing like it"} {
+		r := who.c.do("POST", "/power/build", map[string]any{"room_id": w.id["hall"], "sides": []any{map[string]any{"side": "Y", "source": source, "panel": "PY"}, map[string]any{"side": "X", "source": source, "panel": "PX"}}, "volts": 230, "amps": 16, "dry_run": true})
+		said = append(said, fmt.Sprint(r.status, strings.ReplaceAll(fmt.Sprint(r.body["detail"]), source, "")))
+	}
+	if said[0] != said[1] || !strings.HasPrefix(said[0], "403") {
+		t.Fatalf("%q", said)
+	}
+}

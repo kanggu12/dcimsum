@@ -632,6 +632,7 @@ func chainBuild(args []string, stdout, stderr io.Writer) error {
 	volts := fs.Int64("volts", 0, "the voltage of the circuits, between two phases when they have three")
 	amps := fs.Int64("amps", 0, "what the breaker of each circuit allows")
 	phases := fs.Int64("phases", 1, "1 or 3")
+	kind := fs.String("source-kind", "ups", "what each source that is made is: ups or utility")
 	rated := fs.Int64("rated", 0, "what each source that is made can give, in watts")
 	outlets := fs.Int64("outlets", 0, "how many outlets each new PDU has")
 	noPDUs := fs.Bool("no-pdus", false, "make no new PDUs: the circuits, with the PDUs of the racks that are plugged in nowhere")
@@ -660,15 +661,22 @@ func chainBuild(args []string, stdout, stderr io.Writer) error {
 	if *outlets != 0 {
 		body["outlets"] = *outlets
 	}
-	if *rated != 0 {
-		for _, s := range sides {
+	for _, s := range sides {
+		s["source_kind"] = *kind
+		if *rated != 0 {
 			s["rated_w"] = *rated
 		}
 	}
 	if len(racks) > 0 {
+		all, err := c.racks()
+		if err != nil {
+			return err
+		}
+		// Of the room that was found: another site may have a room of the same name.
+		all = slices.DeleteFunc(all, func(k rackRow) bool { return k.RoomID != r.ID })
 		var ids []int64
 		for _, name := range racks {
-			k, err := c.rackNamed(name, *room)
+			k, err := oneRack(all, name, r.Name)
 			if err != nil {
 				return err
 			}
@@ -692,7 +700,10 @@ func chainBuild(args []string, stdout, stderr io.Writer) error {
 		for _, f := range k.Feeds {
 			circuit, pdu := "fed already", ""
 			if f.Circuit != nil {
-				circuit = visible(f.Circuit.Name) + ", new"
+				circuit = visible(f.Circuit.Name)
+				if f.NewCircuit {
+					circuit += ", new"
+				}
 			}
 			if f.PDU != nil {
 				pdu = visible(f.PDU.Name)

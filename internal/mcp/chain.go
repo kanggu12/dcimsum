@@ -34,7 +34,7 @@ func chainTools() []*tool {
 
 type buildPowerChainInput struct {
 	Room    string           `json:"room" doc:"The room, by name, SITE/ROOM or id."`
-	Racks   []string         `json:"racks,omitempty" maxItems:"200" doc:"Only these racks of it, by name; all of them when left out."`
+	Racks   []string         `json:"racks,omitempty" minItems:"1" maxItems:"200" doc:"Only these racks of it, by name or id; all of them when left out."`
 	Sides   []buildPowerSide `json:"sides" minItems:"1" maxItems:"4" doc:"The ways that power comes to a rack; two for racks with two feeds."`
 	Volts   int64            `json:"volts" minimum:"1" maximum:"1000" doc:"The voltage of the circuits, between two phases when they have three."`
 	Amps    int64            `json:"amps" minimum:"1" maximum:"1000" doc:"What the breaker of each circuit allows."`
@@ -65,13 +65,19 @@ func buildPowerChain(ctx context.Context, c *call, in *buildPowerChainInput) (an
 	if in.Outlets != 0 {
 		body["outlets"] = in.Outlets
 	}
-	if len(in.Racks) > 0 {
+	if in.Racks != nil {
+		// Of the room alone: a rack of the same name in another room is not the one that is meant.
+		all, err := c.racks(ctx, query("room_id", num(room)))
+		if err != nil {
+			return nil, err
+		}
 		ids := make([]int64, len(in.Racks))
 		for i, name := range in.Racks {
-			at := Scope{Rack: name, Room: in.Room}
-			if _, ids[i], _, err = at.ids(ctx, c); err != nil {
+			r, err := rackOf("racks", name, all)
+			if err != nil {
 				return nil, err
 			}
+			ids[i] = r.ID
 		}
 		body["rack_ids"] = ids
 	}
@@ -102,7 +108,7 @@ func buildPowerChain(ctx context.Context, c *call, in *buildPowerChainInput) (an
 	for i, r := range v.Racks {
 		feeds := make([]map[string]any, len(r.Feeds))
 		for k, f := range r.Feeds {
-			row := map[string]any{"side": f.Side, "new": f.Circuit != nil}
+			row := map[string]any{"side": f.Side, "new": f.NewCircuit}
 			if f.Circuit != nil {
 				row["circuit"] = f.Circuit.Name
 			}

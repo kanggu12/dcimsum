@@ -204,7 +204,7 @@ func (s *Server) registerBuildPower(api huma.API) {
 	}
 	errDry := errors.New("dry run")
 	build := op("buildPower", http.MethodPost, "/power/build", operator, "Make a room's chain of power in one go: its sources and panels, and a circuit and a PDU of each side for every rack", "Power chain")
-	build.Description += " All of it is made or none. What is there already is used and stays as it is: a source and a panel of the name given, a PDU of the rack that is plugged in nowhere, and the feeds a rack has. So it can be run again when racks have come to the room." +
+	build.Description += " All of it is made or none. What is there already is used and stays as it is: a source and a panel of the name given, a circuit of the rack's name with nothing on it, a PDU of the rack that is plugged in nowhere, and the feeds a rack has. So it can be run again when racks have come to the room." +
 		" A circuit is called as its rack is, and a PDU as the rack and the side, such as A01-PDU-B. Made in a dry run, nothing has an id that will last."
 	huma.Register(api, build, func(ctx context.Context, in *BuildInput) (*struct{ Body model.PowerBuilt }, error) {
 		var out *model.PowerBuilt
@@ -233,7 +233,8 @@ func (s *Server) registerBuildPower(api huma.API) {
 			}
 			for _, r := range out.Racks {
 				for _, f := range r.Feeds {
-					if f.Circuit == nil {
+					// One that was there without anything on it is left as it is where it still has nothing.
+					if f.Circuit == nil || !f.NewCircuit && f.PDU == nil {
 						continue
 					}
 					if f.NewPDU {
@@ -244,21 +245,24 @@ func (s *Server) registerBuildPower(api huma.API) {
 						if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "device", ID: d.ID, Summary: d.Name, After: d}); err != nil {
 							return err
 						}
-					} else if f.PDU != nil {
+					}
+					if f.PDU != nil {
 						if err := s.audit(ctx, tx, &edit{Action: "circuit", Entity: "device", ID: f.PDU.ID, Summary: f.PDU.Name,
 							Before: map[string]*int64{"circuit_id": nil}, After: map[string]*int64{"circuit_id": &f.Circuit.ID}}); err != nil {
 							return err
 						}
 					}
-					// With the PDU that is on it.
-					c, err := s.store.GetPowerCircuit(ctx, store.Seen(tx), f.Circuit.ID)
-					if err != nil {
-						return err
+					if f.NewCircuit {
+						// With the PDU that is on it.
+						c, err := s.store.GetPowerCircuit(ctx, store.Seen(tx), f.Circuit.ID)
+						if err != nil {
+							return err
+						}
+						if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_circuit", ID: c.ID, Summary: c.PanelName + " " + c.Name, After: c}); err != nil {
+							return err
+						}
 					}
-					if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_circuit", ID: c.ID, Summary: c.PanelName + " " + c.Name, After: c}); err != nil {
-						return err
-					}
-					circuits = append(circuits, c.ID)
+					circuits = append(circuits, f.Circuit.ID)
 					if f.PDU != nil {
 						pdus = append(pdus, f.PDU.ID)
 					}
