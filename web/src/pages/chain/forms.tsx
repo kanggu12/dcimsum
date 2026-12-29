@@ -18,8 +18,8 @@ import { namesFrom } from "../../lib/rackfit";
 import { typedNumber } from "../../lib/typed";
 
 // What a change of the chain brings again at once; the server's events bring it to other windows.
-const chainKeys = ["power-chain", "power-failure", "power-sources", "power-panels", "power-circuits", "feeds", "pdu"];
-function useAgain() {
+const chainKeys = ["power-chain", "power-build", "power-failure", "power-sources", "power-panels", "power-circuits", "feeds", "pdu"];
+export function useAgain() {
   const qc = useQueryClient();
   return () => chainKeys.forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
 }
@@ -33,13 +33,13 @@ const mainAmps = (v: string) => amps(v, 10000);
 
 // NumberField is one of them, with why what is typed is no such number under it: sent as nothing, it
 // took away the rating that was there, and the page said it was saved.
-function NumberField({ label, value, onChange, max, parts, optional, placeholder, error }: { label: string; value: string; onChange: (v: string) => void; max: number; parts?: boolean; optional?: boolean; placeholder?: string; error?: string }) {
+export function NumberField({ label, value, onChange, max, parts, optional, disabled, placeholder, error }: { label: string; value: string; onChange: (v: string) => void; max: number; parts?: boolean; optional?: boolean; disabled?: boolean; placeholder?: string; error?: string }) {
   const { t } = useT();
   const min = parts ? 0.001 : 1;
   const said = typedNumber(value, min, max, parts).wrong ? t(parts ? "field.range" : "field.range.whole", { min, max }) : error;
   return (
     <Field label={label} error={said} optional={optional}>
-      {(id) => <input id={id} className="field tabular-nums" inputMode={parts ? "decimal" : "numeric"} autoComplete="off" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!said} />}
+      {(id) => <input id={id} className="field tabular-nums" inputMode={parts ? "decimal" : "numeric"} autoComplete="off" disabled={disabled} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!said} />}
     </Field>
   );
 }

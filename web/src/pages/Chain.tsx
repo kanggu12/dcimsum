@@ -5,7 +5,7 @@
 // and the racks on the plan. What each rack has left of its power budget is a tab of its own: under the
 // tree it was a screen or ten further down, where nobody saw it. The room, the failing part and the part pointed at live in the address bar, so they can be sent.
 import { useQuery } from "@tanstack/react-query";
-import { Cable, ChevronRight, Pencil, Plus, ZapOff } from "lucide-react";
+import { Cable, ChevronRight, Pencil, Plus, Zap, ZapOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
@@ -20,6 +20,7 @@ import { MoreMenu, type Action } from "../components/MoreMenu";
 import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { kwTenths } from "../lib/facts";
+import { BuildSheet } from "./chain/Build";
 import { Failure } from "./chain/Failure";
 import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
 import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
@@ -35,7 +36,8 @@ type Open =
   | { form: "circuit"; id?: number; panel?: number }
   | { plug: { id: number; name: string } }
   | { pdu: { id: number; name: string } }
-  | { move: { id: number; name: string; circuit: number | null } };
+  | { move: { id: number; name: string; circuit: number | null } }
+  | "build";
 
 const levels = ["source", "panel", "circuit", "pdu"] as const;
 
@@ -60,7 +62,8 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
   const q = room ? mine : whole;
   const data = q.data;
   const rooms = useQuery(ask.rooms());
-  const [open, setOpen] = useState<Open | null>(null);
+  // The guide on the dashboard leads right to setting a room up.
+  const [open, setOpen] = useState<Open | null>(() => (params.get("build") === "1" && operator ? "build" : null));
   // What the person opened and folded of a large tree, by the parts' keys. Another part pointed at, or
   // asked what its failure does, is brought into sight: what was folded over it by hand opens again.
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -152,6 +155,9 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
           ) : (
             !nothing && (
               <>
+                <button className="btn" onClick={() => setOpen("build")}>
+                  <Zap size={14} /> {t("chain.build")}
+                </button>
                 {everywhere(me, "operator") && add("source")}
                 {add("panel")}
                 {lacking === "circuit" && add("circuit")}
@@ -173,7 +179,18 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
                   <span className="max-w-[560px] text-balance">{t(everywhere(me, "operator") ? "chain.none.body" : narrow(me) ? "where.none.rooms" : "chain.none.viewer")}</span>
                 </span>
               }
-              action={everywhere(me, "operator") ? add("source") : undefined}
+              action={
+                everywhere(me, "operator") ? (
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <button className="btn btn-primary" onClick={() => setOpen("build")}>
+                      <Zap size={14} /> {t("chain.build")}
+                    </button>
+                    <button className="btn" onClick={() => setOpen({ form: "source" })}>
+                      <Plus size={14} /> {t("chain.add.source")}
+                    </button>
+                  </div>
+                ) : undefined
+              }
             />
           </div>
           {/* What the racks draw against their budgets needs no chain: who has only that on record, or sees no more of it, has
@@ -230,12 +247,13 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
           )}
         </>
       )}
-      {open && "form" in open && open.form === "source" && <SourceForm id={open.id} onClose={() => setOpen(null)} />}
-      {open && "form" in open && open.form === "panel" && <PanelForm id={open.id} source={open.source} room={room || undefined} onClose={() => setOpen(null)} />}
-      {open && "form" in open && open.form === "circuit" && <CircuitForm id={open.id} panel={open.panel} onAdded={(panel) => setFolds((f) => new Map(f).set(keyOf("panel", panel), true))} onPlug={(plug) => setOpen({ plug })} onClose={() => setOpen(null)} />}
-      {open && "plug" in open && <PlugDialog circuit={open.plug} onAdd={() => setOpen({ pdu: open.plug })} onClose={() => setOpen(null)} />}
-      {open && "pdu" in open && <DeviceForm initial={{ kind: "pdu" }} circuit={open.pdu.id} onClose={() => setOpen(null)} />}
-      {open && "move" in open && <MoveDialog pdu={open.move} onClose={() => setOpen(null)} />}
+      {open === "build" && <BuildSheet room={room || undefined} onDone={(at) => (setOpen(null), setFolds(new Map()), update({ build: null, room: roomIds.size > 1 ? String(at) : null }))} onClose={() => (setOpen(null), params.has("build") && update({ build: null }))} />}
+      {open && open !== "build" && "form" in open && open.form === "source" && <SourceForm id={open.id} onClose={() => setOpen(null)} />}
+      {open && open !== "build" && "form" in open && open.form === "panel" && <PanelForm id={open.id} source={open.source} room={room || undefined} onClose={() => setOpen(null)} />}
+      {open && open !== "build" && "form" in open && open.form === "circuit" && <CircuitForm id={open.id} panel={open.panel} onAdded={(panel) => setFolds((f) => new Map(f).set(keyOf("panel", panel), true))} onPlug={(plug) => setOpen({ plug })} onClose={() => setOpen(null)} />}
+      {open && open !== "build" && "plug" in open && <PlugDialog circuit={open.plug} onAdd={() => setOpen({ pdu: open.plug })} onClose={() => setOpen(null)} />}
+      {open && open !== "build" && "pdu" in open && <DeviceForm initial={{ kind: "pdu" }} circuit={open.pdu.id} onClose={() => setOpen(null)} />}
+      {open && open !== "build" && "move" in open && <MoveDialog pdu={open.move} onClose={() => setOpen(null)} />}
     </>
   );
 }
