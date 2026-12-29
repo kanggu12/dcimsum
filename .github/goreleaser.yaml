@@ -94,7 +94,7 @@ dockers_v2:
       - linux/arm64
     labels:
       org.opencontainers.image.title: dcimsum
-      org.opencontainers.image.description: A console for server rooms
+      org.opencontainers.image.description: A console for server rooms, with the floor plan, the racks and what every device in them is and does
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.created: "{{ .CommitDate }}"

@@ -58,7 +58,7 @@ RUN ["/busybox/mkdir", "-p", "-m", "0700", "/out/data"]
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG VERSION=
 LABEL org.opencontainers.image.title="dcimsum" \
-      org.opencontainers.image.description="A console for server rooms" \
+      org.opencontainers.image.description="A console for server rooms, with the floor plan, the racks and what every device in them is and does" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.source="https://github.com/kanggu12/dcimsum" \
       org.opencontainers.image.licenses="MIT"

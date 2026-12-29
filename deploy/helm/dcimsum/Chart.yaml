@@ -15,7 +15,7 @@ sources:
 maintainers:
   - name: J.-G. Kang
     url: https://github.com/kanggu12
-keywords: [dcim, data center, racks, servers, monitoring]
+keywords: [dcim, data center, server room, floor plan, racks, servers, inventory, monitoring, power, redfish, ipmi, snmp]
 # What Artifact Hub shows of the chart beside its README.
 annotations:
   artifacthub.io/license: MIT
@@ -30,6 +30,15 @@ annotations:
       url: https://github.com/kanggu12/dcimsum/blob/main/CHANGELOG.md
     - name: support
       url: https://github.com/kanggu12/dcimsum/issues
+  artifacthub.io/screenshots: |
+    - title: The dashboard
+      url: https://raw.githubusercontent.com/kanggu12/dcimsum/main/docs/assets/screen-overview-dark.webp
+    - title: The floor plan in 3D
+      url: https://raw.githubusercontent.com/kanggu12/dcimsum/main/docs/assets/screen-plan3d-dark.webp
+    - title: The racks of a row
+      url: https://raw.githubusercontent.com/kanggu12/dcimsum/main/docs/assets/screen-row-dark.webp
+    - title: All operating systems
+      url: https://raw.githubusercontent.com/kanggu12/dcimsum/main/docs/assets/screen-monitor-os-dark.webp
   artifacthub.io/images: |
     - name: dcimsum
       image: ghcr.io/kanggu12/dcimsum:0.16.0
