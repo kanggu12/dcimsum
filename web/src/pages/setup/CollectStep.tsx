@@ -17,10 +17,21 @@ type SSH = "ssh_password" | "ssh_key";
 type Sudo = "none" | "nopasswd" | "password";
 
 export function CollectStep({ next, over, back }: { next: () => void; over: () => void; back?: () => void }) {
+  const { t } = useT();
   const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
   const credentials = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
-  const failed = rules.error ?? credentials.error;
-  if (failed) return <ErrorNote error={failed} retry={() => (rules.refetch(), credentials.refetch())} />;
+  const failed = [rules, credentials].filter((q) => q.error && !q.data);
+  if (failed[0])
+    return (
+      <div className="flex flex-col gap-4">
+        <ErrorNote error={failed[0].error} retry={() => failed.forEach((q) => void q.refetch())} />
+        <Foot back={back}>
+          <button type="button" className="btn" onClick={over}>
+            {t("setup.skip")}
+          </button>
+        </Foot>
+      </div>
+    );
   // As high as the form that comes, so that the card does not grow under the pointer.
   if (!rules.data || !credentials.data) return <div className="min-h-[300px]" aria-busy="true" />;
   // The account every device gets already, of each way: for someone who comes back to the step.
@@ -28,21 +39,29 @@ export function CollectStep({ next, over, back }: { next: () => void; over: () =
     const rule = rules.data.items.find((r) => r.purpose === p && r.match === "all");
     return rule && credentials.data.items.find((c) => c.id === rule.credential_id);
   };
-  return <Accounts there={{ ssh: there("ssh"), bmc: there("bmc") }} next={next} over={over} back={back} />;
+  const loose = (name: string, p: Purpose) => credentials.data.items.find((c) => c.name === name && (c.kind === "bmc") === (p === "bmc"));
+  return <Accounts there={{ ssh: there("ssh"), bmc: there("bmc") }} loose={loose} next={next} over={over} back={back} />;
 }
 
-function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Credential"] | undefined>; next: () => void; over: () => void; back?: () => void }) {
+function Accounts({ there, loose, next, over, back }: { there: Record<Purpose, S["Credential"] | undefined>; loose: (name: string, p: Purpose) => S["Credential"] | undefined; next: () => void; over: () => void; back?: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
+  // What was saved here, before it was read again: a credential made before its rule failed, or before the other account
+  // did, is not made once more on the next try, and what is typed for it then is put into it.
+  const [made, setMade] = useState<Partial<Record<Purpose, { of: S["Credential"]; rule: boolean }>>>({});
+  const own = (p: Purpose) => {
+    const [a, b] = [there[p], made[p]?.rule ? made[p].of : undefined];
+    return a && b ? (a.version >= b.version ? a : b) : (a ?? b);
+  };
   const [way, setWay] = useState<SSH>("ssh_password");
   const [ssh, setSsh] = useState({ username: "", secret: "", passphrase: "", sudo: "none" as Sudo });
   const [bmc, setBmc] = useState({ username: "", secret: "" });
   // An account that is there is shown, until it is asked to be another: the search said that it was refused.
   const [changing, setChanging] = useState<Partial<Record<Purpose, boolean>>>({});
-  const kept = { ssh: changing.ssh ? undefined : there.ssh, bmc: changing.bmc ? undefined : there.bmc };
+  const kept = { ssh: changing.ssh ? undefined : own("ssh"), bmc: changing.bmc ? undefined : own("bmc") };
   const change = (p: Purpose) => {
-    const c = there[p]!;
+    const c = own(p)!;
     if (p === "ssh") {
       setWay(c.kind === "ssh_key" ? "ssh_key" : "ssh_password");
       setSsh({ username: c.username, secret: "", passphrase: "", sudo: (c.sudo as Sudo) ?? "none" });
@@ -52,9 +71,8 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
   // Whose account was refused, with the answer: its fields say what is wrong with them.
   const [err, setErr] = useState<{ of: Purpose; error: ApiError } | null>(null);
   const [busy, setBusy] = useState(false);
-  // A credential made before its rule failed, or before the other account did, is not made again
-  // on the next try: its name is taken by then.
-  const [made, setMade] = useState<Partial<Record<Purpose, { id: number; rule: boolean }>>>({});
+  // The keyboard begins at the way on where the account is there already, and stays in the fields once something was typed.
+  const [typed, setTyped] = useState(false);
 
   // What the server found wrong is said under the field, in the words the access page's form of a
   // credential uses.
@@ -69,8 +87,8 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
   // root needs no sudo, and a key is no password to give it.
   const root = ssh.username.trim() === "root";
   const sudo: Sudo = root ? "none" : way === "ssh_key" && ssh.sudo === "password" ? "nopasswd" : ssh.sudo;
-  const given = (p: Purpose) => !kept[p] && !made[p]?.rule && (p === "ssh" ? !!ssh.username.trim() && !!ssh.secret : !!bmc.username.trim() && !!bmc.secret);
-  const begun = (p: Purpose) => !kept[p] && !made[p]?.rule && (p === "ssh" ? !!ssh.username.trim() || !!ssh.secret : !!bmc.username.trim() || !!bmc.secret);
+  const given = (p: Purpose) => !kept[p] && (p === "ssh" ? !!ssh.username.trim() && !!ssh.secret : !!bmc.username.trim() && !!bmc.secret);
+  const begun = (p: Purpose) => !kept[p] && (p === "ssh" ? !!ssh.username.trim() || !!ssh.secret : !!bmc.username.trim() || !!bmc.secret);
   // Half an account is neither saved nor passed over: the button waits for the other half.
   const half = (["ssh", "bmc"] as const).some((p) => begun(p) && !given(p));
   const any = given("ssh") || given("bmc");
@@ -92,24 +110,27 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
     try {
       for (of of ["ssh", "bmc"] as const) {
         if (!given(of)) continue;
+        const has = own(of);
         const body: S["CredentialInput"] =
           of === "ssh"
-            ? { name: there.ssh?.name ?? t("setup.collect.name.ssh"), kind: way, username: ssh.username.trim(), secret: ssh.secret, passphrase: way === "ssh_key" ? ssh.passphrase : "", sudo }
-            : { name: there.bmc?.name ?? t("setup.collect.name.bmc"), kind: "bmc", username: bmc.username.trim(), secret: bmc.secret, sudo: "none" };
-        const was = there[of];
-        if (was) {
-          // Its rule gives it to every device already.
-          await call(api.PUT("/credentials/{id}", { params: { path: { id: was.id } }, body, headers: ifMatch(was.version) }));
-          done[of] = { id: was.id, rule: true };
-          continue;
-        }
-        done[of] ??= { id: (await call(api.POST("/credentials", { body }))).id, rule: false };
-        await call(api.POST("/credential-rules", { body: { purpose: of, match: "all", value: "", credential_id: done[of]!.id, priority: 0 } }));
-        done[of] = { id: done[of]!.id, rule: true };
+            ? { name: has?.name ?? t("setup.collect.name.ssh"), kind: way, username: ssh.username.trim(), secret: ssh.secret, passphrase: way === "ssh_key" ? ssh.passphrase : "", sudo }
+            : { name: has?.name ?? t("setup.collect.name.bmc"), kind: "bmc", username: bmc.username.trim(), secret: bmc.secret, sudo: "none" };
+        // One of the step's own name without its rule was left when the step was cut short.
+        const was = has ?? done[of]?.of ?? loose(body.name, of);
+        const now = was
+          ? await call(api.PUT("/credentials/{id}", { params: { path: { id: was.id } }, body, headers: ifMatch(was.version) }))
+          : await call(api.POST("/credentials", { body }));
+        done[of] = { of: now, rule: !!has };
+        // The rule of one that was there gives it to every device already.
+        if (!has) await call(api.POST("/credential-rules", { body: { purpose: of, match: "all", value: "", credential_id: now.id, priority: 0 } }));
+        done[of] = { of: now, rule: true };
+        const saved = of;
+        setChanging((x) => ({ ...x, [saved]: false }));
       }
-      for (const k of ["credentials", "credential-rules"]) await qc.invalidateQueries({ queryKey: [k] });
+      await Promise.all(["credentials", "credential-rules"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       next();
     } catch (e) {
+      // The first of the two may have been saved: it stands there with its name, to be changed as any other.
       setMade(done);
       setErr({ of, error: e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", code: "internal", detail: String(e) }) });
       setBusy(false);
@@ -121,7 +142,7 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
   const general = !err ? "" : others.length ? others.map((x) => x.text).join(" ") : err.error.problem.fields?.length ? "" : problem(err.error);
 
   return (
-    <form onSubmit={save} className="flex flex-col gap-4">
+    <form onSubmit={save} onInput={() => typed || setTyped(true)} className="flex flex-col gap-4">
       <p className="text-ink-2">{t("setup.collect.lead")}</p>
       <div className="-mx-6 grid border-y border-line @min-[620px]:grid-cols-2">
         <Account title={t("setup.collect.ssh")} kept={kept.ssh} onChange={() => change("ssh")}>
@@ -184,7 +205,7 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
           <p className="flex h-7 items-center text-ink-3">{t("setup.collect.bmc.ways")}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("access.col.username")} hint={missing("bmc", "username")} error={ofBmc.fe("username")}>
-              {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={bmc.username} onChange={(e) => setBmc({ ...bmc, username: e.target.value })} aria-invalid={!!ofBmc.fe("username")} />}
+              {(id) => <input id={id} className="field mono" autoFocus={!!changing.bmc} autoComplete="off" spellCheck={false} value={bmc.username} onChange={(e) => setBmc({ ...bmc, username: e.target.value })} aria-invalid={!!ofBmc.fe("username")} />}
             </Field>
             <Field label={t("access.field.password")} hint={missing("bmc", "secret")} error={ofBmc.fe("secret")}>
               {(id) => <PasswordField id={id} autoComplete="new-password" value={bmc.secret} onChange={(e) => setBmc({ ...bmc, secret: e.target.value })} aria-invalid={!!ofBmc.fe("secret")} />}
@@ -196,7 +217,7 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
       <Foot back={back} busy={busy}>
         {/* With an account here already, or none begun, the step is left as it is. */}
         {!any && !half && !!(kept.ssh || kept.bmc) ? (
-          <button type="button" className="btn btn-primary" onClick={next}>
+          <button type="button" className="btn btn-primary" onClick={next} autoFocus={!typed && !!kept.ssh && !changing.bmc}>
             {t("action.next")}
           </button>
         ) : (

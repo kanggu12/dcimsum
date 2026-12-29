@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { moved, standOf, steps, type Stand } from "./rest";
+import { moved, settled, standOf, steps, type Stand } from "./rest";
 
 const at = (step: Stand["step"], more: Partial<Stand> = {}): Stand => ({ step, begun: "new", far: step, passed: [], ...more });
 
@@ -41,4 +41,10 @@ test("each way goes through its own steps to the end and no further", () => {
   }
   // Before how to begin are the server's own steps.
   expect(moved(at("start"), "back").step).toBe("start");
+});
+
+test("a save that ends after its step was left marks that step, and opens none", () => {
+  const s = at("collect", { far: "find", passed: ["power", "collect"] });
+  expect(settled(s, "power", "on")).toEqual(at("collect", { far: "find", passed: ["collect"] }));
+  expect(settled(at("collect", { far: "find" }), "power", "over")).toEqual(at("collect", { far: "find", passed: ["power"] }));
 });

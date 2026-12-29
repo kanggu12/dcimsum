@@ -77,9 +77,18 @@ export function moved(s: Stand, how: "on" | "over" | "back"): Stand {
   const step = isRest(to) ? to : s.step;
   return { ...s, step, far: further(s.far, step), passed };
 }
-export const move = (how: "on" | "over" | "back") => {
+// settled is that a step was done or passed over that is not the open one any more: what was saved there ended after the
+// person had gone to another. It is marked, and the one that is open stays open.
+export function settled(s: Stand, step: Rest, how: "on" | "over"): Stand {
+  return { ...s, passed: moved({ ...s, step }, how).passed };
+}
+
+// move takes the wizard on from a step, back from it or past it.
+export const move = (how: "on" | "over" | "back", from: Rest) => {
   const s = standOf(read());
-  if (s) write(moved(s, how));
+  if (!s) return;
+  if (s.step === from) write(moved(s, how));
+  else if (how !== "back") write(settled(s, from, how));
 };
 
 // useRest is where the wizard is after the server's part, or null once the app is open.

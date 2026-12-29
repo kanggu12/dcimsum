@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError, api, call } from "../../api/client";
+import { ErrorNote } from "../../components/Bits";
 import { useFieldText } from "../../components/EditSheet";
 import { useT } from "../../i18n";
 import { bodyOf, BuildFields, SIDES, useBuild, useBuildAhead, useBuildWords } from "../chain/Build";
@@ -17,6 +18,19 @@ type Ways = { next: () => void; over: () => void; back: () => void };
 export function PowerStep(ways: Ways) {
   const { t } = useT();
   const made = useMade();
+  // While it is being made the form stays, though its panels are there before all of it was read again.
+  const [making, setMaking] = useState(false);
+  if (made.error)
+    return (
+      <div className="flex flex-col gap-4">
+        <ErrorNote error={made.error} retry={made.retry} />
+        <Foot back={ways.back}>
+          <button type="button" className="btn" onClick={ways.over}>
+            {t("setup.skip")}
+          </button>
+        </Foot>
+      </div>
+    );
   if (!made.ready) return <div className="min-h-[470px]" aria-busy="true" />;
   // Nothing to feed: the room was passed over, or has no racks.
   if (!made.room || !made.racks.length)
@@ -30,7 +44,7 @@ export function PowerStep(ways: Ways) {
         </Foot>
       </div>
     );
-  return made.panels.length ? <Made made={made} {...ways} /> : <NewPower made={made} {...ways} />;
+  return made.panels.length && !making ? <Made made={made} {...ways} /> : <NewPower made={made} busy={making} setBusy={setMaking} {...ways} />;
 }
 
 // Made is the step for someone who comes back to it.
@@ -60,7 +74,7 @@ function Made({ made, next, back }: Ways & { made: ReturnType<typeof useMade> })
   );
 }
 
-function NewPower({ made, next, over, back }: Ways & { made: ReturnType<typeof useMade> }) {
+function NewPower({ made, busy, setBusy, next, over, back }: Ways & { made: ReturnType<typeof useMade>; busy: boolean; setBusy: (on: boolean) => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const { build, set } = useBuild();
@@ -68,7 +82,6 @@ function NewPower({ made, next, over, back }: Ways & { made: ReturnType<typeof u
   const { ahead, refused, settled } = useBuildAhead(body);
   const { words, sum, problem } = useBuildWords();
   const [err, setErr] = useState<ApiError | null>(null);
-  const [busy, setBusy] = useState(false);
   const shown = err ?? refused;
   const { fe, stray } = useFieldText(shown, words);
   const save = async (e: FormEvent) => {
@@ -85,7 +98,7 @@ function NewPower({ made, next, over, back }: Ways & { made: ReturnType<typeof u
       setBusy(false);
     }
   };
-  const fields = <BuildFields build={build} set={(v) => (setErr(null), set(v))} fe={fe} ink={sideInk} />;
+  const fields = <BuildFields build={build} set={(v) => (setErr(null), set(v))} fe={fe} ink={sideInk} focus />;
   const others = stray();
   return (
     <form onSubmit={save} className="flex flex-col gap-4">

@@ -7,11 +7,10 @@ import { ReadyStep } from "./ReadyStep";
 import { move, type Stand } from "./rest";
 import { RoomStep } from "./RoomStep";
 
-const next = () => move("on");
-const over = () => move("over");
-const back = () => move("back");
-
 export default function Steps({ stand, open }: { stand: Stand; open: (to: string) => void }) {
+  // Each says which step it is of: a save may end when another one is open.
+  const from = stand.step;
+  const [next, over, back] = [() => move("on", from), () => move("over", from), () => move("back", from)];
   if (stand.step === "room") return <RoomStep next={next} over={over} back={back} />;
   if (stand.step === "power") return <PowerStep next={next} over={over} back={back} />;
   if (stand.step === "collect") return <CollectStep next={next} over={over} back={back} />;

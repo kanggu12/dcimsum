@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Minus } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ApiError, api, call, setCsrf, type S } from "../api/client";
+import { ApiError, api, call, setCsrf, signedOut, type S } from "../api/client";
 import { savePrefs, useInfo } from "../api/queries";
 import { useProblemText } from "../components/Bits";
 import { CodeBlock, withCode } from "../components/Code";
@@ -309,7 +309,9 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
   // Reading everything again takes the app past the first run: the server says it is done. The
   // page it opens on is the one its address names.
   const open = (to = "/") => {
-    window.history.replaceState(null, "", to);
+    window.history.replaceState(null, "", base + to);
+    // The server has been set up since its name was given. What was read before that would show how to begin once more.
+    qc.setQueryData<S["Info"]>(["info"], (was) => was && { ...was, setup_done: true });
     leave();
     void qc.invalidateQueries();
   };
@@ -319,8 +321,9 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
   const said = useSaid(me, made, rest?.begun);
   // Back to a step that was open. The admin is made once; and how to begin is asked while nothing was made of it.
   const go = (s: Step) => {
-    if (s === "admin" || !rest) return undefined;
+    if (s === "admin") return undefined;
     if (s === "install") return () => setAgain(true);
+    if (!rest) return undefined;
     if (s === "start" && (!made.ready || made.room)) return undefined;
     return () => {
       setAgain(false);
@@ -328,6 +331,13 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
       goTo(s as Rest);
     };
   };
+  // A session that ended is begun again at the sign-in page, and the wizard goes on at the step that was open.
+  useEffect(() => {
+    if (!me) return;
+    const out = () => qc.setQueryData(["me"], null);
+    window.addEventListener(signedOut, out);
+    return () => window.removeEventListener(signedOut, out);
+  }, [me, qc]);
   // The code of the steps to come is asked for while how to begin is thought about.
   useEffect(() => void (at === "start" && Steps.load().catch(() => {})), [at]);
   const wide = at === "admin" || at === "install" || (at === "ready" && rest?.begun === "file") ? FIELDS : WIDE;
