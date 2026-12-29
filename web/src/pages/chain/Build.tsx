@@ -2,10 +2,12 @@
 // What is typed (useBuild), its fields (BuildFields) and what would come of it as the server says (useBuildAhead) are the
 // wizard's as well (setup/PowerStep.tsx); BuildSheet is all of it over the power page.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Map as MapIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
 import { ask } from "../../api/ask";
-import { useProblemText } from "../../components/Bits";
+import { Empty, ErrorNote, useProblemText } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented, Toggle, useDebounced } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
@@ -65,6 +67,9 @@ export function bodyOf(b: Build, room: number, racks?: number[]): S["BuildInputB
   };
 }
 
+// refusal is an answer that stays the same until something is changed: not a network that is away or a server that is busy.
+const refusal = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429;
+
 // useBuildAhead is what the server says would come of it, asked again once the typing settles.
 export function useBuildAhead(body: S["BuildInputBody"] | null) {
   const asked = useDebounced(JSON.stringify(body), 300);
@@ -74,6 +79,8 @@ export function useBuildAhead(body: S["BuildInputBody"] | null) {
     enabled: asked !== "null",
     placeholderData: keepPreviousData,
     retry: false,
+    // Asked again by itself until it is answered: nothing on the page would ask once more, and the button waits for it.
+    refetchInterval: (q) => (q.state.error && !refusal(q.state.error) ? 3000 : false),
     // What is there may have changed since the sheet was open last.
     gcTime: 0,
   });
@@ -108,7 +115,8 @@ export function useBuildWords() {
 }
 
 // BuildFields are the fields in a grid of six columns. ink is the colour each side has in a picture beside them.
-export function BuildFields({ build, set, fe, ink }: { build: Build; set: (v: Partial<Build>) => void; fe: (field: string) => string | undefined; ink?: readonly string[] }) {
+// focus puts the keyboard into the first of them.
+export function BuildFields({ build, set, fe, ink, focus }: { build: Build; set: (v: Partial<Build>) => void; fe: (field: string) => string | undefined; ink?: readonly string[]; focus?: boolean }) {
   const { t } = useT();
   const side = (i: number, v: Partial<Side>) => set({ sides: build.sides.map((s, k) => (k === i ? { ...s, ...v } : s)) });
   return (
@@ -137,7 +145,7 @@ export function BuildFields({ build, set, fe, ink }: { build: Build; set: (v: Pa
         return (
           <div key={SIDES[i]} role="group" aria-label={SIDES[i]} className="col-span-6 grid grid-cols-subgrid items-start gap-y-3">
             <Field label={of(t("chain.level.source"))} error={fe(`sides[${i}].source`)} className="col-span-3 sm:col-span-2">
-              {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} maxLength={100} value={s.source} onChange={(e) => side(i, { source: e.target.value })} aria-invalid={!!fe(`sides[${i}].source`)} />}
+              {(id) => <input id={id} className="field mono" autoFocus={focus && i === 0} autoComplete="off" spellCheck={false} maxLength={100} value={s.source} onChange={(e) => side(i, { source: e.target.value })} aria-invalid={!!fe(`sides[${i}].source`)} />}
             </Field>
             <Field label={t("chain.form.kind")} className="col-span-3 sm:col-span-2">
               {(id) => <Combo<Side["kind"]> id={id} value={s.kind} onChange={(kind) => side(i, { kind })} options={(["ups", "utility"] as const).map((k) => ({ value: k, label: t(`chain.kind.${k}`) }))} />}
@@ -179,10 +187,12 @@ export function BuildSheet({ room: at, onDone, onClose }: { room?: number; onDon
   const { build, set, dirty } = useBuild();
   const rooms = useQuery(ask.rooms()).data?.items;
   const [picked, setPicked] = useState<number | null>(at ?? null);
-  const racks = useQuery({ queryKey: ["racks", {}], queryFn: () => call(api.GET("/racks")) }).data?.items;
+  const all = useQuery({ queryKey: ["racks", {}], queryFn: () => call(api.GET("/racks")) });
+  const racks = all.data?.items;
   // The rooms with racks: in another there is nothing to feed.
   const with_ = useMemo(() => (rooms ?? []).filter((r) => racks?.some((k) => k.room_id === r.id)), [rooms, racks]);
   const room = picked ?? with_[0]?.id ?? 0;
+  const none = !!rooms && !!racks && !racks.length;
   const mine = useMemo(() => (racks ?? []).filter((r) => r.room_id === room), [racks, room]);
   const rows = useMemo(() => {
     const of = new Map<string, number[]>();
@@ -228,25 +238,41 @@ export function BuildSheet({ room: at, onDone, onClose }: { room?: number; onDon
       }
       width={600}
     >
-      <FormSection>
-        <Field label={t("chain.form.room")} error={fe("room_id")}>
-          {(id) => <Combo<number> id={id} value={room} onChange={(v) => (setPicked(v), setRow(""))} options={with_.map((r) => ({ value: r.id, label: r.name, text: `${r.name} ${r.site_name}`, hint: r.site_name }))} invalid={!!fe("room_id")} />}
-        </Field>
-        <Field label={t("chain.racks")}>
-          {(id) => (
-            <Combo<string>
-              id={id}
-              value={row}
-              onChange={setRow}
-              options={[{ value: "", label: t("chain.build.racks.all", { n: mine.length }) }, ...rows.map(([name, of]) => ({ value: name, label: t("chain.build.racks.row", { row: name, n: of.length }), text: name }))]}
-            />
-          )}
-        </Field>
-      </FormSection>
-      <section className="pt-4 pb-5">
-        <BuildFields build={build} set={set} fe={fe} />
-      </section>
-      {ahead && !nothing && <Ahead built={ahead} sides={build.ways} />}
+      {all.error && !racks ? (
+        <ErrorNote bare error={all.error} retry={() => void all.refetch()} />
+      ) : none ? (
+        <Empty
+          of="racks"
+          title={t("chain.build.none")}
+          action={
+            <Link className="btn btn-primary" to="/plan">
+              <MapIcon size={14} /> {t("guide.racks.go")}
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          <FormSection>
+            <Field label={t("chain.form.room")} error={fe("room_id")}>
+              {(id) => <Combo<number> id={id} value={room} onChange={(v) => (setPicked(v), setRow(""))} options={with_.map((r) => ({ value: r.id, label: r.name, text: `${r.name} ${r.site_name}`, hint: r.site_name }))} invalid={!!fe("room_id")} />}
+            </Field>
+            <Field label={t("chain.racks")}>
+              {(id) => (
+                <Combo<string>
+                  id={id}
+                  value={row}
+                  onChange={setRow}
+                  options={[{ value: "", label: t("chain.build.racks.all", { n: mine.length }) }, ...rows.map(([name, of]) => ({ value: name, label: t("chain.build.racks.row", { row: name, n: of.length }), text: name }))]}
+                />
+              )}
+            </Field>
+          </FormSection>
+          <section className="pt-4 pb-5">
+            <BuildFields build={build} set={set} fe={fe} />
+          </section>
+          {ahead && !nothing && <Ahead built={ahead} sides={build.ways} />}
+        </>
+      )}
     </EditSheet>
   );
 }
@@ -258,7 +284,8 @@ const SHOWN = 6;
 function Ahead({ built, sides }: { built: S["PowerBuilt"]; sides: number }) {
   const { t } = useT();
   const cell = (f: S["PowerBuiltFeed"] | undefined) =>
-    !f ? (
+    // One whose PDU this account does not see has it all the same.
+    !f || (f.pdu && !f.pdu.name) ? (
       <span className="text-ink-3">{t("chain.build.kept")}</span>
     ) : (
       <span className="flex items-center gap-2">
