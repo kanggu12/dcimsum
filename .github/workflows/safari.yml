@@ -1,0 +1,56 @@
+name: Safari
+
+# The demo in Safari itself, on a Mac and in the simulator of an iPhone (test/ui/safari.mjs). A Mac is not always to be had, so
+# this is no part of CI: it is run by hand, as before a release, with `gh workflow run safari.yml`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: the demo's site
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: BASE=/dcimsum sh scripts/demo.sh "$RUNNER_TEMP/site"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+          retention-days: 1
+  safari:
+    name: on ${{ matrix.kind }}
+    needs: site
+    # Safari on the arm64 images of macOS 26 shows every page blank, also a plain one. The simulator draws on them.
+    runs-on: ${{ matrix.kind == 'mac' && 'macos-15-intel' || 'macos-latest' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [mac, iphone]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site
+      - run: sudo safaridriver --enable
+      - name: test/ui/safari.mjs
+        run: node test/ui/safari.mjs ${{ matrix.kind }} site "$RUNNER_TEMP/safari"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: safari-${{ matrix.kind }}
+          path: ${{ runner.temp }}/safari
+          retention-days: 7
