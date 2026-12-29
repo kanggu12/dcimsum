@@ -1,10 +1,11 @@
 // The first server room, from a few numbers: rows of racks with aisles between, every second row
 // turned to face the one before it, as cold aisles are set out. Pure, like lib/floor.ts.
 import type { S } from "../api/client";
-import { follow, nextRow } from "./draw";
+import { follow, nextRow, rowLabel } from "./draw";
 import { footprint, type Box } from "./floor";
 
-export type Rows = { rows: number; each: number; height: number };
+// first is the name of the first rack, which the others count on from.
+export type Rows = { rows: number; each: number; height: number; first?: string };
 export type Rack = Omit<S["RackInput"], "room_id">;
 
 // What is offered: the size of most cabinets, and aisles two tiles wide, in which a door of a rack
@@ -32,7 +33,7 @@ export function fits(r: Rows, room: { w: number; d: number }): boolean {
 }
 
 // firstRacks is the racks in the middle of the room, on its tiles where there is floor for it:
-// A01 and on in the first row, B01 in the next.
+// A01 and on in the first row, B01 in the next, or as they count on from the name of the first.
 export function firstRacks(r: Rows, room: { w: number; d: number; tile: number }): Rack[] {
   if (r.rows < 1 || r.each < 1 || !fits(r, room)) return [];
   const s = spread(r);
@@ -42,14 +43,14 @@ export function firstRacks(r: Rows, room: { w: number; d: number; tile: number }
   const y0 = onTile(room.d - s.d);
   const out: Rack[] = [];
   const taken = new Set<string>();
-  let first = "A01";
+  let first = r.first?.trim() || "A01";
   for (let row = 0; row < r.rows; row++) {
     for (let n = 0; n < r.each; n++) {
       const name = follow(first, n);
       taken.add(name.toLowerCase());
       out.push({
         name,
-        row_label: first.replace(/\d+$/, ""),
+        row_label: rowLabel(first),
         x_mm: x0 + n * CABINET.w,
         y_mm: y0 + row * (CABINET.d + AISLE),
         width_mm: CABINET.w,
@@ -60,7 +61,8 @@ export function firstRacks(r: Rows, room: { w: number; d: number; tile: number }
         rotation: row % 2 ? 180 : 0,
       });
     }
-    first = nextRow(first, taken);
+    // A name that says no row, as Rack-01 does, counts on where the row before ended.
+    first = nextRow(first, taken) || follow(first, r.each);
   }
   return out;
 }

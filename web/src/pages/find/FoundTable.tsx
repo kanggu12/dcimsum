@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import type { Col } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { canPick, idOfMachine, type Machine } from "../../lib/found";
+import { SignWord } from "./SignWord";
 
 // The columns as the table hides them on narrower windows, for its blocks while it loads.
 export const foundCols: Col[] = ["!pr-2.5", "", "hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "", "hidden lg:table-cell"];
@@ -135,28 +136,6 @@ export function RecordWord({ m }: { m: Machine }) {
             {c.from ? t("find.record.was", { from: c.from }) : t(`find.record.lacks.${c.field}`)}
           </span>
         ))}
-    </span>
-  );
-}
-
-// SignWord is how signing in came out. When both sides were tried and differ, each is named.
-export function SignWord({ m }: { m: Machine }) {
-  const { t } = useT();
-  const sides = [
-    { name: "SSH", state: m.ssh?.sign_in },
-    { name: "BMC", state: m.bmc?.sign_in },
-  ].filter((s): s is { name: string; state: NonNullable<typeof s.state> } => !!s.state);
-  // Before the scan signs in nothing is said of either side.
-  if (sides.length === 0) return m.pending ? <span className="text-ink-3">{t("find.sign.waiting")}</span> : <Dash />;
-  const same = sides.every((s) => s.state === sides[0]!.state);
-  return (
-    <span className="inline-flex flex-wrap gap-x-3">
-      {(same ? sides.slice(0, 1) : sides).map((s) => (
-        <span key={s.name} className={s.state === "ok" ? "text-ink-2" : s.state === "refused" || s.state === "failed" || s.state === "key_changed" ? "text-warn" : "text-ink-3"}>
-          {!same && `${s.name}: `}
-          {t(`find.sign.${s.state}`)}
-        </span>
-      ))}
     </span>
   );
 }

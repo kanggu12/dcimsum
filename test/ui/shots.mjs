@@ -272,7 +272,7 @@ await p.getByLabel("Racks per row").waitFor();
 await p.getByLabel("Server room", { exact: true }).fill("Hall A");
 await shot(p, "setup-4-room");
 await shotSmall("setup-4-room");
-await p.getByRole("button", { name: "Skip" }).click();
+await p.getByRole("button", { name: "Skip", exact: true }).click();
 // The accounts are filled in and saved, so that the save is walked too; what it made is taken away
 // below, and the scenes find the access pages as empty as a skip leaves them.
 await p.getByLabel("User name").first().waitFor();
@@ -281,9 +281,13 @@ await p.getByLabel("Password", { exact: true }).first().fill("Setup-Step-Pass1")
 await shot(p, "setup-5-collect");
 await shotSmall("setup-5-collect");
 await p.getByRole("button", { name: "Save and continue" }).click();
+await p.getByLabel("Targets", { exact: true }).waitFor();
+await shot(p, "setup-6-find");
+await shotSmall("setup-6-find");
+await p.getByRole("button", { name: "Skip", exact: true }).click();
 await p.getByRole("button", { name: "Open dcimsum" }).waitFor();
-await shot(p, "setup-6-ready");
-await shotSmall("setup-6-ready");
+await shot(p, "setup-7-ready");
+await shotSmall("setup-7-ready");
 await p.getByRole("button", { name: "Open dcimsum" }).click();
 await p.getByRole("heading", { name: "Dashboard" }).waitFor();
 await shot(p, "overview-empty");

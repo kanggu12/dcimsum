@@ -155,14 +155,17 @@ try {
   await page.getByText("Draw a new server room", { exact: true }).waitFor();
   await page.getByText("Draw a new server room", { exact: true }).click();
   await shot(page, "setup-start");
-  // The pages below make the accounts one by one, and need no room: both steps are passed over.
+  // The pages below make the accounts and the devices one by one, and need no room: all of these steps are passed over.
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByLabel("Racks per row").waitFor();
   await shot(page, "setup-room");
-  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
   await page.getByLabel("User name").first().waitFor();
   await shot(page, "setup-collect");
-  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByLabel("Targets", { exact: true }).waitFor();
+  await shot(page, "setup-find");
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
   await shot(page, "setup-ready");
   await page.getByRole("button", { name: "Open dcimsum" }).click();
   await page.getByRole("heading", { name: "Dashboard" }).waitFor();

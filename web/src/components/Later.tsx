@@ -3,14 +3,15 @@
 // React.lazy does the same, but once the stand-in has been drawn React keeps what it waited for
 // back until 300 ms have passed, against flicker. A page's code is here in some 20 ms, so each
 // first opening stood on its skeleton for 300 ms more, and asked for its data only after that.
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Away, readAgain, reload } from "./Broken";
 import { SkeletonPage } from "./Skeleton";
 
 // load brings the code ahead of time; a second call waits for the first.
 export type LaterPage<P> = ComponentType<P> & { load: () => Promise<void> };
 
-export function later<P extends object>(from: () => Promise<{ default: ComponentType<P> }>): LaterPage<P> {
+// meanwhile stands in its place until then: the skeleton of a page, unless it is a part of one.
+export function later<P extends object>(from: () => Promise<{ default: ComponentType<P> }>, meanwhile: ReactNode = <SkeletonPage />): LaterPage<P> {
   let Here: ComponentType<P> | undefined;
   let asked: Promise<void> | undefined;
   // That the code did not come, once a person has been told so.
@@ -60,7 +61,7 @@ export function later<P extends object>(from: () => Promise<{ default: Component
     }, []);
     // Thrown while drawing, so that the boundary around the page says it (Broken).
     if (failed) throw failed.error;
-    return Here ? <Here {...props} /> : <SkeletonPage />;
+    return Here ? <Here {...props} /> : <>{meanwhile}</>;
   }
   return Object.assign(Later, { load });
 }

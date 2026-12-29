@@ -3955,3 +3955,15 @@ html[data-cross="theme"]::view-transition-new(root) {
 .overflow-x-auto {
   overflow-y: hidden;
 }
+
+/* The way power takes to the racks in the first run's drawing, drawn once from its panel on (pages/setup/Blueprint.tsx). Its
+   length counts as one, however long it is. */
+.feed-line {
+  stroke-dasharray: 1;
+  animation: feed-line 900ms var(--glide) backwards;
+}
+@keyframes feed-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+}

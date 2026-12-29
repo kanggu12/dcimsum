@@ -1,7 +1,7 @@
 // Sign-in and the first run. Both are a single card on the desk, with the mark and the name above
 // it: nothing else is on the page until someone is signed in.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, Check, FileSpreadsheet, PencilRuler } from "lucide-react";
+import { Check, Minus } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ApiError, api, call, setCsrf, type S } from "../api/client";
 import { savePrefs, useInfo } from "../api/queries";
@@ -12,11 +12,11 @@ import { Wordmark } from "../components/Logo";
 import { Imprint } from "../components/Project";
 import { I18nProvider, useT, type Locale } from "../i18n";
 import { forget, keep } from "../lib/keep";
-import { CollectStep } from "./setup/CollectStep";
+import { later } from "../components/Later";
+import { Beginning } from "./setup/Beginning";
 import { Foot } from "./setup/Foot";
-import { ReadyStep } from "./setup/ReadyStep";
-import { setRest, useRest, type Begun } from "./setup/rest";
-import { RoomStep } from "./setup/RoomStep";
+import { useMade, type Made } from "./setup/made";
+import { begin, goTo, leave, steps, useRest, type Begun, type Rest, type Step } from "./setup/rest";
 import { base } from "../lib/base";
 import { useTitled } from "../lib/title";
 
@@ -28,27 +28,28 @@ import { useTitled } from "../lib/title";
 //
 // On a wide window a pane of glass stands down the left of the page, with the name and what
 // dcimsum is for, set large in the name's face. On a narrower one the name stands
-// over the card.
-function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode; aside?: ReactNode; pane?: ReactNode }) {
+// over the card. With the steps of the first run in it the pane is as narrow as they need, and a step
+// with a picture has a card of the width of both (wide is how many pixels).
+function Card({ title, children, wide = 380, foot, aside, pane }: { title: ReactNode; children: ReactNode; wide?: number; foot?: ReactNode; aside?: ReactNode; pane?: ReactNode }) {
   const { t } = useT();
   const head = useTitled<HTMLHeadingElement>();
   return (
     <div className="flex min-h-dvh">
-      <div className="glass relative hidden w-[38%] !bg-[var(--glass-thin)] max-w-[560px] flex-none flex-col justify-between border-y-0 border-l-0 p-12 lg:flex">
+      <div className={`glass relative hidden !bg-[var(--glass-thin)] flex-none flex-col justify-between border-y-0 border-l-0 lg:flex ${pane ? "sticky top-0 h-dvh w-[288px] p-8 pt-12 2xl:w-[340px] 2xl:px-10" : "w-[38%] max-w-[560px] p-12"}`}>
         {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
             and the words' stand on one line; and 4 units down: pulled up by as much, so that its
             top stands on the card's top line beside it. */}
         <div className="relative -mt-[3.5px] -ml-[7px]">
-          <Wordmark height={44} />
+          <Wordmark height={pane ? 38 : 44} />
         </div>
         {pane}
-        <p className="relative max-w-[400px] font-display text-[30px] leading-[40px] font-semibold tracking-[-0.02em] text-balance">{t("login.tagline")}</p>
+        <p className={`relative font-display font-semibold tracking-[-0.02em] text-balance ${pane ? "text-[20px] leading-[29px] [@media(max-height:840px)]:hidden" : "max-w-[400px] text-[30px] leading-[40px]"}`}>{t("login.tagline")}</p>
       </div>
       {/* The card's top on the same line as the name's top in the pane beside it (48 px down, as
           the pane's own padding); on a phone, where there is no pane, lower. */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-1 items-start justify-center px-4 pt-[12vh] pb-6 lg:pt-12">
-          <div className={`w-full ${wide ? "max-w-[560px]" : "max-w-[380px]"}`}>
+        <div className="flex flex-1 items-start justify-center px-4 pt-[12vh] pb-6 sm:px-6 lg:pt-12">
+          <div className="w-full transition-[max-width] duration-300 ease-[var(--glide)]" style={{ maxWidth: wide }}>
             <div className="mb-7 flex justify-center lg:hidden">
               <Wordmark height={40} />
             </div>
@@ -57,7 +58,7 @@ function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; 
                 what stands 24 px in. */}
             {/* The card's title is the form's, in the body's face: the name's face is in the mark
                 beside it or above it. */}
-            <div className={`panel arrive rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
+            <div className={`panel arrive @container rounded-[var(--r-xl)] px-6 pb-6 ${aside ? "pt-6" : "pt-4"}`}>
               {aside ? (
                 <div className="mb-5 flex items-center gap-4">
                   {/* A step smaller on a phone, where the box beside it left room for half of it. */}
@@ -176,44 +177,59 @@ export function Login({ midway }: { midway?: boolean }) {
   );
 }
 
-// The steps of the first run. The first three are the server's (internal/api/setup.go), the rest the
-// browser's own (setup/rest.ts). What there is to do follows from how it is begun: the example has
-// its rooms and its accounts, and a file brings its rooms along.
-type Step = "admin" | "install" | "start" | "room" | "collect" | "ready";
 type Choice = Begun | "example";
-const steps: Record<Choice, Step[]> = {
-  new: ["admin", "install", "start", "room", "collect", "ready"],
-  file: ["admin", "install", "start", "collect", "ready"],
-  example: ["admin", "install", "start"],
-};
 
-// Box is a step's number, or a tick once it is done.
-function Box({ i, n }: { i: number; n: number }) {
+// The steps after the server's own setup, with the space of one kept until their code is here.
+const Steps = later(() => import("./setup/Steps"), <div className="min-h-[470px]" aria-busy="true" />);
+
+// Box is a step's number, a tick once it is done, or a stroke where it was passed over.
+function Box({ i, how }: { i: number; how: "done" | "passed" | "now" | "ahead" }) {
   return (
     <span
       className={`relative grid h-6 w-6 flex-none place-items-center rounded-xs border text-xs transition-colors duration-200 ${
-        i < n ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === n ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"
+        how === "done" ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : how === "now" ? "border-[var(--accent)] bg-[var(--accent-soft)] text-ink" : "border-line-2 text-ink-3"
       }`}
     >
-      {i < n ? <Check size={14} /> : i + 1}
+      {how === "done" ? <Check size={14} /> : how === "passed" ? <Minus size={14} /> : <span aria-hidden="true">{i + 1}</span>}
     </span>
   );
 }
 
 // StepList is the wizard's progress in the pane of a wide window: the named steps one under the
-// other, joined by a line, with the done ones ticked.
-function StepList({ list, at }: { list: Step[]; at: Step }) {
+// other, joined by a line, with what was given in each once it is done. One that was open leads back to it, where go has a way.
+function StepList({ list, at, far, passed, said, go }: { list: Step[]; at: Step; far: Step; passed: readonly Step[]; said: Partial<Record<Step, string>>; go: (s: Step) => (() => void) | undefined }) {
   const { t } = useT();
   const n = list.indexOf(at);
+  const end = Math.max(n, list.indexOf(far));
   return (
-    <ol className="relative my-10">
-      {list.map((s, i) => (
-        <li key={s} aria-current={i === n ? "step" : undefined} className="relative flex items-center gap-4 pb-6 last:pb-0">
-          {i < list.length - 1 && <span aria-hidden="true" className={`absolute top-6 bottom-0 left-3 w-px ${i < n ? "bg-[var(--primary)]" : "bg-[var(--line-2)]"}`} />}
-          <Box i={i} n={n} />
-          <span className={i === n ? "text-[15px] font-semibold" : i < n ? "text-ink-2" : "text-ink-3"}>{t(`setup.step.${s}`)}</span>
-        </li>
-      ))}
+    <ol className="relative my-8">
+      {list.map((s, i) => {
+        const how = i === n ? "now" : i < end ? (passed.includes(s) ? "passed" : "done") : "ahead";
+        const to = i <= end && i !== n ? go(s) : undefined;
+        const words = (
+          <>
+            <Box i={i} how={how} />
+            <span className="min-w-0 flex-1 text-left">
+              <span className={`block truncate leading-5 ${how === "now" ? "text-[15px] font-semibold" : how === "done" ? "text-ink" : to ? "text-ink-2" : "text-ink-3"}`}>{t(`setup.step.${s}`)}</span>
+              {/* Its line is there from the start: the steps under it stay where they are. */}
+              <span className="block h-4 truncate text-xs text-ink-3">{how === "done" ? said[s] : how === "passed" ? t("setup.passed") : ""}</span>
+            </span>
+          </>
+        );
+        const line = "relative -mx-2.5 flex w-[calc(100%+20px)] items-start gap-4 rounded-xs px-2.5 py-1";
+        return (
+          <li key={s} aria-current={i === n ? "step" : undefined} className="relative">
+            {i < list.length - 1 && <span aria-hidden="true" className={`absolute top-[30px] -bottom-1 left-3 w-px ${i < end ? "bg-[var(--primary)]" : "bg-[var(--line-2)]"}`} />}
+            {to ? (
+              <button type="button" className={`${line} transition-colors duration-150 hover:bg-[var(--hover)]`} onClick={to}>
+                {words}
+              </button>
+            ) : (
+              <div className={line}>{words}</div>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -255,6 +271,26 @@ export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | nul
   );
 }
 
+// How wide the card is: for a few fields, and for a step that has a picture or a list beside them.
+const FIELDS = 560;
+const WIDE = 960;
+
+// saidOf is what was given in each step, in a few words for the list of them.
+function useSaid(me: S["Me"] | null, made: Made, begun: Begun | undefined): Partial<Record<Step, string>> {
+  const { t } = useT();
+  const name = useInfo().data?.name;
+  const { room } = made;
+  return {
+    admin: me?.user.username,
+    install: name,
+    start: begun && t(`setup.start.${begun}`),
+    room: room && `${room.name}, ${t("plan.racks.count", { n: made.racks.length })}`,
+    power: made.panels.length ? `${t("chain.panels", { n: made.panels.length })}, ${t("chain.circuits", { n: made.circuits })}` : undefined,
+    collect: made.accounts,
+    find: made.devices ? t("setup.ready.devices", { n: made.devices }) : undefined,
+  };
+}
+
 // SetupCard is the wizard in the language chosen: the language at the right of the heading, on
 // every step, then the step. The language was a field of its own in the first step's form, alone
 // on its row with an empty half beside it; the heading's line has room for it at every width.
@@ -262,6 +298,7 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
   const { t } = useT();
   const qc = useQueryClient();
   const rest = useRest();
+  const made = useMade(!!me && !!rest);
   // How it is begun, as it is being chosen: the list of steps follows the choice at once.
   const [choice, setChoice] = useState<Choice>(rest?.begun ?? "new");
   // The name and the time zone once more, for someone who went back to them.
@@ -270,12 +307,27 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
   // page it opens on is the one its address names.
   const open = (to = "/") => {
     window.history.replaceState(null, "", to);
-    setRest(null);
+    leave();
     void qc.invalidateQueries();
   };
   const beginning = rest?.step === "start";
-  const at: Step = rest && !beginning ? rest.step : again && (beginning || state.step === "start") ? "install" : beginning || state.step === "done" ? "start" : state.step;
+  const at: Step = again && (rest || state.step === "start") ? "install" : rest && !beginning ? rest.step : beginning || state.step === "done" ? "start" : state.step;
   const list = steps[rest && !beginning ? rest.begun : choice];
+  const said = useSaid(me, made, rest?.begun);
+  // Back to a step that was open. The admin is made once; and how to begin is asked while nothing was made of it.
+  const go = (s: Step) => {
+    if (s === "admin" || !rest) return undefined;
+    if (s === "install") return () => setAgain(true);
+    if (s === "start" && (!made.ready || made.room)) return undefined;
+    return () => {
+      setAgain(false);
+      setChoice(rest.begun);
+      goTo(s as Rest);
+    };
+  };
+  // The code of the steps to come is asked for while how to begin is thought about.
+  useEffect(() => void (at === "start" && Steps.load().catch(() => {})), [at]);
+  const wide = at === "admin" || at === "install" || (at === "ready" && rest?.begun === "file") ? FIELDS : WIDE;
   return (
     <Card
       // On a phone the step's short name: the longer title wrapped beside the language.
@@ -285,8 +337,8 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
           <span className="max-sm:hidden">{t(`setup.title.${at}`)}</span>
         </>
       }
-      wide
-      pane={<StepList list={list} at={at} />}
+      wide={wide}
+      pane={<StepList list={list} at={at} far={rest?.far ?? at} passed={rest?.passed ?? []} said={said} go={go} />}
       aside={
         <Combo
           value={locale}
@@ -303,14 +355,8 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
       <StepLine list={list} at={at} />
       {at === "admin" && <AdminStep />}
       {at === "install" && me && <InstallStep done={() => setAgain(false)} again={again} />}
-      {at === "start" && me && (
-        <StartStep begun={beginning} example={state.example_available} choice={choice} onChoice={setChoice} back={() => setAgain(true)} onDone={() => (choice === "example" ? open() : setRest(choice === "new" ? "room" : "collect", choice))} />
-      )}
-      {rest?.step === "room" && <RoomStep next={() => setRest("collect", rest.begun)} back={() => (setChoice(rest.begun), setRest("start", rest.begun))} />}
-      {rest?.step === "collect" && (
-        <CollectStep next={() => setRest("ready", rest.begun)} back={() => (rest.begun === "new" ? setRest("room", rest.begun) : (setChoice(rest.begun), setRest("start", rest.begun)))} />
-      )}
-      {rest?.step === "ready" && <ReadyStep begun={rest.begun} open={open} back={() => setRest("collect", rest.begun)} />}
+      {at === "start" && me && <StartStep begun={beginning} example={state.example_available && !made.room} choice={choice} onChoice={setChoice} back={() => setAgain(true)} onDone={() => (choice === "example" ? open() : begin(choice))} />}
+      {rest && !beginning && !again && <Steps stand={rest} open={open} />}
     </Card>
   );
 }
@@ -481,39 +527,37 @@ function StartStep({ begun, example, choice, onChoice, back, onDone }: { begun: 
   };
   // A new room is the default: an installation set up for real should not start with made-up racks
   // in it because the first choice was left as it was.
-  const ways: { value: Choice; icon: ReactNode }[] = [
-    { value: "new", icon: <PencilRuler size={18} /> },
-    { value: "file", icon: <FileSpreadsheet size={18} /> },
-    ...(example ? [{ value: "example" as const, icon: <Boxes size={18} /> }] : []),
-  ];
+  const ways: Choice[] = ["new", "file", ...(example ? ["example" as const] : [])];
   // The arrows go from one to the next, as in any group of choices; Tab goes past them all.
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!by) return;
     e.preventDefault();
-    const next = (ways.findIndex((w) => w.value === choice) + by + ways.length) % ways.length;
-    onChoice(ways[next]!.value);
+    const next = (ways.indexOf(choice) + by + ways.length) % ways.length;
+    onChoice(ways[next]!);
     e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[next]?.focus();
   };
   return (
     <div className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label={t("setup.title.start")} className="flex flex-col gap-3" onKeyDown={move}>
+      <div role="radiogroup" aria-label={t("setup.title.start")} className={`grid gap-4 ${ways.length > 2 ? "@min-[620px]:grid-cols-3" : "@min-[620px]:grid-cols-2"}`} onKeyDown={move}>
         {ways.map((w) => {
-          const on = choice === w.value;
+          const on = choice === w;
           return (
             <button
-              key={w.value}
+              key={w}
               type="button"
               role="radio"
               aria-checked={on}
               tabIndex={on ? 0 : -1}
-              onClick={() => onChoice(w.value)}
-              className={`flex items-center gap-4 rounded-[var(--r-md)] border px-4 py-3 text-left transition-colors duration-150 ${on ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-line-2 hover:border-[var(--ink-3)]"}`}
+              onClick={() => onChoice(w)}
+              className={`flex items-stretch overflow-hidden rounded-[var(--r-md)] border text-left transition-colors duration-150 @min-[620px]:flex-col ${on ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-line-2 hover:border-[var(--ink-3)]"}`}
             >
-              <span className={`flex-none ${on ? "text-ink" : "text-ink-3"}`}>{w.icon}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{t(`setup.start.${w.value}`)}</span>
-                <span className="mt-0.5 block text-ink-2">{t(`setup.start.${w.value}.body`)}</span>
+              <span className={`flex w-[88px] flex-none items-center justify-center border-r px-3 py-3 transition-colors duration-150 @min-[620px]:h-[148px] @min-[620px]:w-auto @min-[620px]:border-r-0 @min-[620px]:border-b @min-[620px]:p-5 ${on ? "border-[var(--accent)] text-ink" : "border-line text-ink-3"}`}>
+                <Beginning of={w} />
+              </span>
+              <span className="min-w-0 flex-1 px-4 py-3">
+                <span className="block font-semibold">{t(`setup.start.${w}`)}</span>
+                <span className="mt-0.5 block text-ink-2">{t(`setup.start.${w}.body`)}</span>
               </span>
             </button>
           );

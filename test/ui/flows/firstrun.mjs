@@ -46,15 +46,17 @@ export default async function (t) {
     const info = await (await fetch(t.base + "/api/v1/info")).json();
     await t.check("first run: an empty installation name takes the name its field shows", on && info.name === placeholder, `went on=${on}, name "${info.name}", placeholder "${placeholder}"`);
     if (!on) return;
-    // The room and the accounts may both be passed over; the last step says so, and opens the app.
+    // The room, and its power with it, the accounts and the devices may all be passed over; the last step says so, and opens the app.
     await page.getByRole("button", { name: "다음" }).click();
     await page.getByLabel("열당 랙 수").waitFor();
     await page.getByRole("button", { name: "건너뛰기" }).click();
     await page.getByLabel("비밀번호", { exact: true }).first().waitFor();
     await page.getByRole("button", { name: "건너뛰기" }).click();
+    await page.getByLabel("검색 대상").waitFor();
+    await page.getByRole("button", { name: "건너뛰기" }).click();
     await page.getByRole("button", { name: "dcimsum 열기" }).waitFor();
     const unset = await page.getByText("설정 안 함").count();
-    await t.check("first run: what was passed over is said at the end", unset === 2, `${unset} lines`);
+    await t.check("first run: what was passed over is said at the end", unset === 4, `${unset} lines`);
     await page.getByRole("button", { name: "dcimsum 열기" }).click();
     await page.locator("main h1").first().waitFor();
     // The admin made here signs in over the API too.

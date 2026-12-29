@@ -33,6 +33,16 @@ test("names run along a row and begin again in the next, and no two are the same
   expect(new Set(most.map((r) => r.name.toLowerCase())).size).toBe(MOST_ROWS * MOST_EACH);
 });
 
+test("the racks count on from the name of the first", () => {
+  const named = (first: string) => firstRacks({ rows: 2, each: 2, height: 42, first }, { w: 20000, d: 20000, tile: 600 }).map((r) => `${r.row_label}:${r.name}`);
+  expect(named("R1-01")).toEqual(["R1:R1-01", "R1:R1-02", "R2:R2-01", "R2:R2-02"]);
+  // One that says no row goes on, and no two racks are called the same.
+  expect(named("Rack-01")).toEqual(["Rack:Rack-01", "Rack:Rack-02", "Rack:Rack-03", "Rack:Rack-04"]);
+  expect(new Set(named("Cage")).size).toBe(4);
+  // Emptied, they are named as they are without it.
+  expect(named("  ")[0]).toBe("A:A01");
+});
+
 test("the fronts of two rows face each other over the aisle between them", () => {
   const racks = firstRacks({ rows: 2, each: 1, height: 42 }, { w: 6000, d: 8000, tile: 600 });
   // At no turn a front faces down the plan, and the second row stands below the first.

@@ -5,7 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, api, call, type S } from "../../api/client";
+import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, useProblemText } from "../../components/Bits";
 import { useFieldText } from "../../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented } from "../../components/Fields";
@@ -16,28 +16,39 @@ type Purpose = "ssh" | "bmc";
 type SSH = "ssh_password" | "ssh_key";
 type Sudo = "none" | "nopasswd" | "password";
 
-export function CollectStep({ next, back }: { next: () => void; back?: () => void }) {
+export function CollectStep({ next, over, back }: { next: () => void; over: () => void; back?: () => void }) {
   const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
   const credentials = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
   const failed = rules.error ?? credentials.error;
   if (failed) return <ErrorNote error={failed} retry={() => (rules.refetch(), credentials.refetch())} />;
   // As high as the form that comes, so that the card does not grow under the pointer.
-  if (!rules.data || !credentials.data) return <div className="min-h-[370px]" aria-busy="true" />;
+  if (!rules.data || !credentials.data) return <div className="min-h-[300px]" aria-busy="true" />;
   // The account every device gets already, of each way: for someone who comes back to the step.
-  const kept = (p: Purpose) => {
+  const there = (p: Purpose) => {
     const rule = rules.data.items.find((r) => r.purpose === p && r.match === "all");
     return rule && credentials.data.items.find((c) => c.id === rule.credential_id);
   };
-  return <Accounts kept={{ ssh: kept("ssh"), bmc: kept("bmc") }} next={next} back={back} />;
+  return <Accounts there={{ ssh: there("ssh"), bmc: there("bmc") }} next={next} over={over} back={back} />;
 }
 
-function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] | undefined>; next: () => void; back?: () => void }) {
+function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Credential"] | undefined>; next: () => void; over: () => void; back?: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const problem = useProblemText();
   const [way, setWay] = useState<SSH>("ssh_password");
   const [ssh, setSsh] = useState({ username: "", secret: "", passphrase: "", sudo: "none" as Sudo });
   const [bmc, setBmc] = useState({ username: "", secret: "" });
+  // An account that is there is shown, until it is asked to be another: the search said that it was refused.
+  const [changing, setChanging] = useState<Partial<Record<Purpose, boolean>>>({});
+  const kept = { ssh: changing.ssh ? undefined : there.ssh, bmc: changing.bmc ? undefined : there.bmc };
+  const change = (p: Purpose) => {
+    const c = there[p]!;
+    if (p === "ssh") {
+      setWay(c.kind === "ssh_key" ? "ssh_key" : "ssh_password");
+      setSsh({ username: c.username, secret: "", passphrase: "", sudo: (c.sudo as Sudo) ?? "none" });
+    } else setBmc({ username: c.username, secret: "" });
+    setChanging((x) => ({ ...x, [p]: true }));
+  };
   // Whose account was refused, with the answer: its fields say what is wrong with them.
   const [err, setErr] = useState<{ of: Purpose; error: ApiError } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,8 +94,15 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
         if (!given(of)) continue;
         const body: S["CredentialInput"] =
           of === "ssh"
-            ? { name: t("setup.collect.name.ssh"), kind: way, username: ssh.username.trim(), secret: ssh.secret, passphrase: way === "ssh_key" ? ssh.passphrase : "", sudo }
-            : { name: t("setup.collect.name.bmc"), kind: "bmc", username: bmc.username.trim(), secret: bmc.secret, sudo: "none" };
+            ? { name: there.ssh?.name ?? t("setup.collect.name.ssh"), kind: way, username: ssh.username.trim(), secret: ssh.secret, passphrase: way === "ssh_key" ? ssh.passphrase : "", sudo }
+            : { name: there.bmc?.name ?? t("setup.collect.name.bmc"), kind: "bmc", username: bmc.username.trim(), secret: bmc.secret, sudo: "none" };
+        const was = there[of];
+        if (was) {
+          // Its rule gives it to every device already.
+          await call(api.PUT("/credentials/{id}", { params: { path: { id: was.id } }, body, headers: ifMatch(was.version) }));
+          done[of] = { id: was.id, rule: true };
+          continue;
+        }
         done[of] ??= { id: (await call(api.POST("/credentials", { body }))).id, rule: false };
         await call(api.POST("/credential-rules", { body: { purpose: of, match: "all", value: "", credential_id: done[of]!.id, priority: 0 } }));
         done[of] = { id: done[of]!.id, rule: true };
@@ -105,7 +123,8 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       <p className="text-ink-2">{t("setup.collect.lead")}</p>
-      <Account title={t("setup.collect.ssh")} kept={kept.ssh}>
+      <div className="-mx-6 grid border-y border-line @min-[620px]:grid-cols-2">
+      <Account title={t("setup.collect.ssh")} kept={kept.ssh} onChange={() => change("ssh")}>
         <Segmented<SSH>
           label={t("setup.collect.way")}
           value={way}
@@ -161,7 +180,8 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
           )}
         </div>
       </Account>
-      <Account title={t("setup.collect.bmc")} kept={kept.bmc}>
+      <Account title={t("setup.collect.bmc")} kept={kept.bmc} onChange={() => change("bmc")}>
+        <p className="flex h-7 items-center text-ink-3">{t("setup.collect.bmc.ways")}</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("access.col.username")} hint={missing("bmc", "username")} error={ofBmc.fe("username")}>
             {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={bmc.username} onChange={(e) => setBmc({ ...bmc, username: e.target.value })} aria-invalid={!!ofBmc.fe("username")} />}
@@ -171,6 +191,7 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
           </Field>
         </div>
       </Account>
+      </div>
       {general && <div className="text-bad">{general}</div>}
       <Foot back={back} busy={busy}>
         {/* With an account here already, or none begun, the step is left as it is. */}
@@ -180,7 +201,7 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
           </button>
         ) : (
           <>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={next}>
+            <button type="button" className="btn btn-quiet" disabled={busy} onClick={there.ssh || there.bmc ? next : over}>
               {t("setup.skip")}
             </button>
             <button className="btn btn-primary" disabled={busy || half || !any}>
@@ -193,20 +214,24 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
   );
 }
 
-// Account is one of the two: its name over its fields, or the account that is there already.
-function Account({ title, kept, children }: { title: string; kept?: S["Credential"]; children: ReactNode }) {
+// Account is one of the two: its name over its fields, or the account that is there already. In a wide card they stand side
+// by side, with the fields of the second in the line of those of the first.
+function Account({ title, kept, onChange, children }: { title: string; kept?: S["Credential"]; onChange: () => void; children: ReactNode }) {
+  const { t } = useT();
   return (
-    <section className="flex flex-col gap-3 border-t border-line pt-4">
-      <h2 className="flex items-center gap-2">
-        {title}
-        {kept && (
-          <span className="ml-auto flex items-center gap-1.5 text-[13px] font-normal text-ink-2">
-            <Check size={14} className="text-[var(--accent)]" />
-            <span className="mono">{kept.username}</span>
-          </span>
-        )}
-      </h2>
-      {!kept && children}
+    <section className="flex min-w-0 flex-col gap-3 border-line px-6 py-5 not-first:border-t @min-[620px]:not-first:border-t-0 @min-[620px]:not-first:border-l">
+      <h2>{title}</h2>
+      {kept ? (
+        <div className="flex h-8 items-center gap-2">
+          <Check size={14} className="flex-none text-[var(--accent)]" />
+          <span className="mono min-w-0 truncate">{kept.username}</span>
+          <button type="button" className="btn btn-sm ml-auto" onClick={onChange}>
+            {t("setup.collect.change")}
+          </button>
+        </div>
+      ) : (
+        children
+      )}
     </section>
   );
 }

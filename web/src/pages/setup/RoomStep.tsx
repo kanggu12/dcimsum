@@ -1,5 +1,5 @@
 // The first server room: a site, a room and rows of racks from a few numbers, drawn as they are
-// typed. The room's size follows the racks until somebody types their own. It can be passed over;
+// typed with their lengths, as the plan has them. The room's size follows the racks until somebody types their own. It can be passed over;
 // the plan page does the same and more later.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
@@ -8,47 +8,49 @@ import { ErrorNote } from "../../components/Bits";
 import { Field } from "../../components/Fields";
 import { useT } from "../../i18n";
 import { firstRacks, fits, MOST_EACH, MOST_ROWS, roomFor } from "../../lib/firstplan";
-import { Floor } from "../plan/FirstRoom";
+import { Blueprint } from "./Blueprint";
 import { Foot } from "./Foot";
+import { Split } from "./Split";
 
 const TILE = 600;
 
-export function RoomStep({ next, back }: { next: () => void; back: () => void }) {
+// over passes the step by.
+export function RoomStep({ next, over, back }: { next: () => void; over: () => void; back: () => void }) {
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   if (rooms.error) return <ErrorNote error={rooms.error} retry={() => rooms.refetch()} />;
   // As high as the form that comes, so that the card does not grow under the pointer.
   if (!rooms.data) return <div className="min-h-[470px]" aria-busy="true" />;
   const room = rooms.data.items[0];
-  return room ? <Made room={room} next={next} /> : <NewRoom next={next} back={back} />;
+  return room ? <Made room={room} next={next} /> : <NewRoom next={next} over={over} back={back} />;
 }
 
 // Made is the step for someone who comes back to it: the room is there, and is shown.
 function Made({ room, next }: { room: S["Room"]; next: () => void }) {
   const { t } = useT();
-  const racks = useQuery({ queryKey: ["racks", { room_id: room.id }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: room.id } } })) });
+  const all = useQuery({ queryKey: ["racks", {}], queryFn: () => call(api.GET("/racks")) }).data?.items;
+  const racks = useMemo(() => (all ?? []).filter((r) => r.room_id === room.id), [all, room.id]);
+  const metres = (mm: number) => `${mm / 1000} m`;
   return (
     <div className="flex flex-col gap-4">
-      <Picture room={room} racks={racks.data?.items ?? []} />
-      <p>
-        <span className="font-semibold">{room.name}</span>
-        <span className="ml-2 text-ink-2">{t("plan.racks.count", { n: racks.data?.items.length ?? 0 })}</span>
-      </p>
+      <Split picture={<Blueprint className="flex-1" room={room} racks={racks} />}>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5">
+          <dt className="text-ink-3">{t("plan.site.name")}</dt>
+          <dd className="truncate">{room.site_name}</dd>
+          <dt className="text-ink-3">{t("plan.room.name")}</dt>
+          <dd className="truncate">{room.name}</dd>
+          <dt className="text-ink-3">{t("nav.racks")}</dt>
+          <dd>{t("plan.racks.count", { n: racks.length })}</dd>
+          <dt className="text-ink-3">{t("setup.room.size.short")}</dt>
+          <dd className="tabular-nums">
+            {metres(room.width_mm)} × {metres(room.depth_mm)}
+          </dd>
+        </dl>
+      </Split>
       <Foot>
         <button className="btn btn-primary" onClick={next} autoFocus>
           {t("action.next")}
         </button>
       </Foot>
-    </div>
-  );
-}
-
-// Picture is the room from above, on the desk's tone to both edges of the card.
-function Picture({ room, racks }: { room: { width_mm: number; depth_mm: number; tile_mm: number }; racks: S["Rack"][] }) {
-  return (
-    <div className="-mx-6 border-y border-line bg-[var(--desk)] px-6 py-4">
-      <div className="h-[150px] sm:h-[190px]">
-        <Floor room={room} racks={racks} height="100%" />
-      </div>
     </div>
   );
 }
@@ -59,7 +61,7 @@ const whole = (v: string) => (v === "" ? null : Math.min(999, Math.max(0, Math.r
 // metres is a size in millimetres as it is typed.
 const metres = (mm: number) => String(Math.round(mm / 100) / 10);
 
-function NewRoom({ next, back }: { next: () => void; back: () => void }) {
+function NewRoom({ next, over, back }: { next: () => void; over: () => void; back: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   // Names that do for a first room, to be typed over by someone who has others.
@@ -68,6 +70,7 @@ function NewRoom({ next, back }: { next: () => void; back: () => void }) {
   const [rows, setRows] = useState<number | null>(2);
   const [each, setEach] = useState<number | null>(6);
   const [height, setHeight] = useState<number | null>(42);
+  const [first, setFirst] = useState("A01");
   // The sizes somebody typed; empty while they follow the racks.
   const [own, setOwn] = useState<{ w?: string; d?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -84,9 +87,10 @@ function NewRoom({ next, back }: { next: () => void; back: () => void }) {
   const sized = w >= 1000 && d >= 1000 && w <= 1_000_000 && d <= 1_000_000;
   const fit = !sized || fits(plan, { w, d });
   const racks = useMemo(
-    () => (sized ? firstRacks({ rows: plan.rows, each: plan.each, height: plan.height }, { w, d, tile: TILE }) : []),
-    [sized, plan.rows, plan.each, plan.height, w, d],
+    () => (sized ? firstRacks({ rows: plan.rows, each: plan.each, height: plan.height, first }, { w, d, tile: TILE }) : []),
+    [sized, plan.rows, plan.each, plan.height, first, w, d],
   );
+  const drawnRacks = useMemo(() => racks.map((r) => ({ ...r, width_mm: r.width_mm ?? 0, depth_mm: r.depth_mm ?? 0 })), [racks]);
   const drawn = { width_mm: sized ? w : offered.w, depth_mm: sized ? d : offered.d, tile_mm: TILE };
   const ok = !!site.trim() && !!name.trim() && sized && fit && !many && !high && (height ?? 0) >= 1;
   const wrong = many ? t("setup.room.most", { rows: MOST_ROWS, each: MOST_EACH }) : high ? t("setup.room.high") : !sized ? t("setup.room.size") : !fit ? t("setup.room.tight") : "";
@@ -102,7 +106,8 @@ function NewRoom({ next, back }: { next: () => void; back: () => void }) {
       done.room ??= await call(api.POST("/rooms", { body: { site_id: done.site, name: name.trim(), width_mm: w, depth_mm: d, tile_mm: TILE } }));
       const room_id = done.room.id;
       if (racks.length) await call(api.POST("/rooms/{id}/layout", { params: { path: { id: room_id } }, body: { add_racks: racks.map((r) => ({ ...r, room_id })) } }));
-      for (const k of ["sites", "rooms", "racks", "overview"]) void qc.invalidateQueries({ queryKey: [k] });
+      // With the room and its racks known before the next step, which feeds them.
+      await Promise.all(["sites", "rooms", "racks", "overview"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       next();
     } catch (e) {
       setMade(done);
@@ -110,8 +115,8 @@ function NewRoom({ next, back }: { next: () => void; back: () => void }) {
       setBusy(false);
     }
   };
-  const number = (label: string, value: string | number, set: (v: string) => void, o: { min: number; max: number; step?: number; unit?: string; word?: boolean; invalid?: boolean; disabled?: boolean }, half?: boolean) => (
-    <Field label={label} className={half ? "max-sm:col-span-3" : "max-sm:col-span-2"}>
+  const number = (label: string, value: string | number, set: (v: string) => void, o: { min: number; max: number; step?: number; unit?: string; invalid?: boolean; disabled?: boolean }) => (
+    <Field label={label}>
       {(id) => (
         <div className={o.unit ? "with-unit" : undefined}>
           <input id={id} className="field" type="number" min={o.min} max={o.max} step={o.step ?? 1} value={value} disabled={o.disabled} aria-invalid={o.invalid} onChange={(e) => set(e.target.value)} />
@@ -120,34 +125,33 @@ function NewRoom({ next, back }: { next: () => void; back: () => void }) {
       )}
     </Field>
   );
+  const text = (label: string, value: string, set: (v: string) => void, o: { most: number; disabled?: boolean; focus?: boolean; mono?: boolean }) => (
+    <Field label={label}>
+      {(id) => <input id={id} className={`field ${o.mono ? "mono" : ""}`} maxLength={o.most} autoComplete="off" autoFocus={o.focus} value={value} disabled={o.disabled} onFocus={(e) => e.target.select()} onChange={(e) => set(e.target.value)} />}
+    </Field>
+  );
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
-      <Picture room={drawn} racks={racks.map((r, i) => ({ ...r, id: i + 1, used_u: 0, status: "active" }) as unknown as S["Rack"])} />
-      <div className="grid grid-cols-2 gap-4">
-        <Field label={t("plan.site.name")}>
-          {(id) => <input id={id} className="field" maxLength={100} value={site} disabled={!!made.site} onChange={(e) => setSite(e.target.value)} />}
-        </Field>
-        <Field label={t("plan.room.name")}>
-          {(id) => <input id={id} className="field" maxLength={100} autoFocus value={name} disabled={!!made.room} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />}
-        </Field>
-      </div>
-      {/* On a phone the racks two in a row and the sizes three: in threes the last row was one short, and
-          the longest label took two lines. */}
-      <div className="grid grid-cols-6 items-end gap-4 sm:grid-cols-5">
-        {number(t("setup.room.rows"), rows ?? "", (v) => setRows(whole(v)), { min: 0, max: MOST_ROWS, invalid: !fit || (rows ?? 0) > MOST_ROWS }, true)}
-        {number(t("setup.room.each"), each ?? "", (v) => setEach(whole(v)), { min: 0, max: MOST_EACH, invalid: !fit || (each ?? 0) > MOST_EACH }, true)}
-        {number(t("plan.rack.height"), height ?? "", (v) => setHeight(whole(v)), { min: 1, max: 100, unit: "U", invalid: high })}
-        {number(t("plan.room.width"), own.w ?? metres(offered.w), (v) => setOwn({ ...own, w: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
-        {number(t("plan.room.depth"), own.d ?? metres(offered.d), (v) => setOwn({ ...own, d: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
-      </div>
-      {/* One line under the numbers, always there: how many racks, or what does not go. */}
-      <p className={wrong ? "text-bad" : "text-ink-3"} role={wrong ? "alert" : undefined}>
-        {wrong || (racks.length ? t("setup.room.sum", { n: racks.length }) : t("setup.room.none"))}
-      </p>
-      {err != null && <ErrorNote error={err} />}
+      <Split picture={<Blueprint className="flex-1" room={drawn} racks={drawnRacks} />}>
+        <div className="grid grid-cols-2 items-end gap-4">
+          {text(t("plan.site.name"), site, setSite, { most: 100, disabled: !!made.site })}
+          {text(t("plan.room.name"), name, setName, { most: 100, disabled: !!made.room, focus: true })}
+          {number(t("setup.room.rows"), rows ?? "", (v) => setRows(whole(v)), { min: 0, max: MOST_ROWS, invalid: !fit || (rows ?? 0) > MOST_ROWS })}
+          {number(t("setup.room.each"), each ?? "", (v) => setEach(whole(v)), { min: 0, max: MOST_EACH, invalid: !fit || (each ?? 0) > MOST_EACH })}
+          {text(t("setup.room.first"), first, setFirst, { most: 40, mono: true })}
+          {number(t("plan.rack.height"), height ?? "", (v) => setHeight(whole(v)), { min: 1, max: 100, unit: "U", invalid: high })}
+          {number(t("plan.room.width"), own.w ?? metres(offered.w), (v) => setOwn({ ...own, w: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
+          {number(t("plan.room.depth"), own.d ?? metres(offered.d), (v) => setOwn({ ...own, d: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
+        </div>
+        {/* Under the numbers, always there: how many racks, or what does not go. */}
+        <p className={`mt-4 min-h-10 text-balance ${wrong ? "text-bad" : "text-ink-3"}`} role={wrong ? "alert" : undefined}>
+          {wrong || (racks.length ? t("setup.room.sum", { n: racks.length, first: racks[0]!.name, last: racks.at(-1)!.name }) : t("setup.room.none"))}
+        </p>
+        {err != null && <ErrorNote error={err} />}
+      </Split>
       {/* Until something was made: with a site there, the example has no place any more. */}
       <Foot back={made.site ? undefined : back} busy={busy}>
-        <button type="button" className="btn btn-quiet" disabled={busy} onClick={next}>
+        <button type="button" className="btn btn-quiet" disabled={busy} onClick={over}>
           {t("setup.skip")}
         </button>
         <button className="btn btn-primary" disabled={!ok || busy}>
