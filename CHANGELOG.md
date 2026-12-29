@@ -5,9 +5,11 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.16.0] - 2026-12-29
+## [0.16.1] - 2026-12-29
 
 The floor plan is dimensioned like a building's drawing, and the grays and yellows of the app are silver and gold.
+There is no 0.16.0: it was tagged and not published, as the words of an alarm hid the sides of a cooling unit on the
+plan.
 
 ### Added
 
@@ -40,6 +42,7 @@ The floor plan is dimensioned like a building's drawing, and the grays and yello
 - The used addresses of a network were drawn with lines of uneven width.
 - The words of a sensor in a narrow aisle lay over the names of the racks beside it.
 - With a long room name the last tool over the plan went to a line of its own.
+- In 3D the name of a door lay on the arc of its swing.
 - On a phone the lines of what needs attention are high enough for a finger, and the shade of an open menu's button no
   longer nearly touches the edges of the bar.
 
