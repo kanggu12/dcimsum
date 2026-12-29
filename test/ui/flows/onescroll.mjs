@@ -203,6 +203,37 @@ export default async function flow(t) {
     await page.close();
   });
 
+  // The foot comes up with the window's, and no further than under the head of its list and a row: over the head, the words of
+  // both were in one line.
+  await t.step("a list that begins at the foot of the window", async () => {
+    const { page } = await t.open("admin", "/devices", { ctx: { viewport: { width: 390, height: 900 } } });
+    for (const [path, w] of [["/devices", 390], ["/cables", 390], ["/issues", 390], ["/devices", 1280], ["/cables", 1280]]) {
+      await size(page, w, 900);
+      await page.goto(t.base + path);
+      await page.locator("main .list-foot").waitFor();
+      await waitFor(() => page.evaluate(() => !document.querySelector("main .skeleton")), 8000);
+      await sleep(400);
+      const from = await page.evaluate(() => Math.round(document.querySelector("main .list-foot").parentElement.getBoundingClientRect().top));
+      const over = [];
+      let least = Infinity;
+      for (let h = from + 40; h < from + 260; h += 20) {
+        await size(page, w, h);
+        await sleep(150);
+        const s = await page.evaluate(() => {
+          const foot = document.querySelector("main .list-foot");
+          const [f, head] = [foot.getBoundingClientRect(), foot.previousElementSibling.querySelector("thead").getBoundingClientRect()];
+          return { between: Math.round(f.top - head.bottom), low: Math.round(innerHeight - f.bottom), seen: head.bottom < innerHeight };
+        });
+        least = Math.min(least, s.between);
+        if (s.seen && s.between < 24) over.push(`${h}: ${s.between} px under the head`);
+        // With room for all three it stands where it always does.
+        if (h > from + 200 && s.low !== 14) over.push(`${h}: ${s.low} px over the window's foot`);
+      }
+      await t.check(`${path} ${w} wide: what turns the pages leaves the head and a row free`, over.length === 0, over.join(", ") || `${least} px`);
+    }
+    await page.close();
+  });
+
   // What a row opens beside its list is in the address, and is no other list.
   await t.step("a row that opens a sheet", async () => {
     const { page } = await t.open("admin", "/account/api", { ctx: { viewport: { width: 1280, height: 700 } } });

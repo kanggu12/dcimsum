@@ -2643,6 +2643,16 @@
     bottom: calc(max(var(--dock) + var(--foot), env(safe-area-inset-bottom, 0px)) + var(--apart));
     z-index: 2;
     --apart: 14px;
+    /* It comes up no further than under the head and a row: over the head, the words of both were in one line. A margin goes
+       along with what is sticky, and the list above takes as much back. */
+    margin-top: calc(var(--under-head) - 1px);
+  }
+  .list-foot,
+  .list-rows:has(+ .list-foot) {
+    --under-head: 80px;
+  }
+  .list-rows:has(+ .list-foot) {
+    margin-bottom: calc(-1 * var(--under-head));
   }
   .list-foot::before {
     content: "";
