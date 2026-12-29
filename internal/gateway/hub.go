@@ -92,10 +92,9 @@ type gate struct {
 	since time.Time
 	// back is when it was connected again after it had been away since away.
 	back, away time.Time
-	// filling are the devices whose readings of the time it was cut off are not all stored yet; all of them while that is
-	// not known (kept.go).
-	filling    map[collect.Side]bool
-	fillingAll bool
+	// filling are the devices whose readings of the time it was cut off are not all stored yet, as the program that is
+	// taking says; all of them while one of the programs has not said yet (link.unsaid, kept.go).
+	filling map[collect.Side]bool
 	// fills is since when they are waited for, and taking the program that hands them over now.
 	fills  time.Time
 	taking *link
@@ -129,6 +128,8 @@ type link struct {
 	giving  atomic.Bool
 	// rests is until when nothing is taken over, after it could not be stored; guarded by the mu of the hub.
 	rests time.Time
+	// unsaid is set while it has readings to hand over and has not said yet of which devices; guarded by the mu of the hub.
+	unsaid bool
 	// ctx is that of the connection, which what is stored of it is stored with.
 	ctx context.Context
 }
@@ -449,7 +450,7 @@ func (h *Hub) add(ctx context.Context, l *link, conn net.Conn) bool {
 	}
 	if l.state.Waiting > 0 {
 		// Until it is known which they are, none of the devices is read: what comes then is of before.
-		g.fillingAll, g.fills = true, time.Now()
+		l.unsaid, g.fills = true, time.Now()
 	}
 	h.mu.Unlock()
 	for _, o := range before {
@@ -527,7 +528,7 @@ func (h *Hub) remove(ctx context.Context, l *link) string {
 		if len(g.links) == 0 {
 			now := model.Now()
 			g.state.LinkedAt, g.state.LostAt, g.state.LostWhy = nil, &now, why
-			g.filling, g.fillingAll = nil, false
+			g.filling = nil
 		}
 	}
 	left := len(g.links)

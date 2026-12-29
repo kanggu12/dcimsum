@@ -145,7 +145,7 @@ func (h *Hub) Filling(id int64, of collect.Side) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	g := h.gates[id]
-	return g != nil && time.Since(g.fills) < fillMost && (g.fillingAll || g.filling[of])
+	return g != nil && time.Since(g.fills) < fillMost && (g.filling[of] || slices.ContainsFunc(g.links, func(l *link) bool { return l.unsaid }))
 }
 
 // FillingDevices are the devices of which readings are being taken over, of all gateways.
@@ -168,17 +168,15 @@ func (h *Hub) FillingDevices() []int64 {
 func (h *Hub) takeFrom(l *link) {
 	h.mu.Lock()
 	g := l.g
-	if l.state.Waiting == 0 && g.taking == nil && !slices.ContainsFunc(g.links, func(o *link) bool { return o.state.Waiting > 0 }) {
+	if l.state.Waiting == 0 {
 		// It said at first that it has some, and has none any more: they were too old, or had come over the connection
 		// before.
-		g.fillingAll = false
+		l.unsaid = false
 	}
 	begin := h.keeper != nil && l.state.Waiting > 0 && !time.Now().Before(l.rests) && g.taking == nil
 	if begin {
 		// One program after the other, where several have some.
-		if g.taking = l; !g.fillingAll {
-			g.fills = time.Now()
-		}
+		g.taking, g.fills = l, time.Now()
 	}
 	h.mu.Unlock()
 	if !begin {
@@ -193,7 +191,8 @@ func (h *Hub) takeFrom(l *link) {
 				l.end(model.GatewayBroken)
 			}
 			h.mu.Lock()
-			g.taking, g.filling, g.fillingAll = nil, nil, false
+			// Of this connection alone: the program may be back over another by now, with the rest of them.
+			g.taking, g.filling, l.unsaid = nil, nil, false
 			if err != nil {
 				// What could not be stored may not be the next time either, and that is no line in the log every few
 				// seconds of a day.
@@ -330,7 +329,7 @@ func (h *Hub) take(l *link) (int, error) {
 		}
 	}
 	// The others can be read from now on.
-	g.fillingAll = false
+	l.unsaid = false
 	h.mu.Unlock()
 	taken, left, fails := 0, 0, 0
 	var failed error

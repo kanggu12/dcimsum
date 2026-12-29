@@ -466,10 +466,10 @@ func (p pausing) TakeKept(ctx context.Context, id int64, stream string, side col
 
 // After more than a day some of what is handed over gets too old meanwhile. That is passed over, and the rest goes on: a
 // device is not read before what came earlier is stored. So it is when the line breaks once more, or the server is
-// started again, in between.
+// started again, in between, and when the gateway is back before the server is done with what came over the line before.
 func TestTooOldWhileHandingOver(t *testing.T) {
-	for _, name := range []string{"in one go", "the line is cut in between", "the server is started again in between"} {
-		cut, again := strings.HasPrefix(name, "the line"), strings.HasPrefix(name, "the server")
+	for _, name := range []string{"in one go", "the line is cut in between", "the line is back while the server still stores", "the server is started again in between"} {
+		cut, again, early := strings.HasPrefix(name, "the line is cut"), strings.HasPrefix(name, "the server"), strings.HasPrefix(name, "the line is back")
 		t.Run(name, func(t *testing.T) {
 			n := &notes{got: map[collect.Side][]collect.Kept{}}
 			var s *site
@@ -487,6 +487,14 @@ func TestTooOldWhileHandingOver(t *testing.T) {
 						s.kept.age = 22 * time.Hour
 						s.kept.mu.Unlock()
 						s.kept.state()
+						if early {
+							f.line.close()
+							for end := time.Now().Add(20 * time.Second); f.linked() && time.Now().Before(end); time.Sleep(time.Millisecond) {
+							}
+							f.line.open()
+							for end := time.Now().Add(20 * time.Second); !f.linked() && time.Now().Before(end); time.Sleep(time.Millisecond) {
+							}
+						}
 						close(first)
 						if cut {
 							f.line.close()
