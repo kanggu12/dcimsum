@@ -3,7 +3,7 @@ export default {
   en: {
     "find.title": "Discover devices",
     "find.targets": "Targets",
-    "find.networks": "Recorded networks",
+    "find.networks": "Networks nearby",
     "find.networks.gateway": "Networks of the gateway",
     "find.targets.hint": "Networks, address ranges, IP addresses or hostnames",
     "find.targets.count": "{n} addresses",
@@ -135,7 +135,7 @@ export default {
   ko: {
     "find.title": "네트워크에서 장비 찾기",
     "find.targets": "검색 대상",
-    "find.networks": "등록된 대역",
+    "find.networks": "주변 네트워크",
     "find.networks.gateway": "게이트웨이가 접속하는 대역",
     "find.targets.hint": "네트워크 대역, 주소 범위, IP 주소, 호스트네임",
     "find.targets.count": "주소 {n}개",

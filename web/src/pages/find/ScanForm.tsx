@@ -14,6 +14,7 @@ import { useWatchJob } from "../../components/Watch";
 import { useT } from "../../i18n";
 import { credentialOf, tidy, wayOf, type Way } from "../../lib/found";
 import { toLook } from "../../lib/gateway";
+import { nearby } from "../../lib/nearby";
 
 type Form = { targets: string; ssh: Way; bmc: Way; path: number | null; port: string };
 const blank: Form = { targets: "", ssh: "look", bmc: "look", path: null, port: "22" };
@@ -48,15 +49,16 @@ export function ScanForm({ scan, ready, running, primary, prefill, path }: { sca
   const [err, setErr] = useState<ApiError | null>(null);
 
   const credentials = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) });
-  // The networks on record, to look through with one press. One of more than a /20 is not offered:
-  // a look through it takes long, and is asked for by writing it.
+  // The networks to look through with one press: those on record, those that the server stands in, and the one it is reached in
+  // (lib/nearby.ts).
   const networks = useQuery({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) });
+  const mine = useQuery({ queryKey: ["scan-networks"], queryFn: () => call(api.GET("/scan/networks")), staleTime: Infinity });
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
   // From a gateway it is those that this one goes to.
   const begins = paths.data?.items.find((p) => p.id === f.path)?.gateway_id;
   const gateways = useQuery({ queryKey: ["gateways"], queryFn: () => call(api.GET("/gateways")), enabled: !!begins });
   const recorded = networks.data?.items ?? [];
-  const near = (begins ? toLook(gateways.data?.items.find((g) => g.id === begins)?.networks ?? [], recorded) : recorded.filter((p) => p.size <= 4096)).slice(0, 8);
+  const near = (begins ? toLook(gateways.data?.items.find((g) => g.id === begins)?.networks ?? [], recorded) : networks.data && mine.data ? nearby(recorded, mine.data.items, location.hostname) : []).slice(0, 8);
   // A credential whose secret was never given, or was emptied, signs in to nothing.
   const usable = (kinds: string[]) => (credentials.data?.items ?? []).filter((c) => kinds.includes(c.kind) && c.has_secret);
   const ways = (kinds: string[]): Option<Way>[] => [
@@ -167,7 +169,7 @@ export function ScanForm({ scan, ready, running, primary, prefill, path }: { sca
         {/* The networks on record, beside the field they fill: under it where it has a row of its
             own, and under the whole row where it does not. */}
         {near.length > 0 && !running && (
-          <div className="col-span-full flex flex-wrap items-center gap-2.5 xl:order-last">
+          <div className="col-span-full flex flex-wrap items-center gap-2.5 xl:order-last" role="group" aria-label={t(begins ? "find.networks.gateway" : "find.networks")}>
             <span className="mr-1 text-ink-3 max-sm:w-full">{t(begins ? "find.networks.gateway" : "find.networks")}</span>
             {near.map((p) => (
               <button key={p.cidr} type="button" className="btn btn-sm" aria-pressed={f.targets.trim() === p.cidr} onClick={() => set("targets", p.cidr)}>
