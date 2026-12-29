@@ -31,7 +31,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/hero-still-dark.webp">
-    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 763 devices, 724 kilowatts, the warmest inlet at 33 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
+    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 763 devices, 708 kilowatts, the warmest inlet at 33 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
   </picture>
 </p>
 
