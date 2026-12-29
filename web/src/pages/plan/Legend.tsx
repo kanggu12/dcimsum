@@ -140,7 +140,7 @@ export function Legend({
           </>
         )}
         {/* Its sign and its words under the swatches and their words. */}
-        <div className="-mb-1.5 -ml-3">{layers}</div>
+        <div className="-mb-1.5 -ml-1.5">{layers}</div>
       </div>
     );
   return (
@@ -167,7 +167,7 @@ export function Legend({
         </>
       )}
       {/* A button without edges: its words end where the legend does, or begin where its lines do. */}
-      <div className="-mx-3">{layers}</div>
+      <div className="-mx-1.5">{layers}</div>
       {/* What the numbers are, last: where one line is too short it is this that goes to the next, and not the button alone. */}
       {racks &&
         !waiting &&

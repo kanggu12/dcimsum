@@ -5,6 +5,12 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Fixed
+
+- The ring of the keyboard round the last button of the plan's legend was cut at the edge of the legend.
+
 ## [0.16.1] - 2026-12-29
 
 The floor plan is dimensioned like a building's drawing, and the grays and yellows of the app are silver and gold.

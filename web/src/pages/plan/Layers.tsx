@@ -17,6 +17,9 @@ export function LayerSwitch({ there, hidden, onHide }: { there: ReadonlySet<Laye
   return (
     <Drop
       name={t("plan.layers")}
+      // Its face reaches 6 px past its words, line and all: the legend takes it back by as much, and the ring of the
+      // keyboard has its room between the face and the edge of the pane, which cut it.
+      className="px-[5px]"
       button={
         <>
           <Icon size={14} /> {n ? t("plan.layers.hidden", { n }) : t("plan.layers")}

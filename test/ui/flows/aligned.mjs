@@ -200,4 +200,26 @@ export default async function (t) {
         await page.close();
       }
     });
+
+  // The switch of what the plan shows ends the legend: its sign stands on the line of the swatches, and the ring that the
+  // keyboard puts round it is whole. The pane cut it at the left, most of all while the plan is edited.
+  for (const [name, view] of [["wide", { viewport: { width: 1440, height: 900 } }], ["editing", { viewport: { width: 1280, height: 800 } }], ["phone", { viewport: { width: 390, height: 844 }, hasTouch: true }]])
+    await t.step(`the foot of the legend, ${name}`, async () => {
+      const page = await open("/plan/1", "main [data-legend] button[aria-haspopup=dialog]", view);
+      if (name === "editing") {
+        await page.keyboard.press("e");
+        await page.waitForTimeout(900);
+      }
+      const at = await page.evaluate(() => {
+        const box = document.querySelector("main [data-legend]");
+        const button = box.querySelector("button[aria-haspopup=dialog]");
+        const [o, b] = [box.getBoundingClientRect(), button.getBoundingClientRect()];
+        const swatches = [...box.querySelectorAll(".cabinet")].map((e) => e.getBoundingClientRect().left);
+        return { room: [b.left - o.left, o.right - b.right, b.top - o.top, o.bottom - b.bottom].map(Math.round), sign: Math.round(button.querySelector("svg").getBoundingClientRect().left - Math.min(...swatches)) };
+      });
+      // The ring is 2 px wide and 2 px off, inside of the pane's line.
+      await t.check(`legend, ${name}: the ring of its last button has its room`, at.room.every((n) => n >= 5), JSON.stringify(at));
+      if (name === "wide") await t.check("legend: the sign of its last button stands under the swatches", Math.abs(at.sign) <= 1, JSON.stringify(at));
+      await page.close();
+    });
 }
