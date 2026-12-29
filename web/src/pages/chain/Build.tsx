@@ -100,7 +100,8 @@ export function useBuildWords() {
         b.pdus > 0 && t("chain.pdus", { n: b.pdus }),
       ].filter(Boolean);
       if (!parts.length && !b.plugged) return t("chain.build.nothing");
-      return [parts.length > 0 && t(done ? "chain.build.done" : "chain.build.sum", { parts: parts.join(", ") }), b.plugged > 0 && t(done ? "chain.build.plugged.done" : "chain.build.plugged", { n: b.plugged })].filter(Boolean).join(" ");
+      // A number and what it counts stay on one line.
+      return [parts.length > 0 && t(done ? "chain.build.done" : "chain.build.sum", { parts: parts.map((p) => p && p.replaceAll(" ", "\u00a0")).join(", ") }), b.plugged > 0 && t(done ? "chain.build.plugged.done" : "chain.build.plugged", { n: b.plugged })].filter(Boolean).join(" ");
     },
     problem,
   };
@@ -219,8 +220,9 @@ export function BuildSheet({ room: at, onDone, onClose }: { room?: number; onDon
       creating
       saveLabel={t("chain.build.go")}
       // What it makes is said beside the button that makes it, in sight however far the form is scrolled.
+      // It takes the room up to the buttons, which the space that the foot has there would halve.
       footerStart={
-        <p className={`min-w-0 flex-[1_1_0] text-balance ${refused ? "text-bad" : "text-ink-2"}`} role="status">
+        <p className={`min-w-0 flex-[99_1_0] text-balance ${refused ? "text-bad" : "text-ink-2"}`} role="status">
           {refused ? (early.length ? "" : problem(refused)) : ahead ? sum(ahead) : ""}
         </p>
       }

@@ -19,24 +19,24 @@ export default async function (t) {
   await t.step("one row", async () => {
     await page.locator("main").getByRole("button", { name: "Set up a room's power" }).last().click();
     await sheet.waitFor();
-    await waitFor(async () => /16 circuits/.test(await sum()), 5000);
+    await waitFor(async () => /16\scircuits/.test(await sum()), 5000);
     const all = await sum();
     await sheet.getByLabel("Racks", { exact: true }).click();
     await page.getByRole("option", { name: /Row B/ }).click();
-    await waitFor(async () => /8 circuits/.test(await sum()), 5000);
+    await waitFor(async () => /8\scircuits/.test(await sum()), 5000);
     const lines = await sheet.locator("tbody tr").count();
     const before = (await api.get("/power/circuits")).items.length;
     await make.click();
     await sheet.waitFor({ state: "detached" });
     const circuits = (await api.get("/power/circuits")).items;
-    await t.check("room power: what it would make is said and listed first, and one row can be done alone", /16 circuits/.test(all) && lines === 4 && before === 0 && circuits.length === 8, `"${all}", ${lines} lines, ${before} then ${circuits.length} circuits`);
+    await t.check("room power: what it would make is said and listed first, and one row can be done alone", /16\scircuits/.test(all) && lines === 4 && before === 0 && circuits.length === 8, `"${all}", ${lines} lines, ${before} then ${circuits.length} circuits`);
   });
 
   await t.step("the rest of the room", async () => {
     await page.goto(t.base + "/power?build=1");
     await sheet.waitFor();
     // The four racks that have their feeds keep them: only the others are counted.
-    await waitFor(async () => /8 circuits/.test(await sum()), 5000);
+    await waitFor(async () => /8\scircuits/.test(await sum()), 5000);
     const said = await sum();
     // Another source for a panel that is fed: said at the field.
     await sheet.getByLabel("A Source").fill("UPS-Z");
@@ -46,7 +46,7 @@ export default async function (t) {
     await sheet.waitFor({ state: "detached" });
     const circuits = (await api.get("/power/circuits")).items.length;
     const pdus = (await api.get("/devices?kind=pdu&limit=1")).total;
-    await t.check("room power: a rack that is fed stays as it is, and a PDU that was there is used", /^Creates 8 circuits and \d+ PDUs|8 circuits/.test(said) && !!refused && circuits === 16 && pdus === 16, `"${said}", refused=${!!refused}, ${circuits} circuits, ${pdus} PDUs`);
+    await t.check("room power: a rack that is fed stays as it is, and a PDU that was there is used", /8\scircuits/.test(said) && !!refused && circuits === 16 && pdus === 16, `"${said}", refused=${!!refused}, ${circuits} circuits, ${pdus} PDUs`);
     const at = new URL(page.url()).searchParams.has("build");
     await page.goto(t.base + "/power?build=1");
     await sheet.waitFor();

@@ -121,10 +121,10 @@ export default async function (t) {
     const make = page.getByRole("button", { name: "Create power" });
     await make.waitFor();
     const lines = () => page.locator("svg [data-feed]").count();
-    await page.getByText(/^Creates .*48 circuits/).waitFor();
+    await page.getByText(/^Creates .*48\scircuits/).waitFor();
     const two = { lines: await lines(), ends: await page.locator("svg [data-feed] circle").count() };
     await page.getByText("One side", { exact: true }).click();
-    await page.getByText(/^Creates .*24 circuits/).waitFor();
+    await page.getByText(/^Creates .*24\scircuits/).waitFor();
     const one = { lines: await lines(), ends: await page.locator("svg [data-feed] circle").count() };
     await t.check("wizard: the drawing brings each side of the power to every rack", two.lines === 2 && two.ends === 48 && one.lines === 1 && one.ends === 24, JSON.stringify({ two, one }));
     await page.getByText("Two sides, A and B", { exact: true }).click();
@@ -133,7 +133,7 @@ export default async function (t) {
     await second.fill("PDP-A");
     const refused = await waitFor(async () => (await page.locator(".error-text").count()) === 1 && (await make.isDisabled()), 4000);
     await second.fill("PDP-B");
-    await page.getByText(/^Creates .*48 circuits/).waitFor();
+    await page.getByText(/^Creates .*48\scircuits/).waitFor();
     const nothing = (await api.get("/power/sources")).items.length === 0;
     await make.and(page.locator(":enabled")).click();
     await page.getByLabel("User name").first().waitFor();
@@ -171,7 +171,7 @@ export default async function (t) {
     await page.getByRole("button", { name: "Skip", exact: true }).click();
     await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
     const lines = await steps();
-    await t.check("wizard: the list of steps says what was given in each, and what was passed over", /Server room[\s\S]*Hall A, 24 racks/.test(lines[3]) && /48 circuits/.test(lines[4]) && /SSH ops, BMC ADMIN/.test(lines[5]) && /Skipped/.test(lines[6]), lines.join(" | ").replace(/\s+/g, " "));
+    await t.check("wizard: the list of steps says what was given in each, and what was passed over", /Server room[\s\S]*Hall A, 24 racks/.test(lines[3]) && /48\scircuits/.test(lines[4]) && /SSH ops, BMC ADMIN/.test(lines[5]) && /Skipped/.test(lines[6]), lines.join(" | ").replace(/\s+/g, " "));
     await list.getByRole("button", { name: /^Power/ }).click();
     await waitFor(async () => /Power to the racks/.test(await heading()), 3000);
     const there = await page.getByRole("button", { name: "Create power" }).count();
