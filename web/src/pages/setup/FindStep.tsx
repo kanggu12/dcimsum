@@ -258,7 +258,8 @@ export function FindStep({ next, over, back }: { next: () => void; over: () => v
             {t("action.next")}
           </button>
         ) : (
-          <button type="button" className="btn btn-quiet" onClick={over}>
+          // Alone at its end of the foot it has an edge, under that of the button that looks.
+          <button type="button" className="btn" onClick={over}>
             {t("setup.skip")}
           </button>
         )}

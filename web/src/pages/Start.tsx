@@ -35,15 +35,18 @@ function Card({ title, children, wide = 380, foot, aside, pane }: { title: React
   const head = useTitled<HTMLHeadingElement>();
   return (
     <div className="flex min-h-dvh">
-      <div className={`glass relative hidden !bg-[var(--glass-thin)] flex-none flex-col justify-between border-y-0 border-l-0 lg:flex ${pane ? "sticky top-0 h-dvh w-[288px] p-8 pt-12 2xl:w-[340px] 2xl:px-10" : "w-[38%] max-w-[560px] p-12"}`}>
-        {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
-            and the words' stand on one line; and 4 units down: pulled up by as much, so that its
-            top stands on the card's top line beside it. */}
-        <div className="relative -mt-[3.5px] -ml-[7px]">
-          <Wordmark height={pane ? 38 : 44} />
+      <div className={`glass relative hidden !bg-[var(--glass-thin)] flex-none border-y-0 border-l-0 lg:block ${pane ? "w-[288px] 2xl:w-[340px]" : "w-[38%] max-w-[560px]"}`}>
+        {/* What is on the glass stays in the window while a long step is scrolled beside it. */}
+        <div className={`sticky top-0 flex h-dvh flex-col justify-between ${pane ? "p-8 pt-12 2xl:px-10" : "p-12"}`}>
+          {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
+              and the words' stand on one line; and 4 units down: pulled up by as much, so that its
+              top stands on the card's top line beside it. */}
+          <div className="relative -mt-[3.5px] -ml-[7px]">
+            <Wordmark height={pane ? 38 : 44} />
+          </div>
+          {pane}
+          <p className={`relative font-display font-semibold tracking-[-0.02em] text-balance ${pane ? "text-[20px] leading-[29px] [@media(max-height:840px)]:hidden" : "max-w-[400px] text-[30px] leading-[40px]"}`}>{t("login.tagline")}</p>
         </div>
-        {pane}
-        <p className={`relative font-display font-semibold tracking-[-0.02em] text-balance ${pane ? "text-[20px] leading-[29px] [@media(max-height:840px)]:hidden" : "max-w-[400px] text-[30px] leading-[40px]"}`}>{t("login.tagline")}</p>
       </div>
       {/* The card's top on the same line as the name's top in the pane beside it (48 px down, as
           the pane's own padding); on a phone, where there is no pane, lower. */}
