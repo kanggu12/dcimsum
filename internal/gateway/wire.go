@@ -51,6 +51,8 @@ const (
 	Hello = "hello@dcimsum"
 	// Ping asks the other end whether it is there. A gateway answers with a State.
 	Ping = "ping@dcimsum"
+	// Still says nothing and asks for nothing: that it cannot be sent tells that the line is gone.
+	Still = "still@dcimsum"
 	// Did says to a gateway that a side of a device (collect.Side) was read now: cut off, it goes on from there.
 	Did = "did@dcimsum"
 	// Bye says that the program is being stopped.

@@ -348,6 +348,27 @@ func TestSlowLine(t *testing.T) {
 	}
 }
 
+// When the line to the gateway breaks, what a device was saying is cut short, and that is no end of it.
+func TestLineBreaksInBetween(t *testing.T) {
+	f := newFront(t, nil)
+	f.run(f.site(nil))
+	until(t, "the gateway is connected", f.linked)
+	c, err := f.hub.Gateway(f.id, "Busan").Dial(t.Context(), "tcp", echo(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.Write([]byte("the first half"))
+	b := make([]byte, 100)
+	if n, err := c.Read(b); err != nil || string(b[:n]) != "the first half" {
+		t.Fatalf("%q: %v", b[:n], err)
+	}
+	f.line.close()
+	if n, err := c.Read(b); n != 0 || err == nil || err == io.EOF || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("%d bytes, and %v", n, err)
+	}
+}
+
 // The errors of a connection from a gateway are those of one from here, so that whoever asks for it tells a machine that
 // is off from a service that is.
 func TestFailuresAreAsFromHere(t *testing.T) {

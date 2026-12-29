@@ -784,7 +784,7 @@ func (h *Hub) dial(ctx context.Context, to *collect.Gateway, network, target str
 		if kind == UDP {
 			return NewPackets(counted, target), nil
 		}
-		return &stream{counted: counted, half: ch, remote: address{"tcp", target}}, nil
+		return &stream{counted: counted, half: ch, line: l.conn, remote: address{"tcp", target}}, nil
 	}
 }
 
@@ -870,8 +870,20 @@ func (c *counted) Close() error {
 type stream struct {
 	*counted
 	half interface{ CloseWrite() error }
+	line ssh.Conn
 	// remote is as it was asked for: the address behind a name is known to the gateway alone.
 	remote net.Addr
+}
+
+// Read reads what the device says. When the line to the gateway broke, that is not the end of what it had to say.
+func (s *stream) Read(b []byte) (int, error) {
+	n, err := s.counted.Read(b)
+	if err == io.EOF {
+		if _, _, gone := s.line.SendRequest(Still, false, nil); gone != nil {
+			err = &net.OpError{Op: "read", Net: "tcp", Addr: s.remote, Err: io.ErrUnexpectedEOF}
+		}
+	}
+	return n, err
 }
 
 func (s *stream) CloseWrite() error    { return s.half.CloseWrite() }
