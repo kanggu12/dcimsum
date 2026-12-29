@@ -110,6 +110,7 @@ func discoverCmd(args []string, stdout, stderr io.Writer) error {
 		return nil
 	})
 	via := l.String("via", "", "go through this access path, by its name or that of its jump host")
+	near := l.Bool("networks", false, "print the networks that the server stands in, to begin with")
 	last := l.Bool("last", false, "show what the last scan found, without another one")
 	add := l.Bool("add", false, "record the new machines as devices, and collect from them")
 	fix := l.Bool("fix-addresses", false, "put the new addresses of recorded machines into their devices")
@@ -124,10 +125,28 @@ func discoverCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	switch {
+	case *near && (len(targets) > 0 || *last):
+		return errors.New("--networks goes with no addresses and not with --last")
+	case *near:
+		c, err := loadClient()
+		if err != nil {
+			return err
+		}
+		list, _, err := listOf[string](c, "/scan/networks")
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			fmt.Fprintln(stdout, "The server knows of no network that it stands in; one in a container does not see its host's.")
+		}
+		for _, n := range list {
+			fmt.Fprintln(stdout, n)
+		}
+		return nil
 	case *last && len(targets) > 0:
 		return errors.New("--last shows the scan there was; leave it out to look at " + targets[0])
 	case !*last && len(targets) == 0:
-		return errors.New("give the addresses to look at, as 192.0.2.0/24, 192.0.2.10-40 or names; or --last for what the last scan found")
+		return errors.New("give the addresses to look at, as 192.0.2.0/24, 192.0.2.10-40 or names; --networks for those that the server stands in; or --last for what the last scan found")
 	case (*prefix != "" || *role != "" || *tag != "") && !*add:
 		return errors.New("--prefix, --role and --tag go with --add")
 	case *dry && *fix:

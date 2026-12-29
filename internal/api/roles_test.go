@@ -310,6 +310,7 @@ var rolesNeeded = map[string]string{
 	"POST /rooms/{id}/racks":                     operator,
 	"GET /scan":                                  operator,
 	"POST /scan":                                 admin,
+	"GET /scan/networks":                         admin,
 	"POST /scan/add":                             operator,
 	"POST /scan/addresses":                       operator,
 	"GET /settings":                              viewer,

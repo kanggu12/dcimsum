@@ -36,6 +36,15 @@ func (s *Server) registerDiscover(api huma.API) {
 		return &struct{ Body *discover.Report }{Body: r}, nil
 	})
 
+	nw := op("listScanNetworks", http.MethodGet, "/scan/networks", admin, "The networks that the server stands in, to begin a scan with", "Devices")
+	nw.Description += " They are read from its network interfaces, and nothing is sent anywhere. One of more than 4096 addresses is given as the /24 around the server. A server in a container has none, unless it runs in the network of its host."
+	huma.Register(api, nw, func(context.Context, *struct{}) (*List[string], error) {
+		if s.cfg.Demo {
+			return page([]string{}), nil
+		}
+		return page(append([]string{}, discover.Nearby()...)), nil
+	})
+
 	type ScanStartInput struct {
 		Body struct {
 			model.ScanInput

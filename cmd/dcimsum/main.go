@@ -141,7 +141,7 @@ Devices and how they are doing:
   dcimsum collect NAME... | --rack R | --all [--only ssh|bmc|snmp]
                                         collect from devices now
   dcimsum check NAME...                 try the connections to devices, without signing in
-  dcimsum discover ADDRESSES... | --last [--ssh] [--bmc] [--credential NAME] [--via PATH]
+  dcimsum discover ADDRESSES... | --networks | --last [--ssh] [--bmc] [--credential NAME] [--via PATH]
                    [--add [--prefix P] [--role R] [--tag T]] [--fix-addresses] [--dry-run] [--json]
                                         look for machines at 192.0.2.0/24, 192.0.2.10-40 or names,
                                         or show what the last look found; --add records the new ones
