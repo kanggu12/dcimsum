@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -127,37 +128,33 @@ func (s *Server) registerDiscover(api huma.API) {
 			return out, nil
 		}
 		var made, collectable []int64
+		var todo []*discover.AddRow
 		for i := range rows {
-			r := &rows[i]
-			if len(r.Problems) > 0 {
-				continue
+			if len(rows[i].Problems) == 0 {
+				todo = append(todo, &rows[i])
 			}
-			var d *model.Device
-			err := s.store.Write(ctx, func(tx *sql.Tx) error {
-				id, err := r.Add(ctx, s.store, tx)
-				if err != nil {
-					return err
+		}
+		for part := range slices.Chunk(todo, addedAtOnce) {
+			devices, refused, err := s.addFound(ctx, part)
+			for i, r := range part {
+				why := cmp.Or(err, refused[r])
+				if why == nil {
+					d := devices[i]
+					r.DeviceID = &d.ID
+					made = append(made, d.ID)
+					if d.ReachUnconfirmed {
+						out.Body.Unconfirmed++
+					} else {
+						collectable = append(collectable, d.ID)
+					}
+					continue
 				}
-				if d, err = s.store.GetDevice(ctx, store.Seen(tx), id); err != nil {
-					return err
-				}
-				return s.audit(ctx, tx, &edit{Action: "create", Entity: "device", ID: id, Summary: d.Name, After: d})
-			})
-			if err != nil {
 				// What is wrong with every one of them, such as a role that is gone, is said once,
 				// as long as nothing was saved.
-				if len(made) == 0 && ofAll(err) {
-					return nil, s.fail(ctx, err)
+				if len(made) == 0 && ofAll(why) {
+					return nil, s.fail(ctx, why)
 				}
-				r.Fail(s.fail(ctx, err).Error(), err)
-				continue
-			}
-			r.DeviceID = &d.ID
-			made = append(made, d.ID)
-			if d.ReachUnconfirmed {
-				out.Body.Unconfirmed++
-			} else {
-				collectable = append(collectable, d.ID)
+				r.Fail(s.fail(ctx, why).Error(), why)
 			}
 		}
 		out.Body.Added = len(made)
@@ -233,11 +230,67 @@ func (s *Server) registerDiscover(api huma.API) {
 	})
 }
 
+// addedAtOnce is how many found machines are recorded with one write. Others who save something wait for it, and with a
+// write for each a hall of 500 took as many and five seconds.
+const addedAtOnce = 100
+
+// addFound makes the devices of some rows in one write, each by itself: refused says why one was not made, and the others
+// are. The devices are at the places of their rows. An error is of the write as a whole, which made none.
+func (s *Server) addFound(ctx context.Context, rows []*discover.AddRow) (devices []*model.Device, refused map[*discover.AddRow]error, err error) {
+	err = s.store.Write(ctx, func(tx *sql.Tx) error {
+		devices, refused = make([]*model.Device, len(rows)), map[*discover.AddRow]error{}
+		// Their faults are looked for together, once all of them are there.
+		gathering, recheck := s.store.GatherRechecks(ctx)
+		var ids []int64
+		var at []int
+		for i, r := range rows {
+			err := s.store.AllOrNone(ctx, tx, func() (bool, error) {
+				id, err := r.Add(gathering, s.store, tx)
+				if err != nil {
+					refused[r] = err
+					return false, nil
+				}
+				ids, at = append(ids, id), append(at, i)
+				return true, nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if len(ids) == 0 {
+			return errNoneAdded
+		}
+		if err := recheck(tx); err != nil {
+			return err
+		}
+		list, err := s.store.GetDevices(ctx, store.Seen(tx), ids)
+		if err != nil {
+			return err
+		}
+		edits := make([]*edit, len(list))
+		for i := range list {
+			d := &list[i]
+			devices[at[i]] = d
+			edits[i] = &edit{Action: "create", Entity: "device", ID: d.ID, Summary: d.Name, After: d}
+		}
+		return s.audit(ctx, tx, edits...)
+	})
+	if errors.Is(err, errNoneAdded) {
+		err = nil
+	}
+	return devices, refused, err
+}
+
+// errNoneAdded ends a write in which every device was refused: there is nothing to keep.
+var errNoneAdded = errors.New("none was added")
+
 // tryAdding makes the devices of a request in a write that is then taken back, so that what would
 // be refused is said before anything is saved: the preview then cannot differ from what follows.
 func (s *Server) tryAdding(ctx context.Context, rows []discover.AddRow) error {
 	taken := errors.New("taken back")
 	err := s.store.Write(ctx, func(tx *sql.Tx) error {
+		// What is wrong with devices that do not stay is not looked for.
+		ctx, _ := s.store.GatherRechecks(ctx)
 		for i := range rows {
 			r := &rows[i]
 			if len(r.Problems) > 0 {

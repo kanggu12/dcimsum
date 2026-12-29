@@ -979,7 +979,8 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err := s.arrive(ctx, tx, in, nil); err != nil {
 		return 0, err
 	}
-	return id, recheck(ctx, tx, id)
+	// Nothing was seen of it yet that its record could disagree with.
+	return id, recheckFaults(ctx, tx, id)
 }
 
 // createStanding is CreateDevice for many at once that stand along racks that are there: in no unit, with no address, team

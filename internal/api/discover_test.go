@@ -382,3 +382,55 @@ func TestTakeFoundAddresses(t *testing.T) {
 		t.Errorf("an operator replaced a trusted key: %+v", keys)
 	}
 }
+
+// More machines than one write takes, with one among them that is refused: the others are made, each as itself.
+func TestScanAddMany(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	const n = addedAtOnce*2 + 7
+	finds := make([]model.ScanFind, n)
+	for i := range finds {
+		finds[i] = model.ScanFind{Side: "ssh", Address: fmt.Sprintf("192.0.2.%d", i+1), Port: 22, SignIn: "ok", Serial: fmt.Sprintf("S%03d", i), Hostname: fmt.Sprintf("cn%03d", i)}
+	}
+	e.plant(model.ScanInput{}, finds...)
+	items := make([]map[string]any, n)
+	for name, m := range a.machines() {
+		var i int
+		if _, err := fmt.Sscanf(name, "cn%d", &i); err != nil {
+			t.Fatal(name, err)
+		}
+		items[i] = map[string]any{"ssh": m["ssh"].(map[string]any)["id"]}
+	}
+	// A name that no list shows as it is.
+	const odd = addedAtOnce + 3
+	items[odd]["name"] = "cn\u202eodd"
+	r := a.do("POST", "/scan/add", map[string]any{"items": items}).want(t, 200)
+	if r.body["added"] != float64(n-1) {
+		t.Fatalf("%v added", r.body["added"])
+	}
+	ids := map[any]bool{}
+	for i, v := range r.body["items"].([]any) {
+		row := v.(map[string]any)
+		if i == odd {
+			if row["device_id"] != nil || problems(r, i) == "" {
+				t.Errorf("the odd one: %v", row)
+			}
+			continue
+		}
+		d := a.do("GET", fmt.Sprintf("/devices/%v", row["device_id"]), nil).want(t, 200).body
+		if want := fmt.Sprintf("cn%03d", i); d["name"] != want || d["recorded_serial"] != fmt.Sprintf("S%03d", i) || row["name"] != want || ids[d["id"]] {
+			t.Fatalf("%d: %v for %v", i, d["name"], row)
+		}
+		ids[d["id"]] = true
+	}
+	if got := a.do("GET", "/devices", nil).body["total"]; got != float64(n-1) {
+		t.Errorf("%v devices", got)
+	}
+	if got := len(a.do("GET", "/audit?entity=device&action=create&limit=500", nil).want(t, 200).body["items"].([]any)); got != n-1 {
+		t.Errorf("%d entries of the audit log", got)
+	}
+	// All of them again: every one is on record, and nothing is made.
+	if r := a.do("POST", "/scan/add", map[string]any{"items": items[:5]}).want(t, 200); r.body["added"] != 0.0 {
+		t.Errorf("again: %s", r.raw)
+	}
+}
