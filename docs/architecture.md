@@ -81,7 +81,7 @@ fetch everything once, so a slow network holds up nobody else.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/data-shape-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="assets/data-shape-light.webp">
-    <img alt="From the outside in: a site and its rooms, drawn as a plan with two rows of racks and a power panel at the wall; one rack of it with a leaf switch, three GPU servers and a PDU along its side; one server of that from behind, with its ports; and a cable from its first port to the leaf switch, which has a kind, a length, a label and a color. Below, the way of the power, from a source over a panel, a circuit and the outlet of a PDU to a supply of the device. A rack or a device also has a team, fields of your own, photos, tags and a description." src="assets/data-shape-dark.webp" width="100%">
+    <img alt="From the outside in: a site and its rooms, drawn as a plan with hatched walls, its length, two rows of racks and a power panel at the wall; one rack of it with a leaf switch, three GPU servers and a PDU along its side; one server of that from behind, with its ports; and a cable from its first port to the leaf switch, which has a kind, a length, a label and a color. Below, the way of the power, from a source over a panel, a circuit and the outlet of a PDU to a supply of the device. A rack or a device also has a team, fields of your own, photos, tags and a description." src="assets/data-shape-dark.webp" width="100%">
   </picture>
 </p>
 

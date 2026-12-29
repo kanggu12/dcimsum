@@ -26,7 +26,7 @@ selected, where that one stands. A search from an open plan goes to the rack on 
 is turned to lie across a wide window, and is drawn on as it lies.
 
 <p>
-  <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-dark.webp" width="100%">
+  <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline, and on the ground along two walls the lengths of the rows, the aisles and the room in millimeters." src="assets/screen-plan3d-dark.webp" width="100%">
 </p>
 
 ### Drawing the plan
@@ -44,6 +44,10 @@ is saved together, and only where both changed the same is it asked whose stays.
 A picture of the building goes under the plan and is brought to scale by marking a distance that is known on it. The
 plan is saved as SVG or PNG, or printed, as a sheet with its dimensions, a legend, a scale bar and a title block, in the
 colors it has on the screen.
+
+<p>
+  <img alt="An exported plan on paper: a room of 12 by 9 meters inside a frame, with hatched walls, a door, two rows of racks colored by health, cooling units, UPSes, sensors and a column, its dimensions below and at the right, a legend, and a title block with the room, its site, its size, a scale bar and the date." src="assets/screen-plan-sheet.webp" width="100%">
+</p>
 
 ### Racks
 
@@ -287,7 +291,7 @@ supplies and fans that failed, the logs of the BMCs, and which firmware the mach
 out of an update is seen.
 
 <p>
-  <img alt="The BMCs of 605 machines: 713 kW, 6 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the firmware versions of each model." src="assets/screen-monitor-bmc-dark.webp" width="100%">
+  <img alt="The BMCs of 605 machines: 715 kW, 15 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the firmware versions of each model." src="assets/screen-monitor-bmc-dark.webp" width="100%">
 </p>
 
 <p>
@@ -342,11 +346,11 @@ with the most wrong in them are shown. When the server cannot be reached the scr
 [one can start with it by itself](guide.md#put-it-on-a-screen).
 
 <p>
-  <img alt="The display mode on a large screen: the installation's name and the time, 763 devices, 720 kilowatts, 35 degrees and 70 percent of the rack space in large figures, the 48 racks of Hall A with their devices colored by health, one more room named beside it, four more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
+  <img alt="The display mode on a large screen: the installation's name and the time, 763 devices, 722 kilowatts, 33 degrees and 70 percent of the rack space in large figures, the 48 racks of Hall A with their devices colored by health, one more room named beside it, four more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
 </p>
 
 <p>
-  <img alt="The last 24 hours of the GPU server gpu02: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
+  <img alt="The last 24 hours of the GPU server gpu021: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
 </p>
 
 ### The power chain
@@ -392,7 +396,7 @@ issues and the page of a device have the ticket of each with a link and its stat
 the dashboard has its number, and the list of devices a mark that leads to it.
 
 <p>
-  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 39 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
+  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 37 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
 </p>
 
 ### Power control
