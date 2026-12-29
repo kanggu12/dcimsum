@@ -126,8 +126,7 @@ export default async function (t) {
     await page.goto(`${t.base}/plan/${cn001.room_id}`);
     await page.getByRole("button", { name: "Color by" }).click();
     await page.getByRole("option", { name: "Cluster state" }).click();
-    const key = page.getByText("Number: nodes in that state");
-    await t.check("plan: it is painted by what the clusters say, with a legend", (await said(page, "No cluster nodes")) && (await key.count()) > 0);
+    await t.check("plan: it is painted by what the clusters say, with a legend", (await said(page, "No cluster nodes")) && (await said(page, "Number: nodes in that state")));
     const drawn = await (await fetch(`${t.base}/api/v1/rooms/${cn001.room_id}/plan.svg?paint=cluster`, { headers: { Cookie: api.cookie } })).text();
     await t.check("plan: the drawing to take along has it too", drawn.startsWith("<svg") && drawn.includes("No cluster nodes"), drawn.slice(0, 60));
     await page.goto(t.base + "/");
