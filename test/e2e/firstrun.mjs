@@ -69,9 +69,10 @@ async function stopServer() {
   clearTimeout(timer);
   if (code !== 0) fail(`the server ended with ${code} on a stop:\n${printed}`);
 }
-// setupLink is the link the server printed at its start.
-function setupLink() {
-  const m = printed.match(/http:\/\/127\.0\.0\.1:8740\/setup\?code=(\S+)/);
+// setupLink is the link the server printed at its start. It answers before what it printed is here.
+async function setupLink() {
+  let m = null;
+  for (let i = 0; i < 100 && !(m = printed.match(/http:\/\/127\.0\.0\.1:8740\/setup\?code=(\S+)\n/)); i++) await new Promise((r) => setTimeout(r, 100));
   if (!m) fail(`no setup link in the server's output:\n${printed}`);
   return { url: m[0], code: m[1] };
 }
@@ -97,7 +98,17 @@ page.on("console", (m) => {
 page.on("response", (r) => {
   if (r.status() >= 500) problems.push(`${step}: ${r.status()} ${r.request().method()} ${r.url()}`);
 });
+// What a page still reads when the walk goes on to another address is broken off by the browser: a device that was
+// collected is read again right then. Whatever else is broken off counts.
+let visit = 0;
+const askedOn = new WeakMap();
+page.on("request", (r) => askedOn.set(r, visit));
+for (const go of ["goto", "reload"]) {
+  const real = page[go].bind(page);
+  page[go] = (...a) => (visit++, real(...a));
+}
 page.on("requestfailed", (r) => {
+  if (r.failure()?.errorText === "net::ERR_ABORTED" && askedOn.get(r) < visit) return;
   if (!cut.test(r.url())) problems.push(`${step}: failed ${r.method()} ${r.url()}: ${r.failure()?.errorText}`);
 });
 const sheet = () => page.getByRole("dialog");
@@ -113,10 +124,10 @@ try {
   // ---- The setup link, from a start that was stopped before anyone opened it.
   begin("first start");
   await startServer();
-  const first = setupLink();
+  const first = await setupLink();
   await stopServer();
   await startServer();
-  const second = setupLink();
+  const second = await setupLink();
   log("codes", first.code === second.code ? "kept" : "new");
 
   begin("setup link");
@@ -146,7 +157,7 @@ try {
   begin("restart in the setup");
   await stopServer();
   await startServer();
-  if (/setup\?code=/.test(printed)) fail(`a server with an admin printed a setup link:\n${printed}`);
+  const settled = starts;
   await page.reload();
   await page.getByLabel("Name of this installation").waitFor({ timeout: 15_000 });
   await shot(page, "setup-after-restart");
@@ -307,7 +318,6 @@ try {
   begin("restart after the setup");
   await stopServer();
   await startServer();
-  if (/setup\?code=/.test(printed)) fail("a set-up server printed a setup link");
   await collect("lab-catfish", [["BMC", "Succeeded"]]);
   await collect("lab-jump", [
     ["OS (SSH)", /Partial|Succeeded/],
@@ -329,6 +339,8 @@ try {
   for (let n = 1; n < starts; n++)
     for (const l of readFileSync(`${out}/server-${n}.log`, "utf8").split("\n")) if (/level=ERROR/.test(l)) errors.push(l);
   for (const l of errors) problems.push(`server log: ${l}`);
+  // Looked for once all that they printed is here: a server that has an admin prints no setup link.
+  for (let n = settled; n <= starts; n++) if (/setup\?code=/.test(readFileSync(`${out}/server-${n}.log`, "utf8"))) problems.push(`start ${n}: a server with an admin printed a setup link`);
   if (problems.length) fail(`problems on the way:\n${problems.join("\n")}`);
   console.error(`e2e: passed, ${shots} pictures, ${starts} server starts`);
 } catch (e) {
