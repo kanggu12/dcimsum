@@ -3,7 +3,7 @@
 // label.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapPinned } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { nextDevice, unfilled } from "../lib/another";
@@ -298,12 +298,19 @@ export function DeviceForm({
   // the rack and in none of its units, and nothing said so.
   const seeking = found && !standing && !!f.rack_id && (!racks.data || !there.data);
   const unread = seeking && (racks.error ?? there.error);
-  useEffect(() => {
+  // Before anything else is done with the form: run a moment after the drawing, as an effect is on a busy computer, it put
+  // a unit typed in that moment back to the one it had found, and the device was saved there.
+  useLayoutEffect(() => {
     if (!seek) return;
     setF((x) => (x.position_u === (next?.position_u ?? null) && (!next || x.bay === next.bay) ? x : { ...x, position_u: next?.position_u ?? null, bay: next?.bay ?? x.bay }));
     // Also when the form is made new for the next device: what fits is the same then, and the place
     // it was found before that is not in the new form.
   }, [seek, next?.position_u, next?.bay, f.position_u, f.bay]);
+  // One that comes in where somebody is about to type is taken over by what they type: 20 became 120.
+  const unitField = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (found && f.position_u && document.activeElement === unitField.current) unitField.current?.select();
+  }, [found, f.position_u]);
   const way = rack && there.data && f.position_u ? inWay(takes, mount) : [];
   const tooHigh = !!rack && !!f.position_u && mount.height_u > 0 && f.position_u + mount.height_u - 1 > rack.height_u;
   // Where the device stands now may overlap another on purpose: nothing is said until it moves.
@@ -587,7 +594,7 @@ export function DeviceForm({
           <>
             <Field label={t("device.position")} hint={f.rack_id ? undefined : t("device.position.none")} error={fe("position_u")}>
               {(id) => (
-                <input id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={(e) => (setFound(false), num("position_u")(e))} aria-invalid={!!fe("position_u")} />
+                <input ref={unitField} id={id} className="field mono" type="number" min={1} disabled={!f.rack_id} value={f.position_u ?? ""} onChange={(e) => (setFound(false), num("position_u")(e))} aria-invalid={!!fe("position_u")} />
               )}
             </Field>
             <Field label={t("device.height")} error={fe("height_u")}>

@@ -4,7 +4,7 @@
 // picked here to addresses nobody has confirmed.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Radar, Square } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useLayoutEffect, useState, type FormEvent } from "react";
 import { ApiError, api, call, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { useFieldText } from "../../components/EditSheet";
@@ -36,7 +36,8 @@ export function ScanForm({ scan, ready, running, primary, prefill, path }: { sca
   // What was asked last is filled in once, when it comes, unless the link here named a network or
   // something was typed meanwhile.
   const [filled, setFilled] = useState(!!prefill || path != null);
-  useEffect(() => {
+  // In the moment of the drawing: after it, what was typed meanwhile would be put back.
+  useLayoutEffect(() => {
     if (!ready || filled) return;
     setFilled(true);
     if (scan) setF(formOf(scan));

@@ -86,6 +86,62 @@ export default async function (t) {
     await t.check("device form: a refusal for taken units names the device in the way", named);
   });
 
+  // The first free place is filled in once the racks were read. On a busy computer React leaves off after a drawing, here
+  // always, as its clock runs ahead: a place typed right then was put back to the one found, and saved so.
+  await t.step("device form: a place typed as one is found", async () => {
+    const { page } = await t.open("admin", "/account");
+    await page.addInitScript(() => {
+      const now = performance.now.bind(performance);
+      let ahead = 0;
+      performance.now = () => now() + (window.busy ? (ahead += 10) : ahead);
+      // 30 is typed in the moment after 1 was filled in.
+      const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      Object.defineProperty(HTMLInputElement.prototype, "value", {
+        ...own,
+        set(v) {
+          own.set.call(this, v);
+          if (!window.busy || window.typed || String(v) !== "1" || !this.labels?.[0]?.textContent.startsWith("Position")) return;
+          window.typed = true;
+          setTimeout(() => {
+            own.set.call(this, "30");
+            this.dispatchEvent(new Event("input", { bubbles: true }));
+          });
+        },
+      });
+    });
+    let go;
+    const asked = new Promise((r) => (go = r));
+    await page.route((u) => u.pathname === "/api/v1/racks", async (r) => (await asked, r.fallback()));
+    await page.goto(`${t.base}/racks/${rack.id}`);
+    await page.getByRole("button", { name: "Add device" }).click();
+    const unit = sheetOf(page).getByLabel("Position (lowest unit)", { exact: true });
+    await sheetOf(page).getByLabel("Name", { exact: true }).fill("wants-30");
+    await sleep(500);
+    await page.evaluate(() => (window.busy = true));
+    go();
+    const typed = await waitFor(() => page.evaluate(() => window.typed));
+    await sleep(800);
+    const is = await unit.inputValue();
+    await t.check("device form: a place that was typed stays, when it was typed as one was found", typed && is === "30", `typed ${typed ? 30 : "nothing"}, "${is}"`);
+  });
+
+  // With the keyboard in the field already, what is typed takes the place of what was filled in there.
+  await t.step("device form: a place found in the field that has the keyboard", async () => {
+    const { page } = await t.open("admin", "/account");
+    let go;
+    const asked = new Promise((r) => (go = r));
+    await page.route((u) => u.pathname === "/api/v1/racks", async (r) => (await asked, r.fallback()));
+    await page.goto(`${t.base}/racks/${rack.id}`);
+    await page.getByRole("button", { name: "Add device" }).click();
+    const unit = sheetOf(page).getByLabel("Position (lowest unit)", { exact: true });
+    await unit.focus();
+    go();
+    const found = await waitFor(() => unit.inputValue());
+    await page.keyboard.type("30");
+    const is = await unit.inputValue();
+    await t.check("device form: a place typed over the one found is that alone", found === "1" && is === "30", `found "${found}", "${is}"`);
+  });
+
   // A device deleted elsewhere leaves the selection.
   await t.step("devices: selection of a deleted device", async () => {
     const a = await api.post("/devices", device("sel-a"));
