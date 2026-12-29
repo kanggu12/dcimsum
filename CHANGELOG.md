@@ -5,6 +5,14 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.17.3] - 2026-12-30
+
+### Fixed
+
+- In Safari on a phone the search field of most lists had no upper line, and that of a rack's page no lower one. So had
+  buttons that are off.
+- Where a list began at the foot of the window, its page numbers lay over the names of its columns.
+
 ## [0.17.2] - 2026-12-30
 
 A large room is set up on PostgreSQL, MySQL and MariaDB as fast as it is on SQLite, and what was found by opening
