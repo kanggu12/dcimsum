@@ -51,11 +51,25 @@ export default async function (t) {
     await page.unroute("**/api/v1/rooms");
     await page.reload();
     await button("Create room").waitFor();
-    // The room is there and the answer was lost: what is left to make are its racks, and nobody has to read the page again.
-    await page.route("**/api/v1/rooms", (r) => (r.request().method() === "POST" ? lost(r) : r.fallback()));
+    // The room is there, the answer was lost and the rooms cannot be read, and more racks are wanted by then: they are for
+    // a larger room, and stood outside the walls of this one.
+    let sent = false;
+    await page.route("**/api/v1/rooms", (r) => {
+      if (r.request().method() !== "POST") return sent ? away(r) : r.fallback();
+      sent = true;
+      return lost(r);
+    });
+    await press("Create room");
+    await failed.waitFor();
+    await button("Create room").and(page.locator(":enabled")).waitFor();
+    await page.unroute("**/api/v1/rooms");
+    const each = page.getByLabel("Racks per row");
+    await each.fill("12");
     await press("Create room");
     await button("Create racks").waitFor();
-    await page.unroute("**/api/v1/rooms");
+    const [wide, said, stand] = [await page.getByLabel("Width").inputValue(), await page.locator("form [role=alert]").count(), (await api.get("/racks")).items.length];
+    await t.check("rough: a room that was made is shown with its own size before racks go into it", wide === "6" && said === 1 && stand === 0, `${wide} m wide, ${said} said, ${stand} racks`);
+    await each.fill("6");
     // The racks are not there, and the page is read again: only they are asked for.
     await page.route("**/api/v1/rooms/*/layout", away);
     await press("Create racks");
@@ -129,14 +143,30 @@ export default async function (t) {
     await page.getByLabel("User name").last().fill("ADMIN");
     await secret.last().fill("right for bmcs");
     let left = 1;
-    await page.route("**/api/v1/credentials", (r) => (r.request().method() === "POST" && r.request().postDataJSON().kind === "bmc" && left-- > 0 ? away(r) : r.fallback()));
+    await page.route("**/api/v1/credentials", async (r) => {
+      if (r.request().method() === "POST" && r.request().postDataJSON().kind === "bmc" && left-- > 0) return away(r);
+      // What was saved is known a while later.
+      if (r.request().method() === "GET" && left < 1) await sleep(1500);
+      await r.fallback();
+    });
     await press("Save and continue");
     // The one that was taken stands there with its name, to be changed as any other.
     await button("Change").waitFor();
     // Passed over now, it signs in with the one that there is.
     await press("Skip");
-    const sign = await waitFor(async () => (await page.getByText(/Sign in to read names and models \(SSH root\)/).count()) === 1);
-    await t.check("rough: with one of two accounts taken the search signs in with that", !!sign);
+    await button("Scan").waitFor();
+    const sign = (await page.getByText(/Sign in to read names and models \(SSH root\)/).count()) === 1;
+    await t.check("rough: with one of two accounts taken the search signs in with that", sign && !/Skipped/.test(await step(5).innerText()), `sign=${sign}, ${(await step(5).innerText()).replace(/\s+/g, " ")}`);
+    // What the search does not need may be missing: the range stays as it is typed.
+    await page.route("**/api/v1/power/circuits*", away);
+    await page.reload();
+    const range = page.getByLabel("Targets", { exact: true });
+    await range.fill("127.0.9.1");
+    await sleep(5000);
+    const typed = (await range.count()) ? await range.inputValue() : "gone";
+    const scan = (await button("Scan").count()) === 1 && (await button("Scan").isEnabled());
+    await t.check("rough: the search goes on without what it does not need", typed === "127.0.9.1" && scan, `"${typed}", scan=${scan}`);
+    await page.unroute("**/api/v1/power/circuits*");
     await page.route("**/api/v1/credential-rules", away);
     await page.reload();
     await retry.waitFor({ timeout: 30_000 });

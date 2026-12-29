@@ -137,6 +137,14 @@ async function flow(t) {
     const next = page.getByRole("button", { name: "Next" });
     await next.waitFor();
     const stays = (await page.getByLabel("Recorded").count()) === 6;
+    const on = await waitFor(() => next.evaluate((b) => b === document.activeElement), 3000);
+    await t.check("wizard: with a refused one left the keyboard goes on to Next", !!on);
+    // On the narrowest phone it has no room beside the others, and stands at the right under them.
+    const was = page.viewportSize();
+    await page.setViewportSize({ width: 360, height: 780 });
+    const [end, edge] = [await next.evaluate((b) => b.getBoundingClientRect().right), await targets.evaluate((i) => i.getBoundingClientRect().right)];
+    await page.setViewportSize(was);
+    await t.check("wizard: on a narrow phone the way on ends at the edge of the fields", Math.abs(end - edge) <= 1, `${end} and ${edge}`);
     await next.click();
     await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
     const said = await waitFor(async () => /6 devices/.test(await page.locator("dl").innerText()) && (await page.getByText("Collected", { exact: true }).count()) === 1, 30_000);

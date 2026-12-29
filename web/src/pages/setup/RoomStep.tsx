@@ -113,7 +113,16 @@ function NewRoom({ room: there, rows: offer, busy, setBusy, next, over, back }: 
       // What is there of these names is what an earlier try has made, when it was cut short or its answer was lost.
       done.site ??= (await call(api.GET("/sites"))).items.find((s) => s.name.toLowerCase() === site.trim().toLowerCase())?.id;
       done.site ??= (await call(api.POST("/sites", { body: { name: site.trim() } }))).id;
-      done.room ??= (await call(api.GET("/rooms"))).items.find((r) => r.site_id === done.site && r.name.toLowerCase() === name.trim().toLowerCase());
+      if (!done.room) {
+        done.room = (await call(api.GET("/rooms"))).items.find((r) => r.site_id === done.site && r.name.toLowerCase() === name.trim().toLowerCase());
+        // Of another size than the one drawn here it is shown first: racks laid out for this one would stand outside its walls.
+        if (done.room && racks.length && (done.room.width_mm !== w || done.room.depth_mm !== d)) {
+          setMade(done);
+          await reread();
+          setBusy(false);
+          return;
+        }
+      }
       done.room ??= await call(api.POST("/rooms", { body: { site_id: done.site, name: name.trim(), width_mm: w, depth_mm: d, tile_mm: TILE } }));
       const room_id = done.room.id;
       const stand = (await call(api.GET("/racks"))).items.some((r) => r.room_id === room_id);
@@ -122,10 +131,10 @@ function NewRoom({ room: there, rows: offer, busy, setBusy, next, over, back }: 
       await reread();
       next();
     } catch (e) {
-      // The other steps go by what there is, and so does this one when it is opened again.
-      void reread();
       setMade(done);
       setErr(e);
+      // The other steps go by what there is, and so does this one when it is opened again: nobody goes on before it is known.
+      await reread();
       setBusy(false);
     }
   };
@@ -174,7 +183,7 @@ function NewRoom({ room: there, rows: offer, busy, setBusy, next, over, back }: 
         </button>
         <button className="btn btn-primary" disabled={!ok || busy}>
           {/* In a room that is there only the racks are still to come. */}
-          {t(!room ? "setup.room.make" : racks.length ? "setup.room.make.racks" : "action.next")}
+          {t(!room ? "setup.room.make" : plan.rows && plan.each ? "setup.room.make.racks" : "action.next")}
         </button>
       </Foot>
     </form>

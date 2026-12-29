@@ -121,11 +121,12 @@ function Accounts({ there, next, over, back }: { there: Record<Purpose, S["Crede
       await reread();
       next();
     } catch (e) {
-      // The other steps go by what there is: one of the two may have been saved.
-      void reread();
       // The first of the two may have been saved: it stands there with its name, to be changed as any other.
       setMade(done);
       setErr({ of, error: e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", code: "internal", detail: String(e) }) });
+      // The other steps go by what there is, and nobody goes on to them before it is known: the search went without the
+      // account that was saved.
+      await reread();
       setBusy(false);
     }
   };

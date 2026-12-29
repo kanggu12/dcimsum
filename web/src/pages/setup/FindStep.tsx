@@ -3,7 +3,7 @@
 // a wrong password is seen at once. The page of devices found does the same and more later (pages/Find.tsx).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus, Radar, Square } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, api, call, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { useFieldText } from "../../components/EditSheet";
@@ -29,14 +29,17 @@ const NONE: ReadonlyMap<number, boolean> = new Map();
 const wordsOf = (targets: string) => tidy(targets).split(", ").filter(Boolean);
 
 type Ways = { next: () => void; over: () => void; back: () => void };
+type Typed = { typed: string | null; setTyped: (v: string) => void };
 
 export function FindStep(ways: Ways) {
   const made = useMade();
+  // The range as it is typed, null until something is. It stays when the accounts have to be asked for again.
+  const [typed, setTyped] = useState<string | null>(null);
   // Without the accounts it would look for devices and sign in to none.
-  return made.unread ? <Unread of={made.unread} back={ways.back} over={ways.over} /> : <Search made={made} {...ways} />;
+  return made.keys.unread ? <Unread of={made.keys.unread} back={ways.back} over={ways.over} /> : <Search made={made} typed={typed} setTyped={setTyped} {...ways} />;
 }
 
-function Search({ made, next, over, back }: Ways & { made: ReturnType<typeof useMade> }) {
+function Search({ made, typed, setTyped, next, over, back }: Ways & Typed & { made: ReturnType<typeof useMade> }) {
   const { t } = useT();
   const qc = useQueryClient();
   const toast = useToast();
@@ -55,12 +58,14 @@ function Search({ made, next, over, back }: Ways & { made: ReturnType<typeof use
   const prefixes = useQuery({ queryKey: ["prefixes"], queryFn: () => call(api.GET("/prefixes")) });
   const mine = useQuery({ queryKey: ["scan-networks"], queryFn: () => call(api.GET("/scan/networks")), staleTime: Infinity });
   const near = useMemo(() => (prefixes.data && mine.data ? nearby(prefixes.data.items, mine.data.items, location.hostname).slice(0, 6) : []), [prefixes.data, mine.data]);
-  // null until something is typed: what was looked through last, or the first network there is to offer.
-  const [typed, setTyped] = useState<string | null>(null);
+  // Until something is typed, what was looked through last, or the first network there is to offer.
   const targets = typed ?? (scan ? tidy(scan.targets) : (near[0]?.cidr ?? ""));
   const [sign, setSign] = useState(true);
-  // Once some were added and others wait for an answer, the keyboard goes on to the way on.
+  // Once some were added and others wait for an answer, the keyboard goes on to the way on, unless it is somewhere already.
   const [added, setAdded] = useState(false);
+  const onward = useCallback((el: HTMLButtonElement | null) => {
+    if (document.activeElement === document.body) el?.focus();
+  }, []);
   const [err, setErr] = useState<ApiError | null>(null);
   const { fe, stray } = useFieldText(err);
 
@@ -129,7 +134,7 @@ function Search({ made, next, over, back }: Ways & { made: ReturnType<typeof use
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (made.ready && !running && !start.isPending && targets.trim()) start.mutate();
+    if (made.keys.ready && !running && !start.isPending && targets.trim()) start.mutate();
   };
   const refused = machines.some((m) => !m.device && [m.ssh?.sign_in, m.bmc?.sign_in].includes("refused"));
   return (
@@ -171,7 +176,7 @@ function Search({ made, next, over, back }: Ways & { made: ReturnType<typeof use
                 <Square className="size-3!" fill="currentColor" /> {t("job.stop")}
               </button>
             ) : (
-              <button key="start" className={`btn ${picked.length || made.devices ? "" : "btn-primary"} max-sm:w-full`} disabled={!made.ready || start.isPending || !targets.trim()}>
+              <button key="start" className={`btn ${picked.length || made.devices ? "" : "btn-primary"} max-sm:w-full`} disabled={!made.keys.ready || start.isPending || !targets.trim()}>
                 <Radar size={14} /> {t(scan ? "setup.find.again" : "find.start")}
               </button>
             )}
@@ -273,7 +278,7 @@ function Search({ made, next, over, back }: Ways & { made: ReturnType<typeof use
             </button>
           </>
         ) : made.devices > 0 ? (
-          <button type="button" className="btn btn-primary" onClick={next} autoFocus={added}>
+          <button type="button" className="btn btn-primary" onClick={next} ref={added ? onward : undefined}>
             {t("action.next")}
           </button>
         ) : (

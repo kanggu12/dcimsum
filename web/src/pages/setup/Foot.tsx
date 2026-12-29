@@ -6,14 +6,14 @@ import { useT } from "../../i18n";
 export function Foot({ back, busy, children }: { back?: () => void; busy?: boolean; children: ReactNode }) {
   const { t } = useT();
   return (
-    // On a phone the buttons are in one line with the way back, and one that is as wide as the card has the next to itself.
-    <div className="mt-1 flex items-center gap-3 max-sm:flex-wrap">
+    // On a phone the buttons are in one line with the way back, and what has no room there is in the next, at the right too.
+    <div className="mt-1 flex items-center justify-end gap-3 max-sm:flex-wrap">
       {back && (
-        <button type="button" className="btn btn-quiet btn-lead" disabled={busy} onClick={back}>
+        <button type="button" className="btn btn-quiet btn-lead mr-auto" disabled={busy} onClick={back}>
           {t("setup.back")}
         </button>
       )}
-      <div className="ml-auto flex gap-3 max-sm:contents max-sm:[&>*:first-child]:ml-auto">{children}</div>
+      <div className="flex gap-3 max-sm:contents">{children}</div>
     </div>
   );
 }

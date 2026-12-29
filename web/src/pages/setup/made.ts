@@ -36,6 +36,8 @@ export function useMade(on = true) {
     ready: asked.every((q) => !!q.data),
     // Why some of it is not known, and the way to ask for it once more.
     unread: unread(asked),
+    // The same of the accounts alone, for the search, which needs nothing else.
+    keys: { ready: !!rules.data && !!credentials.data, unread: unread([rules, credentials]) },
     room,
     racks: mine,
     panels: inRoom,

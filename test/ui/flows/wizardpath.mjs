@@ -23,7 +23,13 @@ export default async function (t) {
     await page.getByLabel("Rows", { exact: true }).fill("0");
     await page.getByLabel("Width").fill("3");
     await page.getByLabel("Depth").fill("3");
+    // It is made and the answer is lost: the step says so, knows the room, and goes on.
+    await page.route("**/api/v1/rooms", async (r) => (r.request().method() === "POST" ? (await r.fetch(), r.abort()) : r.fallback()));
     await press("Create room");
+    await page.locator(".dot-bad").first().waitFor();
+    await page.unroute("**/api/v1/rooms");
+    await page.getByRole("button", { name: "Next" }).and(page.locator(":enabled")).click();
+    await page.getByText("There are no racks to feed yet.").waitFor();
     // Gone back to, it is as it was wanted, and Enter goes on.
     await press("Back");
     const rows = page.getByLabel("Rows", { exact: true });
