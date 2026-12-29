@@ -5,8 +5,8 @@ type: application
 # The chart and dcimsum are released together, with the same number. The release workflow sets both
 # from the tag when it packs the chart; these are for an install from this folder, and `make badges`
 # writes them, with the image below.
-version: 0.17.0
-appVersion: "0.17.0"
+version: 0.17.1
+appVersion: "0.17.1"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/kanggu12/dcimsum
 icon: https://raw.githubusercontent.com/kanggu12/dcimsum/main/docs/assets/icon.svg
@@ -41,5 +41,5 @@ annotations:
       url: https://raw.githubusercontent.com/kanggu12/dcimsum/main/docs/assets/screen-monitor-os-dark.webp
   artifacthub.io/images: |
     - name: dcimsum
-      image: ghcr.io/kanggu12/dcimsum:0.17.0
+      image: ghcr.io/kanggu12/dcimsum:0.17.1
       platforms: [linux/amd64, linux/arm64]

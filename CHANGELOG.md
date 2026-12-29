@@ -5,16 +5,17 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.17.0] - 2026-12-29
+## [0.17.1] - 2026-12-29
 
 The first setup goes all the way: from the room to its power, the devices in the network and their first collection.
+There is no 0.17.0: it was tagged and not published, as its setup could add a server and its BMC as two devices.
 
 ### Added
 
 - The setup has a step for the power of the racks: two sides or one, each with a source and a panel, and a circuit with
   a PDU for every rack, drawn over the room as they are typed.
 - The setup has a step that looks for the devices in the network with the accounts given before, and records and reads
-  them with one press. A BMC that refused the password is left out, as it may be of a server that is on the list.
+  them with one press. A BMC that nobody signed in to is left out, as it may be of a server that is on the list.
 - Every step of the setup can be gone back to from the list at the left, which says what was given in each. The room's
   first rack can be named, and the others count on from it.
 - **Set up a room's power** on the Power page, for a room or one of its rows, with `POST /power/build`, `dcimsum
@@ -28,10 +29,19 @@ The first setup goes all the way: from the room to its power, the devices in the
 ### Changed
 
 - The setup draws the room like the floor plan, with its walls and lengths, and uses the width of the window.
-- Devices without an address, such as PDUs, no longer count as never collected on the dashboard.
+- Planned devices and those without a way to be read, such as PDUs without an address, no longer count as never
+  collected on the dashboard.
 
 ### Fixed
 
+- The unit typed for a new device could be put back to the first free one while the rack was still being read, and the
+  device was saved there. A unit that is filled in where the keyboard is gives way to what is typed.
+- A setup whose answer was lost on the way, as behind a proxy that gave up, stood at a step that was done already.
+- A server room whose setup was cut short is gone on with after the page was read again. Its site was refused as in use,
+  and a room that had no racks yet could only be passed over.
+- Under an address with a path, as `https://example.com/dcim`, the end of the setup led to an empty page.
+- A session that ended during the setup left no way to sign in again.
+- With one of two accounts refused in the setup, a correction to the other was dropped.
 - The ring of the keyboard round the last button of the plan's legend was cut at the edge of the legend.
 
 ## [0.16.1] - 2026-12-29
