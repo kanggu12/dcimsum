@@ -98,7 +98,7 @@ db() {
       fi ;;
     mysql)
       "${run[@]}" -e MYSQL_ROOT_PASSWORD=test "$image" --server-id="$n" --gtid-mode=ON --enforce-gtid-consistency=ON --max-connections=300 \
-        --plugin-load-add=group_replication.so --loose-group-replication-group-name="$group" --loose-group-replication-start-on-boot=OFF \
+        --plugin-load-add=group_replication.so --plugin-load-add=mysql_clone.so --loose-group-replication-clone-threshold=1000 --loose-group-replication-group-name="$group" --loose-group-replication-start-on-boot=OFF \
         --loose-group-replication-local-address="db${n}p:33061" --loose-group-replication-group-seeds=db1p:33061,db2p:33061,db3p:33061 \
         --loose-group-replication-recovery-get-public-key=ON --loose-group-replication-ip-allowlist=0.0.0.0/0 --loose-group-replication-unreachable-majority-timeout=5 --report-host="db$n" >/dev/null ;;
     mariadb)
@@ -116,14 +116,33 @@ db() {
         exec /entrypoint.sh mysqld --wsrep-node-address=db${n}p" >/dev/null ;;
   esac
 }
+# joined N waits until MySQL's server N, which was told to, takes part in the group. One that lacks much is given a copy of
+# all the data by another (the clone plugin), or it did again every change there ever was while more came. It ends itself
+# after that, as nothing in the container starts it again.
+joined() {
+  for _ in $(seq 240); do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$id-db$1")" = false ]; then
+      docker start "$id-db$1" >/dev/null
+      ready "$1" "SELECT @@port" 3306
+      sql "$1" "START GROUP_REPLICATION"
+      break
+    fi
+    [ "$(sql "$1" "$state")" = ONLINE ] && break
+    sleep 1
+  done
+  ready "$1" "$state" ONLINE
+}
+state="SELECT member_state FROM performance_schema.replication_group_members WHERE member_id=@@server_uuid"
 join_group() { # MySQL: server N becomes one of the group
   sql "$1" "SET SQL_LOG_BIN=0; CREATE USER IF NOT EXISTS repl@'%' IDENTIFIED BY 'repl'; GRANT REPLICATION SLAVE, CONNECTION_ADMIN, BACKUP_ADMIN, GROUP_REPLICATION_STREAM ON *.* TO repl@'%'; SET SQL_LOG_BIN=1; CHANGE REPLICATION SOURCE TO SOURCE_USER='repl', SOURCE_PASSWORD='repl' FOR CHANNEL 'group_replication_recovery'; RESET BINARY LOGS AND GTIDS"
   if [ "${2:-}" = first ]; then
     sql "$1" "SET GLOBAL group_replication_bootstrap_group=ON; START GROUP_REPLICATION; SET GLOBAL group_replication_bootstrap_group=OFF"
   else
-    sql "$1" "START GROUP_REPLICATION"
+    sql "$1" "START GROUP_REPLICATION" || true
+    joined "$1"
+    return
   fi
-  ready "$1" "SELECT member_state FROM performance_schema.replication_group_members WHERE member_id=@@server_uuid" ONLINE
+  ready "$1" "$state" ONLINE
 }
 
 said "a $kind of three servers ($image)"
@@ -202,7 +221,7 @@ back() {
   if [ "$kind" = mysql ]; then
     sleep 3
     sql "$1" "STOP GROUP_REPLICATION; START GROUP_REPLICATION" || true
-    ready "$1" "SELECT member_state FROM performance_schema.replication_group_members WHERE member_id=@@server_uuid" ONLINE
+    joined "$1"
   else
     ready "$1" "SHOW STATUS LIKE 'wsrep_ready'" "wsrep_ready	ON"
   fi
