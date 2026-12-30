@@ -15,7 +15,7 @@
 // hidden lets go of its own after a moment, and catches up when it is looked at again.
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
-import { signedOut as ended } from "../api/client";
+import { secondNeeded, signedOut as ended, type S } from "../api/client";
 import { affects } from "../api/queries";
 import { hasWork } from "../components/Leave";
 import { at } from "./base";
@@ -236,9 +236,11 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       // A stream fails the same way when the server is gone and when the person has signed out in
       // another tab. Asking who is signed in tells the two apart, and shows the sign-in page in
       // place of a notice about a server that is there.
-      void signedOut().then((out) => {
+      void whoNow().then((now) => {
         if (left || open) return;
-        if (out) {
+        // The settings ask a second step of them since: the page for that takes this one's place, and says so.
+        if (now === "second") window.dispatchEvent(new Event(secondNeeded));
+        else if (now === "nobody") {
           // Not from under a form that somebody is filling in: that is asked about first (App.tsx).
           if (hasWork()) {
             window.dispatchEvent(new Event(ended));
@@ -307,9 +309,9 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   };
 }
 
-// signedOut is whether the server is there and knows nobody by this browser's session. No answer
-// in a moment is a server that is not there.
-const signedOut = () => fetch(at("/api/v1/auth/me"), { signal: AbortSignal.timeout(1500) }).then(
-  (r) => r.status === 401,
-  () => false,
-);
+// whoNow is whom the server knows by this browser's session: nobody, or somebody who has to set up a second step first. No
+// answer in a moment is a server that is not there.
+const whoNow = (): Promise<"nobody" | "second" | ""> =>
+  fetch(at("/api/v1/auth/me"), { signal: AbortSignal.timeout(1500) })
+    .then(async (r) => (r.status === 401 ? "nobody" : r.ok && ((await r.json()) as S["Me"]).second_step.needed ? "second" : ""))
+    .catch(() => "");

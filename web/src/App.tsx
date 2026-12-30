@@ -30,11 +30,11 @@ import { storedTheme, useTheme, type Theme } from "./lib/theme";
 import { SAID } from "./lib/title";
 import { first } from "./api/first";
 import { useInfo, useMe } from "./api/queries";
-import { Login, Setup, useSetup } from "./pages/Start";
+import { Login, SecondFirst, Setup, useSetup } from "./pages/Start";
 import { useRest } from "./pages/setup/rest";
 import { Dashboard } from "./pages/Dashboard";
 import { Devices } from "./pages/Devices";
-import { signedOut, type S } from "./api/client";
+import { secondNeeded, signedOut, type S } from "./api/client";
 import { askLeave, hasWork, LeaveBlocker } from "./components/Leave";
 import { SignInAgain } from "./components/SignInAgain";
 import { ahead } from "./lib/ahead";
@@ -160,6 +160,8 @@ export function App() {
     body = <Setup state={setup.data} me={me.data} />;
   } else if (!me.data) {
     body = <Login midway={setupNeeded} />;
+  } else if (me.data.second_step.needed) {
+    body = <SecondFirst me={me.data} />;
   } else if (rest && can(me.data, "admin")) {
     // The first run's later steps, after the server's setup is done (pages/setup/rest.ts).
     body = <Setup state={setup.data ?? { step: "done", code_required: false, example_available: false }} me={me.data} />;
@@ -273,6 +275,12 @@ function Shell({ me }: { me: S["Me"] }) {
     [toast, t],
   );
   useLive(qc, true, onConnection);
+  // The settings ask a second step of this person from now on: who is signed in is read again, and the page for it comes.
+  useEffect(() => {
+    const told = () => void qc.invalidateQueries({ queryKey: ["me"] });
+    window.addEventListener(secondNeeded, told);
+    return () => window.removeEventListener(secondNeeded, told);
+  }, [qc]);
   // A session that has ended: whatever the page was doing is refused from now on.
   useEffect(() => {
     // One word of it is enough for all that is refused at a time.

@@ -1,5 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { secondNeeded } from "../api/client";
 import { startLive } from "./live";
 import { noteAnswer } from "./line";
 import { onRead } from "./reads";
@@ -292,5 +293,27 @@ describe("live updates", () => {
     window.dispatchEvent(new Event("pageshow"));
     expect(FakeSource.last).not.toBe(last);
     stop();
+  });
+
+  it("goes to the second step when the settings ask it of who is signed in", async () => {
+    const qc = new QueryClient();
+    const says: boolean[] = [];
+    const told = vi.fn();
+    window.addEventListener(secondNeeded, told);
+    const stop = startLive(qc, (up) => says.push(up));
+    FakeSource.last!.onopen!();
+    await vi.advanceTimersByTimeAsync(5000);
+    // The stream is closed on them, and the next one refused, by a server that is well.
+    for (const needed of [false, true]) {
+      vi.stubGlobal("fetch", () => Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ second_step: { needed } }) }));
+      FakeSource.last!.onerror!();
+      await vi.advanceTimersByTimeAsync(400);
+      FakeSource.last!.onerror!();
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(told.mock.calls.length > 0).toBe(needed);
+    }
+    expect(says).toEqual([true, false]);
+    stop();
+    window.removeEventListener(secondNeeded, told);
   });
 });

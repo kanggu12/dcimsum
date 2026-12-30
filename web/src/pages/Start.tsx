@@ -8,6 +8,7 @@ import { savePrefs, useInfo } from "../api/queries";
 import { useProblemText } from "../components/Bits";
 import { CodeBlock, withCode } from "../components/Code";
 import { Combo, Field, PasswordField } from "../components/Fields";
+import { CodeField, useSecondChanged, useSecondLogin, useSecondSetup } from "../components/Second";
 import { Wordmark } from "../components/Logo";
 import { Imprint } from "../components/Project";
 import { I18nProvider, useT, type Locale } from "../i18n";
@@ -117,32 +118,80 @@ export function Login({ midway }: { midway?: boolean }) {
   const ways = info?.sign_in ?? [];
   useEffect(() => void (midway && takeCodeFromURL()), [midway]);
   const signedIn = useSignedIn();
-  const problem = useProblemText();
+  // The code of the second step, once the server has said that this user has one.
+  const { code, setCode, said } = useSecondLogin();
   // Whoever signed out of the demo has no other way back in: its one account (internal/app/demo.go).
   const [username, setUsername] = useState(info?.demo ? "visitor" : "");
   const [password, setPassword] = useState(info?.demo ? "try-dcimsum" : "");
   const [error, setError] = useState(useCameBack());
   const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const go = async (code?: string) => {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      signedIn(await call(api.POST("/auth/login", { body: { username, password } })));
+      signedIn(await call(api.POST("/auth/login", { body: { username, password, code } })));
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? t("login.wrong") : problem(err));
-      setPassword("");
+      setError(said(err));
+      // A wrong password is typed again; one that was right is what the code comes with.
+      if (err instanceof ApiError && err.code === "bad_login") setPassword("");
     } finally {
       setBusy(false);
     }
   };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void go(code ?? undefined);
+  };
+  const user = /^[\w.@-]+$/.test(username) ? username : t("login.reset.user");
+  const bad = error && (
+    <div className="flex items-start gap-2 text-bad" role="alert">
+      <span className="dot dot-bad mt-1.5" />
+      {error}
+    </div>
+  );
+  if (code !== null)
+    return (
+      <Card
+        title={t("second.title")}
+        foot={
+          <>
+            <p className="px-6 text-balance">{t("second.lost")}</p>
+            <CodeBlock className="mt-2" text={`dcimsum admin reset-second-step ${user}`} />
+          </>
+        }
+      >
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <p className="text-ink-2">{t("second.ask", { name: username })}</p>
+          {/* A field of its own for every try, so that it has the caret again after a wrong one. */}
+          <CodeField value={code} onChange={setCode} onWhole={(v) => void go(v)} either focus busy={busy} />
+          {bad}
+          <div className="mt-1 flex gap-3">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setCode(null);
+                setError("");
+                setPassword("");
+              }}
+            >
+              {t("action.back")}
+            </button>
+            <button className="btn btn-primary flex-1" disabled={busy || !code.trim()}>
+              {t("login.submit")}
+            </button>
+          </div>
+        </form>
+      </Card>
+    );
   return (
     <Card
       title={t("login.title")}
       foot={
         <>
           <p className="px-6 text-balance">{t("login.reset")}</p>
-          <CodeBlock className="mt-2" text={`dcimsum admin reset-password ${/^[\w.@-]+$/.test(username) ? username : t("login.reset.user")}`} />
+          <CodeBlock className="mt-2" text={`dcimsum admin reset-password ${user}`} />
         </>
       }
     >
@@ -156,12 +205,7 @@ export function Login({ midway }: { midway?: boolean }) {
             <PasswordField id={id} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           )}
         </Field>
-        {error && (
-          <div className="flex items-start gap-2 text-bad" role="alert">
-            <span className="dot dot-bad mt-1.5" />
-            {error}
-          </div>
-        )}
+        {bad}
         <button className="btn btn-primary mt-1" disabled={busy || !username || !password}>
           {t("login.submit")}
         </button>
@@ -176,6 +220,28 @@ export function Login({ midway }: { midway?: boolean }) {
           ))}
         </div>
       )}
+    </Card>
+  );
+}
+
+// SecondFirst is for somebody whom the settings ask a second step of and who has none yet: nothing else answers them.
+export function SecondFirst({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const changed = useSecondChanged();
+  const setup = useSecondSetup({ onDone: changed });
+  return (
+    <Card title={setup.title} wide={560}>
+      {setup.stage !== "codes" && <p className="mb-5 text-ink-2">{t("second.needed", { name: me.user.username })}</p>}
+      {setup.body}
+      <div className="mt-6 flex justify-end gap-3">
+        {setup.stage !== "codes" && (
+          <button className="btn btn-quiet mr-auto -ml-[13px]" onClick={() => void call(api.POST("/auth/logout")).finally(() => qc.setQueryData(["me"], null))}>
+            {t("menu.signout")}
+          </button>
+        )}
+        {setup.button}
+      </div>
     </Card>
   );
 }

@@ -7,6 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
+import { useMe } from "../api/queries";
 import { Backups, BackupState } from "../components/Backups";
 import { Storage, StorageState } from "../components/Storage";
 import { ErrorNote, PageHead } from "../components/Bits";
@@ -232,6 +233,7 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
   const show = useShow();
   const toast = useToast();
   const qc = useQueryClient();
+  const me = useMe().data;
   // What the form was opened with. The settings are read again as soon as somebody else saves some: counted
   // from those, what they had changed was a change of this form, back to what it was.
   const [start, setStart] = useState<Record<string, unknown>>(() => Object.fromEntries(items.map((s) => [s.key, s.value])));
@@ -256,7 +258,10 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
     },
     run: (v, held) => call(api.PUT("/settings", { body: { values: Object.fromEntries(Object.keys(changes).map((k) => [k, held[k]])) }, headers: ifMatch(v) })),
     done: () => {
-      toast(t("settings.saved"));
+      // Asked for a second step from now on, whoever saved it has the page for that at once, which says so itself.
+      const asked = changes["auth.second_step"];
+      const mine = me?.second_step;
+      if (!(asked && asked !== "optional" && mine?.can && !mine.on)) toast(t("settings.saved"));
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["info"] });
       onClose();

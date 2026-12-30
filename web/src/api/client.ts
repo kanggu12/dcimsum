@@ -95,6 +95,9 @@ export const collectsNothing = (e: unknown): boolean => e instanceof ApiError &&
 // signedOut is the event that a request was refused for want of a session.
 export const signedOut = "dcimsum:signed-out";
 
+// secondNeeded is the event that a request was refused as the settings now ask a second step of whoever is signed in.
+export const secondNeeded = "dcimsum:second-needed";
+
 // call turns an openapi-fetch answer into its data, or throws an ApiError.
 export async function call<T>(p: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
   let r;
@@ -109,6 +112,7 @@ export async function call<T>(p: Promise<{ data?: T; error?: unknown; response: 
   // refused may be a save with an hour's work in it.
   if (r.response.status === 401) window.dispatchEvent(new Event(signedOut));
   const problem = (r.error && typeof r.error === "object" ? r.error : { detail: String(r.error ?? "") }) as Problem;
+  if (problem.code === "second_step_needed") window.dispatchEvent(new Event(secondNeeded));
   throw new ApiError(r.response.status, { ...problem, code: problem.code || "internal" });
 }
 

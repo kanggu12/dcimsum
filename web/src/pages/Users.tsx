@@ -3,7 +3,7 @@
 // lost theirs, and turn accounts off; what a provider says of its people is not changed here. The
 // server keeps at least one admin with a password here, and nobody can delete themselves.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plus, Trash2, X } from "lucide-react";
+import { KeyRound, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { ask } from "../api/ask";
@@ -32,6 +32,8 @@ export default function Users({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState(false);
   const providers = useProviders();
   const from = (id: number | null) => providers.data?.items.find((p) => p.id === id)?.name;
+  // Whoever types their password here can have a second step here; a provider with a page of its own has its own.
+  const typesHere = (u: S["User"]) => !u.provider_id || providers.data?.items.find((p) => p.id === u.provider_id)?.kind === "ldap";
   const list = useQuery(ask.users());
   const all = list.data?.items ?? [];
   const admins = all.filter((u) => u.role === "admin" && !u.disabled).length;
@@ -70,11 +72,12 @@ export default function Users({ me }: { me: S["Me"] }) {
                   <th>{t("users.col.role")}</th>
                   <th className="hidden lg:table-cell">{t("where.col")}</th>
                   <th className="hidden sm:table-cell">{t("users.col.last_login")}</th>
+                  <th className="hidden lg:table-cell">{t("second.title")}</th>
                   <th className="hidden md:table-cell">{t("users.col.language")}</th>
                 </tr>
               </thead>
               <tbody className={arrive}>
-                {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden lg:table-cell", "hidden sm:table-cell", "hidden md:table-cell"]} />}
+                {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden lg:table-cell", "hidden sm:table-cell", "hidden lg:table-cell", "hidden md:table-cell"]} />}
                 {items.map((u) => (
                   <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
                     <td className="!h-[43px]">
@@ -110,6 +113,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                     <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
                       {u.last_login_at ? <Ago at={u.last_login_at} /> : <span className="text-ink-3">{t("users.never")}</span>}
                     </td>
+                    <td className={`hidden lg:table-cell ${u.second_step ? "text-ink-2" : "text-ink-3"}`}>{typesHere(u) ? t(u.second_step ? "second.on" : "second.off") : t("second.elsewhere")}</td>
                     <td className="hidden text-ink-2 md:table-cell">
                       {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("menu.language.system")}</span>}
                     </td>
@@ -288,6 +292,7 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
   const [f, setF] = useState(start);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const self = user.id === me.user.id;
   const byGroup = user.teams.filter((x) => x.by_group);
   const state = useSave({
@@ -339,7 +344,7 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
         {/* One's own password is changed on one's account page, with the current one, and the session stays. Set here, as
             for someone who forgot theirs, it ended every session, this one too, and signed the admin out. */}
         {!provider && (
-          <Field label={t("users.password")} className="col-span-2">
+          <Field label={t("users.password")} className={user.second_step && !self ? "" : "col-span-2"}>
             {(id) =>
               self ? (
                 <Link id={id} className="btn" to="/account">
@@ -353,11 +358,35 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
             }
           </Field>
         )}
+        {/* For somebody who has lost their phone and the recovery codes too. One's own is turned off on the account page. */}
+        {user.second_step && !self && (
+          <Field label={t("second.title")} className={provider ? "col-span-2" : ""}>
+            {(id) => (
+              <button id={id} type="button" className="btn" onClick={() => setResetting(true)}>
+                <Smartphone size={14} /> {t("second.reset")}
+              </button>
+            )}
+          </Field>
+        )}
         <Field label={t("users.turn_off")} hint={t("users.turn_off.hint")} className="col-span-2">
           {(id) => <Toggle id={id} checked={f.disabled} onChange={(v) => setF({ ...f, disabled: v })} />}
         </Field>
       </FormSection>
       {self && <p className="hint">{t("users.self.hint")}</p>}
+      {resetting && (
+        <Confirm
+          title={t("second.reset.title", { name: user.display_name || user.username })}
+          body={t("second.reset.body")}
+          action={t("second.reset")}
+          onClose={() => setResetting(false)}
+          onConfirm={async () => {
+            await call(api.DELETE("/users/{id}/second-step", { params: { path: { id: user.id } } }));
+            toast(t("second.reset.done", { name: user.display_name || user.username }));
+            qc.invalidateQueries({ queryKey: ["users"] });
+            onClose();
+          }}
+        />
+      )}
       {password && <SetPassword user={user} onClose={() => setPassword(false)} />}
       {deleting && (
         <Confirm

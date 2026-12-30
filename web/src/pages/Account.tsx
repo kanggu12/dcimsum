@@ -14,6 +14,7 @@ import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Once } from "../components/Once";
+import { CodeField, Recovery, useCodeError, useSecondChanged, useSecondSetup } from "../components/Second";
 import { Tabs } from "../components/Tabs";
 import { ListBox } from "../components/ListBox";
 import { formatTime, useT, type Locale } from "../i18n";
@@ -50,6 +51,7 @@ function Profile({ me }: { me: S["Me"] }) {
     <div data-flow className="grid max-w-[1632px] items-stretch gap-4 lg:grid-cols-2">
       <Prefs me={me} />
       {me.user.provider_id ? <Elsewhere /> : <Password me={me} />}
+      {me.second_step.can && me.via === "session" && <Second me={me} />}
     </div>
   );
 }
@@ -194,6 +196,174 @@ function Password({ me }: { me: S["Me"] }) {
         </div>
       </form>
     </section>
+  );
+}
+
+type SecondAct = "off" | "codes" | "phone";
+
+// Second is the second step of the sign-in, a line across the page: how it stands, and what can be done with it.
+function Second({ me }: { me: S["Me"] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const toast = useToast();
+  const changed = useSecondChanged();
+  const s = me.second_step;
+  const [setting, setSetting] = useState(false);
+  const [act, setAct] = useState<SecondAct | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  return (
+    <section className="panel flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-5 lg:col-span-2" aria-labelledby="second-step">
+      <div className="min-w-0 flex-1 basis-[260px]">
+        <h2 id="second-step" className="flex items-center gap-2.5">
+          {t("second.title")}
+          {s.on && (
+            <span className="inline-flex items-center gap-2 text-[13px] font-normal text-ink-2">
+              <span className="dot dot-ok" />
+              {t("second.on")}
+            </span>
+          )}
+        </h2>
+        <p className="mt-1 text-ink-2">{s.on ? t("second.on.facts", { at: formatTime(ctx, s.since), n: s.codes_left }) : t("second.off.body")}</p>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {s.on ? (
+          <>
+            <button className="btn" onClick={() => setAct("phone")}>
+              {t("second.phone")}
+            </button>
+            <button className="btn" onClick={() => setAct("codes")}>
+              {t("second.renew")}
+            </button>
+            <button className="btn" onClick={() => setAct("off")}>
+              {t("second.turn_off")}
+            </button>
+          </>
+        ) : (
+          <button className="btn" onClick={() => setSetting(true)}>
+            {t("second.turn_on")}
+          </button>
+        )}
+      </div>
+      {setting && (
+        <SecondSetup
+          onClose={() => {
+            setSetting(false);
+            changed();
+          }}
+        />
+      )}
+      {act && (
+        <SecondCode
+          act={act}
+          onClose={() => setAct(null)}
+          onDone={(made) => {
+            setAct(null);
+            if (made) setCodes(made);
+            else if (act === "phone") setSetting(true);
+            else toast(t("second.off.done"));
+            changed();
+          }}
+        />
+      )}
+      {codes && (
+        <Dialog
+          title={t("second.codes.title")}
+          keep
+          onClose={() => setCodes(null)}
+          actions={
+            <button className="btn btn-primary" onClick={() => setCodes(null)}>
+              {t("second.kept")}
+            </button>
+          }
+        >
+          <Recovery codes={codes} />
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
+// SecondSetup sets the second step up in a dialog. The recovery codes in it are shown once: a slipped key does not close
+// it then.
+function SecondSetup({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
+  const setup = useSecondSetup({ onDone: onClose });
+  const kept = setup.stage === "codes";
+  return (
+    <Dialog
+      title={setup.title}
+      width={kept || setup.stage === "password" ? 440 : 560}
+      keep={kept}
+      onClose={onClose}
+      actions={
+        <>
+          {!kept && (
+            <button className="btn" onClick={onClose}>
+              {t("action.cancel")}
+            </button>
+          )}
+          {setup.button}
+        </>
+      }
+    >
+      <div className="pt-1">{setup.body}</div>
+    </Dialog>
+  );
+}
+
+// SecondCode asks for a code before the second step is changed: a browser left open is not enough for it.
+function SecondCode({ act, onClose, onDone }: { act: SecondAct; onClose: () => void; onDone: (codes?: string[]) => void }) {
+  const { t } = useT();
+  const codeError = useCodeError();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const go = async (code: string) => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const body = { code: code.trim() };
+      if (act === "codes") onDone((await call(api.POST("/auth/second-step/codes", { body }))).codes);
+      else {
+        await call(api.POST("/auth/second-step/off", { body }));
+        onDone();
+      }
+    } catch (e) {
+      setErr(e);
+      setCode("");
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={t(`second.${act}.title`)}
+      hold={() => busy}
+      onClose={onClose}
+      actions={
+        <>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            {t("action.cancel")}
+          </button>
+          <button type="submit" form="second-code" className="btn btn-primary" disabled={busy || !code.trim()}>
+            {t(`second.${act}.action`)}
+          </button>
+        </>
+      }
+    >
+      <form
+        id="second-code"
+        className="flex flex-col gap-4 pt-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void go(code);
+        }}
+      >
+        <p>{t(`second.${act}.ask`)}</p>
+        <CodeField value={code} onChange={setCode} onWhole={(v) => void go(v)} error={codeError(err)} either focus busy={busy} />
+        {err != null && !codeError(err) && <ProblemLine error={err} />}
+      </form>
+    </Dialog>
   );
 }
 

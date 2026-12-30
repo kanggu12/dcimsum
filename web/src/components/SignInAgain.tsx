@@ -6,15 +6,15 @@ import { ApiError, api, call, type S } from "../api/client";
 import { useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { base } from "../lib/base";
-import { useProblemText } from "./Bits";
 import { Field, PasswordField } from "./Fields";
 import { Dialog } from "./Layer";
+import { CodeField, useSecondLogin } from "./Second";
 
 // watching is for a screen that nobody works at: there is nothing on it to save.
 export function SignInAgain({ me, onOther, onClose, watching }: { me: S["Me"]; onOther: () => void; onClose: (done?: boolean) => void; watching?: boolean }) {
   const { t } = useT();
   const qc = useQueryClient();
-  const problem = useProblemText();
+  const { code, setCode, said } = useSecondLogin();
   const way = useInfo().data?.sign_in?.find((w) => w.id === me.user.provider_id);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -26,16 +26,16 @@ export function SignInAgain({ me, onOther, onClose, watching }: { me: S["Me"]; o
     await qc.invalidateQueries();
     onClose(true);
   };
-  const go = async () => {
+  const go = async (code?: string) => {
     if (busy || !password) return;
     setBusy(true);
     setError("");
     try {
-      await call(api.POST("/auth/login", { body: { username: me.user.username, password } }));
+      await call(api.POST("/auth/login", { body: { username: me.user.username, password, code } }));
       await back();
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? t("login.wrong") : problem(err));
-      setPassword("");
+      setError(said(err));
+      if (err instanceof ApiError && err.code === "bad_login") setPassword("");
       setBusy(false);
     }
   };
@@ -76,7 +76,7 @@ export function SignInAgain({ me, onOther, onClose, watching }: { me: S["Me"]; o
             </a>
           ) : (
             // Of the form, so that Enter in it is a press of this.
-            <button type="submit" form="sign-in-again" className="btn btn-primary" disabled={busy || !password}>
+            <button type="submit" form="sign-in-again" className="btn btn-primary" disabled={busy || !password || code === ""}>
               {t("login.submit")}
             </button>
           )}
@@ -97,13 +97,14 @@ export function SignInAgain({ me, onOther, onClose, watching }: { me: S["Me"]; o
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              void go();
+              void go(code ?? undefined);
             }}
           >
             <Field label={t("login.username")}>{(id) => <input id={id} className="field" readOnly tabIndex={-1} autoComplete="username" value={me.user.username} />}</Field>
-            <Field label={t("login.password")} error={error}>
-              {(id) => <PasswordField id={id} autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error} />}
+            <Field label={t("login.password")} error={code === null ? error : undefined}>
+              {(id) => <PasswordField id={id} autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={code === null && !!error} />}
             </Field>
+            {code !== null && <CodeField value={code} onChange={setCode} onWhole={(v) => void go(v)} error={error} either focus busy={busy} />}
           </form>
         )}
       </div>
