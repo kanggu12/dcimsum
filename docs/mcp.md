@@ -160,6 +160,15 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `save_spare` | operator | starts keeping a spare part in a room, or changes one |
 | `move_spares` | operator | takes spare parts out, into a device or not, or puts them back |
 | `delete_spare` | operator | stops keeping a spare part |
+| **RMA and disposals** | | part `devices` |
+| `list_parts` | viewer | the parts of a device with their serial numbers, those that are not well first |
+| `list_rmas` | viewer | what goes back to its maker, how far each is and what is late, or one of them with its statement for the vendor |
+| `add_rma` | operator | writes down that parts of devices, or whole ones, go back to a vendor |
+| `step_rma` | operator | writes down that a step is done, with its day, its numbers and the serial number of what came |
+| `list_disposals` | viewer | the devices that are to leave and those that have left, with what was done with their disks |
+| `add_disposals` | operator | plans that devices leave: how, to whom and when |
+| `erase_disks` | operator | writes down what was done with the data on the disks of a device |
+| `finish_disposals` | operator | writes down that devices have left, and takes them off the record |
 | **Racks** | | part `racks` |
 | `list_racks` | viewer | racks with their space, power, weight, warmest inlet and health |
 | `get_rack` | viewer | what is in a rack, its free units, those reserved and the links out of it |

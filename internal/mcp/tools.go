@@ -19,7 +19,9 @@ type part struct {
 // Fields have the API's names, or longer ones where those are short.
 var parts = []part{
 	{"", lookTools},
-	{"devices", func() []*tool { return slices.Concat(deviceTools(), modelTools(), fieldTools(), lifeTools()) }},
+	{"devices", func() []*tool {
+		return slices.Concat(deviceTools(), modelTools(), fieldTools(), lifeTools(), leavingTools())
+	}},
 	{"racks", func() []*tool { return slices.Concat(placeTools(), teamTools(), spaceTools()) }},
 	{"power", func() []*tool { return slices.Concat(chainTools(), powerTools()) }},
 	{"photos", photoTools},

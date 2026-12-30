@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -440,6 +441,34 @@ func TestTools(t *testing.T) {
 	l.fails(viewer, "list_spares", obj{"device": "gpu-new"}, "say moves too")
 	l.fails(operator, "move_spares", obj{"name": "Rail kit", "way": "take", "count": 5}, "fewer than 5")
 	do("delete_spare", obj{"name": "Rail kit"}, `"Rail kit"`)
+
+	// Parts that go back to their maker, and devices that leave.
+	do("list_parts", obj{"device": "st01"}, `"kind":"disk"`, `"serial":`)
+	do("save_spare", obj{"name": "SSD for returns", "room": "Hall A", "quantity": 2})
+	text = do("add_rma", obj{"vendor": "Example", "device": "gpu-new", "serials": []string{"PART-1"}, "fault": "Predicted to fail", "spare": "SSD for returns"}, `"stage":"draft"`, `"serial":"PART-1"`, `"device_name":"gpu-new"`)
+	var made struct{ Name string }
+	if err := json.Unmarshal([]byte(text), &made); err != nil || !strings.HasPrefix(made.Name, "Example #") {
+		t.Fatalf("%v: %s", err, text)
+	}
+	do("step_rma", obj{"rma": made.Name, "note": "x"}, `"text":"x"`)
+	do("step_rma", obj{"rma": made.Name, "step": "requested", "case_number": "SR-900"}, `"next":"approved"`)
+	do("step_rma", obj{"rma": "sr-900", "step": "approved", "return_due": "2020-01-31", "rma_number": "R-900"}, `"next":"received"`, `"late":true`)
+	do("list_rmas", obj{"state": "late", "query": "part-1"}, `"rma_number":"R-900"`)
+	do("step_rma", obj{"rma": "R-900", "step": "received", "new_serials": []string{"PART-2"}, "put_spares": true}, `"new_serial":"PART-2"`)
+	do("list_spares", obj{"query": "SSD for returns"}, `"quantity":2`)
+	do("list_rmas", obj{"rma": "R-900"}, `"notes":`, `"stage":"received"`)
+	l.fails(operator, "step_rma", obj{"rma": "R-900"}, "Say which step")
+	l.fails(viewer, "list_rmas", obj{"rma": "R-901"}, "R-901")
+	do("add_disposals", obj{"devices": []string{"st01"}, "receiver": "A recycler", "planned_on": "2027-05-31"}, `"name":"st01"`, `"unerased":`)
+	l.fails(operator, "add_disposals", obj{"devices": []string{"st01"}}, "to leave already")
+	do("erase_disks", obj{"disposal": "ST01", "erased": "crypto", "by": "Kim"}, `"erased":"crypto"`, `"unerased":0`)
+	l.fails(operator, "erase_disks", obj{"disposal": "st01", "erased": "wiped", "serials": []string{"no such"}}, "no disk no such")
+	do("list_disposals", obj{"state": "open", "query": "recycler"}, `"name":"st01"`)
+	do("finish_disposals", obj{"disposals": []string{"st01"}, "document": "D-1"}, `"document":"D-1"`)
+	do("list_disposals", obj{"disposal": "st01"}, `"disks":`, `"done_on":`)
+	do("list_disposals", obj{"from": "2020-01-01", "query": "st01"}, `"total":1`)
+	do("list_disposals", obj{"to": "2020-01-01", "query": "st01"}, `"total":0`)
+	l.fails(viewer, "get_device", obj{"device": "st01"}, `st01`)
 
 	do("delete_devices", obj{"devices": []string{"gpu-new"}})
 	l.fails(viewer, "get_device", obj{"device": "gpu-new"}, `gpu-new`)
