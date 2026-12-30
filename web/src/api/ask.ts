@@ -26,6 +26,7 @@ export const ask = {
   settings: () => queryOptions({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) }),
   teams: () => queryOptions({ queryKey: ["teams"], queryFn: () => call(api.GET("/teams")) }),
   users: () => queryOptions({ queryKey: ["users"], queryFn: () => call(api.GET("/users")) }),
+  providers: () => queryOptions({ queryKey: ["identity-providers"], queryFn: () => call(api.GET("/identity-providers")) }),
   // The custom fields, and those with how many have a value of each.
   fields: () => queryOptions({ queryKey: ["fields"], queryFn: () => call(api.GET("/fields")) }),
   fieldsCounted: () => queryOptions({ queryKey: ["fields", "counted"], queryFn: () => call(api.GET("/fields", { params: { query: { counts: true } } })) }),

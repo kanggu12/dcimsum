@@ -22,6 +22,7 @@ import { useListQuery } from "../lib/listquery";
 import { useProviders } from "./users/ProviderForm";
 import { Providers } from "./users/Providers";
 import { Plate } from "../components/People";
+import { typesHere } from "../components/Second";
 
 const roles = ["viewer", "operator", "admin"] as const;
 
@@ -32,8 +33,6 @@ export default function Users({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState(false);
   const providers = useProviders();
   const from = (id: number | null) => providers.data?.items.find((p) => p.id === id)?.name;
-  // Whoever types their password here can have a second step here; a provider with a page of its own has its own.
-  const typesHere = (u: S["User"]) => !u.provider_id || providers.data?.items.find((p) => p.id === u.provider_id)?.kind === "ldap";
   const list = useQuery(ask.users());
   const all = list.data?.items ?? [];
   const admins = all.filter((u) => u.role === "admin" && !u.disabled).length;
@@ -113,7 +112,7 @@ export default function Users({ me }: { me: S["Me"] }) {
                     <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
                       {u.last_login_at ? <Ago at={u.last_login_at} /> : <span className="text-ink-3">{t("users.never")}</span>}
                     </td>
-                    <td className={`hidden lg:table-cell ${u.second_step ? "text-ink-2" : "text-ink-3"}`}>{typesHere(u) ? t(u.second_step ? "second.on" : "second.off") : t("second.elsewhere")}</td>
+                    <td className={`hidden lg:table-cell ${u.second_step ? "text-ink-2" : "text-ink-3"}`}>{typesHere(u, providers.data?.items) ? t(u.second_step ? "second.on" : "second.off") : t("second.elsewhere")}</td>
                     <td className="hidden text-ink-2 md:table-cell">
                       {u.locale === "ko" ? "한국어" : u.locale === "en" ? "English" : <span className="text-ink-3">{t("menu.language.system")}</span>}
                     </td>

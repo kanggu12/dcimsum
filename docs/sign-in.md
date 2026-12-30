@@ -343,7 +343,8 @@ who signs in with OpenID Connect or SAML has the second step of that provider.
 - **On the command line**, `dcimsum second-step on` does the same with the QR code in the terminal, `dcimsum second-step
   codes` makes new recovery codes and `dcimsum second-step off` turns it off. `dcimsum login` asks for the code.
 - **For everybody**: the setting **Two-step sign-in** on the page **Settings**, under **Sign-in**, asks it of admins or
-  of everyone. Whoever has none sets it up at their next sign-in, or at once when they are signed in.
+  of everyone, and says how many users have one. Whoever has none sets it up at their next sign-in, or at once when they
+  are signed in.
 - **With the phone and the recovery codes gone**, an admin resets it on the page **Users**. Where no admin can sign in,
   a command on the server does, with the server running or not:
 
@@ -353,9 +354,9 @@ who signs in with OpenID Connect or SAML has the second step of that provider.
 
 - **API tokens** go on working without a code: a program has no phone. They cannot change the second step.
 
-A code works once. After two wrong ones the next try has to wait, each time twice as long, up to 15 minutes. The key of each user is sealed like a
-stored credential, and of the recovery codes only hashes are kept. A phone whose clock is off by more than 30 seconds
-makes codes that are refused; the first code tells.
+A code works once. After two wrong ones the next try has to wait, each time twice as long, up to 15 minutes. The key of
+each user is sealed like a stored credential, and of the recovery codes only hashes are kept. A phone whose clock is off
+by more than 30 seconds makes codes that are refused; the first code tells.
 
 ## Accounts, sessions and tokens
 

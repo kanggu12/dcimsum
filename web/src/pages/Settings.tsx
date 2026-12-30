@@ -9,6 +9,7 @@ import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useMe } from "../api/queries";
 import { Backups, BackupState } from "../components/Backups";
+import { SecondState } from "../components/Second";
 import { Storage, StorageState } from "../components/Storage";
 import { ErrorNote, PageHead } from "../components/Bits";
 import { SkText, SkeletonTiles, TileColumns, useArrive } from "../components/Skeleton";
@@ -129,7 +130,7 @@ function Tiles() {
   // The tiles with how many lines each has, which its height follows from.
   const tiles: { key: string; lines: number; tile: ReactNode }[] = groups.map(([g, items]) => ({
     key: g,
-    lines: items.length + (g === "backup" || g === "retention" ? 1 : 0),
+    lines: items.length + (g === "backup" || g === "retention" || g === "auth" ? 1 : 0),
     tile: (
       <Link to={`/settings/${g}`} className="panel group flex flex-1 flex-col px-4 pt-5 pb-[15px] sm:px-5 transition-colors duration-150 hover:border-[var(--line-2)]">
         <div className="mb-3 flex items-center gap-2.5">
@@ -147,6 +148,7 @@ function Tiles() {
           ))}
           {g === "backup" && <BackupState />}
           {g === "retention" && <StorageState />}
+          {g === "auth" && <SecondState />}
         </dl>
       </Link>
     ),

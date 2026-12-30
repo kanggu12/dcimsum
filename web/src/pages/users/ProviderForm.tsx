@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ask } from "../../api/ask";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { useInfo } from "../../api/queries";
 import { ProblemLine } from "../../components/Bits";
@@ -442,5 +443,5 @@ function LookUp({ provider, dirty }: { provider: S["IdentityProvider"]; dirty: b
 
 // useProviders is the list, for the pages that name a user's provider.
 export function useProviders() {
-  return useQuery({ queryKey: ["identity-providers"], queryFn: () => call(api.GET("/identity-providers")) });
+  return useQuery(ask.providers());
 }

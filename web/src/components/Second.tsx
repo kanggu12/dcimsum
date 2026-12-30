@@ -1,8 +1,9 @@
 // The second step of a sign-in: the code from the phone. Its field at sign-in, setting it up with a picture for the app,
 // and the recovery codes, which are shown once.
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Download, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ask } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
 import { useInfo } from "../api/queries";
 import { useT } from "../i18n";
@@ -12,6 +13,26 @@ import { qr, qrPath } from "../lib/qr";
 import { ProblemLine, useProblemText } from "./Bits";
 import { Field, PasswordField } from "./Fields";
 import { SkText } from "./Skeleton";
+
+// typesHere is whether somebody enters their password in dcimsum, and so can have a second step here: a provider with a page
+// of its own has its own.
+export const typesHere = (u: S["User"], providers?: S["IdentityProvider"][]) => !u.provider_id || providers?.find((p) => p.id === u.provider_id)?.kind === "ldap";
+
+// SecondState is how many of them have it on, for the tile of the setting that asks it of all of them.
+export function SecondState() {
+  const { t } = useT();
+  const users = useQuery(ask.users());
+  const providers = useQuery(ask.providers());
+  const those = users.data && providers.data && users.data.items.filter((u) => !u.disabled && typesHere(u, providers.data.items));
+  return (
+    <div className="contents">
+      <dt className="min-w-0 truncate text-ink-2">{t("second.users")}</dt>
+      <dd className="text-right whitespace-nowrap text-ink-2">
+        {those ? t("second.users.n", { n: those.filter((u) => u.second_step).length, all: those.length }) : users.error || providers.error ? "-" : <SkText w={48} />}
+      </dd>
+    </div>
+  );
+}
 
 // six is a code of the app, written with a space in the middle or without one.
 const six = (code: string) => /^\d{6}$/.test(code.replace(/\s/g, ""));

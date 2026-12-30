@@ -102,7 +102,14 @@ export default async function (t) {
     await page.getByRole("button", { name: "Change password" }).waitFor();
     // The panes come up one after the other.
     await sleep(800);
-    const got = await page.evaluate(() => [...document.querySelectorAll("main section.panel")].map((s) => ({ foot: Math.round(s.getBoundingClientRect().bottom), empty: Math.round(s.getBoundingClientRect().bottom - Math.max(...[...s.querySelectorAll("button, input")].map((e) => e.getBoundingClientRect().bottom))) })));
-    await t.check("account: its two panes end on one line, each with 20 px under what stands last", got.length === 2 && got[0].foot === got[1].foot && got.every((p) => Math.abs(p.empty - 21) <= 1), JSON.stringify(got));
+    const got = await page.evaluate(() => [...document.querySelectorAll("main section.panel")].map((s) => {
+      const b = s.getBoundingClientRect();
+      const all = [...s.querySelectorAll("button, input")].map((e) => e.getBoundingClientRect());
+      return Object.fromEntries(Object.entries({ top: b.top, foot: b.bottom, left: b.left, right: b.right, over: Math.min(...all.map((e) => e.top)) - b.top, empty: b.bottom - Math.max(...all.map((e) => e.bottom)) }).map(([k, v]) => [k, Math.round(v)]));
+    }));
+    const [one, two, second] = got;
+    await t.check("account: its two panes end on one line, each with 20 px under what stands last", one.foot === two.foot && [one, two].every((p) => Math.abs(p.empty - 21) <= 1), JSON.stringify(got));
+    // The second step is a line under both, as wide as they are.
+    await t.check("account: the second step stands under both, from edge to edge", got.length === 3 && second.top - one.foot === 16 && second.left === one.left && second.right === two.right && Math.abs(second.over - second.empty) <= 1, JSON.stringify(got));
   });
 }
