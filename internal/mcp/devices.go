@@ -21,7 +21,7 @@ func deviceTools() []*tool {
 			"Lists devices with their place, addresses, model, health, open issues and last readings, filtered and sorted. Fields that are empty are left out.",
 			reads, viewer, listDevices),
 		define("get_device", "Get a device",
-			"Shows one device whole: its record, health and open issues, the drift (where the record and what collection saw disagree), the last collection each way, and the facts asked for. Without facts, says which there are.",
+			"Shows one device whole: its record, health and open issues, the drift (where the record and what collection saw disagree), the last collection each way, and the facts asked for. Without facts, says which there are. With answer, gives the text that the device answered instead, for a report to others.",
 			reads, viewer, getDevice),
 		define("compare_devices", "Compare devices",
 			"Two to eight devices beside each other: the lines of their records and of what collection saw in which they are not alike, with what is not like the others marked. Parts are held against each other by their place, such as the slot of a memory module. Serials, addresses and readings that move all the time never count as a difference.",
@@ -139,6 +139,47 @@ func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error
 type getDeviceInput struct {
 	Device string   `json:"device" doc:"The device, by name or id."`
 	Facts  []string `json:"facts,omitempty" doc:"What collection saw: kinds of facts (system, cpu, memory, storage, network, gpu, infiniband, software, bmc, power, cooling), keys such as storage.filesystems, or all."`
+	Answer bool     `json:"answer,omitempty" doc:"In the place of all that, what the device answered when it was last read, word for word, and what was read of it, as a text for a report to others: names, addresses, serial numbers and secrets are replaced. That takes the operator role."`
+	Hide   []string `json:"hide,omitempty" maxItems:"200" doc:"With answer, more words to replace."`
+}
+
+// answerRoom is how much of what a device answered is shown, in bytes: the log of a BMC has megabytes.
+const answerRoom = 50_000
+
+// getAnswer gives the text of what a device answered, with what is private in it replaced.
+func getAnswer(ctx context.Context, c *call, d *device, hide []string) (any, error) {
+	var f struct {
+		Name     string `json:"file"`
+		Replaced []struct {
+			Kind   string `json:"kind"`
+			Values int    `json:"values"`
+			Places int    `json:"places"`
+		} `json:"replaced"`
+		Text string `json:"text"`
+		Note string `json:"note,omitempty"`
+	}
+	var got struct {
+		Name   string          `json:"name"`
+		Text   string          `json:"text"`
+		Counts json.RawMessage `json:"counts"`
+	}
+	q := query("format", "json")
+	for _, h := range hide {
+		q.Add("hide", h)
+	}
+	if err := c.get(ctx, byID("/devices", d.ID, "/answer"), q, &got); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(got.Counts, &f.Replaced); err != nil {
+		return nil, err
+	}
+	f.Name, f.Text = got.Name, got.Text
+	if len(f.Text) > answerRoom {
+		// At the end of a line, so that no letter is cut in two.
+		f.Text = f.Text[:strings.LastIndexByte(f.Text[:answerRoom], '\n')+1]
+		f.Note = "Only the first " + strconv.Itoa(len(f.Text)) + " of " + strconv.Itoa(len(got.Text)) + " bytes are shown. The Raw output tab of the device's page and `dcimsum devices answer NAME` give all of it."
+	}
+	return f, nil
 }
 
 // fact is one thing collection saw.
@@ -157,6 +198,9 @@ func getDevice(ctx context.Context, c *call, in *getDeviceInput) (any, error) {
 	d, err := c.device(ctx, "device", in.Device)
 	if err != nil {
 		return nil, err
+	}
+	if in.Answer {
+		return getAnswer(ctx, c, d, in.Hide)
 	}
 	var record json.RawMessage
 	if err := c.get(ctx, byID("/devices", d.ID), nil, &record); err != nil {

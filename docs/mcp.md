@@ -136,7 +136,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cables by their label or by a device and its port, power circuits and panels, work orders, spare parts, reservations and teams |
 | **Devices** | | part `devices` |
 | `list_devices` | viewer | devices by place, team, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
-| `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
+| `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen; or, with `answer` and for an operator, what the device answered with everything private in it replaced |
 | `compare_devices` | viewer | two to eight devices beside each other, with what is not alike |
 | `get_metrics` | viewer | readings over time of a device, a UPS or a cooling unit, a rack or each of its devices, a room or everything |
 | `get_timeline` | viewer | how a device answered over time: when it failed, when it was off, and the issues it had |

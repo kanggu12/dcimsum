@@ -96,6 +96,10 @@ Devices and how they are doing:
                   [--warranty-month YYYY-MM] [--warranty-ended] [--support-ended] [--view NAME] [--json]
                                         list devices, all of them, those that match TEXT, or those
                                         of a saved view; issues, racks and audit take --view too
+  dcimsum devices answer NAME [--hide WORD] [--out FILE]
+                                        what a device answered and what was read of it, in one text
+                                        that can be shown to others: names, addresses, serial
+                                        numbers and secrets are replaced, and every WORD given
   dcimsum views list | save NAME ADDRESS | set NAME | delete NAME
                                         the filters of a list under a name, for you or everybody
                                         (dcimsum views -h for how)

@@ -509,6 +509,10 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 
 // devicesCmd lists devices as a table, or as JSON.
 func devicesCmd(args []string, stdout, stderr io.Writer) error {
+	// A word of its own only in front, so that the list still finds devices by any text.
+	if len(args) > 0 && args[0] == "answer" {
+		return deviceAnswerCmd(args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("dcimsum devices", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	narrow := deviceFlags(fs)

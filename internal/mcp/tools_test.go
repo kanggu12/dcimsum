@@ -169,6 +169,22 @@ func TestTools(t *testing.T) {
 	do("get_job", nil, `"items"`)
 	do("get_job", obj{"job": 1}, `"job"`)
 	do("get_device", obj{"device": "cn001", "facts": []string{"system"}}, `system.`)
+	// What it answered, which is for operators: without its name, and cut when it is long.
+	text, failed := l.tool(operator, "get_device", obj{"device": "gpu01", "answer": true, "hide": []string{"example"}})
+	if failed || len(text) > maxAnswer+300 || strings.Contains(text, "gpu01") || strings.Contains(strings.ToLower(text), "example data") {
+		for _, w := range []string{"gpu01", "example data"} {
+			if i := strings.Index(strings.ToLower(text), w); i >= 0 {
+				t.Errorf("%s is in the answer: %s", w, text[max(0, i-200):min(len(text), i+100)])
+			}
+		}
+		t.Errorf("the answer of a device: %d bytes, %.2000s", len(text), text)
+	}
+	for _, w := range []string{`"file":"dcimsum-answer-`, `"replaced":[`, `What a device answered to dcimsum`} {
+		if !strings.Contains(text, w) {
+			t.Errorf("the answer of a device has no %s: %.500s", w, text)
+		}
+	}
+	l.fails(viewer, "get_device", obj{"device": "gpu01", "answer": true}, `"status":403`)
 	// Everything that was seen of a machine fits one answer, long tables cut.
 	if text, _ := l.tool(viewer, "get_device", obj{"device": "gpu01", "facts": []string{"all"}}); len(text) > maxAnswer+300 {
 		t.Errorf("a whole device has %d bytes", len(text))
