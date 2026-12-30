@@ -157,7 +157,7 @@ The recorded value beside the collected one, taken over with a press.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by
   group, for all of it or for the rooms and racks of a [team](docs/features.md#teams-and-places).
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [126 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [136 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
