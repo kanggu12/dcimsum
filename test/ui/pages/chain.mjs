@@ -104,6 +104,19 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await page.getByRole("alertdialog").waitFor();
   await take("chain-move");
   await page.keyboard.press("Escape");
+  // The energy of the months, with its two sheets.
+  await go("/power/energy", "[data-figure] .readout");
+  await take("energy", true);
+  await page.getByRole("button", { name: L("Bills", "고지서") }).click();
+  await page.locator("[role=dialog] input").first().waitFor();
+  await page.waitForTimeout(400);
+  await take("energy-bills");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: L("Meters", "계량기") }).click();
+  await page.locator("[role=dialog]").getByText("main-meter").waitFor();
+  await page.waitForTimeout(400);
+  await take("energy-meters");
+  await page.keyboard.press("Escape");
   await go(`/racks/${at.rack}`, 'main a[href^="/power?at="]');
   await take("chain-rack");
   await go(`/devices/${at.pdu}`, "main dd a[href^='/power?at=']");

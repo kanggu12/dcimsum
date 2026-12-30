@@ -214,6 +214,8 @@
   --watt-lo: oklch(0.93 0.035 88);
   --watt-hi: oklch(0.56 0.09 82);
   /* Weight is steel: a gray that is clearly of the drawing and not the gray of what is off. */
+  /* What a facility took and did not give its equipment, on the gold of what it did (the energy of the months). */
+  --energy-other: oklch(0.56 0.022 235);
   --steel: oklch(0.45 0.022 235);
   --steel-lo: oklch(0.88 0.008 235);
   --steel-hi: oklch(0.38 0.025 235);
@@ -369,6 +371,7 @@
   --tok-name: var(--accent);
   --watt-lo: oklch(0.35 0.032 84);
   --watt-hi: oklch(0.9 0.09 89);
+  --energy-other: oklch(0.55 0.014 250);
   --steel: oklch(0.84 0.011 250);
   --steel-lo: oklch(0.36 0.009 250);
   --steel-hi: oklch(0.89 0.01 250);
@@ -473,6 +476,7 @@
   --tok-name: var(--accent);
   --watt-lo: oklch(0.35 0.032 84);
   --watt-hi: oklch(0.9 0.09 89);
+  --energy-other: oklch(0.55 0.014 250);
   --steel: oklch(0.84 0.011 250);
   --steel-lo: oklch(0.36 0.009 250);
   --steel-hi: oklch(0.89 0.01 250);
@@ -4164,6 +4168,72 @@ html[data-cross="theme"]::view-transition-new(root) {
   }
   .print-sheet tr {
     break-inside: avoid;
+  }
+  /* The energy of a month (pages/energy/Paper.tsx): the colours of the light theme whatever the screen has, and printed as
+     they are, as the columns are told apart by them. */
+  .energy-paper {
+    --watt: oklch(0.74 0.1 85);
+    --watt-lo: oklch(0.93 0.035 88);
+    --energy-other: oklch(0.56 0.022 235);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .energy-paper h1 {
+    margin-bottom: 2px;
+  }
+  .energy-paper header {
+    padding-bottom: 10px;
+    border-bottom: 1.5pt solid #000;
+  }
+  .energy-paper h2 {
+    margin: 18px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .energy-paper dl {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 12px;
+  }
+  .energy-paper dd,
+  .energy-paper footer {
+    color: #444;
+  }
+  .energy-paper dd strong {
+    color: #000;
+    font-size: 17px;
+  }
+  .energy-paper ul,
+  .energy-paper ul * {
+    color: #000 !important;
+  }
+  .energy-paper .num {
+    text-align: right;
+  }
+  .energy-paper th {
+    vertical-align: bottom;
+    border-bottom: 1pt solid #000;
+  }
+  .energy-paper :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .energy-paper td {
+    font-variant-numeric: tabular-nums;
+  }
+  .energy-paper td.top {
+    font-weight: 600;
+  }
+  .energy-paper .in,
+  .energy-paper .from {
+    padding-left: 12px;
+  }
+  .energy-paper ul {
+    margin-top: 8px;
+  }
+  .energy-paper footer {
+    margin-top: 12px;
+    font-size: 10px;
   }
 }
 

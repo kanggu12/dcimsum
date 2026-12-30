@@ -57,6 +57,7 @@ const Photos = later<Mine>(() => import("./pages/Photos"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Find = later<Mine>(() => import("./pages/Find"));
 const Compare = later<Mine>(() => import("./pages/Compare"));
+const Energy = later<Mine>(() => import("./pages/Energy"));
 const Display = later<Mine>(() => import("./pages/Display"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine & { outside?: boolean }>(() => import("./pages/Addresses"));
@@ -124,7 +125,7 @@ export function loadPage(path: string): Promise<void> {
   // asked for with the list, they held up its first questions by a third of a second on a slow line.
   if (path === "/devices") return Promise.resolve();
   // A rack, the list of racks and what belongs to it are pages under one name.
-  const page = path === "/racks" ? Racks : path === "/racks/find" ? Space : path === "/racks/reserved" ? Reserved : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : path === "/models/firmware" ? Firmware : pages[path.split("/")[1] ?? ""];
+  const page = path === "/racks" ? Racks : path === "/racks/find" ? Space : path === "/racks/reserved" ? Reserved : path === "/power/energy" ? Energy : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : path === "/models/firmware" ? Firmware : pages[path.split("/")[1] ?? ""];
   return page?.load().catch(() => {}) ?? Promise.resolve();
 }
 
@@ -382,6 +383,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/checks/:id" element={<CheckPage me={me} />} />
               <Route path="/power" element={<PowerChain me={me} />} />
               <Route path="/power/racks" element={<PowerChain me={me} racks />} />
+              <Route path="/power/energy" element={<Energy me={me} />} />
               <Route path="/devices" element={<Devices me={me} />} />
               {/* Before a device's page, which would take "find" and "compare" for a device. */}
               <Route path="/devices/compare" element={<Compare me={me} />} />

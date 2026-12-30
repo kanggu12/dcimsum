@@ -264,7 +264,7 @@ export function TileColumns({ tiles }: { tiles: { key: string; lines: number; ti
 
 // SkeletonTiles are the tiles of the settings page: a heading with its button, then lines of names and
 // values, as many as each of its groups has, and the way to the import under them.
-const settingsLines = [2, 11, 3, 3, 15, 9, 5, 1];
+const settingsLines = [2, 11, 3, 3, 3, 15, 10, 5, 1];
 export function SkeletonTiles() {
   const tile = (i: number, lines: number, className = "") => (
     <div className={`panel flex flex-col px-4 pt-5 pb-[15px] sm:px-5 ${className}`}>

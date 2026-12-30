@@ -39,6 +39,7 @@ import snmp from "./snmp";
 import models from "./models";
 import firmware from "./firmware";
 import teams from "./teams";
+import energy from "./energy";
 import custom from "./custom";
 import demo from "./demo";
 import leaving from "./leaving";
@@ -85,6 +86,7 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   models,
   firmware,
   teams,
+  energy,
   custom,
   demo,
   leaving,

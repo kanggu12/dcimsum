@@ -114,8 +114,9 @@ export function useT() {
 
 // Times are shown in the installation's time zone, so that two people in different places
 // read the same clock as the server room's. The short one has its year when that is not this
-// one's: a token that ends in a year read as one that ends today.
-export function formatTime(ctx: Ctx, iso: string | null | undefined, style: "short" | "long" | "minute" | "clock" = "short"): string {
+// one's: a token that ends in a year read as one that ends today. "dated" is that with the year always, for a paper that is
+// kept.
+export function formatTime(ctx: Ctx, iso: string | null | undefined, style: "short" | "dated" | "long" | "minute" | "clock" = "short"): string {
   if (!iso) return "";
   const d = new Date(iso);
   try {
@@ -124,7 +125,7 @@ export function formatTime(ctx: Ctx, iso: string | null | undefined, style: "sho
     const alone = style === "minute" || style === "clock";
     const opts: Intl.DateTimeFormatOptions = {
       ...(!alone && {
-      ...((style === "long" || year.format(d) !== year.format(new Date())) && { year: "numeric" }),
+      ...((style === "long" || style === "dated" || year.format(d) !== year.format(new Date())) && { year: "numeric" }),
       // "19 Dec" in English: 12/19 and 19/12 are read both ways.
       month: ctx.locale === "ko" ? "2-digit" : "short",
       day: ctx.locale === "ko" ? "2-digit" : "numeric",

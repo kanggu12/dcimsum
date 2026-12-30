@@ -69,6 +69,8 @@ export const ask = {
   clusters: () => queryOptions({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }),
 
   chain: (room = 0, rack = 0) => queryOptions({ queryKey: ["power-chain", room, rack], queryFn: () => call(api.GET("/power", { params: { query: { room_id: room || undefined, rack_id: rack || undefined } } })) }),
+  // The energy of the twelve months up to one, or up to the one that is under way.
+  energy: (to = "") => queryOptions({ queryKey: ["energy", to], queryFn: () => call(api.GET("/energy", { params: { query: { to: to || undefined } } })), staleTime: 5 * 60_000 }),
   systems: (query: QueryOf<"/monitoring/systems">) => queryOptions({ queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })) }),
   bmcs: (query: QueryOf<"/monitoring/bmcs">) => queryOptions({ queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })) }),
   // How many devices were read in the minute before; from then on the live updates tell of each (lib/reads.ts).

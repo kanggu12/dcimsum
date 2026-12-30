@@ -29,6 +29,9 @@ export default async function (t) {
     await page.getByText("No power chain on record").waitFor();
     await t.check("chain: the empty page says what it is for, and a viewer is offered no button", (await page.getByText("An operator records the UPSes, panels and circuits here.").count()) === 1 && (await page.locator("main").getByRole("button").count()) === 0);
     await t.check("menu: Power stands right after Racks", await page.locator("header nav a").allInnerTexts().then((x) => x.indexOf("Power") === x.indexOf("Racks") + 1), (await page.locator("header nav a").allInnerTexts()).join(","));
+    // The energy of the months needs no chain, and says that nothing was read yet.
+    await page.getByRole("link", { name: "Energy", exact: true }).click();
+    await t.check("energy: without a reading the page says so", await waitFor(() => page.getByText("No power readings yet").isVisible()));
   });
 
   const { page } = await t.open("olive", "/power");

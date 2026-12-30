@@ -60,6 +60,7 @@ import {
   Users,
   Warehouse,
   Webhook,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -71,7 +72,7 @@ const signs = {
   job: { collect: RefreshCw, power: Power, put_back: Undo2, scan: Radar, netbox: Network },
   work: { install: ArrowDownToLine, move: ArrowRightLeft, remove: ArrowUpFromLine, other: ClipboardList },
   step: { install: ArrowDownToLine, move: ArrowRightLeft, remove: ArrowUpFromLine, connect: Cable, disconnect: Unplug, note: StickyNote },
-  settings: { install: Warehouse, collect: RefreshCw, power: Power, console: SquareTerminal, access: KeyRound, auth: UserRound, backup: Archive, retention: Hourglass, health: Gauge, import: FileDown, servers: ServerCog },
+  settings: { install: Warehouse, collect: RefreshCw, power: Power, energy: Zap, console: SquareTerminal, access: KeyRound, auth: UserRound, backup: Archive, retention: Hourglass, health: Gauge, import: FileDown, servers: ServerCog },
   // What the machine is made of.
   facts: { system: Server, power: PlugZap, cooling: Fan, room: Thermometer, cpu: Cpu, memory: MemoryStick, storage: HardDrive, gpu: CircuitBoard, infiniband: Share2 },
   // What goes back to its maker.

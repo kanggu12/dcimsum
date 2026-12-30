@@ -21,7 +21,7 @@ import { Sign } from "../components/Signs";
 
 type Item = S["SettingValue"];
 // The groups in the order a person thinks of them; a group the server adds later comes after.
-const order = ["install", "collect", "power", "console", "health", "retention", "backup", "auth"];
+const order = ["install", "collect", "power", "energy", "console", "health", "retention", "backup", "auth"];
 const groupOf = (key: string) => key.split(".")[0] ?? key;
 
 export default function Settings(_: { me: S["Me"] }) {
@@ -61,7 +61,8 @@ function useShow() {
   return (s: Item, v: unknown = s.value): string => {
     if (s.type === "bool") return v ? t("settings.on") : t("settings.off");
     if (s.options?.length) return t(`settings.option.${s.key}.${v}`);
-    if (s.type === "string") return String(v ?? "");
+    // One that may be left empty, and is.
+    if (s.type === "string") return String(v ?? "") || "-";
     const n = Number(v);
     const unit = unitOf(s.key);
     if (unit === "min") {
@@ -274,6 +275,7 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
       if (key === "install.timezone") return t("settings.error.timezone");
       if (key === "install.name") return t("settings.error.name");
       if (key === "backup.time") return t("settings.error.backup_time");
+      if (key.startsWith("energy.")) return t(`settings.error.${key}`);
       if (s.type === "integer") return t("settings.error.range", { min: bound(s, s.min ?? 0), max: bound(s, s.max) });
       return undefined;
     },
@@ -311,7 +313,7 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
       return (
         <Field key={s.key} label={label} hint={word(`settings.hint.${s.key}`, s.doc)} error={err}>
           {/* A time of day is as wide as the numbers beside it, the name as wide as the form. */}
-          {(id) => <input id={id} className={s.key === "backup.time" ? "field mono w-[160px]" : "field"} value={String(f[s.key] ?? "")} onChange={(e) => setF({ ...f, [s.key]: e.target.value })} aria-invalid={!!err} />}
+          {(id) => <input id={id} className={s.key === "backup.time" || s.key.startsWith("energy.") ? "field mono w-[160px]" : "field"} value={String(f[s.key] ?? "")} onChange={(e) => setF({ ...f, [s.key]: e.target.value })} aria-invalid={!!err} />}
         </Field>
       );
     }

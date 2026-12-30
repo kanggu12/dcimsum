@@ -23,10 +23,10 @@ import { kwTenths } from "../lib/facts";
 import { BuildSheet } from "./chain/Build";
 import { Failure } from "./chain/Failure";
 import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
+import { noChain, PowerTabs, shownRack } from "./chain/PowerTabs";
 import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
 import { below, isOf, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row, wiresOf, type Wires } from "./chain/tree";
 import { everywhere, mayNear, narrow, noneFor } from "../lib/where";
-import { Tabs } from "../components/Tabs";
 import { PageFoot, useTurned } from "../components/Paged";
 
 // What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
@@ -86,7 +86,7 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
   const roomName = (id: number | null | undefined) => rooms.data?.items.find((r) => r.id === id)?.name ?? "";
   const failed = failing ? nodes.find((n) => n.level === failing.level && n.id === failing.id) : undefined;
   // PDUs alone are no chain: they are what is plugged into one, and the page says how to begin it.
-  const nothing = !!whole.data && !whole.data.nodes.some((n) => n.level !== "pdu");
+  const nothing = noChain(whole.data);
   // Closing what a failure does gives the keyboard back to the button of the part's row that asked
   // for it: with the panel gone, it fell to the page and the place in the tree was lost.
   const closeFailure = (key: string) => {
@@ -108,7 +108,6 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
   }, [data]);
   // The racks over their budget, which the tab says from the tree as well.
   const overBudget = (data?.racks ?? []).filter((r) => r.left_w != null && r.left_w < 0).length;
-  const withBudget = (data?.racks ?? []).filter(shownRack).length;
   const search = room ? `?room=${room}` : "";
   const facts = data ? (
     <>
@@ -169,6 +168,9 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
       {q.error && !data ? (
         <ErrorNote error={q.error} retry={() => q.refetch()} />
       ) : nothing ? (
+        <>
+        {/* The energy needs no chain. */}
+        <PowerTabs whole={whole.data} />
         <div className="flex flex-col gap-4">
           <div className="panel">
             <Empty
@@ -197,15 +199,10 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
               it here as in the overview, which leads to it. */}
           <Racks data={data} many={new Set(data?.racks.map((r) => r.room_id)).size > 1} />
         </div>
+        </>
       ) : (
         <>
-          <Tabs
-            label={t("chain.title")}
-            items={[
-              { to: `/power${search}`, end: true, label: t("chain.tab.tree") },
-              { to: `/power/racks${search}`, label: t("chain.racks"), badge: overBudget > 0 ? <span className="tag tag-bad">{overBudget}</span> : withBudget > 0 && <span className="text-xs text-ink-3">{withBudget}</span> },
-            ]}
-          />
+          <PowerTabs whole={whole.data} data={data} room={room} />
           {/* A room picked keeps its choice also when the last of its chain goes: with it gone, there was
               no way back to the others. */}
           {(roomIds.size > 1 || room > 0 || (only && !onRacks)) && (
@@ -546,9 +543,6 @@ function Line({
     </tr>
   );
 }
-
-// An empty rack without a budget says nothing: it was here with 0 kW, and one whose devices are not read was not.
-const shownRack = (r: S["PowerChain"]["racks"][number]) => r.budget_w != null || r.read > 0;
 
 // Racks is what each rack draws against its power budget and what is left, the least left first. bare is under a tab, which has
 // its name.
