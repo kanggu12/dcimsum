@@ -26,7 +26,7 @@ const (
 	upsChargeRemaining  = upsObjects + "2.4.0"
 	// upsBatteryTemperature is in degrees Celsius.
 	upsBatteryTemperature = upsObjects + "2.7.0"
-	// upsInputTable, by line: column 3 is upsInputVoltage in volts.
+	// upsInputTable, by line: 3 upsInputVoltage in volts and 5 upsInputTruePower in watts.
 	upsInputLines = upsObjects + "3.3.1."
 	// upsOutputSource: other(1), none(2), normal(3), bypass(4), battery(5), booster(6), reducer(7).
 	upsOutputSource = upsObjects + "4.1.0"
@@ -44,7 +44,7 @@ const (
 )
 
 // upsKeys are the facts of a UPS, for saying why one is not there.
-var upsKeys = []string{"ups.output_source", "ups.on_battery", "ups.battery_status", "ups.seconds_on_battery", "ups.runtime_seconds", "ups.charge_pct", "ups.input_volts", "ups.output_volts", "ups.output_watts", "ups.load_pct", "ups.alarms",
+var upsKeys = []string{"ups.output_source", "ups.on_battery", "ups.battery_status", "ups.seconds_on_battery", "ups.runtime_seconds", "ups.charge_pct", "ups.input_volts", "ups.output_volts", "ups.output_watts", "ups.input_watts", "ups.load_pct", "ups.alarms",
 	"ups.battery_replace", "ups.temperature_c", "ups.self_test", "ups.self_test_on"}
 
 // The words for the numbers of upsOutputSource, upsBatteryStatus and upsTestResultsSummary.
@@ -85,8 +85,8 @@ type upsList struct {
 	test    string
 	tests   map[int64]string
 	tested  string
-	// lines are tables with a value for each line: of the volts in, and of the volts, watts and load out.
-	inLines, outVolts, outWatts, outLoad string
+	// lines are tables with a value for each line: of the volts and watts in, and of the volts, watts and load out.
+	inLines, inWatts, outVolts, outWatts, outLoad string
 }
 
 // The numbers of upsBasicOutputStatus that APC's list and CyberPower's have (upsBaseOutputStatus), in
@@ -134,7 +134,7 @@ var upsLists = []upsList{
 		// xupsTestBatteryStatus: unknown(1), passed(2), failed(3), inProgress(4), notSupported(5),
 		// inhibited(6), scheduled(7).
 		test: xups + "8.2.0", tests: map[int64]string{1: "none", 2: "passed", 3: "failed", 4: "running", 6: "none", 7: "none"},
-		inLines: xups + "3.4.1.2", outVolts: xups + "4.4.1.2", outWatts: xups + "4.4.1.4",
+		inLines: xups + "3.4.1.2", inWatts: xups + "3.4.1.4", outVolts: xups + "4.4.1.2", outWatts: xups + "4.4.1.4",
 	},
 	{
 		object: "1.3.6.1.4.1.705", tree: mgUPS + "5", maker: "Eaton", model: mgUPS + "1.1.0", serial: mgUPS + "1.7.0", firmware: mgUPS + "1.4.0",
@@ -308,12 +308,23 @@ func (r *run) standardUPS() error {
 	}
 	// The lines: the lowest voltage is the one that sags first, the highest load the one that is
 	// full first, and the power is that of all of them.
-	in, err := r.table(upsInputLines, 3)
+	in, err := r.table(upsInputLines, 3, 5)
 	if err != nil {
 		return err
 	}
 	if v := lowest(in, 3); v != nil {
 		f["ups.input_volts"] = *v
+	}
+	// What it takes in is its output and its own losses. Many cards have the column and nothing in it, so 0 is
+	// not a power, also not on battery.
+	var taken *float64
+	for _, line := range in {
+		if v, ok := line[5]; ok && number(v) > 0 {
+			taken = plus(taken, float64(number(v)))
+		}
+	}
+	if taken != nil {
+		f["ups.input_watts"] = *taken
 	}
 	out, err := r.table(upsOutputLines, 2, 4, 5)
 	if err != nil {
@@ -431,7 +442,7 @@ func (r *run) upsLines(l upsList) error {
 		key, oid string
 		join     func(have *float64, v float64) *float64
 	}{
-		{"ups.input_volts", l.inLines, least}, {"ups.output_volts", l.outVolts, least}, {"ups.output_watts", l.outWatts, plus}, {"ups.load_pct", l.outLoad, most},
+		{"ups.input_volts", l.inLines, least}, {"ups.input_watts", l.inWatts, plusSome}, {"ups.output_volts", l.outVolts, least}, {"ups.output_watts", l.outWatts, plus}, {"ups.load_pct", l.outLoad, most},
 	} {
 		if _, ok := r.res.Facts[t.key]; ok || t.oid == "" {
 			continue
@@ -447,6 +458,14 @@ func (r *run) upsLines(l upsList) error {
 		r.sayNumber(t.key, out, 1)
 	}
 	return nil
+}
+
+// plusSome is the sum of a number that may not be there and another that is more than 0.
+func plusSome(a *float64, v float64) *float64 {
+	if v <= 0 {
+		return a
+	}
+	return plus(a, v)
 }
 
 // least is the smaller of a number that may not be there and another that is more than 0.

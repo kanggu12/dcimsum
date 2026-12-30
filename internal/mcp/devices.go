@@ -423,7 +423,7 @@ func runRows(runs []run) []runRow {
 
 type metricsInput struct {
 	Scope
-	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, net.errors, net.drops, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, gpu.clock, gpu.limit (what holds the clock down), power.draw, outlet.power (each outlet of a PDU), temp.inlet, temp.cpu, temp.sensor, fan.speed, fan.duty; of a UPS ups.charge, ups.runtime, ups.battery, ups.load, ups.output; of a cooling unit cooling.supply, cooling.return, cooling.inlet, cooling.fan, cooling.output."`
+	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, net.errors, net.drops, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, gpu.clock, gpu.limit (what holds the clock down), power.draw, outlet.power (each outlet of a PDU), temp.inlet, temp.cpu, temp.sensor, fan.speed, fan.duty; of a UPS ups.charge, ups.runtime, ups.battery, ups.load, ups.output, ups.input; of a cooling unit cooling.supply, cooling.return, cooling.inlet, cooling.fan, cooling.output."`
 	Each    string   `json:"each_device,omitempty" enum:"inlet,power" doc:"With a rack: this of each of its devices, instead of the rack as one."`
 	Span
 	Points int `json:"points,omitempty" minimum:"1" maximum:"500" default:"48" doc:"How many points a line has at most; the readings between are averaged."`

@@ -107,7 +107,7 @@ var makerDevices = []struct {
 			"ups.input_volts": 231.0, "ups.output_volts": 230.0, "ups.temperature_c": 27.0, "ups.battery_replace": false, "ups.self_test": "passed", "ups.self_test_on": "11/02/2026"},
 		map[string]map[string]map[string]any{"env.sensors": {"UPS room temperature": {"value": 22.0, "status": "ok"}, "UPS room humidity": {"value": 45.0}}}, 3},
 	{"Eaton UPS", "ups", func() *agent.Values { return agent.EatonUPS("ups-eaton", "LSX24000471") },
-		map[string]any{"system.manufacturer": "Eaton", "system.product": "EX-9PX", "ups.on_battery": false, "ups.charge_pct": 97.0, "ups.runtime_seconds": 1860.0, "ups.load_pct": 27.0, "ups.output_watts": 2400.0, "ups.input_volts": 230.0, "ups.output_volts": 230.0, "ups.alarms": int64(0),
+		map[string]any{"system.manufacturer": "Eaton", "system.product": "EX-9PX", "ups.on_battery": false, "ups.charge_pct": 97.0, "ups.runtime_seconds": 1860.0, "ups.load_pct": 27.0, "ups.output_watts": 2400.0, "ups.input_watts": 2550.0, "ups.input_volts": 230.0, "ups.output_volts": 230.0, "ups.alarms": int64(0),
 			"ups.temperature_c": 26.0, "ups.battery_replace": false, "ups.self_test": "passed"},
 		map[string]map[string]map[string]any{"env.sensors": {"Battery room temperature": {"value": 24.3, "status": "ok"}, "Battery room humidity": {"value": 39.1}}}, 4},
 	{"Vertiv UPS that is worn", "ups", func() *agent.Values { return agent.LiebertUPS("ups-vertiv", "LSX24000472", true) },

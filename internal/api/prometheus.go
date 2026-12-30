@@ -234,6 +234,7 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		{"ups_on_battery", "Whether a UPS runs on its battery: 1 or 0.", "ups.on_battery", 1},
 		{"ups_load_ratio", "Load of a UPS as a share of what it can give, of its line that carries the most.", "ups.load_pct", 100},
 		{"ups_output_watts", "Power a UPS gives.", "ups.output_watts", 1},
+		{"ups_input_watts", "Power a UPS takes, with its own losses.", "ups.input_watts", 1},
 		{"cooling_supply_temperature_celsius", "Temperature of the air a cooling unit gives.", "cooling.supply_c", 1},
 		{"cooling_return_temperature_celsius", "Temperature of the air a cooling unit takes back.", "cooling.return_c", 1},
 		{"cooling_inlet_temperature_celsius", "Temperature of the air in front of the racks beside a cooling unit.", "cooling.inlet_c", 1},

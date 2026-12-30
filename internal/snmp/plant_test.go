@@ -12,7 +12,7 @@ import (
 
 // The UPS answers as RFC 1628 lays out UPS-MIB (mib-2 33): upsBatteryStatus 33.1.2.1,
 // upsSecondsOnBattery 2.2, upsEstimatedMinutesRemaining 2.3, upsEstimatedChargeRemaining 2.4, the
-// upsInputTable 3.3 with upsInputVoltage in column 3, upsOutputSource 4.1, the upsOutputTable 4.4
+// upsInputTable 3.3 with upsInputVoltage and upsInputTruePower in columns 3 and 5, upsOutputSource 4.1, the upsOutputTable 4.4
 // with upsOutputVoltage, upsOutputPower and upsOutputPercentLoad in columns 2, 4 and 5, and
 // upsAlarmsPresent 6.1. The cooling unit answers as APC's PowerNet-MIB lays out airIRRCUnitStatus
 // (enterprises 318.1.1.13.3.2.2.2): OperateMode 1, CoolOutput 2, RackInletTempMetric 7,
@@ -38,7 +38,7 @@ func TestUPS(t *testing.T) {
 		has(t, res.Facts, map[string]any{
 			"ups.output_source": "normal", "ups.on_battery": false, "ups.battery_status": "normal", "ups.seconds_on_battery": 0.0,
 			"ups.runtime_seconds": 2520.0, "ups.charge_pct": 100.0, "ups.input_volts": 230.0, "ups.output_volts": 230.0,
-			"ups.output_watts": 36000.0, "ups.load_pct": 33.0, "ups.alarms": int64(0), "ups.temperature_c": 24.0,
+			"ups.output_watts": 36000.0, "ups.input_watts": 37800.0, "ups.load_pct": 33.0, "ups.alarms": int64(0), "ups.temperature_c": 24.0,
 		})
 		// Every fact that the standard list has is there. Whether the battery is to be replaced and how the last
 		// test went is in the makers' lists.
@@ -55,8 +55,10 @@ func TestUPS(t *testing.T) {
 		}
 		has(t, res.Facts, map[string]any{"ups.output_source": "battery", "ups.on_battery": true, "ups.battery_status": "low", "ups.seconds_on_battery": 312.0, "ups.runtime_seconds": 240.0, "ups.charge_pct": 18.0, "ups.alarms": int64(1)})
 		// The lines in read 0 with the utility gone, which is no line at all.
-		if _, ok := res.Facts["ups.input_volts"]; ok || res.Missing["ups.input_volts"] != unsupported {
-			t.Errorf("input %v, missing %q", res.Facts["ups.input_volts"], res.Missing["ups.input_volts"])
+		for _, k := range []string{"ups.input_volts", "ups.input_watts"} {
+			if _, ok := res.Facts[k]; ok || res.Missing[k] != unsupported {
+				t.Errorf("%s %v, missing %q", k, res.Facts[k], res.Missing[k])
+			}
 		}
 	})
 	t.Run("one that cannot tell how long", func(t *testing.T) {

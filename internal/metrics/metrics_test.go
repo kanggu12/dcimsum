@@ -15,7 +15,7 @@ func TestFromGivesKnownMetrics(t *testing.T) {
 		"net.traffic":         []any{map[string]any{"name": "eno1", "rx_bytes_per_sec": 10.0, "tx_bytes_per_sec": 20.0, "new_errors": int64(7), "new_dropped": int64(0)}},
 		"storage.io":          []any{map[string]any{"name": "sda", "read_bytes_per_sec": 1.0, "write_bytes_per_sec": 2.0}},
 		"gpu.state":           []any{map[string]any{"index": int64(3), "busy_percent": 99.0, "temperature_c": 70.0, "power_watts": 400.0, "memory_used_bytes": int64(1), "memory_total_bytes": int64(4), "clock_mhz": 1200.0, "limited_by": []any{"power", "heat", "sync"}}},
-		"ups.charge_pct":      96.0, "ups.on_battery": true, "ups.load_pct": 41.0, "ups.runtime_seconds": 1500.0, "ups.output_watts": 49000.0,
+		"ups.charge_pct":      96.0, "ups.on_battery": true, "ups.load_pct": 41.0, "ups.runtime_seconds": 1500.0, "ups.output_watts": 49000.0, "ups.input_watts": 51000.0,
 		"cooling.supply_c": 18.5, "cooling.return_c": 29.0, "cooling.inlet_c": 22.0, "cooling.fan_pct": 60.0, "cooling.output_watts": 21000.0,
 		"bmc.power_watts": 512.0, "bmc.inlet_temp_c": 24.0,
 		// The third is one the PDU does not measure.
@@ -36,13 +36,13 @@ func TestFromGivesKnownMetrics(t *testing.T) {
 		got[r.Series] = r.Value
 	}
 	for s, v := range map[Series]float64{{"memory.used", ""}: 75, {"filesystem.used", "/"}: 90, {"gpu.memory", "3"}: 25, {"gpu.busy", "3"}: 99, {"net.tx", "eno1"}: 20, {"fan.speed", "Fan 1"}: 5400, {"fan.duty", "Fan 2"}: 45, {"temp.sensor", "CPU1 Temp"}: 55, {"power.draw", ""}: 512,
-		{"net.errors", "eno1"}: 7, {"gpu.clock", "3"}: 1200, {"gpu.limit", "3"}: LimitHeat, {"ups.battery", ""}: 1, {"ups.charge", ""}: 96, {"cooling.return", ""}: 29, {"outlet.power", "1"}: 210.5} {
+		{"net.errors", "eno1"}: 7, {"gpu.clock", "3"}: 1200, {"gpu.limit", "3"}: LimitHeat, {"ups.battery", ""}: 1, {"ups.input", ""}: 51000, {"ups.charge", ""}: 96, {"cooling.return", ""}: 29, {"outlet.power", "1"}: 210.5} {
 		if got[s] != v {
 			t.Errorf("%v is %v, want %v", s, got[s], v)
 		}
 	}
 	// A machine with no swap has no share of it in use, and a voltage is not kept.
-	if _, ok := got[Series{"memory.swap", ""}]; ok || len(got) != 34 {
+	if _, ok := got[Series{"memory.swap", ""}]; ok || len(got) != 35 {
 		t.Errorf("%d readings: %v", len(got), got)
 	}
 }

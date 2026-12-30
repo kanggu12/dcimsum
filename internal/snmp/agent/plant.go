@@ -38,11 +38,13 @@ func (u UPS) Values() *Values {
 	v.Int(m+"2.1.0", battery).Int(m+"2.2.0", seconds).Int(m+"2.3.0", u.Minutes).Int(m+"2.4.0", u.Charge).Int(m+"2.5.0", 4320).Int(m+"2.7.0", 24)
 	v.Int(m+"3.1.0", 0).Int(m+"3.2.0", 3)
 	for l := int64(1); l <= 3; l++ {
-		volts := int64(230)
+		// Into it goes what comes out and a twentieth more, which it loses.
+		volts, watts := int64(230), u.Watts+u.Watts/20
 		if u.OnBattery {
-			volts = 0
+			volts, watts = 0, 0
 		}
-		v.Int(fmt.Sprintf("%s3.3.1.1.%d", m, l), l).Int(fmt.Sprintf("%s3.3.1.2.%d", m, l), 500).Int(fmt.Sprintf("%s3.3.1.3.%d", m, l), volts)
+		in := func(col int) string { return fmt.Sprintf("%s3.3.1.%d.%d", m, col, l) }
+		v.Int(in(1), l).Int(in(2), 500).Int(in(3), volts).Int(in(4), watts/230*10).Int(in(5), watts)
 	}
 	v.Int(m+"4.1.0", source).Int(m+"4.2.0", 500).Int(m+"4.3.0", 3)
 	for l := int64(1); l <= 3; l++ {

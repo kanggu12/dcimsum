@@ -177,7 +177,7 @@ func EatonUPS(name, serial string) *Values {
 	x := enterprises + "534.1."
 	v.Text(x+"1.2.0", "EX-9PX").Text(x+"1.3.0", "1.20").Text(x+"1.6.0", serial).Int(x+"2.1.0", 1860).Int(x+"2.4.0", 97).Int(x+"2.7.0", 2)
 	for l := 1; l <= 3; l++ {
-		v.row(x+"3.4.1.", strconv.Itoa(l), map[int]any{2: 229 + l}).row(x+"4.4.1.", strconv.Itoa(l), map[int]any{2: 230, 4: 800})
+		v.row(x+"3.4.1.", strconv.Itoa(l), map[int]any{2: 229 + l, 4: 850}).row(x+"4.4.1.", strconv.Itoa(l), map[int]any{2: 230, 4: 800})
 	}
 	v.Int(x+"4.1.0", 27).Int(x+"4.5.0", 3).Int(x+"6.1.0", 26).Gauge(x+"7.1.0", 0).Int(x+"8.2.0", 2)
 	s := enterprises + "534.6.8.1."

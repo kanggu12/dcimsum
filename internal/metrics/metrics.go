@@ -92,6 +92,7 @@ var All = []Metric{
 	{Key: "ups.battery", Group: "battery", States: []string{"mains", "battery"}},
 	{Key: "ups.load", Unit: "percent", Group: "ups"},
 	{Key: "ups.output", Unit: "watts", Group: "ups"},
+	{Key: "ups.input", Unit: "watts", Group: "ups"},
 	// A cooling unit: the air it gives and takes back, that in front of the racks, its fans, and the
 	// heat it takes away.
 	{Key: "cooling.supply", Unit: "celsius", Group: "cooling"},
@@ -238,6 +239,7 @@ func From(facts map[string]any) []Reading {
 	}
 	one("ups.load", "ups.load_pct")
 	one("ups.output", "ups.output_watts")
+	one("ups.input", "ups.input_watts")
 	one("cooling.supply", "cooling.supply_c")
 	one("cooling.return", "cooling.return_c")
 	one("cooling.inlet", "cooling.inlet_c")

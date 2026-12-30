@@ -95,7 +95,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 }
 
 // plantMetrics are the facts of PDUs, UPSes and cooling units that /metrics gives.
-var plantMetrics = []string{"pdu.power_watts", "pdu.current_amps", "ups.charge_pct", "ups.load_pct", "ups.runtime_seconds", "ups.on_battery", "ups.output_watts",
+var plantMetrics = []string{"pdu.power_watts", "pdu.current_amps", "ups.charge_pct", "ups.load_pct", "ups.runtime_seconds", "ups.on_battery", "ups.output_watts", "ups.input_watts",
 	"cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.fan_pct", "cooling.output_watts", "cooling.leak", "cooling.humidity_pct", "ups.battery_replace", "ups.temperature_c"}
 
 // partMetrics are the tables of their parts that it gives as well: the phases and breakers of a PDU, and the

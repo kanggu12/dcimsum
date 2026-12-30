@@ -11,7 +11,7 @@ var SNMPFacts = []string{
 	"outlet.name", "outlet.state", "outlet.power_watts", "outlet.current_amps",
 	"phase.name", "phase.current_amps", "phase.rated_amps", "phase.voltage", "phase.power_watts", "phase.status",
 	"breaker.name", "breaker.current_amps", "breaker.rated_amps", "breaker.power_watts", "breaker.status",
-	"ups.output_source", "ups.on_battery", "ups.battery_status", "ups.battery_replace", "ups.charge_pct", "ups.runtime_seconds", "ups.load_pct", "ups.output_watts", "ups.input_volts", "ups.output_volts", "ups.temperature_c",
+	"ups.output_source", "ups.on_battery", "ups.battery_status", "ups.battery_replace", "ups.charge_pct", "ups.runtime_seconds", "ups.load_pct", "ups.output_watts", "ups.input_watts", "ups.input_volts", "ups.output_volts", "ups.temperature_c",
 	"cooling.mode", "cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.humidity_pct", "cooling.fan_pct", "cooling.output_watts", "cooling.leak",
 	"room.temperature", "room.humidity", "room.dew_point", "room.airflow", "room.water", "room.smoke", "room.door", "room.motion", "room.contact",
 }
@@ -33,7 +33,7 @@ const (
 
 // SNMPEntry is what one object of a device is.
 type SNMPEntry struct {
-	Fact string `json:"fact" enum:"system.manufacturer,system.product,system.serial,snmp.firmware,pdu.power_watts,pdu.current_amps,outlet.name,outlet.state,outlet.power_watts,outlet.current_amps,phase.name,phase.current_amps,phase.rated_amps,phase.voltage,phase.power_watts,phase.status,breaker.name,breaker.current_amps,breaker.rated_amps,breaker.power_watts,breaker.status,ups.output_source,ups.on_battery,ups.battery_status,ups.battery_replace,ups.charge_pct,ups.runtime_seconds,ups.load_pct,ups.output_watts,ups.input_volts,ups.output_volts,ups.temperature_c,cooling.mode,cooling.supply_c,cooling.return_c,cooling.inlet_c,cooling.humidity_pct,cooling.fan_pct,cooling.output_watts,cooling.leak,room.temperature,room.humidity,room.dew_point,room.airflow,room.water,room.smoke,room.door,room.motion,room.contact" doc:"What it is. An outlet, a phase or a breaker has several, each a column of the device's table; those with the same row number are of the same one."`
+	Fact string `json:"fact" enum:"system.manufacturer,system.product,system.serial,snmp.firmware,pdu.power_watts,pdu.current_amps,outlet.name,outlet.state,outlet.power_watts,outlet.current_amps,phase.name,phase.current_amps,phase.rated_amps,phase.voltage,phase.power_watts,phase.status,breaker.name,breaker.current_amps,breaker.rated_amps,breaker.power_watts,breaker.status,ups.output_source,ups.on_battery,ups.battery_status,ups.battery_replace,ups.charge_pct,ups.runtime_seconds,ups.load_pct,ups.output_watts,ups.input_watts,ups.input_volts,ups.output_volts,ups.temperature_c,cooling.mode,cooling.supply_c,cooling.return_c,cooling.inlet_c,cooling.humidity_pct,cooling.fan_pct,cooling.output_watts,cooling.leak,room.temperature,room.humidity,room.dew_point,room.airflow,room.water,room.smoke,room.door,room.motion,room.contact" doc:"What it is. An outlet, a phase or a breaker has several, each a column of the device's table; those with the same row number are of the same one."`
 	OID  string `json:"oid" minLength:"3" maxLength:"255" pattern:"^\\.?[0-9]+(\\.[0-9]+)+$" doc:"The object: a single value with its .0, or a column of a table without the row."`
 	Name string `json:"name,omitempty" maxLength:"100" doc:"For a sensor of the room: what it is called, as Cold aisle. Of a column its rows are numbered after it."`
 	// NameOID is the column of a table that has the names of its rows.

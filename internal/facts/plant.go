@@ -22,6 +22,8 @@ func init() {
 		Fact{Key: "ups.input_volts", Type: Number, Unit: "volts", Source: "snmp", Group: "power", Volatile: true},
 		Fact{Key: "ups.output_volts", Type: Number, Unit: "volts", Source: "snmp", Group: "power", Volatile: true},
 		Fact{Key: "ups.output_watts", Type: Number, Unit: "watts", Source: "snmp", Group: "power", Volatile: true},
+		// What it takes in, with its own losses, which few of its cards measure.
+		Fact{Key: "ups.input_watts", Type: Number, Unit: "watts", Source: "snmp", Group: "power", Volatile: true},
 		Fact{Key: "ups.load_pct", Type: Number, Unit: "percent", Source: "snmp", Group: "power", Volatile: true},
 		// How many alarms the unit has now.
 		Fact{Key: "ups.alarms", Type: Integer, Source: "snmp", Group: "power"},
