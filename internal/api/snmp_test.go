@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -230,9 +231,10 @@ func TestAskingADeviceOverTheAPI(t *testing.T) {
 	a.do("POST", "/snmp/walk", map[string]any{"device_id": id, "oid": "enterprises"}).want(t, 422)
 	// From a place where none ended, it is another look.
 	a.do("POST", "/snmp/walk", walk("1.3.6.1.4.1.5")).want(t, 200)
-	log := a.do("GET", "/audit?entity=device", nil).want(t, 200)
-	if n := strings.Count(string(log.raw), `"device.snmp_walk"`); n != 2 || strings.Count(string(log.raw), `"device.snmp_try"`) != 1 || strings.Contains(string(log.raw), "5200") {
-		t.Errorf("%d looks in the audit log: %s", n, log.raw)
+	// Without the numbers of the requests, which are any: one of them had the value in it that is not to be there.
+	log := regexp.MustCompile(`"request_id":"[0-9a-f]*"`).ReplaceAllString(string(a.do("GET", "/audit?entity=device", nil).want(t, 200).raw), "")
+	if n := strings.Count(log, `"device.snmp_walk"`); n != 2 || strings.Count(log, `"device.snmp_try"`) != 1 || strings.Contains(log, "5200") {
+		t.Errorf("%d looks in the audit log: %s", n, log)
 	}
 	for class, want := range map[string]string{collect.Busy: "409 snmp_busy", collect.ReachUnconfirmed: "409 reach_unconfirmed", collect.NotConfigured: "409 no_address", collect.Unreachable: "502 snmp_failed"} {
 		c.err = collect.Errorf(class, "pdu-a says so")
