@@ -1893,6 +1893,113 @@
         ],
         "type": "object"
       },
+      "AnswerChange": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "name",
+              "address",
+              "mac",
+              "serial",
+              "id",
+              "contact",
+              "secret",
+              "comment",
+              "word"
+            ],
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "description": "The column after the last character.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line",
+          "from",
+          "to",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AnswerCount": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "name",
+              "address",
+              "mac",
+              "serial",
+              "id",
+              "contact",
+              "secret",
+              "comment",
+              "word"
+            ],
+            "type": "string"
+          },
+          "places": {
+            "description": "In how many places they stood.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "values": {
+            "description": "How many different ones there were.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "values",
+          "places"
+        ],
+        "type": "object"
+      },
+      "AnswerFile": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "description": "Where something was replaced, in the order of the text. Lines count from 1 and columns from 0, in characters.",
+            "items": {
+              "$ref": "#/components/schemas/AnswerChange"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "description": "What was replaced: how many different things of each kind, and in how many places.",
+            "items": {
+              "$ref": "#/components/schemas/AnswerCount"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "What to call the file.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text",
+          "counts",
+          "changes"
+        ],
+        "type": "object"
+      },
       "AssignInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -36507,6 +36614,110 @@
           }
         ],
         "summary": "Replace a device",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/devices/{id}/answer": {
+      "get": {
+        "description": "Needs the operator role. One text with how each way of reading the device ended, what came back, and what dcimsum read of that, for a report about a device that is read wrong. Names, addresses, serial numbers and secrets are replaced, the same one by the same all through, and the makers, the models and the readings stay. dcimsum sends it nowhere and keeps no list of what was replaced by what.",
+        "operationId": "getDeviceAnswer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "text is the file. json is the file with what was replaced in it and where.",
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "text",
+              "description": "text is the file. json is the file with what was replaced in it and where.",
+              "enum": [
+                "text",
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "More words to replace, wherever they stand and in any case. Repeat it for each.",
+            "explode": true,
+            "in": "query",
+            "name": "hide",
+            "schema": {
+              "description": "More words to replace, wherever they stand and in any case. Repeat it for each.",
+              "items": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerFile"
+                }
+              },
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What a device answered, as a file that can be shown to anybody",
         "tags": [
           "Devices"
         ]

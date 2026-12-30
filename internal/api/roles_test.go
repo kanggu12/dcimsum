@@ -137,6 +137,7 @@ var rolesNeeded = map[string]string{
 	"POST /devices/{id}/check":                   operator,
 	"GET /devices/{id}/credentials":              operator,
 	"PUT /devices/{id}/credentials/{purpose}":    admin,
+	"GET /devices/{id}/answer":                   operator,
 	"GET /devices/{id}/facts":                    viewer,
 	"GET /devices/{id}/graph":                    viewer,
 	"GET /devices/{id}/macs":                     viewer,

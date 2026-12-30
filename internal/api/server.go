@@ -258,6 +258,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerDevices(api)
 	s.registerLife(api)
 	s.registerModels(api)
+	s.registerAnswer(api)
 	s.registerFields(api)
 	s.registerSearch(api)
 	s.registerDiscover(api)
@@ -666,7 +667,8 @@ func op(id, method, path, role, summary string, tags ...string) huma.Operation {
 // schemaName names the API description's schemas as huma does, except for packages whose
 // types share short names with the stored ones: the fact catalog's are called CatalogFact and
 // CatalogColumn, and the dcimsum file's ImportDevice, ImportRack and so on (a rack of the file
-// names its room; a stored rack has the room's id). What an open console is, is a Console.
+// names its room; a stored rack has the room's id). What is of a masked answer begins with
+// Answer. What an open console is, is a Console.
 func schemaName(t reflect.Type, hint string) string {
 	name := huma.DefaultSchemaNamer(t, hint)
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Map {
@@ -677,6 +679,8 @@ func schemaName(t reflect.Type, hint string) string {
 		return "Catalog" + name
 	case strings.HasSuffix(t.PkgPath(), "/internal/importer"):
 		return "Import" + name
+	case strings.HasSuffix(t.PkgPath(), "/internal/answer"), strings.HasSuffix(t.PkgPath(), "/internal/masking"):
+		return "Answer" + name
 	case t == reflect.TypeFor[console.Info]():
 		return "Console"
 	}
