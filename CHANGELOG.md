@@ -20,6 +20,9 @@ date when the release is tagged.
   for each, and lists by year as XLSX or CSV. The record stays after the device is deleted.
 - Both are in the API, on the command line (`dcimsum rma`, `dcimsum disposals`) and among the MCP tools, and the search
   finds them by serial number.
+- **Masked file** on the Raw output tab gives all that a device answered as one text that can be shown to anybody: names,
+  addresses, serial numbers and secrets are replaced, and what was read of it still is. It is what a report about a
+  device that is read wrong needs. In a terminal it is `dcimsum devices answer`.
 
 ## [0.17.3] - 2026-12-30
 

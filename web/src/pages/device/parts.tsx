@@ -10,6 +10,7 @@ import { withCode } from "../../components/Code";
 import { can } from "../../components/Header";
 import type { Album } from "../../components/photos/album";
 import { formatTime, useT } from "../../i18n";
+import { Sk } from "../../components/Skeleton";
 import { hasWay, lastTry, systemWay, wayOf, ways, type Way } from "../../lib/ways";
 import { kindsFor } from "../../lib/creds";
 
@@ -420,3 +421,15 @@ export function StaleNote({ source, runs }: { source: Way; runs?: S["Run"][] }) 
 }
 
 export { Dash } from "../../components/Bits";
+
+// RawLines is the output's place while it comes: lines of blocks, as uneven as lines of output,
+// 18 px apart as the output's own lines are.
+export function RawLines() {
+  return (
+    <div className="flex flex-col gap-2.5 px-4 py-3 sm:px-5" aria-hidden="true">
+      {[62, 48, 80, 36, 70, 54, 88, 42, 66, 30, 74, 58].map((w, i) => (
+        <Sk key={i} w={`${w}%`} h={8} />
+      ))}
+    </div>
+  );
+}

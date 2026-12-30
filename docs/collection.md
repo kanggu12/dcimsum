@@ -16,6 +16,7 @@ work. Nothing is installed on any of them: each needs an account and a way throu
 - [What a read costs](#what-a-read-costs)
 - [When a collection does not work](#when-a-collection-does-not-work)
 - [When values are missing](#when-values-are-missing)
+- [When a device is read wrong](#when-a-device-is-read-wrong)
 
 ## What dcimsum connects to
 
@@ -353,3 +354,38 @@ A value that could not be read says why in its place on the device's page. The u
 - **The BMC does not say it.** Many give no watts, or no inlet temperature. A PDU that measures its outlets fills in the
   power of what is plugged into them.
 - **It is old.** A collection that fails keeps what was read before, with the time beside it.
+
+## When a device is read wrong
+
+A value that is not right, or a device that answers and is not understood, can only be put right with what the device
+answered. **Masked file**, on the **Raw output** tab of its page, gives that as one text, for an operator:
+
+- the maker, the model and the firmware of the device, and the version of dcimsum
+- how each way of reading it ended the last time, with the error if there was one
+- what came back over SSH, Redfish and SNMP, word for word
+- what dcimsum read of that
+
+Names, addresses, serial numbers and secrets in it are replaced: all that dcimsum has on record, such as the names of
+devices, rooms, users and networks, the tags and the custom fields, and all that looks like an address, a MAC address, a
+serial number, a UUID, an e-mail address, a key or a password. The same one is replaced by the same all through, so the
+text still tells which disk is in which array, and dcimsum reads it as it read the device. Makers, models, part numbers,
+versions and readings stay.
+
+Some names stay where nothing beside them says that they are names, as they would take half of the text with them: an
+ordinary word, such as `storage` or `web`, one of fewer than three letters and digits, one of digits alone, and a rack
+called `A01`.
+
+The sheet says how much was replaced and shows the text with those places marked. **Find in the file** looks for a word
+that should not be there, and one under **More words to mask** is taken out wherever it stands. dcimsum sends the file
+nowhere, and what was replaced by what is not kept.
+
+Attach it to a [report](https://github.com/kanggu12/dcimsum/issues/new?template=device_report.yml).
+
+In a terminal:
+
+```sh
+dcimsum devices answer gpu-01 --hide Umbrella --out answer.txt
+```
+
+Over the API it is `GET /api/v1/devices/{id}/answer`, with `hide=` once for each word, and `format=json` for what was
+replaced and where.

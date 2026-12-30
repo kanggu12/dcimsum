@@ -32,8 +32,10 @@ body:
     id: raw
     attributes:
       label: What the device answered
-      description: The part of the Raw output tab, of the BMC's answer or of `dcimsum snmp walk NAME 1.3.6.1.4.1` that has the value. Serials, names and addresses can be replaced.
-      render: text
+      description: |
+        The file that **Masked file** gives on the Raw output tab of the device's page, or `dcimsum devices answer NAME --out answer.txt`. Drop it here. Names, addresses, serial numbers and secrets in it are replaced, and more words can be.
+        Before 0.18: the part of the Raw output tab that has the value. For SNMP, what `dcimsum snmp walk NAME 1.3.6.1.4.1` prints of a value that dcimsum does not read is a help as well.
+      placeholder: Drop the file here.
   - type: input
     id: version
     attributes:

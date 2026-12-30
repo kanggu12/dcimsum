@@ -144,6 +144,8 @@ The recorded value beside the collected one, taken over with a press.
   and off through the BMC or the PDU outlet.
 - **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
   temperature, humidity, water, smoke and doors. A definition made on a page reads those of any other maker.
+- **Learns from yours.** What a device answered comes as [one file](docs/collection.md#when-a-device-is-read-wrong) with
+  its names, addresses and secrets replaced, for a report about one that is read wrong.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
 - **Keeps track of what leaves.** An RMA from the issue to the last parcel, with the statement the vendor asks for, and

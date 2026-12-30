@@ -2,18 +2,19 @@
 // value looks wrong and someone wants to see what it was read from. Operators only: a command's
 // output can hold anything.
 import { useQuery } from "@tanstack/react-query";
-import { Copy, Download } from "lucide-react";
+import { Copy, Download, EyeOff } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ApiError, api, type S } from "../../api/client";
-import { ErrorNote } from "../../components/Bits";
-import { Sk, SkButton, SkText, useArrive } from "../../components/Skeleton";
+import { Empty, ErrorNote } from "../../components/Bits";
+import { SkButton, SkText, useArrive } from "../../components/Skeleton";
 import { Combo, Segmented } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { copyText } from "../../lib/copy";
 import { bytes } from "../../lib/format";
-import { sourceNames } from "../../lib/ways";
-import { Since, useDevice, useRuns } from "./parts";
+import { sourceNames, wayOf } from "../../lib/ways";
+import { AnswerSheet } from "./AnswerSheet";
+import { CollectState, collectState, RawLines, Since, useDevice, useRuns } from "./parts";
 
 type Source = S["Run"]["source"];
 const order: Source[] = ["ssh", "redfish", "ipmi", "snmp"];
@@ -92,6 +93,9 @@ export function RawTab() {
     enabled: !!source,
     retry: false,
   });
+  // The sheet with the file for others, and the words it leaves out: they stay for as long as the tab is open.
+  const [masks, setMasks] = useState(false);
+  const [hide, setHide] = useState<string[]>([]);
   const parts = useMemo(() => (raw.data ? split(raw.data.text) : []), [raw.data]);
   // The output fades in where its lines of blocks stood, when it had to wait for it.
   const arrive = useArrive(!!raw.data);
@@ -108,6 +112,9 @@ export function RawTab() {
           <span className="flex-1" />
           <SkButton w={72} small />
           <SkButton w={100} small />
+          <span className="max-sm:hidden">
+            <SkButton w={116} small />
+          </span>
         </div>
         <RawLines />
       </div>
@@ -116,7 +123,7 @@ export function RawTab() {
   if (sources.length === 0) {
     return (
       <div className="panel">
-        <p className="px-6 py-14 text-center text-ink-2">{t("detail.raw.none")}</p>
+        <CollectState source="any" runs={runs.data.items} />
       </div>
     );
   }
@@ -172,9 +179,20 @@ export function RawTab() {
             </button>
           </>
         )}
+        {/* Also of a device that did not answer: how each read ended is in the file too. */}
+        <button className="btn" onClick={() => setMasks(true)}>
+          <EyeOff size={14} /> {t("answer.open")}
+        </button>
       </div>
+      {masks && <AnswerSheet hide={hide} setHide={setHide} onClose={() => setMasks(false)} />}
       {notKept ? (
-        <p className="px-6 py-14 text-center text-ink-2">{t("detail.raw.not_kept")}</p>
+        source === "ipmi" ? (
+          <Empty of="readings" title={t("answer.ipmi")} />
+        ) : collectState(d, wayOf(source!)) === "failed" ? (
+          <CollectState source={wayOf(source!)} runs={runs.data.items} />
+        ) : (
+          <Empty of="readings" title={t("detail.raw.not_kept")} />
+        )
       ) : raw.error && !raw.data ? (
         <div className="p-4">
           <ErrorNote error={raw.error} retry={() => raw.refetch()} />
@@ -197,18 +215,6 @@ export function RawTab() {
         ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// RawLines is the output's place while it comes: lines of blocks, as uneven as lines of output,
-// 18 px apart as the output's own lines are.
-function RawLines() {
-  return (
-    <div className="flex flex-col gap-2.5 px-4 py-3 sm:px-5" aria-hidden="true">
-      {[62, 48, 80, 36, 70, 54, 88, 42, 66, 30, 74, 58].map((w, i) => (
-        <Sk key={i} w={`${w}%`} h={8} />
-      ))}
     </div>
   );
 }

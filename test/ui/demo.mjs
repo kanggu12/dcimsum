@@ -304,6 +304,22 @@ await step("files", async () => {
   await v.c.close();
 });
 
+// What a device answered, masked for a report: the server in the browser makes the text, and it is saved from the page.
+await step("masked file", async () => {
+  const v = await visit();
+  await v.open("/devices");
+  await v.drawn();
+  const [d] = JSON.parse((await v.ask("/devices?q=gpu01&limit=1")).body).items;
+  await v.open(`/devices/${d.id}/raw`);
+  await v.page.getByRole("button", { name: "Masked file" }).click();
+  const text = v.page.locator("aside[role=dialog]").getByRole("region", { name: "Preview" });
+  await text.getByText("What a device answered to dcimsum").waitFor({ timeout: 90_000 });
+  const [got] = await Promise.all([v.page.waitForEvent("download"), v.page.locator("aside[role=dialog]").getByRole("button", { name: "Download" }).click()]);
+  const file = readFileSync(await got.path(), "utf8");
+  await check("masked file: is downloaded without the name of the device", file.length > 5000 && !file.includes(d.name), `${got.suggestedFilename()}, ${file.length} characters`);
+  await v.c.close();
+});
+
 await step("what is not there", async () => {
   const v = await visit();
   await v.open("/settings/backup");

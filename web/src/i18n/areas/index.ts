@@ -41,6 +41,7 @@ import teams from "./teams";
 import custom from "./custom";
 import demo from "./demo";
 import leaving from "./leaving";
+import answer from "./answer";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -85,4 +86,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   custom,
   demo,
   leaving,
+  answer,
 ];

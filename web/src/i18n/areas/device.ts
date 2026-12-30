@@ -275,7 +275,6 @@ export default {
     "detail.audit.acknowledge": "Acknowledged an issue",
     "detail.audit.unacknowledge": "Withdrew an acknowledgement",
 
-    "detail.raw.none": "No raw output, as the device has never been collected.",
     "detail.raw.not_kept": "There is no raw output for this method. The last collection may have failed before the device responded.",
     "detail.raw.taken": "Collected at",
     "detail.raw.jump": "Jump to section",
@@ -561,7 +560,6 @@ export default {
     "detail.audit.acknowledge": "이슈 확인",
     "detail.audit.unacknowledge": "이슈 확인 취소",
 
-    "detail.raw.none": "수집한 적이 없어 원본 출력이 없습니다.",
     "detail.raw.not_kept": "이 방식으로 수집한 원본 출력이 없습니다. 마지막 수집이 장비의 응답을 받기 전에 실패했을 수 있습니다.",
     "detail.raw.taken": "수집 시각",
     "detail.raw.jump": "항목으로 이동",

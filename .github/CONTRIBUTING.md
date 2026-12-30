@@ -16,7 +16,7 @@ made-up BMCs, switches and PDUs, and real OpenSSH servers in throwaway container
 ## Ways to help
 
 - **Try it on your equipment.** A server, BMC, switch or PDU that is read wrong or not at all is the most useful report
-  there is, with what the device answered.
+  there is, with [what the device answered](../docs/collection.md#when-a-device-is-read-wrong).
 - **A fact it should know.** What a command or a BMC tells that dcimsum does not read yet ([a new
   fact](#make-a-change)).
 - **Another sign-in.** An OpenID Connect or SAML provider or a directory that needs a setting the [guide](../docs/sign-in.md)

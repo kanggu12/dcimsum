@@ -252,6 +252,9 @@ event log. How little that asks of a machine is measured in [What a read costs](
 and Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP
 are UDP, which SSH does not carry: those go through a gateway.
 
+What a device answered is on its **Raw output** tab. **Masked file** there gives all of it with names, addresses, serial
+numbers and secrets replaced, for a [report](collection.md#when-a-device-is-read-wrong) about one that is read wrong.
+
 ### Gateways
 
 A gateway is dcimsum's own program in another site or a management network. It connects out to the server, which then
