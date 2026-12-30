@@ -348,6 +348,16 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO custom_fields (id, field_key, name, kind, targets, choices, position, created_at, updated_at) VALUES (1000, 'grade_up', '보안 등급  ', 'choice', '[\"device\",\"rack\"]', '[\"공개\",\"비밀 ''가''\"]', 9, 1, 9007199254740993)", nil},
 			{"INSERT INTO field_values (field_id, device_id, value, words, number) SELECT 1000, min(id), '비밀 ''가''', '비밀 ''가''', 1 FROM devices", nil},
 			{"INSERT INTO field_values (field_id, rack_id, value, words, number) SELECT 1000, min(id), '공개 ', '공개 ', 0.125 FROM racks", nil},
+			{"INSERT INTO second_steps (user_id, sealed, on_since, last_step, created_at) VALUES (1, ?, 1, 9007199254740993, 1)", []any{every}},
+			{"INSERT INTO recovery_codes (user_id, hash, used_at) VALUES (1, 'h', NULL)", nil},
+			{"INSERT INTO energy_meters (id, room_id, device_id, name, from_hour, kept_hour, created_at, updated_at) VALUES (1, 1, 1, '주 계량기  ', 494000, 494001, 1, 1)", nil},
+			{"INSERT INTO energy_hours (meter_id, hour, watts) VALUES (1, 494000, 97700.125)", nil},
+			{"INSERT INTO energy_months (room_id, month, kwh, cost, note, created_at, updated_at) VALUES (1, '2026-11', 72851.5, 12865.54, '고지서 ''11월'' ', 1, 1)", nil},
+			{"INSERT INTO disposals (id, room_id, name, bought_on, done_on, user_id, note, created_at, updated_at) VALUES (1, 1, 'old  ', '2020-01-31', '2026-12-30', 1, 'line\nand line', 1, 9007199254740993)", nil},
+			{"INSERT INTO disposal_disks (disposal_id, seq, name, size_bytes, media, erased, erased_on, certificate) VALUES (1, 1, 'sda', 9007199254740993, 'ssd', 'destroyed', '2026-12-29', '증명 ''7'' ')", nil},
+			{"INSERT INTO rmas (id, vendor, return_due, note, user_id, created_at, updated_at) VALUES (1, 'Example  시스템', '2027-01-13', 'trailing  ', 1, 1, 9007199254740993)", nil},
+			{"INSERT INTO rma_items (rma_id, seq, device_id, room_id, part, serial, evidence, issue_id) SELECT 1, 1, 1, 1, 'disk', 'SN  ', 'line\nand \\ line', min(id) FROM issues", nil},
+			{"INSERT INTO rma_notes (rma_id, at, user_id, actor, text) VALUES (1, 9007199254740993, 1, 'Kim', '전화함 ')", nil},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
