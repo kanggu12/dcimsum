@@ -116,6 +116,16 @@ func TestTools(t *testing.T) {
 	do("give_to_team", obj{"racks": []string{"B01"}}, `"racks":1`)
 	do("list_racks", obj{"team": "storage"}, `"total":0`)
 	do("list_teams", obj{"month": "2026-01"}, `"kwh":0`, `"name":"Platform"`)
+
+	// The electricity: a bill of a month that is written, told of and taken away, and a meter that is none.
+	do("energy_report", nil, `"place":"everything"`, `"place":"Example campus/Hall A"`, `"months":[`, `"zone":`)
+	do("save_energy", obj{"place": "hall b", "bills": []obj{{"month": "2025-02", "kwh": 1234.5, "cost": 99}}}, `"kwh":1234.5`)
+	do("energy_report", obj{"month": "2025-02", "place": "Hall B"}, `"facility_kwh":1234.5`, `"facility_from":"bill"`, `"cost":99`, `"total":1`)
+	do("save_energy", obj{"place": "Hall B", "bills": []obj{{"month": "2025-02", "kwh": 0}}}, `"place":"Hall B"`)
+	l.fails(operator, "save_energy", obj{"place": "Hall B", "meters": []string{"gpu01"}}, "no_power")
+	l.fails(operator, "save_energy", obj{"place": "Hall B"}, `"field":"bills"`)
+	l.fails(viewer, "save_energy", obj{"place": "Hall B", "bills": []obj{{"month": "2025-02", "kwh": 1}}}, "only reads")
+	l.fails(viewer, "energy_report", obj{"place": "nowhere"}, `"field":"place"`)
 	do("search", obj{"query": "ai res"}, `"teams"`)
 	l.fails(viewer, "list_devices", obj{"team": "nobody's"}, `"field":"team"`)
 

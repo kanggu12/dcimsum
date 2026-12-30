@@ -61,6 +61,10 @@ func TestGuideCommands(t *testing.T) {
 				want(t, []string{"spares", "add", "Power supply 1600 W", "--room", "Hall A", "--quantity", "3"})
 			}
 		}
+		if strings.Contains(line, "ups-a") {
+			want(t, []string{"add", "ups-a"})
+			want(t, []string{"add", "ups-b"})
+		}
 		var args []string
 		for _, m := range shellWords.FindAllStringSubmatch(line, -1) {
 			args = append(args, m[1]+m[2])
@@ -102,6 +106,8 @@ func TestGuideCommands(t *testing.T) {
 		case strings.HasPrefix(line, "dcimsum trace ") && strings.Contains(errs, "No cable is plugged into this port"):
 		// Nor was the server ever read, so nobody knows its disks.
 		case strings.HasPrefix(line, "dcimsum disposals erase ") && strings.Contains(errs, "no disks are on record"):
+		// Nor were the made-up UPSes.
+		case strings.HasPrefix(line, "dcimsum energy meter add ") && strings.Contains(errs, "does not say over SNMP what power goes through it"):
 		default:
 			t.Errorf("%s\n%.600s", line, errs)
 		}

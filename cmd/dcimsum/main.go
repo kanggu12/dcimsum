@@ -270,6 +270,11 @@ Rooms and racks:
                                         the teams that racks and devices are of, what the devices of
                                         each drew over a month, and giving racks and devices to one
                                         (dcimsum teams -h for how)
+  dcimsum energy [--month 2027-03 | --from M --to M] [--room R] [--json | --csv]
+                                        the electricity of each month: what the devices drew, what
+                                        the whole facility took, the PUE, the cost and the CO2; and
+                                        typing in bills and choosing meters (dcimsum energy -h for
+                                        how)
   dcimsum spares list | add | set | take | put | moves | delete
                                         the spare parts kept in each room, and taking them out and
                                         putting them back (dcimsum spares -h for how)
@@ -569,6 +574,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = setModelCmd(args[1:], stdout, stderr)
 	case "fill-model":
 		err = fillModelCmd(args[1:], stdin, stdout, stderr)
+	case "energy":
+		err = energyCmd(args[1:], stdout, stderr)
 	case "teams":
 		err = teamsCmd(args[1:], stdout, stderr)
 	case "spares":

@@ -23,7 +23,7 @@ var parts = []part{
 		return slices.Concat(deviceTools(), modelTools(), firmwareTools(), fieldTools(), lifeTools(), leavingTools())
 	}},
 	{"racks", func() []*tool { return slices.Concat(placeTools(), teamTools(), spaceTools()) }},
-	{"power", func() []*tool { return slices.Concat(chainTools(), powerTools()) }},
+	{"power", func() []*tool { return slices.Concat(chainTools(), energyTools(), powerTools()) }},
 	{"photos", photoTools},
 	{"network", func() []*tool { return slices.Concat(networkTools(), patchTools()) }},
 	{"issues", faultTools},
