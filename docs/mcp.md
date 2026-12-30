@@ -111,7 +111,7 @@ clients use to decide when to ask the person at them.
 
 ## Only some of the tools
 
-There are 124 tools, and their descriptions take about 33,000 tokens. Clients that look tools up as they need them do
+There are 126 tools, and their descriptions take about 33,000 tokens. Clients that look tools up as they need them do
 well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
 parts it is to have:
 
@@ -151,6 +151,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_model` | viewer | all that is known of one model, by the name people or the machine itself use for it, with its ports |
 | `update_model` | operator | enters what a model is like, once for all its devices |
 | `fill_model_devices` | operator | puts what is known of a model into the devices of it that lack it, or says which those are |
+| **Firmware** | | part `devices` |
+| `list_firmware` | viewer | the firmware versions there are of each model of server, BMC, switch, network card, GPU, RAID controller and disk, how many devices have each, and the baseline; or the devices themselves, also those alone that have another version than the baseline |
+| `save_firmware_baseline` | operator | says which version is wanted on a model, whether a newer one is as good and whether devices with another one have an issue, or takes the baseline away |
 | **Custom fields** | | part `devices` |
 | `list_fields` | viewer | the custom fields of devices and racks: their keys, names, kinds, units and choices, and how many have a value |
 | `save_field` | admin | adds a custom field, or changes one: its name, its choices, what has it; a choice with another name gets it everywhere |

@@ -432,6 +432,21 @@ func TestTools(t *testing.T) {
 	do("add_devices", obj{"items": []obj{{"name": "r760-a", "model": "PowerEdge R760", "manufacturer": "Dell"}}}, `"added":1`)
 	do("get_device", obj{"device": "r760-a"}, `25.1`)
 	do("list_devices", obj{"support_ended": true}, `"total":0`)
+	// The versions of the firmware of each model, the devices with them, and the one that is wanted.
+	do("list_firmware", obj{"part": "bmc", "query": "ex-2200"}, `"version":"1.21.4"`, `"wanted":true`, `"baseline":{`, `"firmware":"1.21.4"`)
+	l.fails(viewer, "list_firmware", obj{"device": "cn001"}, "say devices too")
+	do("list_firmware", obj{"devices": true, "device": "cn001"}, `"part":"bios"`, `"part":"bmc"`, `"baseline":"1.21.4"`)
+	l.fails(operator, "save_firmware_baseline", obj{"part": "bios", "model": "EX-2200"}, "needs its version")
+	l.fails(operator, "save_firmware_baseline", obj{"part": "bios", "model": "EX-2201", "firmware": "1"}, "No bios of the model EX-2201")
+	// One that no machine has yet, and every machine is to be told of.
+	do("save_firmware_baseline", obj{"part": "bios", "model": "ex-2200", "firmware": "2.9.0", "note": "for the fans"}, `"model":"EX-2200"`, `"firmware":"2.9.0"`, `"rule":"least"`, `"tell":false`)
+	do("save_firmware_baseline", obj{"part": "bios", "model": "EX-2200", "rule": "exact", "tell": true}, `"firmware":"2.9.0"`, `"rule":"exact"`, `"note":"for the fans"`, `"tell":true`)
+	do("list_firmware", obj{"devices": true, "part": "bios", "model": "EX-2200", "differ": true, "limit": 1}, `"baseline":"2.9.0"`, `"differs":true`, `"next"`)
+	do("list_firmware", obj{"part": "bios", "differ": true}, `"total":1`)
+	do("list_issues", obj{"code": "life.firmware"}, `2.9.0`)
+	do("save_firmware_baseline", obj{"part": "bios", "model": "EX-2200", "forget": true}, `"forgotten":`)
+	do("list_issues", obj{"code": "life.firmware"}, `"total":0`)
+	l.fails(operator, "save_firmware_baseline", obj{"part": "bios", "model": "EX-2200", "forget": true}, "has no baseline")
 	// The custom fields of the example, one more, and the devices and racks by them.
 	do("list_fields", nil, `"key":"cost_center"`, `"Public","Internal","Confidential"`)
 	l.fails(operator, "save_field", obj{"key": "owner"}, "admin")

@@ -260,6 +260,12 @@ Rooms and racks:
                      [--dry-run] [--yes]
                                         put what is known of a model into the devices of it that
                                         lack it, after showing which
+  dcimsum firmware [TEXT] [--part PART] [--differ] [--out FILE.csv|FILE.xlsx] [--json]
+                                        the firmware versions there are of each model, how many
+                                        devices have each, and the baseline
+  dcimsum firmware devices | want | forget
+                                        the devices with their versions, and setting the baseline of
+                                        a model or taking it away (dcimsum firmware -h for how)
   dcimsum teams list | show | usage | add | set | give | delete
                                         the teams that racks and devices are of, what the devices of
                                         each drew over a month, and giving racks and devices to one
@@ -553,6 +559,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = warrantyCmd(args[1:], stdout, stderr)
 	case "fields":
 		err = fieldsCmd(args[1:], stdout, stderr)
+	case "firmware":
+		err = firmwareCmd(args[1:], stdout, stderr)
 	case "models":
 		err = modelsCmd(args[1:], stdout, stderr)
 	case "model":

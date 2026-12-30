@@ -32,7 +32,7 @@ type FirmwareModel struct {
 	// Differ is counted by device, as that is what somebody goes to.
 	Differ   int64             `json:"differ" doc:"How many devices have another version than the wanted one; 0 when none is wanted."`
 	Versions []FirmwareVersion `json:"versions" nullable:"false" doc:"The versions there are, the oldest first, and the wanted one with 0 devices where nothing has it."`
-	Want     *FirmwareWant     `json:"want" doc:"The wanted version; null when there is none."`
+	Want     *FirmwareWant     `json:"want,omitempty" doc:"The wanted version; left out when there is none."`
 }
 
 // FirmwareVersion is one version of the firmware of a model.

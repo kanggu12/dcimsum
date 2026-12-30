@@ -20,7 +20,7 @@ type part struct {
 var parts = []part{
 	{"", lookTools},
 	{"devices", func() []*tool {
-		return slices.Concat(deviceTools(), modelTools(), fieldTools(), lifeTools(), leavingTools())
+		return slices.Concat(deviceTools(), modelTools(), firmwareTools(), fieldTools(), lifeTools(), leavingTools())
 	}},
 	{"racks", func() []*tool { return slices.Concat(placeTools(), teamTools(), spaceTools()) }},
 	{"power", func() []*tool { return slices.Concat(chainTools(), powerTools()) }},
