@@ -438,7 +438,7 @@ func maintain(ctx context.Context, st *store.Store, ev *events.Broker, sc *setti
 				Issues: days("retention.issues_days", 365), Alerts: days("retention.alerts_days", 90),
 				Serial: days("retention.serial_days", 30), Events: days("retention.events_days", 365)})
 			if err == nil {
-				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180))
+				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180), days("retention.energy_days", 1130))
 			}
 			var back int64
 			if err == nil {
@@ -474,6 +474,10 @@ func rollPlaces(ctx context.Context, st *store.Store, log *slog.Logger) {
 		again, err2 := st.RollPeaks(ctx, time.Now())
 		if err2 != nil && ctx.Err() == nil {
 			log.Warn("looking for the highest power of the devices", "error", err2)
+		}
+		// And what the meters of the sites and rooms say, for the report of the energy.
+		if err := st.RollEnergy(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			log.Warn("keeping the hours of the meters", "error", err)
 		}
 		// Between two days of the past others have their turn; an hour that is over is found soon enough
 		// by looking every few minutes, as a graph adds it up by itself until then.

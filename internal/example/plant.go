@@ -10,8 +10,8 @@ import (
 // What the UPSes and the cooling units of the example say over SNMP, as UPS-MIB and an APC
 // in-row unit would: they carry and take away what the racks draw.
 
-// plantKinds are the kinds that, like a PDU, answer over SNMP only.
-var plantKinds = []string{"pdu", "ups", "cooling", "sensor"}
+// plantKinds are the kinds that, like a PDU, answer over SNMP only. The one of no kind of its own is the main meter.
+var plantKinds = []string{"pdu", "ups", "cooling", "sensor", "other"}
 
 // snmpOnly tells whether a machine of a kind answers over SNMP only.
 func snmpOnly(kind string) bool { return slices.Contains(plantKinds, kind) }
@@ -44,6 +44,71 @@ func (w *World) pduWatts(name string, at time.Time) float64 {
 	return total
 }
 
+// upsYield is how much of what a UPS takes comes out of it again.
+const upsYield = 0.955
+
+// Drew is what all the machines drew at a time.
+func (w *World) Drew(at time.Time) float64 {
+	if w.rest != nil {
+		w.rest()
+	}
+	total := 0.0
+	for _, m := range w.kinds {
+		// A PDU, a UPS and the like have no draw of their own here.
+		total += m.watts(at)
+	}
+	return total
+}
+
+// siteWatts is what the meter of the main switchboard says: what the machines draw, what is lost in the UPSes, what
+// moves their heat out, which is more in the warm months and in the afternoon, and the lights.
+func (w *World) siteWatts(at time.Time) float64 {
+	machines := w.Drew(at)
+	// The warmest days are at the end of July.
+	season := math.Cos((float64(at.UTC().YearDay()) - 208) / 365 * 2 * math.Pi)
+	return machines/upsYield + machines*(0.235+0.055*season+0.012*day(at)) + 1650
+}
+
+// Bill is a month of the electricity bill of the example's site.
+type Bill struct {
+	Month     string
+	KWh, Cost float64
+	Note      string
+}
+
+// Price, Currency and Carbon are what the example pays for a kilowatt-hour, and the grams of carbon dioxide of one.
+const (
+	Price    = "0.17"
+	Currency = "USD"
+	Carbon   = "385"
+)
+
+// Bills are the bills of the last eleven months that are over, by the calendar of now: what the main meter would have
+// said over each of them, at the prices of the day.
+func (w *World) Bills(now time.Time) []Bill {
+	var out []Bill
+	for back := 11; back > 0; back-- {
+		begin := time.Date(now.Year(), now.Month()-time.Month(back), 1, 0, 0, 0, 0, now.Location())
+		end := begin.AddDate(0, 1, 0)
+		sum, n := 0.0, 0.0
+		// Every 18 hours goes through all the times of the day.
+		for at := begin; at.Before(end); at = at.Add(18 * time.Hour) {
+			sum, n = sum+w.siteWatts(at), n+1
+		}
+		kwh := math.Round(sum / n * end.Sub(begin).Hours() / 1000)
+		// Up to a cent more or less than the price of the settings.
+		price := 0.17 + 0.02*(unit(seedOf(mainMeter), ofInlet, begin.Unix())-0.5)
+		out = append(out, Bill{Month: begin.Format("2006-01"), KWh: kwh, Cost: round(kwh*price, 2), Note: "Invoice " + begin.Format("2006-01")})
+	}
+	return out
+}
+
+// mainMeter is the meter of the main switchboard. A meter is no kind of its own: it says what goes through it, as a PDU does.
+const mainMeter = "main-meter"
+
+// MainMeter is its name.
+func (w *World) MainMeter() string { return mainMeter }
+
 // upsState is what a UPS says: on the utility, its battery full, and as long left on it as its load
 // allows.
 func (w *World) upsState(m machine, at time.Time, f map[string]any) {
@@ -56,7 +121,7 @@ func (w *World) upsState(m machine, at time.Time, f map[string]any) {
 	f["ups.output_source"], f["ups.on_battery"], f["ups.battery_status"] = "normal", false, "normal"
 	f["ups.seconds_on_battery"], f["ups.runtime_seconds"], f["ups.charge_pct"] = int64(0), math.Round(minutes)*60, 100.0
 	f["ups.alarms"] = int64(0)
-	f["ups.input_volts"] = math.Min(in(60), math.Min(in(61), in(62)))
+	f["ups.input_volts"], f["ups.input_watts"] = math.Min(in(60), math.Min(in(61), in(62))), math.Round(watts/upsYield)
 	f["ups.output_volts"], f["ups.output_watts"], f["ups.load_pct"] = 230.0, math.Round(watts), math.Round(load*100)
 	f["ups.temperature_c"], f["ups.battery_replace"], f["ups.self_test"] = round(24+2*wander(m.seed, ofInlet+63, at, 3*time.Hour), 1), false, "passed"
 }
@@ -82,6 +147,8 @@ func outage(name string, ago time.Duration, f map[string]any) {
 	charge := 100 - taken*float64(in)/float64(outageLasted)
 	if in < outageLasted {
 		f["ups.on_battery"], f["ups.output_source"], f["ups.seconds_on_battery"], f["ups.input_volts"] = true, "battery", in.Seconds(), 0.0
+		// With the mains gone nothing goes in.
+		f["ups.input_watts"] = 0.0
 	} else {
 		charge = 100 - taken*(1-float64(in-outageLasted)/float64(outageFull))
 	}

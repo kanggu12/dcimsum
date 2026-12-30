@@ -2643,6 +2643,23 @@
   },
   {
    "collect_enabled": false,
+   "name": "main-meter",
+   "kind": "other",
+   "role": "Management",
+   "description": "The meter of the main switchboard: all that the site takes, cooling included",
+   "weight_kg": 0.6,
+   "manufacturer": "Example Power",
+   "model": "EP-METER-3P",
+   "serial": "EX009031",
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.47",
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
+  },
+  {
+   "collect_enabled": false,
    "name": "cn051",
    "kind": "server",
    "role": "Compute",

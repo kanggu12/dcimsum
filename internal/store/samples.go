@@ -456,9 +456,10 @@ func seriesNames(ctx context.Context, q querier, keys []string) (map[uint64]metr
 	return out, closeRows(rows)
 }
 
-// PruneSamples deletes the readings and the hours older than their cut-off times. It goes device
-// by device: the tables are kept in that order, and have no index by time alone.
-func (s *Store) PruneSamples(ctx context.Context, readings, hours model.Millis) error {
+// PruneSamples deletes the readings and the hours older than their cut-off times, and those of rooms and meters that
+// are older than energy, which is no later. It goes device by device: the tables are kept in that order, and have no
+// index by time alone.
+func (s *Store) PruneSamples(ctx context.Context, readings, hours, energy model.Millis) error {
 	var ids []int64
 	rows, err := s.Read().QueryContext(ctx, "SELECT id FROM devices")
 	if err != nil {
@@ -522,7 +523,7 @@ func (s *Store) PruneSamples(ctx context.Context, readings, hours model.Millis) 
 			}
 		}
 	}
-	if err := s.prunePlaces(ctx, int64(hours)/hourMS); err != nil {
+	if err := s.prunePlaces(ctx, int64(hours)/hourMS, int64(min(hours, energy))/hourMS); err != nil {
 		return err
 	}
 	// The series no reading is left of. Two days more than the hours are kept: an id is given

@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,9 +79,15 @@ var Catalog = []Setting{
 	{Key: "health.rack_check_days", Type: "integer", Default: int64(0), Min: 0, Max: 3650, Doc: "Days a rack may go without a check at the rack before that is a warning of the rack (check.overdue); a rack with no device in it is never due. 0 turns it off."},
 	{Key: "health.warranty_days", Type: "integer", Default: int64(90), Min: 1, Max: 3650, Doc: "Days before the warranty of a device ends from which it is a warning."},
 	{Key: "health.secret_days", Type: "integer", Default: int64(365), Min: 0, Max: 3650, Doc: "Days a credential's secret may go unchanged before it is shown as old. 0 never shows one so."},
+	// The three are for the report of the energy (energy.go in store). A price and grams have decimals, and may be left out:
+	// they are text, which is a number or nothing.
+	{Key: "energy.price", Type: "string", Default: "", Doc: "What a kilowatt-hour costs, as 0.18, for the months without a cost of their own on the bill. Empty for no cost."},
+	{Key: "energy.currency", Type: "string", Default: "", Doc: "The currency of the price and of the bills, by its three letters, as USD."},
+	{Key: "energy.co2", Type: "string", Default: "", Doc: "Grams of carbon dioxide for a kilowatt-hour, by the supplier or the grid. Empty for none."},
 	{Key: "retention.fact_changes_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the history of changed facts is kept."},
 	{Key: "retention.samples_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days every reading of the graphs is kept."},
 	{Key: "retention.sample_hours_days", Type: "integer", Default: int64(180), Min: 7, Max: 3650, Doc: "Days the lowest, average and highest of each hour are kept for the graphs."},
+	{Key: "retention.energy_days", Type: "integer", Default: int64(1130), Min: 7, Max: 3650, Doc: "Days the power of each hour is kept of rooms, of everything and of meters, for the report of the energy; never shorter than the hours of the graphs."},
 	{Key: "retention.issues_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the record of faults that are over is kept."},
 	{Key: "retention.alerts_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of the alerts that were sent is kept, and quiet times that are over."},
 	{Key: "retention.short_runs_hours", Type: "integer", Default: int64(24), Min: 1, Max: 720, Doc: "Hours the record of short reads that went well is kept. There is one every few minutes from each device."},
@@ -135,6 +142,12 @@ func CheckTogether(stored, changed map[string]string) map[string]error {
 	}
 	return out
 }
+
+// amount is a number of which there are none below zero, and currency the code of one, as ISO 4217 has them.
+var (
+	amount   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+	currency = regexp.MustCompile(`^[A-Z]{3}$`)
+)
 
 // Lookup is the setting with a key.
 func Lookup(key string) (Setting, bool) {
@@ -192,6 +205,15 @@ func Check(key string, value json.RawMessage) (string, error) {
 			if _, err := time.Parse("15:04", str); err != nil || len(str) != 5 {
 				return "", fmt.Errorf("%q is not a time of day like 03:00", str)
 			}
+		}
+		if (key == "energy.price" || key == "energy.co2") && str != "" {
+			// As it is written in JSON: neither 1e3 nor 0,18 is what somebody meant to say.
+			if v, err := strconv.ParseFloat(str, 64); err != nil || !amount.MatchString(str) || v > 1e9 {
+				return "", fmt.Errorf("%q is not a number like 0.18", str)
+			}
+		}
+		if key == "energy.currency" && str != "" && !currency.MatchString(str) {
+			return "", fmt.Errorf("%q is not a currency like USD", str)
 		}
 		if key == "install.name" && str == "" {
 			return "", fmt.Errorf("%s cannot be empty", key)

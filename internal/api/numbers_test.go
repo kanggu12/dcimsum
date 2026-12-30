@@ -40,6 +40,15 @@ func TestNumbersThatAreNone(t *testing.T) {
 			a.do("GET", path+"?"+q, nil).want(t, 422)
 		}
 	}
+	// More months than are kept, and the first after the last.
+	for _, q := range []string{"from=0001-01&to=9999-12", "from=2020-01&to=2026-01", "from=2026-05&to=2026-04", "to=2026-13"} {
+		for _, path := range []string{"/energy", "/energy/export"} {
+			a.do("GET", path+"?"+q, nil).want(t, 422)
+		}
+	}
+	for _, q := range []string{"to=9999-12", "to=0001-01", "from=2026-01&to=2028-12"} {
+		a.do("GET", "/energy?"+q, nil).want(t, 200)
+	}
 	a.do("GET", "/health", nil).want(t, 200)
 }
 

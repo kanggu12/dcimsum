@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,7 +27,7 @@ func TestDemo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := NewDemo(t.Context(), t.TempDir(), database, "Asia/Seoul", quiet)
+	d, err := NewDemo(t.Context(), t.TempDir(), older(t, database), "Asia/Seoul", quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +109,33 @@ func TestDemo(t *testing.T) {
 		t.Errorf("%d hours of the week have the power of all racks", n)
 	}
 
+	// Every month that is over has its bill, and what the meter and the devices said over the weeks makes a PUE. The
+	// weeks are of two months, or of one.
+	var energy struct {
+		Places []struct {
+			Months []struct {
+				Facility *float64 `json:"facility_kwh"`
+				PUE      *float64
+			}
+		}
+	}
+	ask("GET", "/energy", nil, &energy)
+	if len(energy.Places) == 0 || len(energy.Places[0].Months) != 12 {
+		t.Fatalf("the energy: %+v", energy)
+	}
+	divided := 0
+	for i, m := range energy.Places[0].Months {
+		if m.Facility == nil {
+			t.Errorf("month %d of the last twelve has no energy", i+1)
+		}
+		if m.PUE != nil && *m.PUE > 1.2 && *m.PUE < 1.5 {
+			divided++
+		}
+	}
+	if divided == 0 {
+		t.Errorf("no month has a PUE: %+v", energy.Places[0].Months)
+	}
+
 	// What needs a file is refused as what it is.
 	var p struct{ Code string }
 	if status := ask("POST", "/backups", nil, &p); status != http.StatusNotImplemented || p.Code != "demo" {
@@ -131,6 +159,40 @@ func TestDemo(t *testing.T) {
 	if status := ask("GET", "/auth/me", nil, nil); status != 200 {
 		t.Errorf("signed in again, and /auth/me answers %d", status)
 	}
+}
+
+// older is the demo's database without the bills of the last three months, as one is that was made that long ago.
+func older(t *testing.T, database []byte) []byte {
+	t.Helper()
+	path, out := filepath.Join(t.TempDir(), dbFile), filepath.Join(t.TempDir(), "older.db")
+	if err := store.Put(path, database); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Write(t.Context(), func(tx *sql.Tx) error {
+		res, err := tx.Exec("DELETE FROM energy_months WHERE month > ?", time.Now().AddDate(0, -4, 0).Format("2006-01"))
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n < 2 {
+			t.Errorf("%d bills were there of the last months", n)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Backup(t.Context(), out); err != nil {
+		t.Fatal(err)
+	}
+	older, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return older
 }
 
 // Everything in the demo's database moves on with the time since it was made: a column with times that is called

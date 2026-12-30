@@ -114,6 +114,10 @@ func (w *World) overSNMP(m machine, d *model.Device, at time.Time, scope collect
 		firmware = "2.0.7"
 		f["snmp.description"], f["snmp.object_id"] = "Example Cooling "+d.RecordedModel+", firmware 2.0.7", "1.3.6.1.4.1.32473.4.1"
 	}
+	if m.kind == "other" {
+		firmware = "2.3.0"
+		f["snmp.description"], f["snmp.object_id"] = "Example Power "+d.RecordedModel+", firmware 2.3.0", "1.3.6.1.4.1.32473.6.1"
+	}
 	if m.kind == "sensor" {
 		firmware = "1.8.2"
 		f["snmp.description"], f["snmp.object_id"] = "Example Sensors "+d.RecordedModel+", firmware 1.8.2", "1.3.6.1.4.1.32473.5.1"
@@ -155,6 +159,11 @@ func (w *World) snmpState(m machine, at time.Time) map[string]any {
 		return f
 	case "sensor":
 		w.roomState(m, at, f)
+		return f
+	case "other":
+		watts := math.Round(w.siteWatts(at))
+		// Three phases of 400 volts.
+		f["pdu.power_watts"], f["pdu.current_amps"] = watts, round(watts/400/math.Sqrt(3)/powerFactor, 1)
 		return f
 	}
 	// The traffic is the same as the system counts it.

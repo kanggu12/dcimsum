@@ -171,6 +171,10 @@ func NewDemo(ctx context.Context, data string, database []byte, timezone string,
 	if err != nil {
 		return nil, err
 	}
+	// The months of its bills are no times that move on: those that have gone by since it was made have one as well.
+	if err := k.api.ExampleEnergy(ctx); err != nil {
+		return nil, err
+	}
 	whole := make(chan struct{})
 	d := &Demo{Whole: whole, handler: k.handler, turns: t}
 	d.session.Store(&http.Cookie{Name: api.SessionCookie, Value: session})
@@ -178,6 +182,9 @@ func NewDemo(ctx context.Context, data string, database []byte, timezone string,
 		devices, _, err := st.ListDevices(ctx, st.Read(), store.DeviceFilter{})
 		if err == nil {
 			err = k.world.Fill(ctx, st, devices, time.Now())
+		}
+		if err == nil {
+			err = k.api.ExamplePast(ctx)
 		}
 		if err != nil && ctx.Err() == nil {
 			log.Error("making up the weeks before the example", "error", err)

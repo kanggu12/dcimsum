@@ -378,7 +378,7 @@ func TestPruneSamplesInPieces(t *testing.T) {
 		}
 		return nil
 	})
-	if err := s.PruneSamples(ctx, model.Millis(now-7*86_400_000), model.Millis(now-30*86_400_000)); err != nil {
+	if err := s.PruneSamples(ctx, model.Millis(now-7*86_400_000), model.Millis(now-30*86_400_000), model.Millis(now-30*86_400_000)); err != nil {
 		t.Fatal(err)
 	}
 	var left, hours int

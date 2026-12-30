@@ -17,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -420,6 +421,22 @@ func newWorld(t *testing.T) *world {
 		w.put("INSERT INTO place_hours (kind, place_id, hour, watts, peak, devices, metered) VALUES ('room', ?, ?, 1000, 1100, 2, 0)", r.id, hour)
 	}
 	w.put("INSERT INTO meta (key, value) VALUES ('places.rolled', ?)", fmt.Sprintf("%d %d", hour, hour))
+	// What the whole facility took: a bill of each site and room, and a meter that is gone by now.
+	for _, of := range []struct{ table, column string }{{"sites", "site_id"}, {"rooms", "room_id"}} {
+		for _, k := range w.things[of.table] {
+			w.put("INSERT INTO energy_months ("+of.column+", month, kwh, cost, note, created_at, updated_at) VALUES (?, ?, 1200, 200, ?, 1, 1)", k.id, time.Now().UTC().Format("2006-01"), w.word("the note of a bill", k.at))
+			w.put("INSERT INTO energy_meters ("+of.column+", name, until_hour, created_at, updated_at) VALUES (?, ?, ?, 1, 1)", k.id, w.word("a meter", k.at), hour)
+		}
+	}
+	// And the PDUs say what goes through them, so that they can be one.
+	for _, pdu := range []string{"pdu", "pdu of blue", "far pdu"} {
+		if err := w.e.st.Write(context.Background(), func(tx *sql.Tx) error {
+			return w.e.st.AddSamples(context.Background(), tx, w.id[pdu], "snmp", now, metrics.From(map[string]any{"pdu.power_watts": 900.0}))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		w.put("UPDATE device_now SET snmp_ok = 1, snmp_seen_at = ? WHERE device_id = ?", now, w.id[pdu])
+	}
 	return w
 }
 

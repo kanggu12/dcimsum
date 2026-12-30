@@ -176,6 +176,12 @@ func (s *Server) startMachines(ctx context.Context) {
 		s.log.Error("starting the example's machines", "error", err)
 		return
 	}
+	if err := s.ExampleEnergy(ctx); err != nil {
+		s.log.Error("starting the example's energy", "error", err)
+	}
+	if err := s.ExamplePast(ctx); err != nil {
+		s.log.Error("making up the months before the example", "error", err)
+	}
 	// What is wrong with them was told as it happened.
 	if s.alerts != nil {
 		if err := s.alerts.Rehearse(ctx); err != nil {

@@ -361,7 +361,7 @@ func TestGraph(t *testing.T) {
 		t.Fatalf("the last point: %v %v %v", load.Min[last], load.Avg[last], load.Max[last])
 	}
 	// The readings go after their days and the hours after theirs.
-	if err := s.PruneSamples(ctx, now-hourMS, now-24*hourMS); err != nil {
+	if err := s.PruneSamples(ctx, now-hourMS, now-24*hourMS, now-24*hourMS); err != nil {
 		t.Fatal(err)
 	}
 	var samples, hours int
@@ -401,7 +401,7 @@ func TestSeriesEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := model.Now()
-	if err := s.PruneSamples(ctx, now-7*24*hourMS, now-180*24*hourMS); err != nil {
+	if err := s.PruneSamples(ctx, now-7*24*hourMS, now-180*24*hourMS, now-180*24*hourMS); err != nil {
 		t.Fatal(err)
 	}
 	if n := series(); n != 1 {

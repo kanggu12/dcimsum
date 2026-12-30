@@ -719,6 +719,11 @@ var tableRules = map[string]rule{
 		// Which UPS it is they are told when they see that.
 		when: map[string]string{"device_id": "EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"}},
 
+	// What the facility of a site or a room took: of all of it, and so for whoever sees all of it.
+	"energy_meters": {needs: []string{"my_rooms"}, sql: "SELECT * FROM @energy_meters WHERE site_id IN ({S}) OR room_id IN (SELECT id FROM my_rooms)"},
+	"energy_hours":  {needs: []string{"energy_meters"}, sql: "SELECT * FROM @energy_hours WHERE meter_id IN (SELECT id FROM energy_meters)"},
+	"energy_months": {needs: []string{"my_rooms"}, sql: "SELECT * FROM @energy_months WHERE site_id IN ({S}) OR room_id IN (SELECT id FROM my_rooms)"},
+
 	"spares":            {needs: []string{"my_rooms"}, sql: "SELECT * FROM @spares WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"rack_reservations": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_reservations WHERE rack_id IN (SELECT id FROM my_racks)"},
 	// The record of a device that leaves is of the room that it stood in, and of who sees the device while it is there.

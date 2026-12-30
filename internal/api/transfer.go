@@ -269,6 +269,10 @@ func (s *Server) runRemove(ctx context.Context, dryRun bool) (*importer.Result, 
 		return nil, s.fail(ctx, err)
 	}
 	if res.Applied {
+		// The price of its electricity went with it.
+		if err := s.settings.Reload(ctx); err != nil {
+			return nil, s.fail(ctx, err)
+		}
 		s.events.Publish(events.Event{Type: "resync"})
 	}
 	return res, nil

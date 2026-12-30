@@ -165,6 +165,9 @@ func changes(q parts) []change {
 		{op: "ackIssues", method: "POST", path: "/issues/ack", body: m("ids", list(q.issue), "acked", true)},
 		{op: "setLimits", method: "PUT", path: at("/limits/rooms/{id}", q.room), body: m("limits", m("memory_warning_percent", 91))},
 		{op: "setLimits", method: "PUT", path: at("/limits/devices/{id}", q.device), body: m("limits", m("memory_warning_percent", 92))},
+		{op: "setEnergyMeters", method: "PUT", path: "/energy/meters", body: m("room_id", q.room, "devices", list(q.pdu))},
+		{op: "setEnergyBills", method: "PUT", path: "/energy/bills", body: m("room_id", q.room, "bills", list(m("month", "2026-01", "kwh", 100)))},
+		{op: "setEnergyBills", method: "PUT", path: "/energy/bills", body: m("site_id", q.site, "bills", list(m("month", "2026-01", "kwh", 100)))},
 		{op: "collect", method: "POST", path: "/collect", body: m("device_ids", list(q.device))},
 		{op: "orderPower", method: "POST", path: "/power", body: m("device_ids", list(q.device), "action", "on")},
 		{op: "putBackNodes", method: "POST", path: "/power/put-back", body: m("device_ids", list(q.device))},
@@ -440,6 +443,10 @@ func (w *world) oneAtATime(p *person, own, away parts, sent map[string]bool) {
 			if one.name == "team" && p.named(w.things["teams"][0].at) && p.named(w.things["teams"][1].at) || one.name == "site" && (len(p.rooms) == 1 || q.site == own.site) || one.name == "person" {
 				continue
 			}
+			if one.name == "pdu" && mine[k].op == "setEnergyMeters" && away.person == p.id {
+				// The UPS of their room may stand in one that they only see: nothing of it is changed.
+				continue
+			}
 			w.refused(p, theirs[k], none[k])
 		}
 	}
@@ -469,8 +476,11 @@ func (w *world) beyond(p *person, c change) bool {
 	case "createRoomObject", "createRack", "saveLayout", "createPowerPanel", "buildPower", "createPowerCircuit", "createSpare", "takeSpare", "putSpare", "setPDUCircuit", "finishDisposals", "stepRma", "addRmaNote":
 		return len(p.rooms) == 0
 	}
+	if strings.HasPrefix(c.path, "/energy/") && c.body["site_id"] != nil {
+		return len(p.rooms) < 2
+	}
 	// A part of no device is of its room.
-	of := strings.HasPrefix(c.path, "/limits/rooms") || c.op == "createDisposal" && c.body["room_id"] != nil || c.op == "createRma" && c.body["take_spares"] != nil
+	of := strings.HasPrefix(c.path, "/limits/rooms") || strings.HasPrefix(c.path, "/energy/") || c.op == "createDisposal" && c.body["room_id"] != nil || c.op == "createRma" && c.body["take_spares"] != nil
 	return of && len(p.rooms) == 0
 }
 
@@ -514,7 +524,7 @@ func TestNarrowWritesLeaveTheSame(t *testing.T) {
 			spare: w.id["spare hall"], check: w.id["check open"], order: w.id["work on in the hall"], quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], person: p.id, n: "-x", leaving: w.id["leaving hall"], back: w.id["back hall"],
 			issue: w.one("SELECT min(id) FROM issues WHERE closed_at IS NULL AND device_id = ?", w.id["in the hall"])}
 		for _, c := range changes(own) {
-			if c.op == "createRoom" || c.op == "createPrefix" || c.op == "acceptDrift" {
+			if c.op == "createRoom" || c.op == "createPrefix" || c.op == "acceptDrift" || c.op == "setEnergyBills" && c.body["site_id"] != nil {
 				continue
 			}
 			if r := w.send(p, c); r.status > 299 {

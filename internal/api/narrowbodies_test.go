@@ -23,7 +23,7 @@ var othersBy = map[string][]string{
 	"source_id": {"source far", "source cage"}, "panel_id": {"panel far", "panel cage"}, "circuit_id": {"circuit far"}, "quiet_time_id": {"quiet far away"}, "photo_id": {"photo far away", "photo of distant"},
 	"cable_id": {"cage to far"}, "access_path_id": {"a path of others"}, "bmc_access_path_id": {"a path of others"}, "assignee_id": {"a stranger"},
 	"issue_id": {"an issue far away", "an issue of blue"}, "spare_id": {"spare far", "spare cage"},
-	"reservations": {"units distant", "units blue"}, "racks": {"distant", "blue"}, "devices": {"far away", "of blue"},
+	"reservations": {"units distant", "units blue"}, "racks": {"distant", "blue"}, "devices": {"far away", "of blue"}, "was": {"far pdu", "far away"},
 }
 
 // listed are the things that a request has by a plain id, in a list of them.
@@ -70,7 +70,7 @@ func spotsOf(body any) []spot {
 				in, field, list := reach(path), k, false
 				if strings.HasSuffix(k, "_ids") {
 					field, list = strings.TrimSuffix(k, "s"), true
-				} else if l, ok := v[k].([]any); ok && slices.Contains([]string{"ids", "racks", "devices", "reservations"}, k) && (len(l) == 0 || isNumber(l[0])) {
+				} else if l, ok := v[k].([]any); ok && slices.Contains([]string{"ids", "racks", "devices", "reservations", "was"}, k) && (len(l) == 0 || isNumber(l[0])) {
 					list = true
 				}
 				switch {
@@ -207,6 +207,8 @@ func replacements(w *world, issue, order, step, found int64) []change {
 		{op: "updatePrefix", method: "PUT", path: fmt.Sprintf("/prefixes/%d", w.one("SELECT id FROM prefixes WHERE cidr = '10.70.0.0/16'")), body: m("cidr", "10.70.0.0/16", "site_id", w.id["near"])},
 		{op: "settleRackCheckItem", method: "POST", path: at("/rack-checks/%d/items/", "check red") + fmt.Sprint(found) + "/settle", body: m("how", "added", "device_id", device)},
 		{op: "assignTeam", method: "POST", path: "/teams/assign", body: m("team_id", w.id["Red"], "racks", list(open), "devices", list(device))},
+		{op: "setEnergyMeters", method: "PUT", path: "/energy/meters", body: m("room_id", hall, "devices", list(w.id["pdu"]), "was", list())},
+		{op: "setEnergyMeters", method: "PUT", path: "/energy/meters", body: m("site_id", w.id["near"], "devices", list(w.id["pdu"]))},
 		{op: "ackIssues", method: "POST", path: "/issues/ack", body: m("ids", list(issue), "acked", true)},
 		{op: "addRackCheckFound", method: "POST", path: at("/rack-checks/%d/found", "check open"), body: m("position_u", 33, "serial", "S", "photo_id", nil)},
 		{op: "markRackCheck", method: "PUT", path: at("/rack-checks/%d/marks/", "check open") + fmt.Sprint(device), body: m("verdict", "different", "note", "x", "photo_id", nil)},

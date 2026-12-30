@@ -2473,6 +2473,36 @@
         ],
         "type": "object"
       },
+      "BillsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "bills": {
+            "description": "The months to write or to take away. Those that are not named stay as they are.",
+            "items": {
+              "$ref": "#/components/schemas/EnergyBillInput"
+            },
+            "maxItems": 120,
+            "minItems": 1,
+            "type": "array"
+          },
+          "room_id": {
+            "description": "One room.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_id": {
+            "description": "A whole site. Either this or room_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bills"
+        ],
+        "type": "object"
+      },
       "BuildInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7871,6 +7901,538 @@
         ],
         "type": "object"
       },
+      "EnergyBill": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kwh": {
+            "format": "double",
+            "type": "number"
+          },
+          "month": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "room_id": {
+            "description": "One room.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_id": {
+            "description": "A whole site. Either this or room_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "kwh",
+          "note",
+          "version",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "EnergyBillInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "description": "What it cost, in the currency of the settings; null when it is to be worked out by the price of the settings.",
+            "format": "double",
+            "maximum": 1000000000000,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kwh": {
+            "description": "The energy that the bill is for, in kilowatt-hours. Null or 0 takes the bill of the month away.",
+            "format": "double",
+            "maximum": 10000000000,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "month": {
+            "description": "The month, as 2027-03.",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "type": "string"
+          },
+          "note": {
+            "description": "A few words on it, as the number of the bill.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the bill that the change is made from, 0 for a month that had none. Left out, it is written whatever there is.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "type": "object"
+      },
+      "EnergyMeter": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "description": "The device; null once it is gone, and for one that you do not see.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "from": {
+            "description": "Since when it counts; null for as far back as it was read.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The device's name, or what it was called when it was still there.",
+            "type": "string"
+          },
+          "reads": {
+            "description": "What is taken of it: the input of a UPS; the power that a PDU or a meter measures; or the output of a UPS that does not say its input, which leaves its own losses out. Empty when it says none of them.",
+            "enum": [
+              "",
+              "input",
+              "power",
+              "output"
+            ],
+            "type": "string"
+          },
+          "room_id": {
+            "description": "One room.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_id": {
+            "description": "A whole site. Either this or room_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "until": {
+            "description": "Until when it counted; null while it does.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "watts": {
+            "description": "What it says now; null when it does not answer.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "reads"
+        ],
+        "type": "object"
+      },
+      "EnergyMetersInput": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "The devices, by their ids, whose power added up is what the place takes. An empty list leaves it without.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "room_id": {
+            "description": "One room.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "since": {
+            "description": "now: the hours until now stay with the meters that there were, as when a UPS was replaced. always: these are the meters of all hours, as when the wrong one was picked. Left out, it is always for a place that has no meters yet and now for one that has.",
+            "enum": [
+              "now",
+              "always"
+            ],
+            "type": "string"
+          },
+          "site_id": {
+            "description": "A whole site. Either this or room_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "was": {
+            "description": "The devices that were the meters when the choice was made; it is refused when they are others by now. Left out, it is taken whatever there is.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "devices"
+        ],
+        "type": "object"
+      },
+      "EnergyMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "average_w": {
+            "description": "The average power of the devices, over the hours that were read.",
+            "format": "double",
+            "type": "number"
+          },
+          "co2_kg": {
+            "description": "The carbon dioxide of the total in kilograms, by the grams of the settings.",
+            "format": "double",
+            "type": "number"
+          },
+          "cost": {
+            "description": "What the total cost: what the bill says, or by the price of the settings. Left out with neither.",
+            "format": "double",
+            "type": "number"
+          },
+          "cost_partly": {
+            "description": "The cost is of a part of the total: of the rest neither a bill nor the settings say it.",
+            "type": "boolean"
+          },
+          "facility_from": {
+            "description": "Where that is from: its bill, its meters, the places in it added up (the rooms of a site, the sites of everything), or not the same in every month.",
+            "enum": [
+              "bill",
+              "meters",
+              "places",
+              "mixed"
+            ],
+            "type": "string"
+          },
+          "facility_hours": {
+            "description": "Of meters: in how many hours all of them were read.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "facility_kwh": {
+            "description": "What the whole facility took: by its bill, or by its meters in the hours in which all of them were read. Left out when nothing says it.",
+            "format": "double",
+            "type": "number"
+          },
+          "hours": {
+            "description": "In how many hours the power of the devices was read, and that of every room that is read of a site and of everything.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hours_of": {
+            "description": "How many hours there were, as far as they are over.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "it_kwh": {
+            "description": "What the devices drew, in kilowatt-hours, in the hours in which it was read. Nothing is made up for the others.",
+            "format": "double",
+            "type": "number"
+          },
+          "month": {
+            "type": "string"
+          },
+          "other_kwh": {
+            "description": "Of the total, what did not go to the devices, by the PUE: cooling, losses, light.",
+            "format": "double",
+            "type": "number"
+          },
+          "peak_w": {
+            "description": "The highest power at once.",
+            "format": "double",
+            "type": "number"
+          },
+          "pue": {
+            "description": "What the facility took over what the devices drew, of the same places and the same time: with meters over the hours in which both were read, with a bill over the whole month at the average power of the devices.",
+            "format": "double",
+            "type": "number"
+          },
+          "pue_facility_kwh": {
+            "description": "The energy of the facility that the PUE is of.",
+            "format": "double",
+            "type": "number"
+          },
+          "pue_it_kwh": {
+            "description": "The energy of the devices that the PUE is of.",
+            "format": "double",
+            "type": "number"
+          },
+          "rooms": {
+            "description": "Of a site and of everything: how many rooms there are to speak of.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rooms_known": {
+            "description": "Of a site and of everything: for how many of them it is known what the facility took.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_kwh": {
+            "description": "The electricity of the place as far as it is known: what the facility took where that is known, and what the devices drew elsewhere.",
+            "format": "double",
+            "type": "number"
+          },
+          "unsplit_kwh": {
+            "description": "Of the total, what the facility took while no device was read, of which nobody can say how much went to them.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "it_kwh",
+          "hours",
+          "hours_of",
+          "total_kwh"
+        ],
+        "type": "object"
+      },
+      "EnergyPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "average_w": {
+            "description": "The average power of the devices, over the hours that were read.",
+            "format": "double",
+            "type": "number"
+          },
+          "co2_kg": {
+            "description": "The carbon dioxide of the total in kilograms, by the grams of the settings.",
+            "format": "double",
+            "type": "number"
+          },
+          "cost": {
+            "description": "What the total cost: what the bill says, or by the price of the settings. Left out with neither.",
+            "format": "double",
+            "type": "number"
+          },
+          "cost_partly": {
+            "description": "The cost is of a part of the total: of the rest neither a bill nor the settings say it.",
+            "type": "boolean"
+          },
+          "facility_from": {
+            "description": "Where that is from: its bill, its meters, the places in it added up (the rooms of a site, the sites of everything), or not the same in every month.",
+            "enum": [
+              "bill",
+              "meters",
+              "places",
+              "mixed"
+            ],
+            "type": "string"
+          },
+          "facility_hours": {
+            "description": "Of meters: in how many hours all of them were read.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "facility_kwh": {
+            "description": "What the whole facility took: by its bill, or by its meters in the hours in which all of them were read. Left out when nothing says it.",
+            "format": "double",
+            "type": "number"
+          },
+          "hours": {
+            "description": "In how many hours the power of the devices was read, and that of every room that is read of a site and of everything.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hours_of": {
+            "description": "How many hours there were, as far as they are over.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "it_kwh": {
+            "description": "What the devices drew, in kilowatt-hours, in the hours in which it was read. Nothing is made up for the others.",
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "description": "Everything, a site or a room; rest is what the devices drew that stand in no room, and what rooms drew that are gone.",
+            "enum": [
+              "all",
+              "site",
+              "room",
+              "rest"
+            ],
+            "type": "string"
+          },
+          "meters": {
+            "description": "How many meters it has now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/EnergyMonth"
+            },
+            "type": "array"
+          },
+          "months_known": {
+            "description": "In how many of the months it is known what the facility took.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "other_kwh": {
+            "description": "Of the total, what did not go to the devices, by the PUE: cooling, losses, light.",
+            "format": "double",
+            "type": "number"
+          },
+          "peak_w": {
+            "description": "The highest power at once.",
+            "format": "double",
+            "type": "number"
+          },
+          "pue": {
+            "description": "What the facility took over what the devices drew, of the same places and the same time: with meters over the hours in which both were read, with a bill over the whole month at the average power of the devices.",
+            "format": "double",
+            "type": "number"
+          },
+          "pue_facility_kwh": {
+            "description": "The energy of the facility that the PUE is of.",
+            "format": "double",
+            "type": "number"
+          },
+          "pue_it_kwh": {
+            "description": "The energy of the devices that the PUE is of.",
+            "format": "double",
+            "type": "number"
+          },
+          "room_id": {
+            "description": "One room.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "rooms": {
+            "description": "Of a site and of everything: how many rooms there are to speak of.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rooms_known": {
+            "description": "Of a site and of everything: for how many of them it is known what the facility took.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "site_id": {
+            "description": "A whole site. Either this or room_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_name": {
+            "description": "The site, also of a room.",
+            "type": "string"
+          },
+          "total_kwh": {
+            "description": "The electricity of the place as far as it is known: what the facility took where that is known, and what the devices drew elsewhere.",
+            "format": "double",
+            "type": "number"
+          },
+          "unsplit_kwh": {
+            "description": "Of the total, what the facility took while no device was read, of which nobody can say how much went to them.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "months_known",
+          "months",
+          "it_kwh",
+          "hours",
+          "hours_of",
+          "total_kwh"
+        ],
+        "type": "object"
+      },
+      "EnergyReport": {
+        "additionalProperties": false,
+        "properties": {
+          "co2": {
+            "description": "The grams of carbon dioxide of a kilowatt-hour in the settings (energy.co2).",
+            "format": "double",
+            "type": "number"
+          },
+          "currency": {
+            "description": "The currency of the settings (energy.currency), as USD.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The first month, as 2027-01.",
+            "type": "string"
+          },
+          "places": {
+            "description": "Everything first, then each site with its rooms after it, by their names, and rest last when there is any.",
+            "items": {
+              "$ref": "#/components/schemas/EnergyPlace"
+            },
+            "type": "array"
+          },
+          "price": {
+            "description": "The price of a kilowatt-hour in the settings (energy.price).",
+            "format": "double",
+            "type": "number"
+          },
+          "to": {
+            "description": "The last month.",
+            "type": "string"
+          },
+          "zone": {
+            "description": "The time zone that the months begin and end in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "zone",
+          "places"
+        ],
+        "type": "object"
+      },
       "Event": {
         "additionalProperties": false,
         "properties": {
@@ -13114,6 +13676,54 @@
         ],
         "type": "object"
       },
+      "MeterDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place": {
+            "description": "Where it stands: the site, the room and the rack, as far as it is in one.",
+            "type": "string"
+          },
+          "reads": {
+            "description": "What it says: the input of a UPS, the power that a PDU or a meter measures, or the output of a UPS that does not say its input.",
+            "enum": [
+              "input",
+              "power",
+              "output"
+            ],
+            "type": "string"
+          },
+          "watts": {
+            "description": "What it says now; null when it does not answer.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "device_id",
+          "name",
+          "kind",
+          "model",
+          "place",
+          "reads"
+        ],
+        "type": "object"
+      },
       "Metric": {
         "additionalProperties": false,
         "properties": {
@@ -16146,6 +16756,46 @@
         ],
         "type": "object"
       },
+      "PageEnergyBill": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EnergyBill"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageEnergyMeter": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EnergyMeter"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageFact": {
         "additionalProperties": false,
         "properties": {
@@ -16392,6 +17042,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/LibraryModel"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageMeterDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MeterDevice"
             },
             "type": "array"
           },
@@ -23819,6 +24489,7 @@
               "ups.runtime_seconds",
               "ups.load_pct",
               "ups.output_watts",
+              "ups.input_watts",
               "ups.input_volts",
               "ups.output_volts",
               "ups.temperature_c",
@@ -39613,6 +40284,437 @@
         "summary": "Devices that are not like the others of their role and model",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/energy": {
+      "get": {
+        "description": "Needs the viewer role. Of everything, of each site and of each room, by the hours that are over. Months are those of the installation's time zone. A PUE sets what the facility took against what the devices drew in the same places and the same time; beside every number is in how many hours it was read.",
+        "operationId": "getEnergy",
+        "parameters": [
+          {
+            "description": "The first month, as 2027-01; eleven months before the last when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The first month, as 2027-01; eleven months before the last when left out.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last month; the one that is under way when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The last month; the one that is under way when left out.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnergyReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The electricity of each month: what the devices drew, what the facility took, the PUE, the cost and the carbon dioxide",
+        "tags": [
+          "Energy"
+        ]
+      }
+    },
+    "/energy/bills": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listEnergyBills",
+        "parameters": [
+          {
+            "description": "Only those of this site.",
+            "explode": false,
+            "in": "query",
+            "name": "site",
+            "schema": {
+              "description": "Only those of this site.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those of this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those of this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageEnergyBill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The months that were typed in off the bills of sites and rooms",
+        "tags": [
+          "Energy"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role. All of the months are written or none. A month with a bill goes by it, whatever the meters say.",
+        "operationId": "setEnergyBills",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageEnergyBill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write what the bills of a site or a room say, one month or a year of them at once",
+        "tags": [
+          "Energy"
+        ]
+      }
+    },
+    "/energy/export": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "exportEnergy",
+        "parameters": [
+          {
+            "description": "The first month, as 2027-01; eleven months before the last when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The first month, as 2027-01; eleven months before the last when left out.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last month; the one that is under way when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The last month; the one that is under way when left out.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the electricity of each month as a spreadsheet, a row for each month of each place",
+        "tags": [
+          "Energy",
+          "Transfer"
+        ]
+      }
+    },
+    "/energy/meters": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listEnergyMeters",
+        "parameters": [
+          {
+            "description": "Only those of this site.",
+            "explode": false,
+            "in": "query",
+            "name": "site",
+            "schema": {
+              "description": "Only those of this site.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those of this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those of this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageEnergyMeter"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The meters that say what whole sites and rooms take, those that were replaced as well",
+        "tags": [
+          "Energy"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role. A site with meters of its own goes by them, and one without by its rooms. A device that is fed by another of them, or that is a meter of another site or room already, is refused: its power would count twice.",
+        "operationId": "setEnergyMeters",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnergyMetersInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageEnergyMeter"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Choose the meters whose power added up is what a site or a room takes",
+        "tags": [
+          "Energy"
+        ]
+      }
+    },
+    "/energy/meters/devices": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listMeterDevices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageMeterDevice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The devices that can be such a meter: those that say over SNMP what power goes through them",
+        "tags": [
+          "Energy"
         ]
       }
     },

@@ -188,7 +188,7 @@ func TestPlacesKeepWhatWasThere(t *testing.T) {
 	if g, err := s.GetPlaceGraph(ctx, s.Read(), room, 0, 0, now-24*hourMS, now, 300_000); err != nil || text(t, g.Watts[20:]) != "[140,140,140,140,100]" {
 		t.Errorf("the room: %s %v", text(t, g.Watts), err)
 	}
-	if err := s.PruneSamples(ctx, now-24*hourMS, now-3*hourMS); err != nil {
+	if err := s.PruneSamples(ctx, now-24*hourMS, now-3*hourMS, now-3*hourMS); err != nil {
 		t.Fatal(err)
 	}
 	var racks, all int
@@ -395,7 +395,7 @@ func TestADayInThePast(t *testing.T) {
 	for at := now - 12*24*hourMS; at < now; at += 30 * 60_000 {
 		write(t, s, func(tx *sql.Tx) error { return s.AddSamples(ctx, tx, id, "ssh", at, readings(1)) })
 	}
-	if err := s.PruneSamples(ctx, now-7*24*hourMS, now-180*24*hourMS); err != nil {
+	if err := s.PruneSamples(ctx, now-7*24*hourMS, now-180*24*hourMS, now-180*24*hourMS); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {

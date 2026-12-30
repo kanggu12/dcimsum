@@ -1,11 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The record of what the example installation created, so that it can be taken out again by
@@ -91,14 +94,114 @@ func (s *Store) ExampleItems(ctx context.Context, q querier) ([]ExampleItem, err
 	return out, closeRows(rows)
 }
 
+// exampleHours is where the database keeps which hours of its rooms the example made up: the first and the last.
+const exampleHours = "example.hours"
+
+// FillExamplePast makes up what the rooms drew from a time until the first reading of any machine, for the energy report of
+// the example to have a year in it. drew is what the machines drew at a time, all of them, of which a room gets the share
+// that it has on the first day that was read. An installation that has hours of its own from before that keeps those alone.
+func (s *Store) FillExamplePast(ctx context.Context, from time.Time, drew func(at time.Time) float64) error {
+	oldest, err := oldestHour(ctx, s.Read())
+	if err != nil || !oldest.Valid {
+		return err
+	}
+	first, last := -floorDiv(-from.UnixMilli(), hourMS), oldest.Int64-1
+	var has bool
+	if err := s.Read().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM place_hours WHERE hour <= ?)", last).Scan(&has); err != nil || has || first > last {
+		return err
+	}
+	day, err := s.addUpPlaces(Everything(ctx), s.Read(), placeScope{}, oldest.Int64, oldest.Int64+23, false, mostPeakHours)
+	if err != nil {
+		return err
+	}
+	at := func(hour int64) time.Time { return time.UnixMilli(hour * hourMS) }
+	type share struct{ watts, of float64 }
+	shares := map[area]*share{}
+	counts := map[area]*placeHour{}
+	for k, v := range day {
+		if k.kind != "room" && k.kind != "all" || v.watts == nil {
+			continue
+		}
+		if shares[k.area] == nil {
+			shares[k.area] = &share{}
+		}
+		shares[k.area].watts += *v.watts
+		shares[k.area].of += drew(at(k.hour))
+		counts[k.area] = v
+	}
+	places := slices.SortedFunc(maps.Keys(shares), func(a, b area) int { return cmp.Or(cmp.Compare(a.kind, b.kind), cmp.Compare(a.id, b.id)) })
+	if len(places) == 0 {
+		return nil
+	}
+	// Every few hours is worked out, and the ones between lie between them: a year of all of them is a second of work.
+	const every = 3
+	low, high := drew(at(first)), 0.0
+	for lo := first; lo <= last; lo += every * 500 {
+		// Where a run that stores its own waits no longer than for any other write.
+		if err := s.Write(MayBeLost(ctx), func(tx *sql.Tx) error {
+			b := batch{tx: tx, into: "INSERT INTO place_hours (kind, place_id, hour, watts, peak, devices, metered)", after: " ON CONFLICT (kind, place_id, hour) DO NOTHING"}
+			for hour := lo; hour <= last && hour < lo+every*500; hour++ {
+				step := (hour - first) % every
+				if step == 0 {
+					if hour > first {
+						low = high
+					}
+					high = drew(at(hour + every))
+				}
+				watts := low + (high-low)*float64(step)/every
+				for _, p := range places {
+					w := round3(watts * shares[p].watts / shares[p].of)
+					if err := b.add(ctx, p.kind, p.id, hour, w, round3(w*1.04), counts[p].devices, counts[p].metered); err != nil {
+						return err
+					}
+				}
+			}
+			if err := b.write(ctx); err != nil {
+				return err
+			}
+			return s.SetMeta(ctx, tx, exampleHours, fmt.Sprintf("%d %d", first, last))
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// forgetExamplePast deletes the hours that FillExamplePast made up. There were none of anything else among them.
+func (s *Store) forgetExamplePast(ctx context.Context, tx *sql.Tx) error {
+	v, err := s.GetMeta(ctx, tx, exampleHours)
+	if err != nil || v == "" {
+		return err
+	}
+	var first, last int64
+	if _, err := fmt.Sscanf(v, "%d %d", &first, &last); err != nil {
+		return fmt.Errorf("the hours of the example: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE hour >= ? AND hour <= ?", first, last); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM meta WHERE key = '"+exampleHours+"'")
+	return err
+}
+
 // ClearExampleItems forgets the record, once the example is gone, and the power its machines never drew.
 func (s *Store) ClearExampleItems(ctx context.Context, tx *sql.Tx) error {
+	if err := s.forgetExamplePast(ctx, tx); err != nil {
+		return err
+	}
 	if err := s.forgetPlaces(ctx, tx); err != nil {
+		return err
+	}
+	// The price of its electricity, unless somebody has put one of their own there.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE updated_by = ?", ByExample); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "DELETE FROM example_items")
 	return err
 }
+
+// ByExample is who the settings of the example are by. No user can be called that: their names have no space in them.
+const ByExample = "the example"
 
 // DeviceCredential is a credential a device has of its own, for a purpose.
 type DeviceCredential struct {

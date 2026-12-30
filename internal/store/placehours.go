@@ -40,27 +40,50 @@ func (s *Store) rolledHours(ctx context.Context, q querier) (from, to int64, err
 }
 
 // forgetPlaces drops what is added up of places, to be added up again: for a write that changes the
-// readings of hours that are over, as the example does when it comes and goes.
+// readings of hours that are over, as the example does when it comes and goes. The hours that are
+// kept for longer than the readings they are of (prunePlaces) stay: nothing is there to add them up of.
 func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
 	// The highest of each device is of the same hours (peaks.go).
 	if err := s.forgetPeaks(ctx, tx); err != nil {
 		return err
 	}
+	// So are those of the meters, which are read of their devices again.
+	if err := reopenMeters(ctx, tx, 0); err != nil {
+		return err
+	}
 	if v, err := s.GetMeta(ctx, tx, placesRolled); err != nil || v == "" {
 		return err
 	}
-	for _, q := range []string{"DELETE FROM place_hours", "DELETE FROM meta WHERE key = '" + placesRolled + "'"} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return err
+	// Those of racks go with the readings, so the first of them is how far these ever went back, also when the devices
+	// are gone by now, as those of the example are. With no rack every hour is added up again.
+	var racks sql.NullInt64
+	if err := tx.QueryRowContext(ctx, "SELECT min(hour) FROM place_hours WHERE kind = 'rack'").Scan(&racks); err != nil {
+		return err
+	}
+	oldest, err := oldestHour(ctx, tx)
+	if err != nil {
+		return err
+	}
+	from := int64(0)
+	if racks.Valid {
+		if from = racks.Int64; oldest.Valid {
+			from = min(from, oldest.Int64)
 		}
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE hour >= ?", from); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM meta WHERE key = '"+placesRolled+"'")
+	return err
 }
 
 // reopenHours has the hours from one on added up again: something was stored in them after they were over.
 func (s *Store) reopenHours(ctx context.Context, tx *sql.Tx, hour int64) error {
 	first, last, err := s.rolledHours(ctx, tx)
 	if err != nil {
+		return err
+	}
+	if err := reopenMeters(ctx, tx, hour); err != nil {
 		return err
 	}
 	switch {
@@ -737,10 +760,8 @@ func (s *Store) RollPlaces(ctx context.Context, now time.Time) (more bool, err e
 	if first == 0 {
 		return false, nil
 	}
-	// The oldest hour of any device, looked up for each by its place in the table.
-	var oldest sql.NullInt64
-	if err := s.Read().QueryRowContext(ctx, `SELECT min(h) FROM (SELECT (SELECT min(hour) FROM sample_hours WHERE device_id = d.id AND source = w.source) AS h
-		FROM devices d, (SELECT 'bmc' AS source UNION ALL SELECT 'ssh' UNION ALL SELECT 'snmp') w) oldest`).Scan(&oldest); err != nil {
+	oldest, err := oldestHour(ctx, s.Read())
+	if err != nil {
 		return false, err
 	}
 	if !oldest.Valid || oldest.Int64 >= first {
@@ -843,8 +864,10 @@ func rounded(v *float64) *float64 {
 	return &r
 }
 
-// prunePlaces deletes the hours of places older than a time, and those of racks and rooms that are gone.
-func (s *Store) prunePlaces(ctx context.Context, before int64) error {
+// prunePlaces deletes the hours of places older than a time, and those of racks and rooms that are gone. Those of racks
+// go with the readings they are of, before one time, and the others, of which there are few, stay for the reports of a
+// year (energy.go), until before another.
+func (s *Store) prunePlaces(ctx context.Context, racks, before int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		for _, q := range []struct {
 			sql  string
@@ -852,7 +875,7 @@ func (s *Store) prunePlaces(ctx context.Context, before int64) error {
 		}{
 			{"DELETE FROM place_hours WHERE kind = 'all' AND place_id = 0 AND hour < ?", []any{before}},
 			{"DELETE FROM place_hours WHERE kind = 'room' AND place_id IN (SELECT id FROM rooms) AND hour < ?", []any{before}},
-			{"DELETE FROM place_hours WHERE kind = 'rack' AND place_id IN (SELECT id FROM racks) AND hour < ?", []any{before}},
+			{"DELETE FROM place_hours WHERE kind = 'rack' AND place_id IN (SELECT id FROM racks) AND hour < ?", []any{racks}},
 			{"DELETE FROM place_hours WHERE kind = 'room' AND place_id NOT IN (SELECT id FROM rooms)", nil},
 			{"DELETE FROM place_hours WHERE kind = 'rack' AND place_id NOT IN (SELECT id FROM racks)", nil},
 			{"DELETE FROM place_hours WHERE kind = 'team' AND place_id IN (SELECT id FROM teams) AND hour < ?", []any{before}},
@@ -863,7 +886,7 @@ func (s *Store) prunePlaces(ctx context.Context, before int64) error {
 				return err
 			}
 		}
-		return nil
+		return pruneEnergy(ctx, tx, before)
 	})
 }
 
