@@ -1,7 +1,7 @@
 // The second step of a sign-in: the code from the phone. Its field at sign-in, setting it up with a picture for the app,
 // and the recovery codes, which are shown once.
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Download } from "lucide-react";
+import { Check, Copy, Download, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, api, call, type S } from "../api/client";
 import { useInfo } from "../api/queries";
@@ -145,6 +145,12 @@ export function useSecondSetup({ onDone, onOn }: { onDone: () => void; onOn?: ()
             <p className="hint">{t("second.scan.type")}</p>
             {begun ? <Secret text={begun.secret} /> : <SkText w={190} />}
           </div>
+          {/* On the phone itself there is no other camera to hold before the picture: the app takes the address. */}
+          {begun && (
+            <a className="btn self-start pointer-fine:hidden" href={begun.address}>
+              <Smartphone size={14} /> {t("second.open_app")}
+            </a>
+          )}
           <div className="mt-auto">
             <CodeField label={t("second.first")} value={code} onChange={setCode} onWhole={(v) => void confirm(v)} error={codeError(err)} focus busy={busy} />
           </div>
