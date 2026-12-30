@@ -381,6 +381,8 @@ var (
 	noReading = regexp.MustCompile(`null,?`)
 	// The steps with nothing before the first that has something, and after the last.
 	noneBefore, noneAfter = regexp.MustCompile(`\[(0,)+`), regexp.MustCompile(`(,0)+\]`)
+	// How many hours of a month are over, in an answer and in a file: one more when the clock strikes between two of them.
+	hoursOver = regexp.MustCompile(`("hours_of":|(?m:^[0-9]{4}-[0-9]{2}(?:,[^,\n]*){7},))[0-9]+`)
 )
 
 // answers is every answer to a person, for all that they may read, without the times in it.
@@ -451,6 +453,9 @@ func (w *world) answers(p *person, mine [2]int64) map[string]string {
 					text = strings.ReplaceAll(noReading.ReplaceAllString(text, ""), ",]", "]")
 					// And where in it the hours are in which there was nothing, as one may end between two answers.
 					text = noneAfter.ReplaceAllString(noneBefore.ReplaceAllString(text, "["), "]")
+				}
+				if strings.HasPrefix(at, "/energy") {
+					text = hoursOver.ReplaceAllString(text, "${1}N")
 				}
 				out[request] = fmt.Sprintf("%d %s", r.status, text)
 			}
