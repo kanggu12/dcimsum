@@ -127,6 +127,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"bmc_now":             "read by BMCs, written by noteBMC",
 		"device_events":       "read by ListEvents with the names of their devices, written by saveEvents",
 		"issues":              "read by ListIssues and fillNow, written by recomputeIssues and syncIssues",
+		"second_steps":        "the secret never goes into a type that the API could send",
+		"recovery_codes":      "hashes only, written by SetRecoveryCodes and read as one is used",
 		"alert_secrets":       "the address and secret never go into a type that the API could send",
 		"identity_secrets":    "the secret never goes into a type that the API could send",
 		"saml_keys":           "the private key never goes into a type that the API could send",
