@@ -136,13 +136,17 @@ export default async function flow(t) {
     await page.getByRole("button", { name: /^Rows per page/ }).click();
     await page.getByRole("option", { name: "50 per page" }).click();
     await waitFor(async () => (await lines(page)) === 50, 5000);
+    // The foot is marked with the next frame that is drawn, which WebKit takes its time for with this many rows.
+    const from = Date.now();
+    await page.locator("main .list-foot[data-stuck]").waitFor({ timeout: 5000 }).catch(() => {});
+    const took = Date.now() - from;
     await sleep(300);
     const long = await look(page);
     const foot = await page.evaluate(() => {
       const f = document.querySelector("main .list-foot");
       return { stuck: f.hasAttribute("data-stuck"), clear: Math.round(innerHeight - f.getBoundingClientRect().bottom) };
     });
-    await t.check("length: with 50 on a page it goes on below the window, and its foot goes along clear of the edge", (await lines(page)) === 50 && long.over > 500 && foot.stuck && foot.clear >= 10 && long.near.length === 0, JSON.stringify([long, foot]));
+    await t.check("length: with 50 on a page it goes on below the window, and its foot goes along clear of the edge", (await lines(page)) === 50 && long.over > 500 && foot.stuck && foot.clear >= 10 && long.near.length === 0, JSON.stringify([long, foot, took]));
     await page.goto(`${t.base}/cables`);
     await page.locator("main tbody tr").nth(30).waitFor();
     await t.check("length: and so has every other list", (await page.locator("main tbody tr").count()) === 50, String(await page.locator("main tbody tr").count()));

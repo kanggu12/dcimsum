@@ -133,8 +133,8 @@ export default async function (t) {
     const team = await api.post("/teams", { name: "Platform" });
     const { page, ctx } = await t.open("admin", "/devices");
     await refuse(ctx, /\/api\/v1\/(graph|backups|storage)(\?.*)?$/);
-    // A lower window has no graph on its dashboard.
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // A lower window has no graph on its dashboard, and how low differs by the letters of a browser.
+    await page.setViewportSize({ width: 1280, height: 1000 });
     for (const path of ["/", `/racks/${rack.id}`, `/teams/${team.id}`]) {
       await page.goto(t.base + path);
       const pane = page.locator("main section").filter({ has: page.getByRole("heading", { name: "Power and inlet temperature" }) }).last();
