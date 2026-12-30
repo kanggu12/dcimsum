@@ -49,7 +49,7 @@ func TestGuideCommands(t *testing.T) {
 	if err := os.WriteFile("servers.csv", []byte(list[0]), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ran, order := 0, ""
+	ran, order, back := 0, "", ""
 	for _, line := range strings.Split(strings.Join(blocks("sh"), ""), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
@@ -77,10 +77,22 @@ func TestGuideCommands(t *testing.T) {
 		if strings.HasPrefix(line, "dcimsum work step 1 ") {
 			args[3] = order
 		}
+		// So is the first RMA.
+		if i := slices.Index(args, "#1"); i > 0 {
+			args[i] = back
+		}
 		ran++
-		out, errs, code := cli(t, "", args[1:]...)
+		// It asks before it takes a device off the record, and whoever follows the guide says yes.
+		says := ""
+		if strings.HasPrefix(line, "dcimsum disposals finish ") {
+			says = "y\n"
+		}
+		out, errs, code := cli(t, says, args[1:]...)
 		if m := regexp.MustCompile(`^Added work order (\d+)`).FindStringSubmatch(out); m != nil {
 			order = m[1]
+		}
+		if m := regexp.MustCompile(`#\d+`).FindString(out); strings.HasPrefix(line, "dcimsum rma add ") {
+			back = m
 		}
 		switch {
 		case code == 0:
@@ -88,6 +100,8 @@ func TestGuideCommands(t *testing.T) {
 		// right, and these are its answers.
 		case strings.HasPrefix(line, "dcimsum power off ") && !strings.Contains(errs, "flag"):
 		case strings.HasPrefix(line, "dcimsum trace ") && strings.Contains(errs, "No cable is plugged into this port"):
+		// Nor was the server ever read, so nobody knows its disks.
+		case strings.HasPrefix(line, "dcimsum disposals erase ") && strings.Contains(errs, "no disks are on record"):
 		default:
 			t.Errorf("%s\n%.600s", line, errs)
 		}

@@ -5,7 +5,8 @@ then the jobs that come up every week. The names in **bold** are those on the pa
 a script or for a list that is already in a terminal; `dcimsum login URL` signs a terminal in once.
 
 The bar at the top has what is looked at every day. **Models**, **Import and export**, **Access**, **Alerts**,
-**Users**, **Teams**, **Labels**, **Spare parts** and **Custom fields** are in its menu **Manage**.
+**Users**, **Teams**, **Labels**, **Spare parts**, **RMA**, **Disposals** and **Custom fields** are in its menu
+**Manage**.
 
 To look around first, open [the demo](https://kanggu12.github.io/dcimsum/), which runs in the browser, or let the setup
 fill in the same example data center. It is taken out again under **Import and export**.
@@ -32,6 +33,8 @@ fill in the same example data center. It is taken out again under **Import and e
 - [Check a rack](#check-a-rack)
 - [Models](#models)
 - [Warranties and spare parts](#warranties-and-spare-parts)
+- [Send a part back to its maker](#send-a-part-back-to-its-maker)
+- [Dispose of a device](#dispose-of-a-device)
 - [Share a room among teams](#share-a-room-among-teams)
 - [Fields of your own](#fields-of-your-own)
 
@@ -320,6 +323,36 @@ remember it.
 ```sh
 dcimsum warranty --warranty-within 90
 dcimsum spares take "Power supply 1600 W" --room "Hall A" --device cn017
+```
+
+## Send a part back to its maker
+
+1. On the page of the device, press **RMA** beside the issue, or pick **Start an RMA** under **More**. The part and its
+   serial number are filled in. Enter the vendor and press **Create**.
+2. **Statement** has what the vendor asks for. Print it, save it as a PDF, or copy it as text into their form.
+3. When a step is done, enter its day and what came with it on the page of the RMA and press **Mark as done**. To pass
+   over a step, press the one after it.
+
+```sh
+dcimsum rma parts cn017
+dcimsum rma add cn017 --serial EXP0888249 --vendor "Example Systems" --fault "No output"
+dcimsum rma sheet "#1"
+dcimsum rma step "#1" approved --number R-5518203 --due 2027-01-13
+```
+
+## Dispose of a device
+
+1. Pick **Dispose** under **More** on the page of the device, or tick several in the list of devices and press
+   **Dispose**. Say how they go, to whom and when.
+2. Open one under **Manage**, **Disposals** and enter what was done to the data on each disk, or on all of them with one
+   press.
+3. Once it has left, press **Mark as gone**. The device and its cables are taken off the record, and the disposal stays.
+   **Disposal certificate** prints a page to sign.
+
+```sh
+dcimsum disposals add cn002 --way recycled --to "Example Recycling" --on 2027-01-23
+dcimsum disposals erase cn002 --how wiped --by "Operations team"
+dcimsum disposals finish cn002 --by "Operations team"
 ```
 
 ## Share a room among teams

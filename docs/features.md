@@ -142,6 +142,28 @@ command line). Spare parts are kept by room, each with a slot for every piece th
 that is missing to its minimum. One that is taken out says which
 device it went into, and is listed there and with the part.
 
+### RMA
+
+A part or a whole device that goes back to its maker is followed from the first request to the last parcel. It is begun
+from the issue it was found by, with the part, its serial number and what the machine said of it filled in, or from the
+device or by hand. A vendor who was asked before brings their address and contacts along. The statement for the vendor
+is printed or saved as a PDF in English or Korean, copied as text for their form or a mail, or exported as XLSX or CSV.
+
+There are four types: the new part comes first and the old one goes back, a repair, a visit on site, and a credit. Each
+has its own steps, and the page asks for what the next one brings: the RMA number, a tracking number, the day the old
+part has to be back, the serial number of the new one. Three days before that day the device has an issue, since a part
+that is not sent back is charged. The page says which of the two parts collection sees in the device now, and a spare
+that filled in is taken out of the stock and put back. Where a whole device came back as another one, the device on record
+gets the new serial number.
+
+### Disposals
+
+A device that leaves for good is planned with its day, its receiver and how it goes: recycled, sold, donated, returned
+or destroyed. Its disks come from what collection saw, each with what was done to its data, when, by whom and under
+which certificate, for one or for all at once. When it is gone it is taken off the record with its cables, one device
+or many together, and the disposal stays: what it was, where it stood and every disk by serial number. A disposal
+certificate is printed for each, and a year of them is exported as XLSX or CSV, one row for each device or each disk.
+
 ### Custom fields
 
 What an installation keeps of its devices and racks beside all this, such as a cost center, a contract, a security level
@@ -457,7 +479,7 @@ turns them off. The audit log has who opened which, who watched and who took ove
 
 `/` or Ctrl+K opens a search from any page: racks and devices by name, serial, address or the value of a custom field,
 cables by their label or by the device and the port at an end (`leaf-a02 Ethernet5`), power circuits and panels, work
-orders, spare parts, reservations, what was looked at last, every page, and what can be added. Serials, addresses and
+orders, spare parts, RMAs, disposals, reservations, what was looked at last, every page, and what can be added. Serials, addresses and
 the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list are saved under a
 name, for yourself or for everyone, and are found here too.
 
@@ -514,7 +536,8 @@ the rest goes in. A sheet with the models of its devices needs no heights or wei
 that are in use come in as [models](#models). [Custom fields](#custom-fields) are columns of a sheet, come in from a
 NetBox and an openDCIM, and are in every file that goes out. The whole record, or one room of it, goes out as one JSON
 file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes
-out as a spreadsheet too. The database is backed up every day.
+out as a spreadsheet too. RMAs, disposals and the meters and bills of the energy are not in the JSON file: the first two
+have files of their own, and all of them are in the backup of the database, which is made every day.
 
 ### Following a NetBox
 

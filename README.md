@@ -146,6 +146,8 @@ The recorded value beside the collected one, taken over with a press.
   temperature, humidity, water, smoke and doors. A definition made on a page reads those of any other maker.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
+- **Keeps track of what leaves.** An RMA from the issue to the last parcel, with the statement the vendor asks for, and
+  a certificate for each device that is disposed of, disk by disk.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by
   group, for all of it or for the rooms and racks of a [team](docs/features.md#teams-and-places).

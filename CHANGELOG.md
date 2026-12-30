@@ -13,6 +13,13 @@ date when the release is tagged.
   from an authenticator app on their phone, with recovery codes for when the phone is gone. An admin can ask it of admins
   or of everyone, and reset it for a user. `dcimsum second-step` does it in a terminal, and `dcimsum admin
   reset-second-step` lets in someone who has lost both.
+- RMA: parts and devices that go back to their maker, begun from an issue with the part and its serial number filled in,
+  through the steps of a replacement, a repair, a visit or a credit. The statement for the vendor is printed, saved as a
+  PDF, copied as text or exported. An old part that is due back within three days is an issue of its device.
+- Disposals: devices that leave for good, with what was done to the data on each of their disks, a certificate to print
+  for each, and lists by year as XLSX or CSV. The record stays after the device is deleted.
+- Both are in the API, on the command line (`dcimsum rma`, `dcimsum disposals`) and among the MCP tools, and the search
+  finds them by serial number.
 
 ## [0.17.3] - 2026-12-30
 
