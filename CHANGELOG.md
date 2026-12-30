@@ -5,6 +5,15 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.18.0] - unreleased
+
+### Added
+
+- Two-step sign-in: whoever types their password at dcimsum, with an account of its own or of a directory, can add a code
+  from an authenticator app on their phone, with recovery codes for when the phone is gone. An admin can ask it of admins
+  or of everyone, and reset it for a user. `dcimsum second-step` does it in a terminal, and `dcimsum admin
+  reset-second-step` lets in someone who has lost both.
+
 ## [0.17.3] - 2026-12-30
 
 ### Fixed

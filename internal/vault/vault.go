@@ -163,6 +163,8 @@ const (
 	OfStore      Owner = "secret store "
 	// OfSAML is a key of dcimsum's own, which it signs requests to SAML providers with.
 	OfSAML Owner = "saml key "
+	// OfSecond is what a person's app and dcimsum work the codes of their second step out of; its id is the user's.
+	OfSecond Owner = "second step "
 )
 
 func (o Owner) aad(id int64) []byte { return append([]byte(o), aad(id)...) }
@@ -357,6 +359,16 @@ func (v *Vault) SealSAML(id int64, private []byte) ([]byte, error) {
 // OpenSAML opens what SealSAML sealed for the same key.
 func (v *Vault) OpenSAML(id int64, sealed []byte) ([]byte, error) {
 	return v.open(OfSAML.aad(id), sealed)
+}
+
+// SealSecond seals the secret of a user's second step.
+func (v *Vault) SealSecond(user int64, secret []byte) ([]byte, error) {
+	return v.seal(OfSecond.aad(user), secret)
+}
+
+// OpenSecond opens what SealSecond sealed for the same user.
+func (v *Vault) OpenSecond(user int64, sealed []byte) ([]byte, error) {
+	return v.open(OfSecond.aad(user), sealed)
 }
 
 // SealStore seals the token or the secret id that signs in to a secret store.

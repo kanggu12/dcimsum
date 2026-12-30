@@ -576,6 +576,9 @@ Admins, operators and viewers, with a password here or with the account they hav
 such as Keycloak, a SAML 2.0 provider such as Okta or AD FS, or a directory such as Active Directory and OpenLDAP.
 Groups there decide the role at each sign-in, and it can hold for [some places alone](#teams-and-places).
 
+Beside a password typed at dcimsum, a [code from a phone](sign-in.md#two-step-sign-in) can be asked for: each user turns
+it on for themselves, or an admin asks it of admins or of everyone. Recovery codes sign in without the phone.
+
 A SAML provider is set up from its metadata, which shows its certificates with their ends, and an admin can try a
 sign-in before anybody uses it: the page lists what the provider sent and the role that follows, or why it would be
 refused. A new certificate at the provider is taken over by itself. [Sign-in](sign-in.md) has the steps for each.

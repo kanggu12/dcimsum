@@ -92,6 +92,7 @@ var Catalog = []Setting{
 	{Key: "backup.time", Type: "string", Default: "03:00", Doc: "The time of day it is made, as HH:MM in the installation's time zone. One missed while the server was off is made when it starts."},
 	{Key: "backup.readings", Type: "bool", Default: true, Doc: "Put what the graphs are drawn of, and what serial ports printed, into the daily backups. It is nearly all of a large database; without it a backup has everything else."},
 	{Key: "backup.keep", Type: "integer", Default: int64(7), Min: 1, Max: 365, Doc: "How many automatic backups are kept; the oldest goes when there is one more. One made by hand stays."},
+	{Key: "auth.second_step", Type: "string", Default: "optional", Options: []string{"optional", "admins", "everyone"}, Doc: "Who has to sign in with a code from their phone beside the password: nobody has to (optional), admins, or everyone. Whoever has to and has not set it up is asked to at their next page. It is for passwords typed here, dcimsum's own and a directory's; an OpenID Connect or SAML provider has a second step of its own."},
 	{Key: "auth.session_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days a sign-in lasts without being used."},
 }
 

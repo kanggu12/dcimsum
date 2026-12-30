@@ -47,6 +47,9 @@ type Principal struct {
 	// CSRF value in a header, which another site's page cannot read.
 	SessionHash string
 	CSRF        string
+	// SecondFirst is set for somebody who has to have a second step (setting auth.second_step) and has none yet: they may
+	// set it up and nothing else.
+	SecondFirst bool
 }
 
 // Can tells whether the principal's role reaches a required one.

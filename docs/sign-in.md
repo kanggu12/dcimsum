@@ -29,7 +29,7 @@ makers' documentation and were not run against them.
 | | OpenID Connect | SAML 2.0 | Directory (LDAP) |
 |---|---|---|---|
 | On the sign-in page | a button with the provider's name | the same | the same two fields as everyone |
-| Where the password is typed | at the provider, with its second factor if it has one | the same | at dcimsum, which asks the directory and does not keep it |
+| Where the password is typed | at the provider, with its second factor if it has one | the same | at dcimsum, which asks the directory and does not keep it; [a code](#two-step-sign-in) can be asked for beside it |
 | How the person is found | by the subject in the ID token | by the NameID in the assertion | by a lookup, then a bind with the password |
 | How they are known later | by that subject, also after a new name | by that NameID; by their user name where the provider makes up another one each time | by the entry's unique ID, also after a new name |
 
@@ -331,6 +331,31 @@ certificate it signed itself takes that certificate in the same field:
 ```sh
 openssl s_client -connect dc1.example.com:636 -showcerts </dev/null | openssl x509
 ```
+
+## Two-step sign-in
+
+Whoever types their password at dcimsum, with an account of its own or of a directory, can add a code from an
+authenticator app on their phone. Any app that makes six-digit codes every 30 seconds does (TOTP, RFC 6238). Someone
+who signs in with OpenID Connect or SAML has the second step of that provider.
+
+- **On your account page**, **Turn on** shows a QR code for the app. The first code from it turns the second step on
+  and shows ten recovery codes, each of which signs in once without the phone. Other sessions of yours end.
+- **On the command line**, `dcimsum second-step on` does the same with the QR code in the terminal, `dcimsum second-step
+  codes` makes new recovery codes and `dcimsum second-step off` turns it off. `dcimsum login` asks for the code.
+- **For everybody**: the setting **Two-step sign-in** on the page **Settings**, under **Sign-in**, asks it of admins or
+  of everyone. Whoever has none sets it up at their next sign-in, or at once when they are signed in.
+- **With the phone and the recovery codes gone**, an admin resets it on the page **Users**. Where no admin can sign in,
+  a command on the server does, with the server running or not:
+
+  ```sh
+  sudo -u dcimsum /usr/local/bin/dcimsum admin reset-second-step ann --data /var/lib/dcimsum
+  ```
+
+- **API tokens** go on working without a code: a program has no phone. They cannot change the second step.
+
+A code works once. After two wrong ones the next try has to wait, each time twice as long, up to 15 minutes. The key of each user is sealed like a
+stored credential, and of the recovery codes only hashes are kept. A phone whose clock is off by more than 30 seconds
+makes codes that are refused; the first code tells.
 
 ## Accounts, sessions and tokens
 

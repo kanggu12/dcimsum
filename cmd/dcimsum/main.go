@@ -61,6 +61,9 @@ Usage:
                                         from one kind of database to another
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
+  dcimsum admin reset-second-step USER [--data DIR]
+                                        let a user sign in with their password alone, when their
+                                        phone and their recovery codes are gone
   dcimsum admin change-key [--data DIR] [--new-key-file FILE]
                                         seal every stored secret with a new secret key, as when the
                                         one in use was seen by someone; with the server stopped
@@ -69,15 +72,17 @@ Usage:
                                         channels, the identity providers, the clusters, the
                                         NetBoxes and the openDCIMs), when the secret key they were
                                         sealed with is lost; with the server stopped
-                                        These five take --database-url-file and --secret-key-file
+                                        These six take --database-url-file and --secret-key-file
                                         when the server does
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
   dcimsum licenses                      print the license, and those of what dcimsum is built from
 
 The rest talk to a server, from any machine that reaches it. A list takes --json for scripts.
-  dcimsum login URL [--user NAME] [--days N]
+  dcimsum login URL [--user NAME] [--days N] [--code CODE]
                                         sign in once; a token for this machine is saved
+  dcimsum second-step on | codes | off  sign in with a code from your phone beside the password, or
+                                        not any more (dcimsum second-step -h says more)
   dcimsum logout                        revoke the token and forget it
 
   dcimsum search TEXT [--kind K,K] [--limit N] [--json]
@@ -417,6 +422,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = adminCmd(args[1:], stdin, stdout, stderr)
 	case "login":
 		err = login(args[1:], stdin, stdout, stderr)
+	case "second-step":
+		err = secondCmd(args[1:], stdin, stdout, stderr)
 	case "logout":
 		err = logout(args[1:], stdout, stderr)
 	case "devices":
@@ -1028,6 +1035,9 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	if n.Stores > 0 {
 		fmt.Fprintf(stdout, "%d secret stores have no token now; give each its own again on the access page.\n", n.Stores)
 	}
+	if n.SecondSteps > 0 {
+		fmt.Fprintf(stdout, "%d users sign in with their password alone now; each can turn the second step on again on their account page.\n", n.SecondSteps)
+	}
 	return nil
 }
 
@@ -1049,6 +1059,9 @@ func noWords(args []string, stderr io.Writer) error {
 const adminUsage = `Usage:
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
+  dcimsum admin reset-second-step USER [--data DIR]
+                                        let a user sign in with their password alone, when their
+                                        phone and their recovery codes are gone
   dcimsum admin change-key [--data DIR] [--new-key-file FILE]
                                         seal every stored secret with a new secret key, as when the
                                         one in use was seen by someone; with the server stopped
@@ -1073,8 +1086,11 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		fmt.Fprint(stdout, adminUsage)
 		return nil
 	}
+	if len(args) > 0 && args[0] == "reset-second-step" {
+		return resetSecond(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "reset-password" {
-		return errors.New("admin takes: reset-password USER, change-key or forget-secrets (dcimsum admin -h says more)")
+		return errors.New("admin takes: reset-password USER, reset-second-step USER, change-key or forget-secrets (dcimsum admin -h says more)")
 	}
 	fs := flag.NewFlagSet("dcimsum admin reset-password", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -1127,6 +1143,63 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "The password of %s is set; their sign-ins have ended and their API tokens are revoked.\n", u.Username)
+	if on, err := hasSecond(ctx, st, u.ID); err == nil && on {
+		fmt.Fprintf(stdout, "Signing in takes a code from their phone too; dcimsum admin reset-second-step %s takes that away.\n", u.Username)
+	}
+	return nil
+}
+
+// hasSecond is whether a user has a second step that is on.
+func hasSecond(ctx context.Context, st *store.Store, user int64) (bool, error) {
+	row, err := st.GetSecondStep(ctx, st.Read(), user)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && row.OnSince != nil, err
+}
+
+// resetSecond takes a user's second step away, for whoever has neither their phone nor a recovery code. It needs no
+// secret key and no server.
+func resetSecond(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum admin reset-second-step", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	h := homeFlags(fs)
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) != 1 {
+		return errors.New("reset-second-step takes one user's name")
+	}
+	ctx := context.Background()
+	st, err := openStore(ctx, h)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	u, err := st.UserByName(ctx, st.Read(), names[0])
+	if err != nil {
+		return fmt.Errorf("there is no user %q", names[0])
+	}
+	on := false
+	err = st.Write(ctx, func(tx *sql.Tx) (err error) {
+		if on, err = st.EndSecondStep(ctx, tx, u.ID); err != nil || !on {
+			return err
+		}
+		// Whoever has the phone may be signed in with it.
+		if err := st.EndSessions(ctx, tx, u.ID, ""); err != nil {
+			return err
+		}
+		return st.AddAudit(ctx, tx, &model.AuditEntry{Action: "user.second_step_reset", Entity: "user", EntityID: &u.ID, Summary: u.Username,
+			Actor: "command line (" + currentUser() + ")"})
+	})
+	if err != nil {
+		return err
+	}
+	if !on {
+		return fmt.Errorf("%s has no second step", u.Username)
+	}
+	fmt.Fprintf(stdout, "%s signs in with the password alone now; their sign-ins have ended.\n", u.Username)
 	return nil
 }
 

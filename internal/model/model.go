@@ -1018,6 +1018,7 @@ type User struct {
 	ProviderID  *int64  `db:"provider_id" json:"provider_id" doc:"The identity provider the user signs in with; null for one with a password here."`
 	Subject     string  `db:"subject" json:"-"`
 	LastLoginAt *Millis `db:"last_login_at" json:"last_login_at"`
+	SecondStep  bool    `db:"-" json:"second_step" doc:"Whether signing in takes a code from the user's phone beside the password."`
 	// Everywhere and what follows are where the role holds (teams.go).
 	Everywhere bool `db:"everywhere" json:"everywhere" doc:"Whether the role holds in every place. Without it, it holds for the racks and devices of their teams, and in places what those say."`
 	// SSOGroups are the groups their provider named at the last sign-in, as a JSON array.

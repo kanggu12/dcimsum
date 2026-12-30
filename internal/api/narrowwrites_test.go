@@ -392,7 +392,7 @@ func TestNarrowWritesChangeNothingElsewhere(t *testing.T) {
 			t.Errorf("there is no operation %s", id)
 			continue
 		}
-		if o.Method != http.MethodGet && !sent[id] && !slices.Contains([]string{"logout", "changePassword", "updatePrefs", "createCalendar", "deleteCalendar", "createToken", "createView", "closeConsole", "closeKVM"}, id) {
+		if o.Method != http.MethodGet && !sent[id] && !slices.Contains([]string{"logout", "changePassword", "updatePrefs", "beginSecondStep", "confirmSecondStep", "endSecondStep", "renewRecoveryCodes", "createCalendar", "deleteCalendar", "createToken", "createView", "closeConsole", "closeKVM"}, id) {
 			t.Errorf("%s is not tried with what is not theirs: add it to changes", id)
 		}
 	}

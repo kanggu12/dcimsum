@@ -693,9 +693,11 @@ var tableRules = map[string]rule{
 	// Those who work at the same places, or everywhere: who can be given work there.
 	"users": {needs: []string{"my_rooms"}, sql: "SELECT * FROM @users WHERE id = {U}/*seen*/ OR everywhere = 1 OR id IN (SELECT user_id FROM @team_members WHERE team_id IN ({T}))" +
 		" OR id IN (SELECT user_id FROM @place_grants WHERE site_id IN ({S}) OR room_id IN (SELECT id FROM my_rooms))/*end*/"},
-	"sessions":      {sql: "SELECT * FROM @sessions WHERE user_id = {U}"},
-	"tokens":        {sql: "SELECT * FROM @tokens WHERE user_id = {U}"},
-	"calendar_keys": {sql: "SELECT * FROM @calendar_keys WHERE user_id = {U}"},
+	"sessions":       {sql: "SELECT * FROM @sessions WHERE user_id = {U}"},
+	"tokens":         {sql: "SELECT * FROM @tokens WHERE user_id = {U}"},
+	"second_steps":   {sql: "SELECT * FROM @second_steps WHERE user_id = {U}"},
+	"recovery_codes": {sql: "SELECT * FROM @recovery_codes WHERE user_id = {U}"},
+	"calendar_keys":  {sql: "SELECT * FROM @calendar_keys WHERE user_id = {U}"},
 	// One that somebody shared has the names of places in it.
 	"saved_views": {sql: "SELECT * FROM @saved_views WHERE user_id = {U}"},
 

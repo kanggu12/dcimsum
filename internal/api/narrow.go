@@ -22,6 +22,7 @@ import (
 var placed = map[string]string{
 	// What is their own.
 	"logout": "", "getMe": "", "changePassword": "", "updatePrefs": "",
+	"beginSecondStep": "", "confirmSecondStep": "", "endSecondStep": "", "renewRecoveryCodes": "",
 	"getCalendar": "", "createCalendar": "", "deleteCalendar": "",
 	"listTokens": "", "createToken": "", "revokeToken": "tokens",
 	"listViews": "", "createView": "", "getView": "saved_views", "updateView": "saved_views", "deleteView": "saved_views",

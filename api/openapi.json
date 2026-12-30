@@ -2336,6 +2336,18 @@
         ],
         "type": "object"
       },
+      "BeginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "description": "The user's password, asked for (422, needed) when the sign-in was more than ten minutes ago.",
+            "maxLength": 1024,
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "type": "object"
+      },
       "Begun": {
         "additionalProperties": false,
         "properties": {
@@ -3937,6 +3949,21 @@
           "kind",
           "enabled",
           "issues"
+        ],
+        "type": "object"
+      },
+      "CodeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code that the app shows now.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -11553,6 +11580,11 @@
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "The code from the user's phone, or one of their recovery codes, for a user who has a second step. Left out for such a user, the answer to a right password is 401 with the code code_needed.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "password": {
             "maxLength": 1024,
             "minLength": 1,
@@ -11837,6 +11869,9 @@
             ],
             "type": "string"
           },
+          "second_step": {
+            "$ref": "#/components/schemas/SecondStep"
+          },
           "token_name": {
             "type": "string"
           },
@@ -11860,7 +11895,8 @@
           "via",
           "can_power",
           "can_console",
-          "where"
+          "where",
+          "second_step"
         ],
         "type": "object"
       },
@@ -13397,6 +13433,22 @@
         ],
         "type": "object"
       },
+      "NewRecoveryCodes": {
+        "additionalProperties": false,
+        "properties": {
+          "codes": {
+            "description": "The recovery codes. Each signs in once in the place of a code of the app. They are shown now and never again: only their hashes are kept.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "type": "object"
+      },
       "NewTokenInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -13655,6 +13707,21 @@
           "mgmt_address",
           "source",
           "medium"
+        ],
+        "type": "object"
+      },
+      "OffInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code that the app shows now, or a recovery code.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -18465,6 +18532,16 @@
               "bad_login",
               "wrong",
               "weak",
+              "code_needed",
+              "bad_code",
+              "code_used",
+              "second_step_needed",
+              "second_step_on",
+              "second_step_off",
+              "second_step_not_begun",
+              "needed",
+              "used",
+              "clock",
               "required",
               "too_high",
               "offer_changed",
@@ -22507,6 +22584,63 @@
         ],
         "type": "object"
       },
+      "SecondStep": {
+        "additionalProperties": false,
+        "properties": {
+          "can": {
+            "description": "Whether they can have one: whoever types their password here. An OpenID Connect or SAML provider has its own.",
+            "type": "boolean"
+          },
+          "codes_left": {
+            "description": "How many of their recovery codes were not used yet.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "needed": {
+            "description": "The setting auth.second_step asks it of them and they have none: nothing else answers until it is set up.",
+            "type": "boolean"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "since": {
+            "description": "Since when; null while it is off.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "can",
+          "on",
+          "since",
+          "codes_left",
+          "needed"
+        ],
+        "type": "object"
+      },
+      "SecondStepBegun": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "The name the app lists it under.",
+            "type": "string"
+          },
+          "address": {
+            "description": "What the picture for the app holds, an address that begins with otpauth://. It has the secret in it: it is shown once and is to go nowhere else.",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The same secret, to type into an app that cannot read the picture.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "secret",
+          "account"
+        ],
+        "type": "object"
+      },
       "SecretRef": {
         "additionalProperties": false,
         "properties": {
@@ -26466,6 +26600,10 @@
             ],
             "type": "string"
           },
+          "second_step": {
+            "description": "Whether signing in takes a code from the user's phone beside the password.",
+            "type": "boolean"
+          },
           "teams": {
             "description": "The teams they are of.",
             "items": {
@@ -26502,6 +26640,7 @@
           "disabled",
           "provider_id",
           "last_login_at",
+          "second_step",
           "everywhere",
           "places",
           "teams",
@@ -29325,6 +29464,197 @@
           }
         },
         "summary": "Go to a SAML provider to sign in",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/second-step": {
+      "post": {
+        "description": "Needs the viewer role. Gives the secret for an app on your phone that makes the codes. Nothing is asked for at sign-in until confirmSecondStep has seen a code of it.",
+        "operationId": "beginSecondStep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondStepBegun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Begin to set up your second step",
+        "tags": [
+          "Sign-in"
+        ]
+      },
+      "put": {
+        "description": "Needs the viewer role. Your other sign-ins end. API tokens go on working: they are what a program signs in with, which has no phone.",
+        "operationId": "confirmSecondStep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewRecoveryCodes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Turn on your second step with a first code",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/second-step/codes": {
+      "post": {
+        "description": "Needs the viewer role. The ones before stop working.",
+        "operationId": "renewRecoveryCodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewRecoveryCodes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Make new recovery codes",
+        "tags": [
+          "Sign-in"
+        ]
+      }
+    },
+    "/auth/second-step/off": {
+      "post": {
+        "description": "Needs the viewer role.",
+        "operationId": "endSecondStep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Turn off your second step",
         "tags": [
           "Sign-in"
         ]
@@ -52823,6 +53153,51 @@
           }
         ],
         "summary": "Set a user's password",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/users/{id}/second-step": {
+      "delete": {
+        "description": "Needs the admin role. For somebody who lost their phone and their recovery codes: they sign in with their password alone, and set it up again. Their sign-ins end. Only from a signed-in page: a token is refused.",
+        "operationId": "resetSecondStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Take a user's second step away",
         "tags": [
           "Users"
         ]

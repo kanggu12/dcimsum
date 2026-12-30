@@ -220,6 +220,9 @@ func (s *Server) registerUsers(api huma.API) {
 			// every token of theirs is revoked.
 			return &edit{Action: "password", Entity: "user", ID: u.ID, Summary: u.Username}, s.store.SetPassword(ctx, tx, u.ID, hash, "")
 		})
+		if err == nil {
+			s.forgetWrongCodes(in.ID)
+		}
 		return nil, err
 	})
 

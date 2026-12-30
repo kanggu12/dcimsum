@@ -300,8 +300,13 @@ func (s *Store) FillUsers(ctx context.Context, q querier, same SameGroup, users 
 	if err := closeRows(rows); err != nil {
 		return err
 	}
+	steps, err := ids(ctx, q, "SELECT user_id FROM second_steps WHERE on_since IS NOT NULL")
+	if err != nil {
+		return err
+	}
 	for i := range users {
 		u := &users[i]
+		u.SecondStep = slices.Contains(steps, u.ID)
 		if u.Places = of[u.ID]; u.Places == nil {
 			u.Places = []model.Place{}
 		}

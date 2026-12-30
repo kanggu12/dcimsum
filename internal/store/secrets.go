@@ -21,11 +21,11 @@ func (s *Store) AnySealedSecret(ctx context.Context, q querier) (id int64, seale
 }
 
 // Forgotten is how many of each kind of thing had a secret that ForgetSecrets emptied.
-type Forgotten struct{ Credentials, Channels, Providers, Clusters, NetBoxes, OpenDCIMs, Stores int64 }
+type Forgotten struct{ Credentials, Channels, Providers, Clusters, NetBoxes, OpenDCIMs, Stores, SecondSteps int64 }
 
 // All is how many there were together.
 func (f Forgotten) All() int64 {
-	return f.Credentials + f.Channels + f.Providers + f.Clusters + f.NetBoxes + f.OpenDCIMs + f.Stores
+	return f.Credentials + f.Channels + f.Providers + f.Clusters + f.NetBoxes + f.OpenDCIMs + f.Stores + f.SecondSteps
 }
 
 // ForgetSecrets empties every credential's secret, every alert channel's address and secret and the
@@ -70,9 +70,21 @@ func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (Forgotten, error
 			return out, err
 		}
 	}
+	// A second step that no code can be checked for would lock its user out. They sign in with the password alone until they
+	// set it up again; whoever runs this has all of the data in their hands in any case.
+	n, err := tx.ExecContext(ctx, "DELETE FROM second_steps")
+	if err != nil {
+		return out, err
+	}
+	if out.SecondSteps, err = n.RowsAffected(); err != nil {
+		return out, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM recovery_codes"); err != nil {
+		return out, err
+	}
 	// The keys that dcimsum shows to SAML providers are its own: it makes another when it needs one, and
 	// the providers are given its metadata again.
-	_, err := tx.ExecContext(ctx, "DELETE FROM saml_keys")
+	_, err = tx.ExecContext(ctx, "DELETE FROM saml_keys")
 	return out, err
 }
 
@@ -90,6 +102,7 @@ var sealedIn = []struct {
 	{vault.OfOpenDCIM, "opendcim_secrets", "opendcim_id", "sealed"},
 	{vault.OfStore, "store_secrets", "store_id", "sealed"},
 	{vault.OfSAML, "saml_keys", "id", "sealed"},
+	{vault.OfSecond, "second_steps", "user_id", "sealed"},
 }
 
 // ResealSecrets seals every secret anew, all of them or none, and gives how many there were. Nothing else

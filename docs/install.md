@@ -280,7 +280,8 @@ Where the data is kept when `--data` is not given:
 The folder holds the database `dcimsum.db`, the key `secret.key` that the stored credentials are encrypted with, and
 `backups/`. A folder the server makes is for the account it runs as, mode 0700; a folder that is already there keeps the
 permissions it has. A forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the
-server running or not.
+server running or not, and `dcimsum admin reset-second-step USER` lets in someone who has lost their phone and their
+[recovery codes](sign-in.md#two-step-sign-in).
 
 One server uses a data folder at a time, and each of [several servers](running.md#several-servers) has a folder of its
 own. A second one started on the same folder waits half a minute for the first to stop, so that a restart works, and

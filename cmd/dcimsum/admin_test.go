@@ -132,6 +132,43 @@ func TestResetPasswordRevokesTokens(t *testing.T) {
 	}
 }
 
+// reset-second-step lets in whoever has lost their phone, with their password as it is, and says so when there is nothing
+// to take away.
+func TestResetSecondStep(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, databaseOf(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	err = st.Write(ctx, func(tx *sql.Tx) (err error) {
+		if id, err = st.CreateUser(ctx, tx, &store.NewUser{Username: "val", PasswordHash: "x", Role: "operator"}); err != nil {
+			return err
+		}
+		if _, err := st.BeginSecondStep(ctx, tx, id, []byte("sealed")); err != nil {
+			return err
+		}
+		return st.ConfirmSecondStep(ctx, tx, id, 1, []string{"a", "b"})
+	})
+	st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _, code := cli(t, "a brand new password\n", "admin", "reset-password", "val", "--data", dir); code != 0 || !strings.Contains(out, "reset-second-step val") {
+		t.Fatalf("reset-password says nothing of the second step: %d %q", code, out)
+	}
+	if out, errOut, code := cli(t, "", "admin", "reset-second-step", "val", "--data", dir); code != 0 || !strings.Contains(out, "password alone") {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	if _, errOut, code := cli(t, "", "admin", "reset-second-step", "val", "--data", dir); code == 0 || !strings.Contains(errOut, "has no second step") {
+		t.Fatalf("again: %d %q", code, errOut)
+	}
+	if _, _, code := cli(t, "", "admin", "reset-second-step", "--data", dir); code == 0 {
+		t.Fatal("no name was taken for all of them")
+	}
+}
+
 // forget-secrets does not run beside a server that uses the same data folder: the server keeps
 // the key it started with, seals the secrets given again with it, and they would be lost at its
 // next start with the key forget-secrets wrote.

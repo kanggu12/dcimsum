@@ -161,6 +161,10 @@ func (s *Server) roleNow(ctx context.Context, p *auth.Principal) (string, *store
 		if err != nil || !time.Now().Before(sess.CreatedAt.Time().Add(s.maxSessionAge(u))) {
 			return gone(err)
 		}
+		// Asked for a second step meanwhile, they set it up first: a console that was open goes no further either.
+		if first, err := s.secondFirst(ctx, q, u); err != nil || first {
+			return "", nil, err
+		}
 		return is(u, admin)
 	case "token":
 		t, err := s.store.GetToken(ctx, q, p.TokenID)
@@ -222,7 +226,11 @@ func (s *Server) sessionPrincipal(ctx context.Context, cookie string) (p *auth.P
 	if err != nil {
 		return nil, 0, s.unread(err)
 	}
-	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: role, Access: access, Via: "session", SessionHash: hash, CSRF: sess.CSRF}, maxAge, nil
+	first, err := s.secondFirst(ctx, s.store.Read(), u)
+	if err != nil {
+		return nil, 0, s.unread(err)
+	}
+	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: role, Access: access, Via: "session", SessionHash: hash, CSRF: sess.CSRF, SecondFirst: first}, maxAge, nil
 }
 
 // sessionLife is how long a session lasts without use.
@@ -297,6 +305,8 @@ type Me struct {
 	CanConsole bool `json:"can_console"`
 	// Where is where the role holds. A page asks it whether to show a button on a thing.
 	Where Where `json:"where"`
+	// SecondStep is the second step of their own sign-in.
+	SecondStep SecondStep `json:"second_step"`
 }
 
 // Where is where a person's roles hold.
@@ -360,7 +370,11 @@ func (s *Server) me(ctx context.Context, q store.Querier, u *model.User, p *auth
 			where.Rooms = hasRole(where.Rooms, id, site.Role)
 		}
 	}
-	return &Me{User: one[0], Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName,
+	second, err := s.secondStepOf(ctx, q, u)
+	if err != nil {
+		return nil, err
+	}
+	return &Me{SecondStep: *second, User: one[0], Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName,
 		CanPower: s.roleCanPower(p.Role), CanConsole: s.roleCanConsole(p.Role), Where: where}, nil
 }
 
@@ -375,6 +389,7 @@ type LoginInput struct {
 	Body struct {
 		Username string `json:"username" minLength:"1" maxLength:"100"`
 		Password string `json:"password" minLength:"1" maxLength:"1024"`
+		Code     string `json:"code,omitempty" maxLength:"100" doc:"The code from the user's phone, or one of their recovery codes, for a user who has a second step. Left out for such a user, the answer to a right password is 401 with the code code_needed."`
 	}
 }
 
@@ -399,7 +414,7 @@ func (s *Server) registerAuth(api huma.API) {
 			// Whichever way it is refused below, the log hears of it.
 			defer func() {
 				var p *Problem
-				if errors.As(err, &p) && slices.Contains([]string{"bad_login", "too_many_attempts", "busy"}, p.Code) {
+				if errors.As(err, &p) && slices.Contains([]string{"bad_login", "bad_code", "code_used", "too_many_attempts", "busy"}, p.Code) {
 					s.refusals.add(name, ip, p.Code)
 				}
 			}()
@@ -413,7 +428,7 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil || u.ProviderID != nil {
 				// A name with a password here is that user's, whoever has the same one elsewhere.
 				// Any other may be in a directory.
-				out, asked, derr := s.signInElsewhere(ctx, name, in.Body.Password)
+				out, asked, derr := s.signInElsewhere(ctx, name, in.Body.Password, in.Body.Code)
 				if derr != nil {
 					// Not looked at, or known there and not let in here: not a wrong password.
 					undo()
@@ -445,8 +460,8 @@ func (s *Server) registerAuth(api huma.API) {
 				}
 				return nil, problem(http.StatusUnauthorized, "bad_login", "The username or password is wrong, or the account is disabled.")
 			}
-			s.limiter.Succeed(name, ip)
 			var out SessionOutput
+			var used usedCode
 			err = s.store.Write(ctx, func(tx *sql.Tx) error {
 				// Checking a password takes a moment. An account whose password was changed in it,
 				// or that was disabled, has had its sessions ended: one made now with the old
@@ -459,6 +474,9 @@ func (s *Server) registerAuth(api huma.API) {
 					return err
 				}
 				u = cur
+				if used, err = s.takeSecond(ctx, tx, u, in.Body.Code); err != nil {
+					return err
+				}
 				c, csrf, err := s.startSession(ctx, tx, u)
 				if err != nil {
 					return err
@@ -476,11 +494,15 @@ func (s *Server) registerAuth(api huma.API) {
 				// session. Failed ones go to the server log only: anyone can send them, and the
 				// database is not where a flood of them should go.
 				who := context.WithValue(ctx, principalKey, p)
-				return s.audit(who, tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username})
+				return s.audit(who, tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username, After: used.after()})
 			})
 			if err != nil {
+				// The password was right. What was wrong is the code, which has a count of its own, or nothing of theirs;
+				// that is no reason to forget the wrong passwords before it either.
+				undo()
 				return nil, s.fail(ctx, err)
 			}
+			s.limiter.Succeed(name, ip)
 			s.audited()
 			return &out, nil
 		})
@@ -576,6 +598,9 @@ func (s *Server) registerAuth(api huma.API) {
 			// password is out, with any token they made with it.
 			return &edit{Action: "password", Entity: "user", ID: u.ID, Summary: u.Username}, s.store.SetPassword(ctx, tx, u.ID, hash, p.SessionHash)
 		})
+		if err == nil {
+			s.forgetWrongCodes(p.UserID)
+		}
 		return nil, err
 	})
 
@@ -707,6 +732,7 @@ func (s *Server) registerAuth(api huma.API) {
 		return nil, err
 	})
 
+	s.registerSecond(api)
 	s.registerUsers(api)
 }
 

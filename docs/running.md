@@ -422,7 +422,8 @@ sudo systemctl start dcimsum
 
 It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
 secrets are then typed again: those of credentials on the Access page, the others where the alert channel, identity
-provider, cluster, NetBox or openDCIM is edited. dcimsum's own certificate for
+provider, cluster, NetBox or openDCIM is edited. [Two-step sign-in](sign-in.md#two-step-sign-in) is off for everyone
+until they set it up again. dcimsum's own certificate for
 [SAML](sign-in.md#certificates-that-change) is another one after it, so SAML providers are given its metadata again.
 Neither command runs while a server uses the folder, which holds a lock on `dcimsum.lock` there as long as it runs.
 

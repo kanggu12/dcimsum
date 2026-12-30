@@ -54,13 +54,9 @@ func loadClient() (*apiClient, error) { return clientFor("") }
 // clientFor is loadClient for a server named on the command line, which comes before
 // DCIMSUM_SERVER; none named is "".
 func clientFor(server string) (*apiClient, error) {
-	var c clientConfig
-	if p, err := clientConfigPath(); err == nil {
-		if b, err := os.ReadFile(p); err == nil {
-			if err := json.Unmarshal(b, &c); err != nil {
-				return nil, fmt.Errorf("%s is not a saved sign-in: %w", p, err)
-			}
-		}
+	c, err := savedClient()
+	if err != nil {
+		return nil, err
 	}
 	token := os.Getenv("DCIMSUM_TOKEN")
 	said := "--server " + server
@@ -82,6 +78,22 @@ func clientFor(server string) (*apiClient, error) {
 		return nil, errors.New("not signed in: run dcimsum login URL, or set DCIMSUM_SERVER and DCIMSUM_TOKEN")
 	}
 	return newAPIClient(c.Server, c.Token)
+}
+
+// savedClient is what dcimsum login saved; nothing saved is an empty one.
+func savedClient() (c clientConfig, err error) {
+	p, err := clientConfigPath()
+	if err != nil {
+		return c, nil
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return c, nil
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		return c, fmt.Errorf("%s is not a saved sign-in: %w", p, err)
+	}
+	return c, nil
 }
 
 // apiClient makes API requests to one server.
@@ -242,6 +254,7 @@ func login(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	username := fs.String("user", "", "the username (asked when not given)")
 	days := fs.Int64("days", 0, "how many days the token works; 0 for no end")
+	code := fs.String("code", "", "the code from your phone, or a recovery code, for a user with a second step (asked when not given)")
 	rest, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -255,25 +268,26 @@ func login(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	}
 	in := bufio.NewReader(stdin)
 	if *username == "" {
-		fmt.Fprint(stderr, "Username: ")
-		line, err := in.ReadString('\n')
-		if err != nil && line == "" {
-			return errors.New("no username given")
+		if *username, err = askName(in, stderr); err != nil {
+			return err
 		}
-		*username = strings.TrimSpace(line)
 	}
 	password, err := readSignInPassword(stdin, in, stderr)
 	if err != nil {
 		return err
 	}
-	var me struct {
-		CSRF string `json:"csrf"`
-		Role string `json:"role"`
-	}
-	if _, err := c.do(http.MethodPost, "/auth/login", map[string]string{"username": *username, "password": password}, &me); err != nil {
+	me, err := signIn(c, in, *username, password, *code, stderr)
+	if err != nil {
 		return err
 	}
-	c.csrf = me.CSRF
+	if me.SecondStep.Needed {
+		// The settings ask for a second step, and nothing else answers until there is one.
+		fmt.Fprintln(stdout, "This server takes a code from your phone beside the password. Set that up first.")
+		if err := setUpSecond(c, in, stdout, stderr); err != nil {
+			c.do(http.MethodPost, "/auth/logout", nil, nil)
+			return err
+		}
+	}
 	host, _ := os.Hostname()
 	var made struct {
 		Token struct {

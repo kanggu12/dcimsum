@@ -406,7 +406,7 @@ func (s *Server) askDirectories(ctx context.Context, all []model.IdentityProvide
 
 // signInElsewhere signs in someone who is in a directory. out is nil when none knows the name and
 // password, and asked is false when there is none to ask.
-func (s *Server) signInElsewhere(ctx context.Context, name, password string) (out *SessionOutput, asked bool, err error) {
+func (s *Server) signInElsewhere(ctx context.Context, name, password, code string) (out *SessionOutput, asked bool, err error) {
 	all, err := s.store.ListIdentityProviders(ctx, s.store.Read())
 	if err != nil {
 		return nil, false, s.fail(ctx, err)
@@ -423,7 +423,8 @@ func (s *Server) signInElsewhere(ctx context.Context, name, password string) (ou
 	if err != nil || p == nil {
 		return nil, true, err
 	}
-	cookie, me, err := s.welcome(ctx, p, who)
+	// The password was typed here, so the second step is asked for here too.
+	cookie, me, err := s.welcome(ctx, p, who, &code)
 	if err != nil {
 		return nil, true, err
 	}
@@ -446,8 +447,9 @@ func nameTaken() *Problem {
 
 // welcome signs in whom a provider knows: their user is made or brought up to date, and their
 // session begun, in one write. One who is not let in is written down too, where it changes
-// something: their old sessions and tokens end.
-func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who *sso.Identity) (http.Cookie, *Me, error) {
+// something: their old sessions and tokens end. code is what was typed beside the password, and nil for
+// a provider that people type their password at, which has a second step of its own.
+func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who *sso.Identity, code *string) (http.Cookie, *Me, error) {
 	var cookie http.Cookie
 	var me *Me
 	var refused *Problem
@@ -485,6 +487,13 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 		}
 		by := func(u *model.User) context.Context {
 			return context.WithValue(ctx, principalKey, &auth.Principal{UserID: u.ID, Username: u.Username, Role: u.Role, Via: "session"})
+		}
+		// Before anything is written of them: a wrong code changes nothing.
+		var used usedCode
+		if known && code != nil {
+			if used, err = s.takeSecond(ctx, tx, u, *code); err != nil {
+				return err
+			}
 		}
 		if !known {
 			if _, err := s.store.UserByName(ctx, tx, who.Username); err == nil {
@@ -537,7 +546,7 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 			return err
 		}
 		cookie = c
-		return s.audit(by(u), tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username + " (" + p.Name + ")"})
+		return s.audit(by(u), tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username + " (" + p.Name + ")", After: used.after()})
 	})
 	if err != nil {
 		return cookie, nil, s.fail(ctx, err)
@@ -651,7 +660,7 @@ func (s *Server) registerOpenID(api huma.API) {
 			}
 			return s.notSignedIn(ctx, providerFailed()), nil
 		}
-		cookie, _, err := s.welcome(ctx, p, who)
+		cookie, _, err := s.welcome(ctx, p, who, nil)
 		if err != nil {
 			s.refusals.add(who.Username, request(ctx).IP, codeIn(err))
 			return s.notSignedIn(ctx, err), nil

@@ -887,7 +887,7 @@ func (s *Server) finishSAML(ctx context.Context, token, way string) *Away {
 		s.log.Error("a sign-in with an identity provider failed", "provider", p.Name, "ip", request(ctx).IP, "error", err)
 		return s.samlRefused(ctx, problem(http.StatusForbidden, "no_name", "The provider gives no user name that can be used here."))
 	}
-	cookie, _, err := s.welcome(ctx, p, who)
+	cookie, _, err := s.welcome(ctx, p, who, nil)
 	if err != nil {
 		s.refusals.add(who.Username, request(ctx).IP, codeIn(err))
 		return s.samlRefused(ctx, err)

@@ -143,6 +143,9 @@ type Server struct {
 	// guesses slows down guessing the current password when changing it, by user: a stolen
 	// session must not be a way to find out the password itself at the speed of the hash.
 	guesses *auth.Limiter
+	// codes does the same for the codes of the second step, by user and from wherever they come: there are a million of
+	// them, and whoever guesses has the password already.
+	codes *auth.Limiter
 	// calendars are the calendar addresses that were asked for.
 	calendars *calendars
 	// accounts does the same for the accounts people sign in to consoles with, by device.
@@ -200,11 +203,11 @@ type Server struct {
 }
 
 // Limits make those wait who try passwords, codes and keys one after the other.
-type Limits struct{ signIns, guesses, accounts, calendars *auth.Limiter }
+type Limits struct{ signIns, guesses, codes, accounts, calendars *auth.Limiter }
 
 // NewLimits has nobody wait yet.
 func NewLimits() *Limits {
-	return &Limits{signIns: auth.NewLimiter(), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), calendars: auth.NewLimiter()}
+	return &Limits{signIns: auth.NewLimiter(), guesses: auth.NewLimiter(), codes: auth.NewLimiter(), accounts: auth.NewLimiter(), calendars: auth.NewLimiter()}
 }
 
 // New makes the API and returns its handler, to be served under /api/v1.
@@ -214,7 +217,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	}
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, stores: d.Stores, gateways: d.Gateways, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
-		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: cfg.Limits.signIns, refusals: newRefusals(d.Log), guesses: cfg.Limits.guesses, accounts: cfg.Limits.accounts, calendars: newCalendars(cfg.Limits.calendars), setupCode: cfg.SetupCode,
+		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: cfg.Limits.signIns, refusals: newRefusals(d.Log), guesses: cfg.Limits.guesses, codes: cfg.Limits.codes, accounts: cfg.Limits.accounts, calendars: newCalendars(cfg.Limits.calendars), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{of: "event streams", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
 		looks:   streams{of: "streams of consoles", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
@@ -573,6 +576,9 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 		return
 	case p == nil:
 		huma.WriteErr(s.api, ctx, http.StatusUnauthorized, "Sign in first.")
+		return
+	case p.SecondFirst && !beforeSecond[op.OperationID]:
+		writeProblem(s.api, ctx, problem(http.StatusForbidden, "second_step_needed", "This installation asks for a code from your phone at sign-in; set that up on your account page first."))
 		return
 	case !p.Can(need):
 		huma.WriteErr(s.api, ctx, http.StatusForbidden, "This needs the "+need+" role; you have "+p.Role+".")

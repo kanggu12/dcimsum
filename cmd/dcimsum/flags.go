@@ -188,6 +188,11 @@ var synopsis = map[string]string{
 	"dcimsum admin reset-password": "USER",
 	"dcimsum admin change-key":     "",
 	"dcimsum admin forget-secrets": "",
+
+	"dcimsum admin reset-second-step": "USER",
+	"dcimsum second-step on":          "",
+	"dcimsum second-step off":         "",
+	"dcimsum second-step codes":       "",
 }
 
 // about is what a command's help says between its first line and its flags, for those whose flags
