@@ -114,6 +114,9 @@ func (s *Server) loadExample(ctx context.Context) error {
 		if err := s.exampleWork(ctx, tx, env.Audit); err != nil {
 			return err
 		}
+		if err := s.exampleLeaving(ctx, tx, env.Audit); err != nil {
+			return err
+		}
 		return s.store.SealExampleItems(ctx, tx)
 	}
 	res, err := s.runImportWith(ctx, env, &d, importer.Options{Mode: "create"}, nil)
