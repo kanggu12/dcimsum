@@ -492,9 +492,14 @@ func (s *Store) PastIssue(ctx context.Context, tx *sql.Tx, deviceID int64, i hea
 	return err
 }
 
-// PastFailure adds a read of a device that failed at a time before now, for the example too.
-func (s *Store) PastFailure(ctx context.Context, tx *sql.Tx, deviceID int64, source, class string, at model.Millis) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO runs (device_id, source, scope, started_at, finished_at, outcome, error_class, duration_ms) VALUES (?, ?, 'status', ?, ?, 'failed', ?, 10000)", deviceID, source, at-10000, at, class)
+// PastRead adds a read of a device at another time than now, for the example too: one that failed by class, or one that
+// went well where that is empty. The last one that is added is the device's last read, whatever its time.
+func (s *Store) PastRead(ctx context.Context, tx *sql.Tx, deviceID int64, source, class string, at model.Millis) error {
+	outcome, took := "failed", model.Millis(10_000)
+	if class == "" {
+		outcome, took = "ok", 400
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO runs (device_id, source, scope, started_at, finished_at, outcome, error_class, duration_ms) VALUES (?, ?, 'status', ?, ?, ?, ?, ?)", deviceID, source, at-took, at, outcome, class, took)
 	return err
 }
 

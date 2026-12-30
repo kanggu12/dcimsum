@@ -101,11 +101,15 @@ func missed(ctx context.Context, st *store.Store, tx *sql.Tx, ids map[string]int
 			return nil
 		}
 		for at := from; at.Before(to); at = at.Add(5 * time.Minute) {
-			if err := st.PastFailure(ctx, tx, ids[machine], source, class, model.Millis(at.UnixMilli())); err != nil {
+			if err := st.PastRead(ctx, tx, ids[machine], source, class, model.Millis(at.UnixMilli())); err != nil {
 				return err
 			}
 		}
-		return nil
+		if to.Equal(now) {
+			return nil
+		}
+		// It answers again: with a failed read as its last one, the next start of the server found the fault anew.
+		return st.PastRead(ctx, tx, ids[machine], source, "", model.Millis(now.UnixMilli()))
 	}
 	for _, e := range ended {
 		if err := add(e.machine, e.code, e.detail, now.Add(-e.ago), now.Add(-e.ago+e.lasted)); err != nil {

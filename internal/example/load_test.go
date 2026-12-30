@@ -70,6 +70,18 @@ func TestLoad(t *testing.T) {
 	if n > 30 {
 		t.Errorf("%d faults in the example: %v", n, found)
 	}
+	// A server that starts again looks at them all once more, and finds nothing else.
+	if _, err := st.RecheckIssues(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if again, m, err := st.ListIssues(ctx, st.Read(), store.IssueFilter{}); err != nil || m != n {
+		for _, i := range again {
+			if !strings.Contains(found[i.DeviceName], i.Code+" ") {
+				t.Errorf("a start of the server finds %s with %s", i.DeviceName, i.Code)
+			}
+		}
+		t.Errorf("%d faults after a start, not %d: %v", m, n, err)
+	}
 	ids := map[string]int64{}
 	for _, d := range devices {
 		ids[d.Name] = d.ID

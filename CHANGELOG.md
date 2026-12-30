@@ -39,6 +39,8 @@ The energy of a month has its own page, and signing in can take a second step.
 
 - An open list of issues did not follow a change of the setting for how often a rack is to be checked, until it was
   opened again.
+- With the example data, a restart of the server opened two issues again that were over: a BMC and a machine that did
+  not answer for a while days ago.
 
 ## [0.17.3] - 2026-12-30
 
