@@ -607,3 +607,46 @@ func TestEnergyMetersThatFeedEachOtherAcrossRooms(t *testing.T) {
 		t.Errorf("a PDU under a meter of another room: %q", got)
 	}
 }
+
+// A server is taken out and deleted, and then the example goes. The months before stay as they were reported.
+func TestEnergyKeepsWhatADeletedServerDrew(t *testing.T) {
+	inOneHour()
+	s := open(t)
+	ctx := context.Background()
+	w := newEnergyWorld(t, s)
+	old, last := placed(t, s, "old-1", "server", w.rack, 5), int64(w.now)/hourMS
+	readFor(t, s, old, "bmc", w.first, last-10*24, map[string]any{"bmc.power_watts": 1000.0})
+	_, theirs := annex(t, s, w.site, "Example")
+	made := placed(t, s, "example-1", "server", theirs, 1)
+	write(t, s, func(tx *sql.Tx) error {
+		return s.FillSamples(ctx, tx, made, "bmc", w.now, map[metrics.Series]uint64{}, func(yield func(model.Millis, []metrics.Reading) bool) {
+			for h := model.Millis(30 * 24); h > 0 && yield(w.now-h*hourMS, powered(100, 20)); h-- {
+			}
+		})
+	})
+	rolled(t, s, w.now)
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, old, 1, false) })
+	of := func(kind string) *float64 {
+		return &energyOf(w.report(t, s, ctx).Places, kind, map[string]string{"site": "Main"}[kind]).ITKWh
+	}
+	near(t, "the energy with the example", of("all"), 40*24*2+30*24*1+30*24*0.1)
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM devices WHERE id = ?", made); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM racks WHERE id = ?", theirs); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM rooms WHERE name = 'Example'"); err != nil {
+			return err
+		}
+		return s.ClearExampleItems(ctx, tx)
+	})
+	rolled(t, s, w.now)
+	for _, kind := range []string{"all", "site"} {
+		near(t, "the energy after it, "+kind, of(kind), 40*24*2+30*24*1)
+	}
+	if p := energyOf(w.report(t, s, ctx).Places, "rest", ""); p != nil {
+		t.Errorf("a rest of %+v", p.EnergyUse)
+	}
+}

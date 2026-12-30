@@ -22,13 +22,21 @@ import (
 // place_hours (RollPlaces), at first the hours there are already, the newest of them first. A graph
 // reads what is kept and adds up the rest itself: it is the same whether the work is done or not.
 
+// placesKept is where it keeps which hours forgetPlaces left what there was of racks, rooms and teams of, as they stand.
+const placesKept = "places.kept"
+
 // placesRolled is where the database keeps which hours are in place_hours: the first and the last,
 // with none missing between them. Everything before the first reading there is counts as done.
 const placesRolled = "places.rolled"
 
 // rolledHours are the first and the last hour in place_hours; with none, the first is past the last.
 func (s *Store) rolledHours(ctx context.Context, q querier) (from, to int64, err error) {
-	v, err := s.GetMeta(ctx, q, placesRolled)
+	return s.hourSpan(ctx, q, placesRolled)
+}
+
+// hourSpan reads the first and the last of some hours that the database keeps under a key.
+func (s *Store) hourSpan(ctx context.Context, q querier, key string) (from, to int64, err error) {
+	v, err := s.GetMeta(ctx, q, key)
 	if err != nil || v == "" {
 		return 1, 0, err
 	}
@@ -39,9 +47,11 @@ func (s *Store) rolledHours(ctx context.Context, q querier) (from, to int64, err
 	return from, to, nil
 }
 
-// forgetPlaces drops what is added up of places, to be added up again: for a write that changes the
-// readings of hours that are over, as the example does when it comes and goes. The hours that are
-// kept for longer than the readings they are of (prunePlaces) stay: nothing is there to add them up of.
+// forgetPlaces drops what is added up of everything and of places that are gone, to be added up again: for a write that
+// changes the readings of hours that are over, as the example does when it comes and goes. The racks, rooms and teams that
+// there are had none of it in them and keep their hours as they are: a device that was deleted since took its readings along,
+// and a month that a report was made of would have less in it than it had. The hours that are kept for longer than the
+// readings they are of (prunePlaces) stay too: nothing is there to add them up of.
 func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
 	// The highest of each device is of the same hours (peaks.go).
 	if err := s.forgetPeaks(ctx, tx); err != nil {
@@ -70,11 +80,97 @@ func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
 			from = min(from, oldest.Int64)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE hour >= ?", from); err != nil {
+	for _, gone := range []string{"kind = 'all'", "kind = 'room' AND place_id NOT IN (SELECT id FROM rooms)", "kind = 'rack' AND place_id NOT IN (SELECT id FROM racks)",
+		"kind = 'team' AND place_id NOT IN (SELECT id FROM teams)", "kind = 'part' AND place_id NOT IN (" + partIDs + ")"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE "+gone+" AND hour >= ?", from); err != nil {
+			return err
+		}
+	}
+	first, last, err := s.rolledHours(ctx, tx)
+	if err != nil {
+		return err
+	}
+	// Those that were left the last time are still to be added up where the work had not come to them.
+	if lo, hi, err := s.hourSpan(ctx, tx, placesKept); err != nil {
+		return err
+	} else if lo <= hi {
+		first, last = min(first, lo), max(last, hi)
+	}
+	if err := s.SetMeta(ctx, tx, placesKept, strconv.FormatInt(first, 10)+" "+strconv.FormatInt(last, 10)); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "DELETE FROM meta WHERE key = '"+placesRolled+"'")
 	return err
+}
+
+// partIDs is the SQL of partID for every team in every room.
+const partIDs = "SELECT t.id * 4294967296 + r.id FROM teams t, rooms r"
+
+// keptPlaces are the racks, rooms, teams and their parts that forgetPlaces left in some hours.
+func (s *Store) keptPlaces(ctx context.Context, q querier, from, to int64) (map[hourOf]*placeHour, error) {
+	first, last, err := s.hourSpan(ctx, q, placesKept)
+	if err != nil {
+		return nil, err
+	}
+	if from, to = max(from, first), min(to, last); from > to {
+		return nil, nil
+	}
+	out := map[hourOf]*placeHour{}
+	for _, of := range [][2]string{{"room", "SELECT id FROM rooms"}, {"rack", "SELECT id FROM racks"}, {"team", "SELECT id FROM teams"}, {"part", partIDs}} {
+		rows, err := q.QueryContext(ctx, "SELECT place_id, hour, watts, peak, devices, metered, inlet, units, present FROM place_hours WHERE kind = ? AND place_id IN ("+of[1]+") AND hour >= ? AND hour <= ?", of[0], from, to)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			k, v := hourOf{area: area{kind: of[0]}}, &placeHour{}
+			if err := rows.Scan(&k.id, &k.hour, &v.watts, &v.peak, &v.devices, &v.metered, &v.inlet, &v.units, &v.present); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[k] = v
+		}
+		if err := closeRows(rows); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// keep puts what was kept of some hours in the place of what is added up of the readings that are left, and into
+// everything what a room had beyond them. Of several rooms whose readings are gone, the highest of everything is the highest
+// of each added up: when in the hour each had it is not known any more, and it was no more than that.
+func keep(places, kept map[hourOf]*placeHour) {
+	of := func(v *float64) float64 {
+		if v == nil {
+			return 0
+		}
+		return *v
+	}
+	for k, was := range kept {
+		now := places[k]
+		places[k] = was
+		if k.kind != "room" || was.watts == nil && was.inlet == nil {
+			continue
+		}
+		if now == nil {
+			now = &placeHour{}
+		}
+		in := hourOf{area{"all", 0}, k.hour}
+		all := places[in]
+		if all == nil {
+			all = &placeHour{}
+			places[in] = all
+		}
+		if more := of(was.watts) - of(now.watts); was.watts != nil {
+			watts := of(all.watts) + more
+			peak := max(watts, of(all.peak)+of(was.peak)-of(now.peak))
+			all.watts, all.peak = &watts, &peak
+		}
+		all.devices, all.metered = all.devices+was.devices-now.devices, all.metered+was.metered-now.metered
+		if was.inlet != nil && (all.inlet == nil || *was.inlet > *all.inlet) {
+			all.inlet = was.inlet
+		}
+	}
 }
 
 // reopenHours has the hours from one on added up again: something was stored in them after they were over.
@@ -85,6 +181,14 @@ func (s *Store) reopenHours(ctx context.Context, tx *sql.Tx, hour int64) error {
 	}
 	if err := reopenMeters(ctx, tx, hour); err != nil {
 		return err
+	}
+	if lo, hi, err := s.hourSpan(ctx, tx, placesKept); err != nil {
+		return err
+	} else if lo <= hi && hour <= hi {
+		// What was left of them lacks what came now.
+		if err := s.SetMeta(ctx, tx, placesKept, strconv.FormatInt(lo, 10)+" "+strconv.FormatInt(hour-1, 10)); err != nil {
+			return err
+		}
 	}
 	switch {
 	case first > last || hour > last:
@@ -785,6 +889,11 @@ func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64, fre
 	if err != nil {
 		return err
 	}
+	kept, err := s.keptPlaces(ctx, s.Read(), from, to)
+	if err != nil {
+		return err
+	}
+	keep(places, kept)
 	// The weeks before the example were made up with it, and what its teams have now they had in them.
 	var always map[int64]bool
 	if !fresh && to >= from {

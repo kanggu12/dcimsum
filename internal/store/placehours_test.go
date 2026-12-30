@@ -234,7 +234,7 @@ func TestPeakIsOfOneTime(t *testing.T) {
 	if w, p := peak(); w != 275 || p != 800 {
 		t.Errorf("added up: %v W on average and %v at the highest, want 275 and 800", w, p)
 	}
-	// Hours whose readings are gone have an average and no highest.
+	// Hours whose readings are gone keep what the room had in them.
 	write(t, s, func(tx *sql.Tx) error {
 		if _, err := tx.Exec("DELETE FROM samples"); err != nil {
 			return err
@@ -242,7 +242,7 @@ func TestPeakIsOfOneTime(t *testing.T) {
 		return s.forgetPlaces(ctx, tx)
 	})
 	roll(t, s, now)
-	if g, _ := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, hour, hour+hourMS-1, 300_000); g.Peak[0] != nil || *g.Watts[0] != 275 {
+	if g, _ := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, hour, hour+hourMS-1, 300_000); g.Peak[0] == nil || *g.Peak[0] != 800 || *g.Watts[0] != 275 {
 		t.Errorf("without the readings: %s", text(t, g))
 	}
 }
