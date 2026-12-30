@@ -15,7 +15,8 @@ const escapeStack: (() => void)[] = [];
 export function useEscape(fn: () => void, active = true) {
   const ref = useRef(fn);
   ref.current = fn;
-  useEffect(() => {
+  // With the layer itself, not a moment after it is drawn: an Escape that was pressed as it came was lost.
+  useLayoutEffect(() => {
     if (!active) return;
     const entry = () => ref.current();
     escapeStack.push(entry);

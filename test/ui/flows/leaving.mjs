@@ -196,6 +196,21 @@ export default async function (t) {
     await t.check("the paper of it has its disks", await waitFor(async () => (await page.locator(".paper").textContent())?.includes(was.disks[0].serial)));
     await page.keyboard.press("Escape");
     await page.locator(".paper").waitFor({ state: "detached" });
+    // An Escape in the same moment in which it comes closes it too: a layer heard of the keys only once it had been drawn.
+    const left = page.evaluate(() => new Promise((done) => {
+      const m = new MutationObserver(() => {
+        if (!document.querySelector(".paper")) return;
+        m.disconnect();
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        done();
+      });
+      m.observe(document.body, { childList: true, subtree: true });
+    }));
+    await page.getByRole("button", { name: "Disposal certificate" }).click();
+    await left;
+    const closed = await waitFor(async () => (await page.locator(".paper").count()) === 0, 5000);
+    await t.check("an Escape as the paper comes closes it", closed);
+    if (!closed) await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Mark as gone" }).click();
     const ask = page.getByRole("alertdialog");
     await ask.getByLabel("Handed over by").fill("Avery");
