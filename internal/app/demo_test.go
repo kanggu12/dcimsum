@@ -19,6 +19,38 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
+// readsAgo is how many whole minutes before the last read of a database the others were, and how many of them.
+func readsAgo(t *testing.T, database []byte) map[int64]int {
+	t.Helper()
+	at := filepath.Join(t.TempDir(), dbFile)
+	if err := store.Put(at, database); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	rows, err := st.Read().QueryContext(t.Context(), "SELECT ((SELECT MAX(started_at) FROM runs) - started_at) / 60000, COUNT(*) FROM runs GROUP BY 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	ages := map[int64]int{}
+	for rows.Next() {
+		var ago int64
+		var n int
+		if err := rows.Scan(&ago, &n); err != nil {
+			t.Fatal(err)
+		}
+		ages[ago] = n
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return ages
+}
+
 // The server of the demo, as a page asks it: the same on this machine as in a browser, but for what is in the files
 // ending in _js.go.
 func TestDemo(t *testing.T) {
@@ -26,6 +58,14 @@ func TestDemo(t *testing.T) {
 	database, err := MakeDemo(t.Context(), t.TempDir(), quiet)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Some of the machines are due already, and the others one after the other: it is alive from the first moment. That is
+	// how the database is made: whose turn it is, the server reads as it starts, before anybody asks.
+	ages := readsAgo(t, database)
+	for minute := range int64(5) {
+		if ages[minute] < 20 {
+			t.Errorf("%d reads are of the minute that is %d before the last", ages[minute], minute)
+		}
 	}
 	d, err := NewDemo(t.Context(), t.TempDir(), older(t, database), "Asia/Seoul", quiet)
 	if err != nil {
@@ -71,21 +111,6 @@ func TestDemo(t *testing.T) {
 	var all struct{ Total int }
 	if ask("GET", "/devices?limit=1", nil, &all); all.Total < 100 {
 		t.Errorf("%d devices in it", all.Total)
-	}
-
-	// Some of the machines are due already, and the others one after the other: it is alive from the first moment.
-	var runs struct {
-		Items []struct{ Started_at time.Time }
-	}
-	ages := map[int]bool{}
-	for id := range 40 {
-		ask("GET", fmt.Sprintf("/devices/%d/runs?limit=1", id+1), nil, &runs)
-		for _, r := range runs.Items {
-			ages[int(time.Since(r.Started_at)/time.Minute)] = true
-		}
-	}
-	if len(ages) < 4 {
-		t.Errorf("the machines were read these minutes ago: %v", ages)
 	}
 
 	// The weeks before come after, and a graph that was asked for meanwhile is not kept.
