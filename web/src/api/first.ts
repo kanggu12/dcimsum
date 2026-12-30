@@ -23,7 +23,7 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
   racks: (me, id) => (id ? [get(ask.rack(id)), get(ask.devicesOf(id)), get(ask.roles())] : [get(ask.racksCounted()), get(ask.racksChecked()), get(ask.teams()), get(ask.fields()), get(ask.settings()), can(me, "operator") ? get(ask.rooms()) : undefined]),
   power: () => [get(ask.chain()), get(ask.rooms())],
   // The first pane of a device's hardware is there or not by the answer about its power cords.
-  devices: (_, id, _part, tab) => (id ? [get(ask.device(id)), get(ask.rooms()), tab === "hardware" ? get(ask.feeds(id)) : undefined] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
+  devices: (_, id, _part, tab) => (id ? [get(ask.device(id)), get(ask.rooms()), ...(tab === "hardware" ? [get(ask.feeds(id)), get(ask.firmwareOff(id))] : tab === "bmc" ? [get(ask.firmwareOff(id))] : [])] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
   monitor: (_, _id, side) => {
     const what = { source: "os" as const, bad: true };
     return [get(ask.rooms()), get(ask.settings()), get(ask.reads()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), ...(side === "log" ? [get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", 50))] : [])];
@@ -42,7 +42,7 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
           known(ask.drift(drifts).queryKey) ? undefined : queryClient.fetchQuery(ask.drift(drifts)).then((d) => (d.items.length ? get(ask.drifted([...new Set(d.items.map((x) => x.device_id))])) : undefined)),
         ],
   work: (_, id) => (id ? [] : [get(ask.work({ open: true, limit: sizes.work, offset: 0 }))]),
-  models: () => [get(ask.models()), get(ask.warranties())],
+  models: (_, _id, part) => (part ? [get(ask.firmware())] : [get(ask.models()), get(ask.warranties())]),
   spares: () => [get(ask.spares({ limit: 5000 })), get(ask.spares({ low: true, limit: 5000 })), get(ask.rooms())],
   rma: (_, id) => (id ? [get(ask.rma(id))] : [get(ask.rmas({ state: "open" })), get(ask.rmas({ state: "late" }))]),
   disposals: () => [get(ask.disposals({}))],
@@ -69,7 +69,7 @@ export function first(path: string, search = ""): Promise<unknown> {
   // What is no number under a part of the app is a page of its own, or one of its tabs.
   const id = idOf(part);
   if (search && !id) return Promise.resolve();
-  const asks = me && (!part || id || ["monitor", "ip", "cables", "drift"].includes(section)) ? pages[section]?.(me, id, part, tab) : undefined;
+  const asks = me && (!part || id || ["monitor", "ip", "cables", "drift", "models"].includes(section)) ? pages[section]?.(me, id, part, tab) : undefined;
   const waits = asks?.filter((p) => p !== undefined);
   return waits?.length ? Promise.all(waits.map((p) => p.catch(() => {}))) : Promise.resolve();
 }

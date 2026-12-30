@@ -12,7 +12,8 @@ describe("faults in words", () => {
   it("has a name and a tab for every kind", () => {
     for (const c of codes) {
       expect(words[`issue.${c}`], c).toBeTruthy();
-      expect(tabOf(c) === "overview", c).toBe(c.startsWith("cluster_") || c.startsWith("life."));
+      // The days of a device are on its first tab, and the versions of its parts with the parts.
+      expect(tabOf(c) === "overview", c).toBe(c.startsWith("cluster_") || (c.startsWith("life.") && c !== "life.firmware"));
     }
   });
   it("leads the days of a device to where they are written", () => {

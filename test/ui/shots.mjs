@@ -442,7 +442,7 @@ await seedCtx.close();
 
 // A phone, the narrowest tablet, a tablet on its side, a laptop, a desktop, and a 4K screen at
 // 150% (each with a window of the height such a screen gives).
-const heights = { 360: 780, 744: 1000, 1024: 768, 1280: 800, 1440: 900, 2560: 1300 };
+const heights = { 390: 844, 1093: 513, 1920: 1080, 360: 780, 744: 1000, 1024: 768, 1280: 800, 1440: 900, 2560: 1300 };
 const widths = (process.env.WIDTHS || "360,744,1024,1280,1440,2560").split(",").map(Number);
 // A stop part of the way (a page that did not load) still writes what was measured until then.
 try {

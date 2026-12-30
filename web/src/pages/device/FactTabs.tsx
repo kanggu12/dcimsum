@@ -1,7 +1,9 @@
 // The hardware, software and BMC tabs: facts by their group in the catalog, with the empty state of
 // collection when there are none yet.
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { ask } from "../../api/ask";
 import { ErrorNote, PowerMark } from "../../components/Bits";
 import { EventLog } from "../../components/EventLog";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
@@ -48,6 +50,7 @@ export function HardwareTab() {
 function HardwareFacts() {
   const { device: d } = useDevice();
   const { facts, runs, catalog, error, retry, arrive } = useTabData();
+  const off = useQuery(ask.firmwareOff(d.id)).data?.items;
   if (error) return <ErrorNote error={error} retry={retry} />;
   // Waiting: sections of lines where the groups of facts will be.
   if (!facts || !catalog) return <SkeletonSections />;
@@ -61,7 +64,7 @@ function HardwareFacts() {
       ) : (
         <>
           <StaleNote source={systemWay(d)} runs={runs} />
-          <FactSections groups={hardwareGroups} data={facts} catalog={catalog} drift={driftByFact(facts.drift, facts.facts)} last={pci} />
+          <FactSections groups={hardwareGroups} data={facts} catalog={catalog} drift={driftByFact(facts.drift, facts.facts)} off={off} last={pci} />
         </>
       )}
     </div>
@@ -110,6 +113,7 @@ export function BmcTab() {
   const { t, locale } = useT();
   const { device: d } = useDevice();
   const { facts, runs, catalog, error, retry, arrive } = useTabData();
+  const off = useQuery(ask.firmwareOff(d.id)).data?.items;
   if (error) return <ErrorNote error={error} retry={retry} />;
   // Waiting: sections of lines where the BMC's readings and facts will be.
   if (!facts || !catalog) return <SkeletonSections />;
@@ -203,7 +207,7 @@ export function BmcTab() {
       <EventLog source="bmc" title={t("monitor.bmc.log")} device={d.id} span="720" className="mb-4" />
       <div className="panel">
         <BmcControl />
-        <FactSections groups={["bmc"]} data={facts} catalog={catalog} skip={headline} splitTables />
+        <FactSections groups={["bmc"]} data={facts} catalog={catalog} skip={headline} off={off} splitTables />
       </div>
     </div>
   );

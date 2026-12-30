@@ -133,7 +133,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<unknown> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["rmas", "rma", "disposals", "disposal", "teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space"],
+  device: ["firmware", "rmas", "rma", "disposals", "disposal", "teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space"],
   // A label says the names and places of what it is stuck on. An issue of the rack itself that somebody acknowledged is a
   // change of the rack.
   rack: ["teams", "team", "racks", "rack", "rooms", "devices", "cables", "overview", "issues", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks", "rack-reservations", "space"],
@@ -194,6 +194,8 @@ export const affects: Record<string, string[]> = {
   console: ["consoles", "screens"],
   // The days kept for a model are shown on each device of it; a spare part only on its own page.
   device_model: ["device-models", "model-facts", "devices", "device", "issues", "overview", "warranties"],
+  // Which version is wanted. The devices whose issues change with it are told of by themselves.
+  firmware_want: ["firmware"],
   spare: ["spares", "overview"],
   // An old part that is to go back is an issue of its device.
   rma: ["rmas", "rma", "issues", "device", "devices", "overview"],

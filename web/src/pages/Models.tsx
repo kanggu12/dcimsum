@@ -15,6 +15,7 @@ import { KindIcon } from "../components/KindIcon";
 import { ListBox } from "../components/ListBox";
 import { ModelFill } from "../components/ModelFill";
 import { ModelSheet, sameModel } from "../components/ModelForm";
+import { ModelTabs } from "../components/ModelTabs";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
@@ -143,6 +144,7 @@ export default function Models({ me }: { me: S["Me"] }) {
           </>
         }
       />
+      <ModelTabs />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative w-full min-w-0 md:w-auto md:max-w-[420px] md:flex-1">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />

@@ -66,6 +66,7 @@ const Monitor = later<Mine>(() => import("./pages/Monitor"));
 const Clusters = later<Mine>(() => import("./pages/Clusters"));
 const Work = later<Mine & { steps?: boolean }>(() => import("./pages/Work"));
 const Models = later<Mine>(() => import("./pages/Models"));
+const Firmware = later<Mine>(() => import("./pages/Firmware"));
 const Fields = later<Mine>(() => import("./pages/Fields"));
 const Spares = later<Mine>(() => import("./pages/Spares"));
 const Rma = later<Mine>(() => import("./pages/Rma"));
@@ -123,7 +124,7 @@ export function loadPage(path: string): Promise<void> {
   // asked for with the list, they held up its first questions by a third of a second on a slow line.
   if (path === "/devices") return Promise.resolve();
   // A rack, the list of racks and what belongs to it are pages under one name.
-  const page = path === "/racks" ? Racks : path === "/racks/find" ? Space : path === "/racks/reserved" ? Reserved : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : pages[path.split("/")[1] ?? ""];
+  const page = path === "/racks" ? Racks : path === "/racks/find" ? Space : path === "/racks/reserved" ? Reserved : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : path === "/models/firmware" ? Firmware : pages[path.split("/")[1] ?? ""];
   return page?.load().catch(() => {}) ?? Promise.resolve();
 }
 
@@ -403,6 +404,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/work/:id" element={<Work me={me} />} />
               <Route path="/work/:id/steps" element={<Work me={me} steps />} />
               <Route path="/models" element={<Models me={me} />} />
+              <Route path="/models/firmware" element={<Firmware me={me} />} />
               <Route path="/spares" element={<Spares me={me} />} />
               <Route path="/rma" element={<Rma me={me} />} />
               <Route path="/rma/:id" element={<Rma me={me} />} />

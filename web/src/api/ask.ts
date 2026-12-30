@@ -53,6 +53,10 @@ export const ask = {
   wall: (room?: number) => queryOptions({ queryKey: ["devices", "wall", room ?? 0], queryFn: () => call(api.GET("/wall", { params: { query: { room } } })) }),
   warranties: () => queryOptions({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) }),
   models: () => queryOptions({ queryKey: ["device-models", { seen: true }], queryFn: () => call(api.GET("/device-models", { params: { query: { seen: true } } })) }),
+  // Every model with its versions: the page filters them itself, as that of the models does.
+  firmware: () => queryOptions({ queryKey: ["firmware"], queryFn: () => call(api.GET("/firmware", { params: { query: { limit: 5000 } } })) }),
+  // The parts of a device that have another version than is wanted.
+  firmwareOff: (device: number) => queryOptions({ queryKey: ["firmware", "off", device], queryFn: () => call(api.GET("/firmware/devices", { params: { query: { device, differ: true } } })) }),
   spares: (query: QueryOf<"/spares">) => queryOptions({ queryKey: ["spares", query], queryFn: () => call(api.GET("/spares", { params: { query } })) }),
   // What goes back to its maker, and one of them.
   rmas: (query: QueryOf<"/rmas">) => queryOptions({ queryKey: ["rmas", query], queryFn: () => fetchAll((offset, limit) => call(api.GET("/rmas", { params: { query: { ...query, limit, offset } } })), 500) }),

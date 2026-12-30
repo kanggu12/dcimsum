@@ -3,7 +3,7 @@
 // with why, so a gap is never mistaken for "nothing there".
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { S } from "../../api/client";
 import { ListBox } from "../../components/ListBox";
 import { formatTime, useT } from "../../i18n";
@@ -25,6 +25,7 @@ import {
   type Row,
   type Translate,
 } from "../../lib/facts";
+import { offAt, offRow, openText, type FirmwareOff } from "../../lib/firmware";
 import { rowAt } from "../../lib/health";
 import { inOrder } from "../../lib/text";
 import { mounts, volumesUnder, type Volume } from "../../lib/volumes";
@@ -96,6 +97,10 @@ export function FactValue({ fact, value }: { fact: CatalogFact; value: unknown }
   );
 }
 
+// firmwareOf is where the versions of a part's model are, those off the baseline open; wantsText is what is wanted.
+const firmwareOf = (d: FirmwareOff) => `/models/firmware?${new URLSearchParams({ at: openText({ part: d.part, maker: d.manufacturer, model: d.model, show: "differ" }) })}`;
+const wantsText = (t: Translate, d: FirmwareOff) => t(d.rule === "exact" ? "firmware.wants" : "firmware.wants.least", { version: d.wanted });
+
 // FactSections are the sections of the groups asked for, with only the facts that have a value
 // or a reason they have none. drift marks facts that disagree with the record.
 export function FactSections({
@@ -104,6 +109,7 @@ export function FactSections({
   catalog,
   skip,
   drift,
+  off = [],
   splitTables,
   last = [],
 }: {
@@ -112,6 +118,8 @@ export function FactSections({
   catalog: CatalogFact[];
   skip?: Set<string>;
   drift?: Map<string, S["DriftItem"]>;
+  // off are the parts whose firmware is another version than the one that is wanted.
+  off?: readonly FirmwareOff[];
   // splitTables gives each table a section of its own, for a tab of one group (the BMC's
   // sensors and event log are not parts of "BMC", they are what the tab is about).
   splitTables?: boolean;
@@ -161,6 +169,7 @@ export function FactSections({
               const bc = g !== "bmc" ? byKey.get(pairs.get(c.key) ?? "") : undefined;
               const bv = bc && values.get(bc.key)?.value;
               const d = drift?.get(c.key) ?? (bc && drift?.get(bc.key));
+              const o = offAt(off, c.key);
               return {
                 key: c.key,
                 label: (
@@ -185,6 +194,11 @@ export function FactSections({
                         {t("detail.drift.record", { value: d.recorded })}
                       </span>
                     )}
+                    {o && (
+                      <Link to={firmwareOf(o)} className="tag tag-warn hover:underline">
+                        {wantsText(t, o)}
+                      </Link>
+                    )}
                   </span>
                 ),
               };
@@ -192,16 +206,16 @@ export function FactSections({
           />
         )}
         {own.map((c) => (
-          <FactTable key={c.key} fact={c} value={values.get(c.key)?.value} volumes={c.key === "storage.disks" ? values.get("storage.volumes")?.value : undefined} missing={missing.get(c.key)?.reason} first={singles.length === 0 && c === own[0]} />
+          <FactTable key={c.key} fact={c} value={values.get(c.key)?.value} volumes={c.key === "storage.disks" ? values.get("storage.volumes")?.value : undefined} missing={missing.get(c.key)?.reason} off={off} first={singles.length === 0 && c === own[0]} />
         ))}
       </Section>,
       );
     if (splitTables) {
-      for (const c of tables) sections.push(<TableSection key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} />);
+      for (const c of tables) sections.push(<TableSection key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} off={off} />);
     }
   }
   for (const c of catalog.filter((c) => last.includes(c.key) && (values.has(c.key) || missing.has(c.key))))
-    sections.push(<TableSection key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} />);
+    sections.push(<TableSection key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} off={off} />);
   return <>{sections}</>;
 }
 
@@ -219,7 +233,7 @@ function BmcTag() {
 }
 
 // TableSection is a table fact as a section of its own, its name as the section's title.
-function TableSection({ fact, value, missing }: { fact: CatalogFact; value: unknown; missing?: string }) {
+function TableSection({ fact, value, missing, off }: { fact: CatalogFact; value: unknown; missing?: string; off: readonly FirmwareOff[] }) {
   const { t } = useT();
   const n = rowsOf(value).length;
   return (
@@ -232,7 +246,7 @@ function TableSection({ fact, value, missing }: { fact: CatalogFact; value: unkn
         </>
       }
       extra={missing ? <Missing reason={missing} /> : n > 0 ? t("detail.rows", { n }) : undefined}>
-      <FactTable fact={fact} value={value} bare />
+      <FactTable fact={fact} value={value} off={off} bare />
     </Section>
   );
 }
@@ -253,7 +267,7 @@ type Shown = { key: string; label: string; numeric: boolean; col?: S["CatalogCol
 // FactTable is a table fact: the catalog's columns, less any that are empty in every row, with
 // what the table's look adds. A press on a column's name orders the rows by it.
 // With volumes, a disk has what is on it under its row, and where that is mounted in a column.
-export function FactTable({ fact, value, volumes, missing, first, bare }: { fact: CatalogFact; value: unknown; volumes?: unknown; missing?: string; first?: boolean; bare?: boolean }) {
+export function FactTable({ fact, value, volumes, missing, off, first, bare }: { fact: CatalogFact; value: unknown; volumes?: unknown; missing?: string; off?: readonly FirmwareOff[]; first?: boolean; bare?: boolean }) {
   const { t, locale } = useT();
   const look = looks[fact.key] ?? {};
   const [all, setAll] = useState(false);
@@ -385,7 +399,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
                           {t("look.none")}
                         </td>
                       ) : c.col ? (
-                        <Cell key={c.key} row={r} col={c.col} rowUnit={rowUnit} numeric={c.numeric} lit={lit.has(c.key)} />
+                        <Cell key={c.key} row={r} col={c.col} rowUnit={rowUnit} numeric={c.numeric} lit={lit.has(c.key)} off={off?.length ? offRow(off, fact.key, c.key, r, given) : undefined} />
                       ) : (
                         <td key={c.key} className={c.numeric ? "num" : ""}>{c.extra!.cell(r) ?? <span className="text-ink-3">-</span>}</td>
                       ),
@@ -483,7 +497,7 @@ function VolumeRow({ v, shown }: { v: Volume; shown: Shown[] }) {
   );
 }
 
-function Cell({ row, col, rowUnit, numeric, lit }: { row: Row; col: S["CatalogColumn"]; rowUnit: boolean; numeric: boolean; lit?: boolean }) {
+function Cell({ row, col, rowUnit, numeric, lit, off }: { row: Row; col: S["CatalogColumn"]; rowUnit: boolean; numeric: boolean; lit?: boolean; off?: FirmwareOff }) {
   const ctx = useT();
   const { t, locale } = ctx;
   const v = row[col.key];
@@ -494,6 +508,17 @@ function Cell({ row, col, rowUnit, numeric, lit }: { row: Row; col: S["CatalogCo
   // hyphen between figures.
   const parted = typeof v === "string" && v.length > 30;
   const tone = toneOf(col.key, v);
+  // A version that is not the wanted one is amber, and leads to the others of its model.
+  if (off)
+    return (
+      <td>
+        <Link to={firmwareOf(off)} title={wantsText(t, off)} className="hover:underline">
+          <Toned tone="warn">
+            <span className="mono">{text}</span>
+          </Toned>
+        </Link>
+      </td>
+    );
   return (
     <td className={`${numeric ? "num tabular-nums" : ""} ${long ? "min-w-[280px] !whitespace-normal py-1.5" : ""}`}>
       <Toned tone={tone}>
