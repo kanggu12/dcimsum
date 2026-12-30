@@ -46,8 +46,9 @@ export default async function (t) {
     const feet = await page.evaluate(() =>
       [...document.querySelectorAll("main section li a")].map((cell) => {
         const f = cell.querySelector(".readout");
-        const label = cell.firstElementChild.textContent;
-        if (!f || label.startsWith("CPU")) return null;
+        // A link without a figure, such as that of an RMA of the device, is no cell.
+        const label = f && cell.firstElementChild.textContent;
+        if (!label || label.startsWith("CPU")) return null;
         const mark = document.createElement("span");
         mark.style.cssText = "display:inline-block;width:0;height:0";
         f.append(mark);
@@ -165,7 +166,7 @@ export default async function (t) {
 
   // The heading of a column stands at the edge its cells have in common, or over their middle. A column that
   // begins with a bar is told by where the bar begins, and a dash for nothing tells of no edge.
-  for (const [width, paths] of [[1440, ["/racks", "/devices", "/cables", "/ip", "/issues", "/clusters", "/models", "/spares"]], [1700, ["/racks", "/models", "/clusters"]]])
+  for (const [width, paths] of [[1440, ["/racks", "/devices", "/cables", "/ip", "/issues", "/clusters", "/models", "/models/firmware", "/spares", "/rma", "/disposals"]], [1700, ["/racks", "/models", "/models/firmware", "/clusters", "/rma", "/disposals"]]])
     await t.step(`the headings of the lists at ${width}`, async () => {
       const ctx = { viewport: { width, height: 900 } };
       for (const path of paths) {

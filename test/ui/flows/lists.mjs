@@ -327,7 +327,7 @@ export default async function flow(t) {
   // no kind of a list is its beginning and no filter, not an error.
   await t.step("a list and its address", async () => {
     const { page } = await t.open("admin", "/");
-    for (const path of ["/devices", "/racks", "/racks/reserved", "/cables", "/issues", "/work", "/spares", "/models", "/photos", "/labels", "/audit", "/clusters", "/ip", "/users"]) {
+    for (const path of ["/devices", "/racks", "/racks/reserved", "/cables", "/issues", "/work", "/spares", "/models", "/models/firmware", "/rma", "/disposals", "/photos", "/labels", "/audit", "/clusters", "/ip", "/users"]) {
       await page.goto(`${t.base}${path}?q=zzz`);
       // The first field of the page that is typed in, but for the size of a label.
       const field = page.getByRole("main").locator('input:not([type=checkbox], [type=number], [type=file]):visible').first();

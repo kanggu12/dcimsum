@@ -32,12 +32,12 @@ export default async function flow(t) {
     const wrong = [];
     for (const [w, h] of [[1920, 945], [1440, 800], [2560, 1300]]) {
       await page.setViewportSize({ width: w, height: h });
-      for (const path of ["/devices", "/issues", "/issues?state=all", "/cables", "/clusters", "/racks", "/power", "/power/racks", "/drift", "/drift/outliers", "/labels", "/jobs", "/audit", "/monitor/log", "/access/keys", "/models"]) {
+      for (const path of ["/devices", "/issues", "/issues?state=all", "/cables", "/clusters", "/racks", "/power", "/power/racks", "/drift", "/drift/outliers", "/labels", "/jobs", "/audit", "/monitor/log", "/access/keys", "/models", "/models/firmware", "/rma", "/disposals"]) {
         await page.goto(t.base + path);
         await page.locator("main h1").first().waitFor();
         await settled(page);
         // A list of groups is as long as most of its pages are, and the tree of the power is whole.
-        const may = path === "/drift" || path === "/power" || path === "/models" ? 0.25 * h : 4;
+        const may = path === "/drift" || path === "/power" || path.startsWith("/models") ? 0.25 * h : 4;
         // How many rows there is room for is known once the first are drawn, and then the list is asked for as long.
         let s;
         await waitFor(async () => (s = await look(page)).over <= may && !s.near.length, 3000);

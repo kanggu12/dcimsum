@@ -78,7 +78,7 @@ export default async function flow(t) {
   // From wide to narrow in one page, as a window is dragged: opened narrow each of them fits, and a drawing that had been
   // wide held its page as wide as it was.
   await t.step("no page is wider than its window", async () => {
-    const paths = ["/", "/monitor/os", "/monitor/bmc", "/devices", `/devices/${devices.find((d) => d.name === "gpu05").id}`, "/racks", `/racks/${racks[0].id}`, "/power", "/power/energy", "/issues", "/settings", "/plan", "/cables", "/teams", "/import"];
+    const paths = ["/", "/monitor/os", "/monitor/bmc", "/devices", `/devices/${devices.find((d) => d.name === "gpu05").id}`, "/racks", `/racks/${racks[0].id}`, "/power", "/power/energy", "/issues", "/settings", "/plan", "/cables", "/teams", "/models/firmware", "/rma", `/rma/${(await api.get("/rmas")).items[0].id}`, "/disposals", "/import"];
     const { page } = await t.open("admin", "/", { ctx: { viewport: { width: 1600, height: 900 } } });
     for (const path of paths) {
       await size(page, 2560);
@@ -362,7 +362,7 @@ export default async function flow(t) {
   await t.step("what is written stays readable", async () => {
     const { page } = await t.open("admin", "/audit", { ctx: { viewport: { width: 1100, height: 900 } } });
     const cut = [];
-    for (const path of ["/audit", "/racks", "/cables", "/devices", "/issues", "/work", "/models", "/spares"]) {
+    for (const path of ["/audit", "/racks", "/cables", "/devices", "/issues", "/work", "/models", "/models/firmware", "/spares", "/rma", "/disposals"]) {
       await size(page, 1100);
       await page.goto(t.base + path);
       await page.locator("main input.field").first().waitFor();

@@ -67,7 +67,7 @@ export default async function (t) {
     const rack = (await api.get("/racks")).items.find((x) => x.name === "A01").id;
     const { page } = await t.open("admin", "/", { fit: true, ctx: { viewport: { width: 1440, height: 800 } } });
     const hidden = [];
-    for (const path of ["/", `/racks/${rack}`, "/racks/find", "/power", "/power/racks", "/power/energy", ...["", "/trends", "/hardware", "/software", "/network", "/bmc"].map((x) => `/devices/${gpu}${x}`), `/devices/${leaf}/network`, "/monitor/os", "/monitor/bmc", "/ip", "/drift", "/access/keys", "/teams", "/clusters", "/issues"]) {
+    for (const path of ["/", `/racks/${rack}`, "/racks/find", "/power", "/power/racks", "/power/energy", ...["", "/trends", "/hardware", "/software", "/network", "/bmc"].map((x) => `/devices/${gpu}${x}`), `/devices/${leaf}/network`, "/monitor/os", "/monitor/bmc", "/ip", "/drift", "/access/keys", "/teams", "/clusters", "/models/firmware", "/issues", `/rma/${(await api.get("/rmas")).items[0].id}`, "/disposals"]) {
       await page.goto(t.base + path);
       await page.locator("main h1").first().waitFor();
       await waitFor(async () => (await page.locator("main .skeleton").count()) === 0, 8000);
