@@ -186,6 +186,8 @@ func site(n int) *importer.Document {
 		}
 	}
 	doc.Models = []importer.Model{{Manufacturer: "Example", Model: "EX-2100", EndOfSale: day(-1500), EndOfSupport: day(-30)}, {Manufacturer: "Example", Model: "EX-2200", EndOfSupport: day(900)}}
+	// Most machines are off the first and none off the second.
+	doc.Firmware = []importer.Firmware{{Part: "bmc", Manufacturer: "Example", Model: "EX-2200", Version: "1.21.4", Rule: "least"}, {Part: "disk", Model: "EN-R9 RAID", Version: "1.0", Rule: "least"}}
 	for i := range 160 {
 		doc.Prefixes = append(doc.Prefixes, importer.Prefix{CIDR: fmt.Sprintf("10.%d.%d.0/24", 20+i/200, i%200), Name: fmt.Sprintf("net %d", i), Site: "North"})
 	}
@@ -696,6 +698,7 @@ func read(base, as string, pid, n int, only []string) error {
 		"/graph/racks?hours=24", "/graph/racks?hours=168&measure=power", "/racks/" + rack + "/graph?hours=24", "/racks/" + rack + "/graph?hours=4320",
 		"/devices/" + server + "/graph?hours=4320", "/devices/" + server + "/timeline?hours=24", "/devices/" + server + "/timeline?hours=4320", "/devices/" + server + "/forecast", "/issues/graph?hours=24", "/issues/graph?hours=4320",
 		"/space?count=8&height_u=2&power_w=800&weight_kg=25", "/space?count=200&height_u=2&power_w=800&spread=true", "/space?count=8&model=EX-2200", "/rack-reservations", "/power", "/power?room_id=" + room, "/power?rack_id=" + rack, "/power/failure?level=source&id=" + source, "/plant", "/warranties", "/spares", "/device-models", "/device-models?seen=true", "/device-models/facts?manufacturer=Dell&model=R760", "/device-models/library?q=r76",
+		"/firmware", "/firmware?part=bmc&differ=true", "/firmware/devices?part=bios&model=EX-2200&limit=200", "/firmware/devices?part=bmc&model=EX-2200&differ=true&limit=200", "/firmware/devices?device=" + server, "/firmware/export?of=models", "/firmware/export?of=devices",
 		"/cables?limit=50", "/cables?limit=50&q=cn0123", "/cables?limit=50&open=true", "/cables?device_id=" + leaf, "/cables/map?room_id=" + room, "/cables/map?device_id=" + leaf, "/cables/links",
 		"/search?q=cn0123", "/search?limit=4&kind=room,cable,power_source,power_panel,power_circuit,work_order,spare&q=cn0123", "/work-orders", "/rack-checks", "/rack-checks/racks", "/prefixes", "/audit?limit=100", "/jobs", "/facts", "/export", "/metrics",
 	}
@@ -713,6 +716,10 @@ func read(base, as string, pid, n int, only []string) error {
 				hours, _ := strconv.Atoi(m[1])
 				to := time.Now().Add(-time.Duration(i) * 2 * time.Minute)
 				ask = strings.Replace(p, m[0], fmt.Sprintf("from=%d&to=%d", to.Add(-time.Duration(hours)*time.Hour).UnixMilli(), to.UnixMilli()), 1)
+			}
+			// The list of firmware is kept until something is written: with other spaces it is worked out again.
+			if p == "/firmware" {
+				ask += "?q=" + strings.Repeat("%20", i+1)
 			}
 			start := time.Now()
 			st, b, err := c.do("GET", ask, nil)

@@ -122,6 +122,22 @@ community](https://github.com/netbox-community/devicetype-library), which is in 
 seven in ten of its models and the most that the power supplies draw of four in ten; where it has none, the field stays
 empty.
 
+### Firmware
+
+The second tab of the page Models has the firmware of what was read: the BIOS and the BMC of each model of server, the
+system of switches, PDUs and UPSes, InfiniBand and RoCE cards, GPUs, RAID controllers and disks. Every model is one row
+with a strip of its versions, the oldest at the left, each as long as many devices have it. A press on one lists those
+devices, and another makes it the baseline: from then on the row says how many devices are off it, and the part is
+marked on the hardware tab of each of them. A baseline asks for its version or a later one, or for that version alone,
+holds a note and a link to where the version is found, and opens an [issue](#issues-and-alerts) for each device off it
+if that is wanted.
+
+Versions are compared as their makers write them, such as `U46 v2.10 (07/14/2024)`, `10.2(3)F` or
+`C220M5.4.2.1a.0.0106220001`. One that cannot be compared with the baseline counts as another version, not as a later
+one. Nothing more is read from the devices for any of this, and an installation that is updated has the versions of its
+last reads at once. `dcimsum firmware` lists the versions, `dcimsum firmware devices --differ` what is off its baseline,
+and `dcimsum firmware want EX-2200 1.21.4 --part bmc` sets one; both lists are exported as CSV and XLSX.
+
 ### Patch panels and labels
 
 A patch panel's front port N is wired to its rear port N, written F3 and R3, and a cable plugs into either. A cable is

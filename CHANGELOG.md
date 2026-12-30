@@ -23,6 +23,10 @@ date when the release is tagged.
 - **Masked file** on the Raw output tab gives all that a device answered as one text that can be shown to anybody: names,
   addresses, serial numbers and secrets are replaced, and what was read of it still is. It is what a report about a
   device that is read wrong needs. In a terminal it is `dcimsum devices answer`.
+- Firmware, a tab of the page Models: for every model of server, BMC, switch, InfiniBand card, GPU, RAID controller and
+  disk, which versions there are and how many devices have each. Two presses make one of them the baseline, and from then
+  on the devices off it are listed, marked on their own page and, if wanted, given an issue. It is filled from what was
+  read before the update, and is in the API, `dcimsum firmware`, two MCP tools, and CSV and XLSX.
 
 ## [0.17.3] - 2026-12-30
 

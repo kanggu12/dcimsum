@@ -136,6 +136,8 @@ The recorded value beside the collected one, taken over with a press.
   and feeds for them, and keeps the units until they arrive.
 - **Says what broke.** A failing disk, a bad memory module or a lost GPU, from readings or from the logs of BMC and
   kernel, goes to Slack, Teams, mail and others, or opens a ticket in Jira or ServiceNow.
+- **Keeps firmware in step.** Which versions of BIOS, BMC, switch, disk and GPU each model runs, and the devices that
+  have another one than you [want](docs/features.md#firmware).
 - **Goes easy on the machines.** Twelve reads take one sign-in, a slow machine is read less often, and
   [what a read costs](docs/collection.md#what-a-read-costs) is measured.
 - **Reaches other sites.** A [gateway](docs/gateways.md) there connects out to the server, so that nothing has to be let
@@ -153,7 +155,7 @@ The recorded value beside the collected one, taken over with a press.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by
   group, for all of it or for the rooms and racks of a [team](docs/features.md#teams-and-places).
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [123 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [126 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
