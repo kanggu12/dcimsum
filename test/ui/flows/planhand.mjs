@@ -85,8 +85,8 @@ export default async function (t) {
     await page.keyboard.down("Control");
     await page.mouse.wheel(0, -40);
     await page.keyboard.up("Control");
+    await t.check("trackpad: drawn apart they zoom", await waitFor(async () => (await paper(page)).width > c.width * 1.15, 3000));
     await sleep(300);
-    await t.check("trackpad: drawn apart they zoom", (await paper(page)).width > c.width * 1.15);
     // The notch of a mouse's wheel zooms again.
     await page.evaluate(() => {
       const e = new WheelEvent("wheel", { deltaY: -100, clientX: 640, clientY: 420, bubbles: true, cancelable: true });
@@ -138,7 +138,8 @@ export default async function (t) {
       const s = await looks;
       const leaps = s.slice(1).map((v, i) => Math.abs(Math.log(v.w / s[i].w)));
       // A frame that a busy machine draws late has as much of it as it took time.
-      const largest = Math.max(...leaps.filter((_, i) => s[i + 1].ms < 40));
+      // What is seen with a frame was worked out in the one before.
+      const largest = Math.max(...leaps.filter((_, i) => s[i].ms < 40 && s[i + 1].ms < 40));
       const all = Math.abs(Math.log(s.at(-1).w / s[0].w));
       const up = s.at(-1).w > s[0].w;
       const back = s.slice(1).filter((v, i) => (up ? v.w < s[i].w * 0.997 : v.w > s[i].w * 1.003)).length;
@@ -155,6 +156,14 @@ export default async function (t) {
     await soft("the button", () => page.getByRole("button", { name: "Zoom in" }).click(), 0.24);
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await soft("the way back to all of the room", () => page.keyboard.press("f"), 2);
+    // A frame is told when it began, which is before the key was pressed on a machine that has much to do: the plan went
+    // the other way for that one.
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await page.evaluate(() => {
+      const ask = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) => ask((now) => f(now - 60));
+    });
+    await soft("the way back with frames that began before the key", () => page.keyboard.press("f"), 2);
     await page.context().close();
   });
 

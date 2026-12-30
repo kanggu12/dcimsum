@@ -510,7 +510,8 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     goal.current = to;
     const t0 = performance.now();
     const step = (now: number) => {
-      const p = Math.min(1, (now - t0) / 420);
+      // The time of a frame is when it began, which may be before this was asked: the plan went the other way for one.
+      const p = Math.min(1, Math.max(0, now - t0) / 420);
       const e = 1 - (1 - p) ** 4;
       moving();
       setView({ s: from.s + (to.s - from.s) * e, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e });
