@@ -52,7 +52,7 @@ func (s *Store) Search(ctx context.Context, q querier, text string, kinds []stri
 	}
 	find := map[string]func(context.Context, querier, []string, int) ([]model.Hit, error){
 		"team": findTeams, "room": findRooms, "rack": s.findRacks, "device": s.findDevices, "cable": findCables, "power_source": findSources, "power_panel": findPanels,
-		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares, "rack_reservation": findReservations,
+		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares, "rack_reservation": findReservations, "disposal": findDisposals, "rma": findRMAs,
 	}
 	for _, kind := range model.HitKinds {
 		if len(kinds) > 0 && !slices.Contains(kinds, kind) {
@@ -232,6 +232,27 @@ func findReservations(ctx context.Context, q querier, words []string, limit int)
 		out[i] = model.Hit{Entity: "rack_reservation", ID: r.ID, Name: r.Name, Detail: r.KeptBy, Where: racks[r.RackID] + " " + unitsOf(&r.RackReservationInput)}
 	}
 	return out, nil
+}
+
+// findDisposals finds the devices that leave, or have left, by what they were called and by their numbers and those of
+// their disks: a serial number that somebody asks about is of no device any more.
+func findDisposals(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "t.name", "t.serial", "t.asset_tag")
+	disk, more := wordsIn(words, "k.serial")
+	return hitsBy(ctx, q, "disposal", "SELECT t.id, t.name, t.serial, coalesce(t.done_on, t.planned_on, ''), CASE WHEN t.done_on IS NULL THEN 'planned' ELSE 'done' END FROM disposals t WHERE ("+cond+
+		" OR EXISTS (SELECT 1 FROM disposal_disks k WHERE k.disposal_id = t.id AND "+disk+")) ORDER BY length(t.name), t.name, t.id LIMIT ?", append(append(args, more...), limit)...)
+}
+
+// findRMAs finds the returns by their numbers, and by the devices and the serial numbers of what goes back and came.
+func findRMAs(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "t.vendor", "t.rma_number", "t.case_number")
+	// A vendor's name alone would give all that ever went there.
+	own, more := anyIn(words, "t.rma_number", "t.case_number")
+	item, its := wordsIn(words, "i.device_name", "i.serial", "i.new_serial")
+	return hitsBy(ctx, q, "rma", `SELECT t.id, t.vendor || ' ' || CASE WHEN t.rma_number <> '' THEN t.rma_number WHEN t.case_number <> '' THEN t.case_number ELSE '#' || t.id END,
+		coalesce((SELECT max(i.serial) FROM rma_items i WHERE i.rma_id = t.id), ''), coalesce((SELECT max(i.device_name) FROM rma_items i WHERE i.rma_id = t.id), ''),
+		CASE WHEN t.closed_on IS NULL THEN 'open' ELSE 'closed' END FROM rmas t WHERE (`+cond+" AND "+own+" OR EXISTS (SELECT 1 FROM rma_items i WHERE i.rma_id = t.id AND "+item+")) ORDER BY t.id DESC LIMIT ?",
+		append(append(append(args, more...), its...), limit)...)
 }
 
 // workDevices is how many devices of a name are looked for in the plans of steps.

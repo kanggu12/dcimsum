@@ -721,6 +721,14 @@ var tableRules = map[string]rule{
 
 	"spares":            {needs: []string{"my_rooms"}, sql: "SELECT * FROM @spares WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"rack_reservations": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_reservations WHERE rack_id IN (SELECT id FROM my_racks)"},
+	// The record of a device that leaves is of the room that it stood in, and of who sees the device while it is there.
+	"disposals": {needs: []string{"my_rooms", "my_devices"}, sql: "SELECT * FROM @disposals t WHERE device_id IS NULL AND room_id IN (SELECT id FROM my_rooms) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
+	// A return is seen by whoever sees all that goes back with it, and the room of what is of no device any more.
+	"rmas": {needs: []string{"my_rooms", "my_devices"}, sql: "SELECT * FROM @rmas t WHERE EXISTS (SELECT 1 FROM @rma_items i WHERE i.rma_id = t.id) AND NOT EXISTS (SELECT 1 FROM @rma_items i WHERE i.rma_id = t.id AND NOT (" +
+		"i.device_id IS NOT NULL AND EXISTS (SELECT 1 FROM my_devices v WHERE v.id = i.device_id) OR i.device_id IS NULL AND coalesce(i.room_id, 0) IN (SELECT id FROM my_rooms)))"},
+	"rma_items":      {needs: []string{"rmas"}, sql: "SELECT * FROM @rma_items WHERE rma_id IN (SELECT id FROM rmas)"},
+	"rma_notes":      {needs: []string{"rmas"}, sql: "SELECT * FROM @rma_notes WHERE rma_id IN (SELECT id FROM rmas)"},
+	"disposal_disks": {needs: []string{"disposals"}, sql: "SELECT * FROM @disposal_disks WHERE disposal_id IN (SELECT id FROM disposals)"},
 	// What fields of its own an installation has is the same for everybody; a value is of who sees the whole of its device or rack.
 	"custom_fields": everyones,
 	"field_values":  {needs: []string{"my_racks", "my_devices"}, sql: "SELECT * FROM @field_values t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) OR rack_id IN (SELECT id FROM my_racks)"},
@@ -780,12 +788,12 @@ var tableRules = map[string]rule{
 	// What the person did, and that something was done to what they see and by whom, without what it was before: that
 	// can name another place.
 	"audit": {needs: []string{"my_devices", "my_racks", "my_rooms", "both_ends", "photos", "spares", "work_orders", "all_quiet", "rack_reservations", "room_checks", "prefixes",
-		"room_objects", "power_panels", "power_circuits", "ip_reservations"},
+		"room_objects", "power_panels", "power_circuits", "ip_reservations", "disposals", "rmas"},
 		sql: "SELECT {*} FROM @audit t WHERE user_id = {U} OR entity = 'device' AND EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.entity_id)" +
 			" OR entity = 'rack' AND entity_id IN (SELECT id FROM my_racks) OR entity = 'room' AND entity_id IN (SELECT id FROM my_rooms) OR entity = 'site' AND entity_id IN ({S})" +
 			auditOf("cable", "both_ends") + auditOf("photo", "photos") + auditOf("spare", "spares") + auditOf("work_order", "work_orders") + auditOf("quiet_time", "all_quiet") +
 			auditOf("rack_reservation", "rack_reservations") + auditOf("rack_check", "room_checks") + auditOf("prefix", "prefixes") + auditOf("room_picture", "my_rooms") +
-			auditOf("room_object", "room_objects") + auditOf("power_panel", "power_panels") + auditOf("power_circuit", "power_circuits") + auditOf("reservation", "ip_reservations"),
+			auditOf("room_object", "room_objects") + auditOf("power_panel", "power_panels") + auditOf("power_circuit", "power_circuits") + auditOf("reservation", "ip_reservations") + auditOf("disposal", "disposals") + auditOf("rma", "rmas"),
 		told:  "id at user_id token_id actor action entity entity_id verb",
 		shows: "t.user_id = {U}", empty: map[string]string{"before": "NULL", "after": "NULL", "ip": "''", "request_id": "''", "summary": "''"},
 		// What an entry says of these is the name of the thing itself. Of the others it names what they were at or went

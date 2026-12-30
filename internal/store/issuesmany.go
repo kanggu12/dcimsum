@@ -155,7 +155,12 @@ func faultsOfMany(ctx context.Context, tx *sql.Tx, ids []int64) (map[int64]*faul
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range all {
+	owed, err := owedBy(ctx, tx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for id, f := range all {
+		f.in.Life.Returns = owed[id]
 		if !dated(f.in.Life) {
 			continue
 		}

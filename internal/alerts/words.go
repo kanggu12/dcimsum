@@ -27,7 +27,7 @@ var faultNames = map[string]map[string]string{
 		// A fault of a rack, not of a device: it was not checked at the rack in time.
 		"check.overdue":          "Rack check due",
 		"space.reservation_over": "Reservation past its day",
-		"life.warranty_ending":   "Warranty ending", "life.end_of_support": "Model out of support",
+		"life.warranty_ending":   "Warranty ending", "life.end_of_support": "Model out of support", "life.rma_return": "RMA return due",
 		"power.single_source": "Power not redundant", "power.failover_over": "Over rating if a feed fails",
 		"leak.detected": "Leak detected", "power.on_battery": "UPS on battery", "power.battery_low": "UPS battery low", "cooling.alarm": "Cooling unit alarm",
 		"power.over":     "Over power rating",
@@ -57,7 +57,7 @@ var faultNames = map[string]map[string]string{
 		"cluster_node": "클러스터 노드 이상", "cluster_alert": "Prometheus 알림",
 		"check.overdue":          "랙 현장 점검 기한 지남",
 		"space.reservation_over": "유닛 예약 기한 지남",
-		"life.warranty_ending":   "보증 만료 임박", "life.end_of_support": "모델 지원 종료",
+		"life.warranty_ending":   "보증 만료 임박", "life.end_of_support": "모델 지원 종료", "life.rma_return": "RMA 반납 기한",
 		"power.single_source": "전원 이중화 안 됨", "power.failover_over": "한쪽 전원 장애 시 정격 초과",
 		"leak.detected": "누수 감지", "power.on_battery": "UPS 배터리 운전", "power.battery_low": "UPS 배터리 부족", "cooling.alarm": "냉방기 알람",
 		"power.over":     "정격 전력 초과",
@@ -109,6 +109,7 @@ var detailWords = map[string]map[string]string{
 		"space.reservation_over.n": "until {day}, {n} days ago", "space.reservation_over.n_one": "until {day}, 1 day ago",
 		"check.overdue.never": "never checked", "check.overdue.days": "last checked {n} days ago", "check.overdue.days_one": "last checked 1 day ago",
 		"life.warranty_ending.soon": "ends {day}, {n} days left", "life.warranty_ending.soon_one": "ends {day}, 1 day left", "life.warranty_ending.today": "ends today",
+		"life.rma_return.soon": "by {day}, {n} days left", "life.rma_return.soon_one": "by {day}, 1 day left", "life.rma_return.today": "by today", "life.rma_return.late": "since {day}, {n} days late", "life.rma_return.late_one": "since {day}, 1 day late",
 		"life.end_of_support.ended": "since {day}",
 		"power.single_source.n":     "all {n} power cables through it", "power.failover_over.if": "{value} when {part} fails",
 		"power.single_source.out": "{part} gives no power, the other {n} cables all through it", "power.single_source.out_one": "{part} gives no power, the other cable through it",
@@ -160,7 +161,7 @@ var detailWords = map[string]map[string]string{
 		"clock.off":      "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
 		"space.reservation_over.n": "{day}까지, {n}일 지남",
 		"check.overdue.never":      "점검 기록 없음", "check.overdue.days": "마지막 점검 {n}일 전",
-		"life.warranty_ending.soon": "{day} 만료, {n}일 남음", "life.warranty_ending.today": "오늘 만료", "life.end_of_support.ended": "{day}부터",
+		"life.warranty_ending.soon": "{day} 만료, {n}일 남음", "life.warranty_ending.today": "오늘 만료", "life.rma_return.soon": "{day}까지, {n}일 남음", "life.rma_return.today": "오늘까지", "life.rma_return.late": "{day}까지, {n}일 지남", "life.end_of_support.ended": "{day}부터",
 		"power.single_source.n": "전원 케이블 {n}개 모두 이곳을 거침", "power.failover_over.if": "{part} 장애 시 {value}",
 		"power.single_source.out": "{part} 이상, 남은 전원 케이블 {n}개가 이곳을 거침",
 		"power.on_battery.left":   "{value} 남음", "power.battery_low.charge": "충전량 {value}", "power.battery_low.depleted": "방전됨",
@@ -372,6 +373,16 @@ func faultDetail(lang string, i *model.Issue) string {
 			return of("life.warranty_ending.today")
 		}
 		return of("life.warranty_ending.soon", "day", i.Detail)
+	case health.ReturnDue:
+		// The value is the days left, negative once the day has passed, and the detail that day.
+		switch {
+		case n == 0:
+			return of("life.rma_return.today")
+		case n < 0:
+			n = -n
+			return of("life.rma_return.late", "day", i.Detail)
+		}
+		return of("life.rma_return.soon", "day", i.Detail)
 	case "life.end_of_support":
 		return of("life.end_of_support.ended", "day", i.Detail)
 	case "power.single_source":

@@ -121,32 +121,10 @@ func (s *Server) registerLife(api huma.API) {
 			func(ctx context.Context, in *SpareMoveInput) (*One[model.Spare], error) {
 				var out *model.Spare
 				_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-					before, err := s.store.GetSpare(ctx, store.Seen(tx), in.ID)
-					if err != nil {
-						return nil, err
-					}
-					if err := s.store.MoveSpare(ctx, tx, in.ID, sign*in.Body.Count, in.Body.DeviceID); err != nil {
-						return nil, err
-					}
-					if out, err = s.store.GetSpare(ctx, store.Seen(tx), in.ID); err != nil {
-						return nil, err
-					}
-					// The entry says how many, to or from which device and why, beside the count
-					// before and after: the history of a part is its entries.
-					after := map[string]any{"quantity": out.Quantity, "count": in.Body.Count, "note": in.Body.Note, "part": out.Name, "room": out.RoomName}
-					// The line of the log says the same in short: it named the part alone, and how many went
-					// where took opening it.
-					said := strconv.FormatInt(in.Body.Count, 10) + " × " + out.Name + " (" + out.RoomName + ")"
-					if in.Body.DeviceID != nil {
-						d, err := s.store.GetStoredDevice(ctx, store.Seen(tx), *in.Body.DeviceID)
-						if err != nil {
-							return nil, err
-						}
-						after["device_id"], after["device_name"] = d.ID, d.Name
-						said += map[int64]string{-1: " → ", 1: " ← "}[sign] + d.Name
-					}
-					return &edit{Action: path, Entity: "spare", ID: in.ID, Summary: said,
-						Before: map[string]any{"quantity": before.Quantity}, After: after}, nil
+					var e *edit
+					var err error
+					out, e, err = s.moveSpare(ctx, tx, in.ID, sign, in.Body)
+					return e, err
 				})
 				if err != nil {
 					return nil, err
@@ -156,4 +134,36 @@ func (s *Server) registerLife(api huma.API) {
 	}
 	move("takeSpare", "take", "Take spare parts out of their room, into a device or not", -1)
 	move("putSpare", "put", "Put spare parts back into their room, out of a device or not", 1)
+}
+
+// moveSpare takes parts out of their room with a sign of -1, or puts them in with 1, and gives the part as it is then
+// with its line for the audit log.
+func (s *Server) moveSpare(ctx context.Context, tx *sql.Tx, id, sign int64, move model.SpareMove) (*model.Spare, *edit, error) {
+	before, err := s.store.GetSpare(ctx, store.Seen(tx), id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.store.MoveSpare(ctx, tx, id, sign*move.Count, move.DeviceID); err != nil {
+		return nil, nil, err
+	}
+	out, err := s.store.GetSpare(ctx, store.Seen(tx), id)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The entry says how many, to or from which device and why, beside the count
+	// before and after: the history of a part is its entries.
+	after := map[string]any{"quantity": out.Quantity, "count": move.Count, "note": move.Note, "part": out.Name, "room": out.RoomName}
+	// The line of the log says the same in short: it named the part alone, and how many went
+	// where took opening it.
+	said := strconv.FormatInt(move.Count, 10) + " × " + out.Name + " (" + out.RoomName + ")"
+	if move.DeviceID != nil {
+		d, err := s.store.GetStoredDevice(ctx, store.Seen(tx), *move.DeviceID)
+		if err != nil {
+			return nil, nil, err
+		}
+		after["device_id"], after["device_name"] = d.ID, d.Name
+		said += map[int64]string{-1: " → ", 1: " ← "}[sign] + d.Name
+	}
+	return out, &edit{Action: map[int64]string{-1: "take", 1: "put"}[sign], Entity: "spare", ID: id, Summary: said,
+		Before: map[string]any{"quantity": before.Quantity}, After: after}, nil
 }

@@ -39,6 +39,9 @@ func today(ctx context.Context, q querier) (string, error) {
 	return model.Day(time.Now(), zone), nil
 }
 
+// DayIn is the installation's day as a write sees it, in the time zone of its settings.
+func (s *Store) DayIn(ctx context.Context, q querier) (string, error) { return today(ctx, q) }
+
 // zoneOf is the time zone of the settings.
 func zoneOf(ctx context.Context, q querier) (*time.Location, error) {
 	var raw string
@@ -93,6 +96,25 @@ func cleanDay(day **string, field string) error {
 	return nil
 }
 
+// doneDay is cleanDay for the day that something was done on: one that has come. The day after today's passes as well, as
+// somebody can be on the other side of midnight than the installation.
+func doneDay(day **string, field, today string) error {
+	if err := cleanDay(day, field); err != nil || *day == nil {
+		return err
+	}
+	last := today
+	if t, err := time.Parse(time.DateOnly, today); err == nil {
+		last = t.AddDate(0, 0, 1).Format(time.DateOnly)
+	}
+	if **day > last {
+		return &FieldError{Code: "future", Field: field, Detail: "that day has not come yet"}
+	}
+	if **day < "1990" {
+		return &FieldError{Code: "out_of_range", Field: field, Detail: "that is longer ago than any of this"}
+	}
+	return nil
+}
+
 // checkLife checks the days of a device's life and tidies its contract.
 func checkLife(l *model.DeviceLife) error {
 	if err := cleanDay(&l.BoughtOn, "bought_on"); err != nil {
@@ -117,6 +139,11 @@ func lifeOf(ctx context.Context, q querier, deviceID int64) (health.Life, error)
 		return health.Life{}, err
 	}
 	l := r.life()
+	owed, err := owedBy(ctx, q, []int64{deviceID})
+	if err != nil {
+		return l, err
+	}
+	l.Returns = owed[deviceID]
 	// The day is read only for a device that has one to hold against it.
 	if dated(l) {
 		if l.Today, err = today(ctx, q); err != nil {
@@ -139,7 +166,9 @@ func (r lifeRow) life() health.Life {
 }
 
 // dated is whether there is a day to hold today's against.
-func dated(l health.Life) bool { return l.WarrantyEnds != "" || l.SupportEnds != "" }
+func dated(l health.Life) bool {
+	return l.WarrantyEnds != "" || l.SupportEnds != "" || len(l.Returns) > 0
+}
 
 // modelKey is how a model is told from another: its maker and its name in any case.
 func modelKey(maker, name string) string { return strings.ToLower(maker + "\x00" + name) }
@@ -288,8 +317,8 @@ func recheckModel(ctx context.Context, tx *sql.Tx, maker, name string) error {
 }
 
 // RecheckLife finds again the faults of the devices whose life issues can change as a day begins:
-// a warranty that comes within the days of the settings or ends, a model whose support ends, and
-// every device that has one open. It gives the devices whose faults changed.
+// a warranty that comes within the days of the settings or ends, a model whose support ends, an old part that
+// is to be sent back, and every device that has one open. It gives the devices whose faults changed.
 func (s *Store) RecheckLife(ctx context.Context) ([]int64, error) {
 	r := s.Read()
 	day, err := today(ctx, r)
@@ -302,9 +331,10 @@ func (s *Store) RecheckLife(ctx context.Context) ([]int64, error) {
 	}
 	// From yesterday, so that a warranty whose last day was yesterday has its issue closed.
 	rows, err := r.QueryContext(ctx, `SELECT id FROM devices WHERE warranty_ends >= ? AND warranty_ends <= ?
-		UNION SELECT device_id FROM issues WHERE closed_at IS NULL AND code IN (?, ?)
-		UNION SELECT d.id FROM devices d JOIN device_models m ON `+modelOfDevice+` WHERE m.end_of_support < ?`,
-		dayAfter(day, -1), dayAfter(day, int(limits.WarrantyDays)), health.WarrantyEnding, health.EndOfSupport, day)
+		UNION SELECT device_id FROM issues WHERE closed_at IS NULL AND code IN (?, ?, ?)
+		UNION SELECT d.id FROM devices d JOIN device_models m ON `+modelOfDevice+` WHERE m.end_of_support < ?
+		UNION SELECT i.device_id FROM rma_items i JOIN rmas t ON t.id = i.rma_id WHERE i.device_id IS NOT NULL AND `+rmaOwes+` AND t.return_due <= ?`,
+		dayAfter(day, -1), dayAfter(day, int(limits.WarrantyDays)), health.WarrantyEnding, health.EndOfSupport, health.ReturnDue, day, dayAfter(day, health.ReturnDays))
 	if err != nil {
 		return nil, err
 	}

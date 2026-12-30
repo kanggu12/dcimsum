@@ -189,6 +189,12 @@ export default {
     "issue.life.warranty_ending.today": "ends today",
     "issue.life.end_of_support": "Model out of support",
     "issue.life.end_of_support.ended": "since {day}",
+    "issue.life.rma_return": "RMA return due",
+    "issue.life.rma_return.soon": "by {day}, {n} days left",
+    "issue.life.rma_return.soon_one": "by {day}, 1 day left",
+    "issue.life.rma_return.today": "by today",
+    "issue.life.rma_return.late": "since {day}, {n} days late",
+    "issue.life.rma_return.late_one": "since {day}, 1 day late",
 
     "issues.title": "Issues",
     "issues.count": "{n} open",
@@ -614,6 +620,10 @@ export default {
     "issue.life.warranty_ending.today": "오늘 만료",
     "issue.life.end_of_support": "모델 지원 종료",
     "issue.life.end_of_support.ended": "{day}부터",
+    "issue.life.rma_return": "RMA 반납 기한",
+    "issue.life.rma_return.soon": "{day}까지, {n}일 남음",
+    "issue.life.rma_return.today": "오늘까지",
+    "issue.life.rma_return.late": "{day}까지, {n}일 지남",
 
     "issues.title": "이슈",
     "issues.count": "진행 중인 이슈 {n}건",

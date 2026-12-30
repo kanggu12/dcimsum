@@ -231,6 +231,7 @@ var entityTables = map[string]string{
 	"power_source": "power_sources", "power_panel": "power_panels", "power_circuit": "power_circuits", "quiet_time": "quiet_times", "work_order": "work_orders",
 	"rack_check": "rack_checks", "issue": "issues", "job": "jobs", "alert_channel": "alert_channels", "credential_rule": "credential_rules", "credential": "credentials",
 	"access_path": "access_paths", "gateway": "gateways", "secret_store": "secret_stores", "team": "teams", "view": "saved_views", "token": "tokens",
+	"disposal": "disposals", "rma": "rmas",
 }
 
 // unseen takes the names out of what is in somebody's way that is not there for them. That something is in the way they

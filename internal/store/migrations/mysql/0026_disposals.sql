@@ -1,0 +1,50 @@
+-- The schema of sqlite/0026_disposals.sql for MySQL and MariaDB. What the columns are is said there.
+
+CREATE TABLE IF NOT EXISTS disposals (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  device_id BIGINT,
+  room_id BIGINT,
+  name VARCHAR(255) NOT NULL,
+  kind VARCHAR(32) NOT NULL DEFAULT 'server',
+  manufacturer LONGTEXT NOT NULL DEFAULT (''),
+  model LONGTEXT NOT NULL DEFAULT (''),
+  serial LONGTEXT NOT NULL DEFAULT (''),
+  asset_tag LONGTEXT NOT NULL DEFAULT (''),
+  bought_on VARCHAR(10) CHECK (bought_on IS NULL OR bought_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  place LONGTEXT NOT NULL DEFAULT (''),
+  way VARCHAR(32) NOT NULL DEFAULT 'recycled' CHECK (way IN ('recycled', 'sold', 'donated', 'returned', 'destroyed', 'other')),
+  planned_on VARCHAR(10) CHECK (planned_on IS NULL OR planned_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  done_on VARCHAR(10) CHECK (done_on IS NULL OR done_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  done_by LONGTEXT NOT NULL DEFAULT (''),
+  receiver LONGTEXT NOT NULL DEFAULT (''),
+  document LONGTEXT NOT NULL DEFAULT (''),
+  note LONGTEXT NOT NULL DEFAULT (''),
+  user_id BIGINT,
+  version BIGINT NOT NULL DEFAULT 1,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE SET NULL,
+  FOREIGN KEY (room_id) REFERENCES rooms (id) ON DELETE SET NULL,
+  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+  INDEX disposals_done (done_on),
+  INDEX disposals_device (device_id),
+  INDEX disposals_room (room_id),
+  INDEX disposals_user (user_id)
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS disposal_disks (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  disposal_id BIGINT NOT NULL,
+  seq BIGINT NOT NULL,
+  name LONGTEXT NOT NULL DEFAULT (''),
+  model LONGTEXT NOT NULL DEFAULT (''),
+  serial LONGTEXT NOT NULL DEFAULT (''),
+  size_bytes BIGINT NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+  media VARCHAR(32) NOT NULL DEFAULT '' CHECK (media IN ('', 'hdd', 'ssd')),
+  erased VARCHAR(32) NOT NULL DEFAULT 'none' CHECK (erased IN ('none', 'wiped', 'crypto', 'degaussed', 'destroyed', 'removed')),
+  erased_on VARCHAR(10) CHECK (erased_on IS NULL OR erased_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  erased_by LONGTEXT NOT NULL DEFAULT (''),
+  certificate LONGTEXT NOT NULL DEFAULT (''),
+  FOREIGN KEY (disposal_id) REFERENCES disposals (id) ON DELETE CASCADE,
+  INDEX disposal_disks_of (disposal_id, seq)
+) CHARACTER SET utf8mb4 COLLATE {text};

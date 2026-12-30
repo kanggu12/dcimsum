@@ -4548,6 +4548,166 @@
         ],
         "type": "object"
       },
+      "CreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "approved_on": {
+            "description": "The day the vendor agreed.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "case_number": {
+            "description": "The vendor's number for the fault.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "closed_on": {
+            "description": "The day it was over. The outcome goes when this is taken away.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact": {
+            "description": "Who asks for it, with telephone and mail.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "contract": {
+            "description": "The support contract it is under. Taken from the first device that has one when it is left out of a new return.",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "items": {
+            "description": "What goes back, all of it each time.",
+            "items": {
+              "$ref": "#/components/schemas/RMAItem"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "kind": {
+            "default": "advance",
+            "description": "advance: the new part comes first and the old one is sent back after; repair: it is sent in and comes back; onsite: somebody comes with the part; credit: it is sent in for its price.",
+            "enum": [
+              "advance",
+              "repair",
+              "onsite",
+              "credit"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "description": "What the statement for the vendor says besides.",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "outcome": {
+            "description": "How it ended; empty while it has not. Left out of one that is closed, what its kind ends with: replaced, repaired or credited.",
+            "enum": [
+              "",
+              "replaced",
+              "repaired",
+              "credited",
+              "refused",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "received_carrier": {
+            "description": "Who carries the new part.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "received_on": {
+            "description": "The day the new or repaired part came.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_tracking": {
+            "description": "Its tracking number.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "requested_on": {
+            "description": "The day it was asked for, as 2027-03-31; null for one that is still being written.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_due": {
+            "description": "The last day to send the old part back, for kind advance. From three days before it until the part is sent, its device has an issue (life.rma_return).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_to": {
+            "description": "The address that the old part goes to.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "rma_number": {
+            "description": "The vendor's number for the return.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "sent_carrier": {
+            "description": "Who carries the old part.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "sent_on": {
+            "description": "The day the old part was sent.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_tracking": {
+            "description": "Its tracking number.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "ship_to": {
+            "description": "The address that the new part goes to.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "take_spares": {
+            "description": "Take one of each item's spare part out of its room, into the item's device.",
+            "type": "boolean"
+          },
+          "vendor": {
+            "description": "Who it goes to: the maker, or whoever supports it.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "vendor_contact": {
+            "description": "Who answers for the vendor.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "items"
+        ],
+        "type": "object"
+      },
       "CreateManyBody": {
         "additionalProperties": false,
         "properties": {
@@ -6948,6 +7108,391 @@
         ],
         "type": "object"
       },
+      "Disposal": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_tag": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "bought_on": {
+            "description": "The day it was bought, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "Who wrote it down; empty once that person is deleted.",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "The device; null for one that is not on record here, or no longer. The fields that say what it was are taken from it where they are left empty.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disk_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "disks": {
+            "description": "Its disks, all of them each time. Left out, those collected from the device are taken for a new record, and those of one that is there stay. One with erased none keeps no day, person or certificate.",
+            "items": {
+              "$ref": "#/components/schemas/DisposalDisk"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "document": {
+            "description": "The number of the paper that whoever got it gave for it.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "done_by": {
+            "description": "Who handed it over.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "done_on": {
+            "description": "The day it left, as 2027-03-31; null while it is only planned. finishDisposals sets it and takes the device off the record.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "What it was; server when nothing is said and there is no device.",
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "ups",
+              "cooling",
+              "sensor",
+              "other",
+              ""
+            ],
+            "type": "string"
+          },
+          "late": {
+            "description": "It is still here after the day it was to leave.",
+            "type": "boolean"
+          },
+          "manufacturer": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "The name people called it by; needed without device_id.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "place": {
+            "description": "Where it stood, in words; taken from the device while it is on record.",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "planned_on": {
+            "description": "The day it is to leave, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receiver": {
+            "description": "Who gets it: the recycler, the buyer, the lessor.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "room_id": {
+            "description": "The room it stood in; that of the device while it is on record.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "serial": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "team_id": {
+            "description": "The team that the device is of, its own or that of its rack.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unerased": {
+            "description": "How many of its disks have nothing done with what is on them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unlisted_disks": {
+            "description": "Disks that collection sees in the device and that are not in disks: put in since, or not known when this was written down. In getDisposal alone, and only while it is planned.",
+            "items": {
+              "$ref": "#/components/schemas/DisposalDisk"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "way": {
+            "default": "recycled",
+            "description": "How it leaves. returned is back to a lessor or its maker.",
+            "enum": [
+              "recycled",
+              "sold",
+              "donated",
+              "returned",
+              "destroyed",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "room_name",
+          "disk_count",
+          "unerased",
+          "late",
+          "id",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "DisposalDisk": {
+        "additionalProperties": false,
+        "properties": {
+          "certificate": {
+            "description": "The number of the paper that says so.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "erased": {
+            "default": "none",
+            "description": "What was done with what is on it: written over (wiped), its key thrown away (crypto), degaussed, destroyed, or the disk taken out and kept (removed); none when nothing was done yet.",
+            "enum": [
+              "none",
+              "wiped",
+              "crypto",
+              "degaussed",
+              "destroyed",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "erased_by": {
+            "description": "Who did it.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "erased_on": {
+            "description": "The day that was done, as 2027-03-31. Today when it is left out of a disk that something was done with, or the day the device left.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "media": {
+            "enum": [
+              "hdd",
+              "ssd",
+              ""
+            ],
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "Where in the device it is, as sda or Bay 3.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "serial": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DisposalInput": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_tag": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "bought_on": {
+            "description": "The day it was bought, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_id": {
+            "description": "The device; null for one that is not on record here, or no longer. The fields that say what it was are taken from it where they are left empty.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disks": {
+            "description": "Its disks, all of them each time. Left out, those collected from the device are taken for a new record, and those of one that is there stay. One with erased none keeps no day, person or certificate.",
+            "items": {
+              "$ref": "#/components/schemas/DisposalDisk"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "document": {
+            "description": "The number of the paper that whoever got it gave for it.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "done_by": {
+            "description": "Who handed it over.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "done_on": {
+            "description": "The day it left, as 2027-03-31; null while it is only planned. finishDisposals sets it and takes the device off the record.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "What it was; server when nothing is said and there is no device.",
+            "enum": [
+              "server",
+              "switch",
+              "storage",
+              "pdu",
+              "patch_panel",
+              "ups",
+              "cooling",
+              "sensor",
+              "other",
+              ""
+            ],
+            "type": "string"
+          },
+          "manufacturer": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "description": "The name people called it by; needed without device_id.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "place": {
+            "description": "Where it stood, in words; taken from the device while it is on record.",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "planned_on": {
+            "description": "The day it is to leave, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receiver": {
+            "description": "Who gets it: the recycler, the buyer, the lessor.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "room_id": {
+            "description": "The room it stood in; that of the device while it is on record.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serial": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "way": {
+            "default": "recycled",
+            "description": "How it leaves. returned is back to a lessor or its maker.",
+            "enum": [
+              "recycled",
+              "sold",
+              "donated",
+              "returned",
+              "destroyed",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DrawOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7503,6 +8048,51 @@
         },
         "required": [
           "start"
+        ],
+        "type": "object"
+      },
+      "FinishInputBody1": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "description": "The number of the paper they gave for them; what is in a record stays when this is empty.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "done_by": {
+            "description": "Who handed them over; what is in a record stays when this is empty.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "done_on": {
+            "description": "The day they left, as 2027-03-31; today when it is left out.",
+            "format": "date",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItem"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "keep_devices": {
+            "description": "Leave the devices on record. Without this they are deleted, and the disposals stay.",
+            "type": "boolean"
+          },
+          "receiver": {
+            "description": "Who got them; what is in a record stays when this is empty.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "with_cables": {
+            "description": "Delete the devices' cables too; without this nothing is done when one of them has cables.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -8311,7 +8901,7 @@
         "additionalProperties": false,
         "properties": {
           "detail": {
-            "description": "What tells it from another of the name: the two ends of a cable, a circuit's panel, a panel's source, a spare part's number, whom units are reserved for, a device's address, what the step of a work order is about that it was found by.",
+            "description": "What tells it from another of the name: the two ends of a cable, a circuit's panel, a panel's source, a spare part's number, whom units are reserved for, a device's address, what the step of a work order is about that it was found by, the serial number of a device that has left.",
             "type": "string"
           },
           "entity": {
@@ -8326,7 +8916,9 @@
               "power_circuit",
               "work_order",
               "spare",
-              "rack_reservation"
+              "rack_reservation",
+              "disposal",
+              "rma"
             ],
             "type": "string"
           },
@@ -8339,11 +8931,11 @@
             "type": "string"
           },
           "state": {
-            "description": "Of a work order: draft, planned, under_way, done or called_off.",
+            "description": "Of a work order: draft, planned, under_way, done or called_off. Of a disposal: planned or done. Of an RMA: open or closed.",
             "type": "string"
           },
           "where": {
-            "description": "The rack and unit, the room or the site it is in.",
+            "description": "The rack and unit, the room or the site it is in; of a disposal its day.",
             "type": "string"
           }
         },
@@ -13663,6 +14255,20 @@
         ],
         "type": "object"
       },
+      "NoteInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
       "ObservedNeighbor": {
         "additionalProperties": false,
         "properties": {
@@ -15010,6 +15616,26 @@
         ],
         "type": "object"
       },
+      "PageDisposal": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Disposal"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageDuplicate": {
         "additionalProperties": false,
         "properties": {
@@ -15570,6 +16196,26 @@
         ],
         "type": "object"
       },
+      "PageRMA": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RMA"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageRack": {
         "additionalProperties": false,
         "properties": {
@@ -16047,6 +16693,98 @@
         "required": [
           "items",
           "total"
+        ],
+        "type": "object"
+      },
+      "Part": {
+        "additionalProperties": false,
+        "properties": {
+          "bad": {
+            "description": "The device says that it is not well.",
+            "type": "boolean"
+          },
+          "firmware": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "device",
+              "power_supply",
+              "disk",
+              "memory",
+              "gpu",
+              "nic",
+              "cpu",
+              "raid",
+              "fan",
+              "board",
+              "module",
+              "other"
+            ],
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "media": {
+            "description": "hdd or ssd for a disk; empty when that is not known.",
+            "enum": [
+              "hdd",
+              "ssd",
+              ""
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "part_number": {
+            "type": "string"
+          },
+          "says": {
+            "description": "What the device says of it, in its own word: Critical, failed, degraded.",
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "How much a disk or a memory module holds; 0 when that is not known.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slot": {
+            "description": "Where in the device it is, in the device's own words: PSU 2, DIMM A3, sda.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "slot",
+          "manufacturer",
+          "model",
+          "part_number",
+          "serial",
+          "firmware",
+          "size_bytes",
+          "media",
+          "bad",
+          "says"
+        ],
+        "type": "object"
+      },
+      "PartsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "parts"
         ],
         "type": "object"
       },
@@ -16581,6 +17319,59 @@
           "updated_by",
           "updated_at",
           "version"
+        ],
+        "type": "object"
+      },
+      "PlanInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "document": {
+            "description": "The number of the paper that whoever got it gave for it.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "planned_on": {
+            "description": "The day it is to leave, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receiver": {
+            "description": "Who gets it: the recycler, the buyer, the lessor.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "way": {
+            "default": "recycled",
+            "description": "How it leaves. returned is back to a lessor or its maker.",
+            "enum": [
+              "recycled",
+              "sold",
+              "donated",
+              "returned",
+              "destroyed",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_ids"
         ],
         "type": "object"
       },
@@ -18606,6 +19397,12 @@
               "other_place",
               "no_place_of_yours",
               "all_places",
+              "duplicate",
+              "out_of_range",
+              "future",
+              "changed",
+              "nested",
+              "no_power",
               "demo"
             ],
             "type": "string"
@@ -18962,6 +19759,704 @@
         },
         "required": [
           "ends_at"
+        ],
+        "type": "object"
+      },
+      "RMA": {
+        "additionalProperties": false,
+        "properties": {
+          "approved_on": {
+            "description": "The day the vendor agreed.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "description": "Who wrote it down; empty once that person is deleted.",
+            "type": "string"
+          },
+          "case_number": {
+            "description": "The vendor's number for the fault.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "closed_on": {
+            "description": "The day it was over. The outcome goes when this is taken away.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact": {
+            "description": "Who asks for it, with telephone and mail.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "contract": {
+            "description": "The support contract it is under. Taken from the first device that has one when it is left out of a new return.",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "What goes back, all of it each time.",
+            "items": {
+              "$ref": "#/components/schemas/RMAItem"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "kind": {
+            "default": "advance",
+            "description": "advance: the new part comes first and the old one is sent back after; repair: it is sent in and comes back; onsite: somebody comes with the part; credit: it is sent in for its price.",
+            "enum": [
+              "advance",
+              "repair",
+              "onsite",
+              "credit"
+            ],
+            "type": "string"
+          },
+          "late": {
+            "description": "The old part should have been sent back by now.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The vendor and the number people know it by: that of the return, or that of the fault, or its id here.",
+            "type": "string"
+          },
+          "next": {
+            "description": "The step that comes next; empty once it is closed.",
+            "enum": [
+              "",
+              "requested",
+              "approved",
+              "sent",
+              "received",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "description": "What the statement for the vendor says besides.",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "notes": {
+            "description": "What people wrote down about it, the oldest first; in getRma alone.",
+            "items": {
+              "$ref": "#/components/schemas/RMANote"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "outcome": {
+            "description": "How it ended; empty while it has not. Left out of one that is closed, what its kind ends with: replaced, repaired or credited.",
+            "enum": [
+              "",
+              "replaced",
+              "repaired",
+              "credited",
+              "refused",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "received_carrier": {
+            "description": "Who carries the new part.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "received_on": {
+            "description": "The day the new or repaired part came.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_tracking": {
+            "description": "Its tracking number.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "requested_on": {
+            "description": "The day it was asked for, as 2027-03-31; null for one that is still being written.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_due": {
+            "description": "The last day to send the old part back, for kind advance. From three days before it until the part is sent, its device has an issue (life.rma_return).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_to": {
+            "description": "The address that the old part goes to.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "rma_number": {
+            "description": "The vendor's number for the return.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "sent_carrier": {
+            "description": "Who carries the old part.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "sent_on": {
+            "description": "The day the old part was sent.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_tracking": {
+            "description": "Its tracking number.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "ship_to": {
+            "description": "The address that the new part goes to.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "stage": {
+            "description": "The last step that has a day; draft before the first.",
+            "enum": [
+              "draft",
+              "requested",
+              "approved",
+              "sent",
+              "received",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "description": "The steps of its kind, in their order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "vendor": {
+            "description": "Who it goes to: the maker, or whoever supports it.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "vendor_contact": {
+            "description": "Who answers for the vendor.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "by",
+          "name",
+          "stage",
+          "next",
+          "steps",
+          "late",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "vendor",
+          "items"
+        ],
+        "type": "object"
+      },
+      "RMAInput": {
+        "additionalProperties": false,
+        "properties": {
+          "approved_on": {
+            "description": "The day the vendor agreed.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "case_number": {
+            "description": "The vendor's number for the fault.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "closed_on": {
+            "description": "The day it was over. The outcome goes when this is taken away.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact": {
+            "description": "Who asks for it, with telephone and mail.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "contract": {
+            "description": "The support contract it is under. Taken from the first device that has one when it is left out of a new return.",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "items": {
+            "description": "What goes back, all of it each time.",
+            "items": {
+              "$ref": "#/components/schemas/RMAItem"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "kind": {
+            "default": "advance",
+            "description": "advance: the new part comes first and the old one is sent back after; repair: it is sent in and comes back; onsite: somebody comes with the part; credit: it is sent in for its price.",
+            "enum": [
+              "advance",
+              "repair",
+              "onsite",
+              "credit"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "description": "What the statement for the vendor says besides.",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "outcome": {
+            "description": "How it ended; empty while it has not. Left out of one that is closed, what its kind ends with: replaced, repaired or credited.",
+            "enum": [
+              "",
+              "replaced",
+              "repaired",
+              "credited",
+              "refused",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "received_carrier": {
+            "description": "Who carries the new part.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "received_on": {
+            "description": "The day the new or repaired part came.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_tracking": {
+            "description": "Its tracking number.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "requested_on": {
+            "description": "The day it was asked for, as 2027-03-31; null for one that is still being written.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_due": {
+            "description": "The last day to send the old part back, for kind advance. From three days before it until the part is sent, its device has an issue (life.rma_return).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "return_to": {
+            "description": "The address that the old part goes to.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "rma_number": {
+            "description": "The vendor's number for the return.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "sent_carrier": {
+            "description": "Who carries the old part.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "sent_on": {
+            "description": "The day the old part was sent.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_tracking": {
+            "description": "Its tracking number.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "ship_to": {
+            "description": "The address that the new part goes to.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "vendor": {
+            "description": "Who it goes to: the maker, or whoever supports it.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "vendor_contact": {
+            "description": "Who answers for the vendor.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "items"
+        ],
+        "type": "object"
+      },
+      "RMAIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "detail": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "format": "double",
+            "type": "number"
+          },
+          "subject": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "unit": {
+            "maxLength": 50,
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "RMAItem": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_tag": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "device_id": {
+            "description": "The device that the part is of, or that goes back itself; null for a part of none, and once the device is deleted.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "device_model": {
+            "description": "The device's maker and model.",
+            "maxLength": 511,
+            "type": "string"
+          },
+          "device_name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "device_serial": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "evidence": {
+            "description": "What shows it: the lines of a log, a reading.",
+            "maxLength": 20000,
+            "type": "string"
+          },
+          "fault": {
+            "description": "What is wrong with it.",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "firmware": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "found": {
+            "description": "Which of the two serial numbers collection sees in the device now; empty where it sees none of the kind. It is not written.",
+            "enum": [
+              "",
+              "old",
+              "new",
+              "both",
+              "none"
+            ],
+            "type": "string"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/RMAIssue",
+            "description": "What the issue said when this was written down from it. Where fault is still its text as a page says it, the statement says it in the language that it is printed in."
+          },
+          "issue_id": {
+            "description": "The issue it was written down from.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "manufacturer": {
+            "description": "Who made the part.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "new_serial": {
+            "description": "The serial number of what came for it.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "part": {
+            "default": "other",
+            "description": "What it is; device for the whole of it.",
+            "enum": [
+              "device",
+              "power_supply",
+              "disk",
+              "memory",
+              "gpu",
+              "nic",
+              "cpu",
+              "raid",
+              "fan",
+              "board",
+              "module",
+              "other"
+            ],
+            "type": "string"
+          },
+          "part_number": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "place": {
+            "description": "Where the device stands, in words; taken from it while it is on record.",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "room_id": {
+            "description": "The room it is in; that of the device while it is on record.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serial": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "slot": {
+            "description": "Where in the device it is, as getDeviceParts has it.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "spare_id": {
+            "description": "The spare part that took its place meanwhile. createRma with take_spares takes it out of its room, and the step received with put_spares puts one back.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "spare_moved": {
+            "description": "What was done with one of that spare part: taken out of its room for this return, or put back since. It is not written.",
+            "enum": [
+              "",
+              "taken",
+              "put"
+            ],
+            "type": "string"
+          },
+          "team_id": {
+            "description": "The team that the device is of, its own or that of its rack. It is not written.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "warranty_ends": {
+            "description": "The last day of the device's warranty, as 2027-03-31; taken from it until the return is closed, and null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "RMANote": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "text"
+        ],
+        "type": "object"
+      },
+      "RMAStep": {
+        "additionalProperties": false,
+        "properties": {
+          "carrier": {
+            "description": "Who carries what is sent or received with this step.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "case_number": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "new_serials": {
+            "description": "The serial numbers of what came, in the order of the items; an empty one leaves that item as it is.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Something to write down with it.",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "on": {
+            "description": "The day of it, as 2027-03-31; today when it is left out.",
+            "format": "date",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "With closed: how it ended. Left out, what its kind ends with: replaced, repaired or credited.",
+            "enum": [
+              "",
+              "replaced",
+              "repaired",
+              "credited",
+              "refused",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "put_spares": {
+            "description": "With received: put one back of each spare part that took the place of an item. It is done once: what was put back already is left.",
+            "type": "boolean"
+          },
+          "return_due": {
+            "description": "The last day to send the old part back.",
+            "format": "date",
+            "type": "string"
+          },
+          "rma_number": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "requested",
+              "approved",
+              "sent",
+              "received",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "tracking": {
+            "description": "Its tracking number.",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
         ],
         "type": "object"
       },
@@ -35819,6 +37314,58 @@
         ]
       }
     },
+    "/devices/{id}/parts": {
+      "get": {
+        "description": "Needs the viewer role. From what collection saw over SSH, the BMC and SNMP; a part that two of them tell of is there once.",
+        "operationId": "getDeviceParts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the parts of a device with their serial numbers, those that are not well first",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/devices/{id}/pdu": {
       "get": {
         "description": "Needs the viewer role.",
@@ -36519,6 +38066,648 @@
         "summary": "Follow the cable in a port of a device to the far end of its way",
         "tags": [
           "Network"
+        ]
+      }
+    },
+    "/disposals": {
+      "get": {
+        "description": "Needs the viewer role. Those that are to leave come first, by their day; then those that have left, the last first. The disks are counted here, and listed by getDisposal.",
+        "operationId": "listDisposals",
+        "parameters": [
+          {
+            "description": "open: planned, and still here; done: those that have left.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "open: planned, and still here; done: those that have left.",
+              "enum": [
+                "open",
+                "done",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices that stood in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only devices that stood in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the records of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only the records of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those that left on this day or after it, as 2027-03-31.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only those that left on this day or after it, as 2027-03-31.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those that left on this day or before it.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only those that left on this day or before it.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text found in what the device was, in who got it, in the number of a paper, in the note or in the model or serial number of a disk.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in what the device was, in who got it, in the number of a paper, in the note or in the model or serial number of a disk.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 500,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDisposal"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the devices that are to leave and those that have left",
+        "tags": [
+          "Disposals"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createDisposal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disposal"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a disposal",
+        "tags": [
+          "Disposals"
+        ]
+      }
+    },
+    "/disposals/batch": {
+      "post": {
+        "description": "Needs the operator role. What each of them is and its disks are taken from the device.",
+        "operationId": "createDisposals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDisposal"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write down that many devices are to leave, all of them or none",
+        "tags": [
+          "Disposals"
+        ]
+      }
+    },
+    "/disposals/export": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "exportDisposals",
+        "parameters": [
+          {
+            "description": "open: planned, and still here; done: those that have left.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "open: planned, and still here; done: those that have left.",
+              "enum": [
+                "open",
+                "done",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only devices that stood in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only devices that stood in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the records of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only the records of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those that left on this day or after it, as 2027-03-31.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only those that left on this day or after it, as 2027-03-31.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those that left on this day or before it.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only those that left on this day or before it.",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text found in what the device was, in who got it, in the number of a paper, in the note or in the model or serial number of a disk.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in what the device was, in who got it, in the number of a paper, in the note or in the model or serial number of a disk.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "One row for each device, or one for each of their disks with what was done with it.",
+            "explode": false,
+            "in": "query",
+            "name": "rows",
+            "schema": {
+              "default": "devices",
+              "description": "One row for each device, or one for each of their disks with what was done with it.",
+              "enum": [
+                "devices",
+                "disks"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the disposals a filter finds as a spreadsheet",
+        "tags": [
+          "Disposals",
+          "Transfer"
+        ]
+      }
+    },
+    "/disposals/finish": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "finishDisposals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishInputBody1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDisposal"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Say that devices have left, and take them off the record, all of them or none",
+        "tags": [
+          "Disposals"
+        ]
+      }
+    },
+    "/disposals/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteDisposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a disposal",
+        "tags": [
+          "Disposals"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getDisposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disposal"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a disposal",
+        "tags": [
+          "Disposals"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateDisposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disposal"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a disposal",
+        "tags": [
+          "Disposals"
         ]
       }
     },
@@ -39748,7 +41937,7 @@
     },
     "/issues": {
       "get": {
-        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, gateway.offline, gateway.elsewhere, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, snmp.bank_over, snmp.battery_replace, snmp.self_test, rack.power_over, cooling.alarm, leak.detected, snmp.smoke, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low, space.reservation_over), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
+        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, gateway.offline, gateway.elsewhere, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, snmp.bank_over, snmp.battery_replace, snmp.self_test, rack.power_over, cooling.alarm, leak.detected, snmp.smoke, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low, space.reservation_over), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, life.rma_return, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
         "operationId": "listIssues",
         "parameters": [
           {
@@ -47612,6 +49801,743 @@
         ]
       }
     },
+    "/rmas": {
+      "get": {
+        "description": "Needs the viewer role. The open ones come first, those with an old part to send back by its day.",
+        "operationId": "listRmas",
+        "parameters": [
+          {
+            "description": "late: those whose old part should have been sent back by now.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "late: those whose old part should have been sent back by now.",
+              "enum": [
+                "open",
+                "closed",
+                "late",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those with something of this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those with something of this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those with something of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only those with something of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those where this spare part took the place of something.",
+            "explode": false,
+            "in": "query",
+            "name": "spare",
+            "schema": {
+              "description": "Only those where this spare part took the place of something.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Text found in the vendor, a number, the note, or what an item says of its device and part.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the vendor, a number, the note, or what an item says of its device and part.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 500,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRMA"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the parts and devices that go back to their maker",
+        "tags": [
+          "RMA"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role. What the devices are is taken from them. getDeviceParts has the parts of a device with their serial numbers.",
+        "operationId": "createRma",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RMA"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write down that parts or devices go back to their maker",
+        "tags": [
+          "RMA"
+        ]
+      }
+    },
+    "/rmas/export": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "exportRmas",
+        "parameters": [
+          {
+            "description": "late: those whose old part should have been sent back by now.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "late: those whose old part should have been sent back by now.",
+              "enum": [
+                "open",
+                "closed",
+                "late",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those with something of this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those with something of this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those with something of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only those with something of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those where this spare part took the place of something.",
+            "explode": false,
+            "in": "query",
+            "name": "spare",
+            "schema": {
+              "description": "Only those where this spare part took the place of something.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Text found in the vendor, a number, the note, or what an item says of its device and part.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the vendor, a number, the note, or what an item says of its device and part.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this return: its statement as a sheet.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "Only this return: its statement as a sheet.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write returns as a spreadsheet, with a row for each thing that goes back",
+        "tags": [
+          "RMA",
+          "Transfer"
+        ]
+      }
+    },
+    "/rmas/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteRma",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a rma",
+        "tags": [
+          "RMA"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getRma",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RMA"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a rma",
+        "tags": [
+          "RMA"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateRma",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RMAInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RMA"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a rma",
+        "tags": [
+          "RMA"
+        ]
+      }
+    },
+    "/rmas/{id}/notes": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "addRmaNote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RMA"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write something down about a return: a call, an answer",
+        "tags": [
+          "RMA"
+        ]
+      }
+    },
+    "/rmas/{id}/notes/{note}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteRmaNote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "note",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RMA"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a note of a return",
+        "tags": [
+          "RMA"
+        ]
+      }
+    },
+    "/rmas/{id}/steps": {
+      "post": {
+        "description": "Needs the operator role. The steps of its kind and which comes next are in steps and next of getRma. The days themselves are changed with updateRma.",
+        "operationId": "stepRma",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RMAStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RMA"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Say that a step of a return is done, with what is known from then on",
+        "tags": [
+          "RMA"
+        ]
+      }
+    },
     "/roles": {
       "get": {
         "description": "Needs the viewer role.",
@@ -49534,7 +52460,9 @@
                   "power_circuit",
                   "work_order",
                   "spare",
-                  "rack_reservation"
+                  "rack_reservation",
+                  "disposal",
+                  "rma"
                 ],
                 "type": "string"
               },

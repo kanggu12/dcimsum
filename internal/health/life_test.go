@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The issues of a device's warranty and model come from the record and the day alone.
+// The issues of a device's warranty, model and returns come from the record and the day alone.
 func TestLife(t *testing.T) {
 	for _, c := range []struct {
 		name, status string
@@ -23,11 +23,16 @@ func TestLife(t *testing.T) {
 		{"the last day of support", "active", Life{Today: "2026-06-30", Model: "Example EX-1100", SupportEnds: "2026-06-30"}, ""},
 		{"no day today", "active", Life{WarrantyEnds: "2027-04-01", SupportEnds: "2026-06-30"}, ""},
 		{"not a day", "active", Life{Today: "2027-01-01", WarrantyEnds: "someday"}, ""},
+		{"four days to send a part back", "active", Life{Today: "2027-01-01", Returns: []Return{{"R-1", "2027-01-05"}}}, ""},
+		{"three days", "active", Life{Today: "2027-01-02", Returns: []Return{{"R-1", "2027-01-05"}}}, "warning life.rma_return 3 R-1"},
+		{"the last day to send it", "active", Life{Today: "2027-01-05", Returns: []Return{{"R-1", "2027-01-05"}}}, "warning life.rma_return 0 R-1"},
+		{"a day late", "active", Life{Today: "2027-01-06", Returns: []Return{{"R-1", "2027-01-05"}}}, "critical life.rma_return -1 R-1"},
+		{"late for a device being taken out", "decommissioning", Life{Today: "2027-01-06", Returns: []Return{{"R-1", "2027-01-05"}}}, "critical life.rma_return -1 R-1"},
 	} {
 		in := Input{Status: c.status, Limits: DefaultLimits, Life: c.life}
 		got := ""
 		for _, i := range Check(in) {
-			if i.Code != WarrantyEnding && i.Code != EndOfSupport {
+			if i.Code != WarrantyEnding && i.Code != EndOfSupport && i.Code != ReturnDue {
 				continue
 			}
 			got = i.Level + " " + i.Code

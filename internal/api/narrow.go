@@ -70,6 +70,9 @@ var placed = map[string]string{
 	"orderPower": "", "putBackNodes": "", "listSignedIn": "",
 
 	"listPhotos": "", "getPhoto": "photos", "getPhotoFile": "photos", "getPhotoThumbnail": "photos", "createPhoto": "", "updatePhoto": "photos", "deletePhoto": "photos",
+	"getDeviceParts": "devices",
+	"listDisposals":  "", "getDisposal": "disposals", "createDisposal": "", "createDisposals": "", "updateDisposal": "disposals", "deleteDisposal": "disposals", "finishDisposals": "", "exportDisposals": "",
+	"listRmas": "", "getRma": "rmas", "createRma": "", "updateRma": "rmas", "deleteRma": "rmas", "stepRma": "rmas", "addRmaNote": "rmas", "deleteRmaNote": "rmas", "exportRmas": "",
 	"listSpares": "", "getSpare": "spares", "listSpareMoves": "", "createSpare": "", "updateSpare": "spares", "deleteSpare": "spares", "takeSpare": "spares", "putSpare": "spares",
 	"listQuietTimes": "", "getQuietTime": "quiet_times", "createQuietTime": "", "updateQuietTime": "quiet_times", "deleteQuietTime": "quiet_times", "endQuietTime": "quiet_times",
 	"listWorkOrders": "", "listWorkPeople": "", "getWorkOrder": "work_orders", "createWorkOrder": "", "updateWorkOrder": "work_orders", "deleteWorkOrder": "work_orders",

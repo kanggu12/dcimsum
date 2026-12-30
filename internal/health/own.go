@@ -75,7 +75,7 @@ var Groups = []Group{
 	{"power", []string{PowerOver, PowerFailoverOver, PowerSingleSource, PowerOnBattery, PowerBatteryLow, UPSLoad, BankOver, BatteryReplace, SelfTest, RackPowerOver, CoolingAlarm, LeakDetected, Smoke, Inlet, GPUTemp}},
 	{"capacity", []string{MountHung, Filesystem, FilesystemFilling, Memory, RackWeightOver, SpareLow, model.ReservationOver}},
 	{"software", []string{ClusterNode, ClusterAlert, ToolStuck, Service, Certificate, Clock}},
-	{"warranty", []string{WarrantyEnding, EndOfSupport, model.CheckOverdue}},
+	{"warranty", []string{WarrantyEnding, EndOfSupport, ReturnDue, model.CheckOverdue}},
 	{"dcimsum", []string{BackupFailed, DataDisk, ServerLost, AlertFailed, ClusterUnreachable, NetBoxFailed, SecretStoreError, SecretOld}},
 }
 

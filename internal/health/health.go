@@ -101,7 +101,7 @@ const (
 
 // Codes is every kind that a device can have, in the order a list shows faults of the same level. Those of a
 // rack, of a room and of the installation are in own.go.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, Smoke, OtherMachine, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, BankOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, BatteryReplace, SelfTest, Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, Module, BMCLog, KernelLog, ToolStuck, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, MountHung, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PCILink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, Smoke, OtherMachine, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, BankOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, BatteryReplace, SelfTest, Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, Module, BMCLog, KernelLog, ToolStuck, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, MountHung, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PCILink, PowerSingleSource, Service, Certificate, Clock, ReturnDue, WarrantyEnding, EndOfSupport}
 
 // ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
 // it, and not from what was read of one device: a device's own check leaves them as they are.

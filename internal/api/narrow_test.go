@@ -83,6 +83,8 @@ type world struct {
 	told map[string]bool
 	// reserved are the ids of reservations, while one of their requests is made up.
 	reserved map[int64]bool
+	// leaving is that a request about disposals is made up.
+	leaving bool
 }
 
 // word makes a word for something at a place.
@@ -189,6 +191,10 @@ func newWorld(t *testing.T) *world {
 		w.keep("rooms", key, w.make("/rooms", map[string]any{"site_id": w.id[in], "name": w.say("the room "+key, a, true), "description": w.word("of the room "+key, a), "width_mm": 12000, "depth_mm": 9000}), a, true)
 		w.keep("room_objects", "object "+key, w.make("/room-objects", map[string]any{"room_id": w.id[key], "kind": "zone", "label": w.word("a zone", a), "x_mm": 0, "y_mm": 0, "w_mm": 600, "d_mm": 600}), a, false)
 		w.keep("spares", "spare "+key, w.make("/spares", map[string]any{"room_id": w.id[key], "name": w.word("a spare part", a), "part_number": w.word("its number", a), "quantity": 5, "minimum": 9}), a, false)
+		w.keep("disposals", "leaving "+key, w.make("/disposals", map[string]any{"room_id": w.id[key], "name": w.word("a device that leaves", a), "serial": w.word("its serial number", a), "receiver": w.word("who gets it", a),
+			"disks": []map[string]any{{"serial": w.word("a disk of it", a), "certificate": w.word("a paper", a)}}}), a, false)
+		w.keep("rmas", "back "+key, w.make("/rmas", map[string]any{"vendor": w.word("who a part goes back to", a), "rma_number": w.word("the number of its return", a), "note": w.word("a note of it", a),
+			"items": []map[string]any{{"room_id": w.id[key], "serial": w.word("the number of the part", a), "fault": w.word("what is wrong with it", a)}}}), a, false)
 		net := at{room: in, shown: []string{"hall", "cage"}}
 		if in == "away" {
 			net.shown = []string{"far"}
@@ -252,6 +258,9 @@ func newWorld(t *testing.T) *world {
 			body["rack_id"], body["position_u"] = w.id[rackKey], unit
 		}
 		id := w.keep("devices", key, w.make("/devices", body), a, false)
+		back := w.keep("rmas", "back of "+key, w.make("/rmas", map[string]any{"vendor": w.word("who a part of the device goes back to", a), "return_due": "2026-01-02",
+			"items": []map[string]any{{"device_id": id, "part": "disk", "serial": w.word("the number of its part", a), "evidence": w.word("what shows it", a)}}}), a, false)
+		w.a.do("POST", fmt.Sprintf("/rmas/%d/notes", back), map[string]any{"text": w.word("what the vendor said", a)}).fine(t)
 		host := w.word("the name it gives itself", a)
 		w.e.saw(id, &store.Observation{
 			Facts: map[string]any{"os.hostname": host, "os.fqdn": host + ".example.net", "system.serial": w.word("the serial it says", a), "system.product": "EX-2200", "kernel.release": w.word("its kernel", a), "bmc.power_state": "on", "bmc.power_watts": 300,
@@ -351,6 +360,7 @@ func newWorld(t *testing.T) *world {
 		there[table] = len(list)
 	}
 	device("brought", "server", "distant", "", 12)
+	w.make("/disposals", map[string]any{"device_id": w.id["brought"]})
 	until := len(w.words)
 	bring := w.keep("work_orders", "bring", w.make("/work-orders", map[string]any{"title": w.word("a move from the far room to the hall", at{}), "kind": "move"}), at{}, false)
 	step := w.a.do("POST", fmt.Sprintf("/work-orders/%d/steps", bring), map[string]any{"kind": "move", "device_id": w.id["brought"], "rack_id": w.id["open"], "position_u": 12}).fine(t)

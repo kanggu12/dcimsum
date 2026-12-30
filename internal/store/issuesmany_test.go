@@ -75,6 +75,10 @@ func TestFaultsOfMany(t *testing.T) {
 			"INSERT INTO device_models (manufacturer, model, end_of_support, created_at, updated_at) VALUES ('Dell', 'R760', '2027-01-31', 1, 1)",
 			"INSERT INTO clusters (id, name, kind, created_at, updated_at) VALUES (1, 'gpu', 'slurm', 1, 1)",
 			"INSERT INTO clusters (id, name, kind, issues, created_at, updated_at) VALUES (2, 'quiet', 'slurm', 0, 1, 1)",
+			// One that is owed for two devices, one for one of them, and one that was sent back.
+			"INSERT INTO rmas (id, vendor, case_number, return_due, created_at, updated_at) VALUES (1, 'Example', 'C-1', '2027-01-05', 1, 1)",
+			"INSERT INTO rmas (id, vendor, return_due, created_at, updated_at) VALUES (2, 'Example', '2027-02-05', 1, 1)",
+			"INSERT INTO rmas (id, vendor, return_due, sent_on, created_at, updated_at) VALUES (3, 'Example', '2027-01-05', '2027-01-02', 1, 1)",
 			"INSERT INTO place_limits (room_id, limits, created_at, updated_at) VALUES (1, '{\"disk_warning_percent\": 71, \"inlet_warning_c\": 24}', 1, 1)",
 		} {
 			if _, err := tx.ExecContext(ctx, q); err != nil {
@@ -138,6 +142,9 @@ func TestFaultsOfMany(t *testing.T) {
 				{[]int{0, 3}, "INSERT INTO issues (device_id, code, subject, level, value, unit, opened_at) VALUES (?, 'gpu_lost', ?, 'critical', ?, '', 1)", []any{id, fmt.Sprintf("GPU %d", i), i}},
 				{[]int{1}, "INSERT INTO issues (device_id, code, subject, level, opened_at, closed_at) VALUES (?, 'gpu_lost', 'over', 'critical', 1, 2)", []any{id}},
 				{[]int{2}, "INSERT INTO issues (device_id, code, subject, level, opened_at) VALUES (?, ?, 'of all of them', 'warning', 1)", []any{id, health.ApartCodes[0]}},
+				{[]int{1, 3}, "INSERT INTO rma_items (rma_id, seq, device_id) VALUES (1, ?, ?)", []any{i, id}},
+				{[]int{1}, "INSERT INTO rma_items (rma_id, seq, device_id) VALUES (2, 0, ?)", []any{id}},
+				{[]int{0}, "INSERT INTO rma_items (rma_id, seq, device_id) VALUES (3, 0, ?)", []any{id}},
 			} {
 				if !slices.Contains(q.of, i) {
 					continue
@@ -162,6 +169,7 @@ func TestFaultsOfMany(t *testing.T) {
 		"limits":                  of(0).Limits != of(1).Limits && of(1).Limits != of(2).Limits && of(2).Limits != of(3).Limits,
 		"orders":                  of(0).Starting && !of(2).Starting && of(1).BMCRestarting && !of(0).BMCRestarting && of(2).TurnedOff,
 		"lives":                   of(1).Life.WarrantyEnds != "" && of(0).Life.WarrantyEnds == "" && of(0).Life.SupportEnds != "" && of(0).Life.Today != "",
+		"returns":                 len(of(0).Life.Returns) == 0 && len(of(1).Life.Returns) == 2 && len(of(3).Life.Returns) == 1,
 		"facts":                   len(of(0).Facts) == 1 && len(of(1).Facts) == 1 && len(of(3).Facts) == 0,
 		"cables":                  slices.Equal(of(0).Wired, []string{"eth0"}) && slices.Equal(of(1).Wired, []string{"eth1"}),
 		"clusters":                len(of(0).Nodes) == 1 && len(of(1).Nodes) == 1 && len(of(2).Nodes) == 0,

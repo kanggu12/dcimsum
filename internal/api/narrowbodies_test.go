@@ -22,12 +22,13 @@ var othersBy = map[string][]string{
 	"device_id": {"far away", "of blue", "far pdu", "blue in no rack", "in no rack"}, "rack_id": {"distant", "blue"}, "rack_ids": {"distant", "blue"}, "room_id": {"far", "cage"}, "site_id": {"away"}, "team_id": {"Blue"},
 	"source_id": {"source far", "source cage"}, "panel_id": {"panel far", "panel cage"}, "circuit_id": {"circuit far"}, "quiet_time_id": {"quiet far away"}, "photo_id": {"photo far away", "photo of distant"},
 	"cable_id": {"cage to far"}, "access_path_id": {"a path of others"}, "bmc_access_path_id": {"a path of others"}, "assignee_id": {"a stranger"},
+	"issue_id": {"an issue far away", "an issue of blue"}, "spare_id": {"spare far", "spare cage"},
 	"reservations": {"units distant", "units blue"}, "racks": {"distant", "blue"}, "devices": {"far away", "of blue"},
 }
 
 // listed are the things that a request has by a plain id, in a list of them.
 var listed = map[string][]string{"bulkUpdateDevices": {"far away", "of blue"}, "deleteDevices": {"far away", "of blue"}, "moveDevices": {"far away", "of blue"}, "copyRack": {"far away", "of blue"},
-	"deleteRackReservations": {"units distant", "units blue"}, "extendRackReservations": {"units distant", "units blue"}, "saveLayout": {"distant", "blue"}, "ackIssues": {"an issue far away", "an issue of blue"}}
+	"deleteRackReservations": {"units distant", "units blue"}, "extendRackReservations": {"units distant", "units blue"}, "saveLayout": {"distant", "blue"}, "ackIssues": {"an issue far away", "an issue of blue"}, "finishDisposals": {"leaving far", "leaving cage"}}
 
 // spot is a place in the body of a request where an id stands.
 type spot struct {
@@ -164,6 +165,10 @@ func replacements(w *world, issue, order, step, found int64) []change {
 		{op: "updatePowerPanel", method: "PUT", path: at("/power/panels/%d", "panel hall"), body: m("name", "n4", "room_id", hall, "source_id", w.id["source hall"])},
 		{op: "updatePowerCircuit", method: "PUT", path: at("/power/circuits/%d", "circuit hall"), body: m("name", "n5", "panel_id", w.id["panel hall"], "volts", 230, "amps", 16)},
 		{op: "updateSpare", method: "PUT", path: at("/spares/%d", "spare hall"), body: m("name", "n6", "room_id", hall, "quantity", 1)},
+		{op: "updateDisposal", method: "PUT", path: at("/disposals/%d", "leaving hall"), body: m("name", "n10", "room_id", hall, "device_id", device)},
+		{op: "updateRma", method: "PUT", path: at("/rmas/%d", "back hall"), body: m("vendor", "n11", "items", list(m("device_id", device, "room_id", hall, "issue_id", issue, "spare_id", w.id["spare hall"])))},
+		{op: "createRma", method: "POST", path: "/rmas", body: m("vendor", "n12", "items", list(m("device_id", device, "room_id", hall, "issue_id", issue, "spare_id", w.id["spare hall"])))},
+		{op: "createDisposal", method: "POST", path: "/disposals", body: m("name", "n13", "room_id", hall, "device_id", device)},
 		{op: "updateReservation", method: "PUT", path: at("/reservations/%d", "address in the hall"), body: m("address", "10.70.1.99", "name", "n7", "device_id", device)},
 		{op: "updateRackReservation", method: "PUT", path: at("/rack-reservations/%d", "units open"), body: m("name", "n8", "rack_id", open, "position_u", 39)},
 		{op: "updateQuietTime", method: "PUT", path: quiet, body: m("device_id", device, "ends_at", soon(), "reason", "r")},
@@ -228,7 +233,7 @@ func TestNarrowOthersInBodies(t *testing.T) {
 	all := replacements(w, issue("in the hall"), order, w.one("SELECT min(id) FROM work_steps WHERE work_order_id = ?", order), int64(found))
 	// The requests of the other test are given what never was as well, and what they have besides.
 	all = append(all, changes(parts{device: w.id["in the hall"], other: w.id["core"], pdu: w.id["pdu"], rack: w.id["open"], room: w.id["hall"], site: w.id["near"], cable: w.id["within"], circuit: w.id["circuit hall"],
-		panel: w.id["panel hall"], source: w.sourceOf("hall"), spare: w.id["spare hall"], check: w.id["check open"], order: order, quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], issue: issue("in the hall"), person: p.id, n: "-b"})...)
+		panel: w.id["panel hall"], source: w.sourceOf("hall"), spare: w.id["spare hall"], check: w.id["check open"], order: order, quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], issue: issue("in the hall"), person: p.id, n: "-b", leaving: w.id["leaving hall"], back: w.id["back hall"]})...)
 
 	send := func(c change, body any) reply {
 		if m := body.(map[string]any); m["file"] != nil {
@@ -324,8 +329,8 @@ func TestNarrowOthersInBodies(t *testing.T) {
 			for _, media := range o.RequestBody.Content {
 				for _, at := range spotsIn(doc.Components.Schemas, media.Schema, "", nil) {
 					// The roles of devices are everyone's, a step is looked for in its own work order, where the end of a cable is
-					// comes with its device, and a day of the week is none of them.
-					if at == "weekdays" || at == "steps" || strings.HasSuffix(at, "role_id") || strings.HasSuffix(at, "step_id") || strings.HasSuffix(at, "a.rack_id") || strings.HasSuffix(at, "b.rack_id") || strings.HasSuffix(at, "a.room_id") || strings.HasSuffix(at, "b.room_id") {
+					// comes with its device, the team of what goes back is worked out, and a day of the week is none of them.
+					if at == "weekdays" || at == "items.team_id" || at == "steps" || strings.HasSuffix(at, "role_id") || strings.HasSuffix(at, "step_id") || strings.HasSuffix(at, "a.rack_id") || strings.HasSuffix(at, "b.rack_id") || strings.HasSuffix(at, "a.room_id") || strings.HasSuffix(at, "b.room_id") {
 						continue
 					}
 					if !covered[o.OperationID][at] {
@@ -348,6 +353,8 @@ func (w *world) versionsIn(op string, v any) {
 				table = map[string]string{"rack": "racks", "room_object": "room_objects"}[v["entity"].(string)]
 			case strings.HasSuffix(op, "RackReservations"):
 				table = "rack_reservations"
+			case strings.HasSuffix(op, "Disposals"):
+				table = "disposals"
 			case id == nil:
 				id = v["device_id"]
 			}

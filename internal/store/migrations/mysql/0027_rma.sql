@@ -1,0 +1,87 @@
+-- The schema of sqlite/0027_rma.sql for MySQL and MariaDB. What the columns are is said there.
+
+CREATE TABLE IF NOT EXISTS rmas (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  vendor VARCHAR(255) NOT NULL DEFAULT '',
+  case_number VARCHAR(255) NOT NULL DEFAULT '',
+  rma_number VARCHAR(255) NOT NULL DEFAULT '',
+  kind VARCHAR(32) NOT NULL DEFAULT 'advance' CHECK (kind IN ('advance', 'repair', 'onsite', 'credit')),
+  contract LONGTEXT NOT NULL DEFAULT (''),
+  contact LONGTEXT NOT NULL DEFAULT (''),
+  vendor_contact LONGTEXT NOT NULL DEFAULT (''),
+  ship_to LONGTEXT NOT NULL DEFAULT (''),
+  return_to LONGTEXT NOT NULL DEFAULT (''),
+  requested_on VARCHAR(10) CHECK (requested_on IS NULL OR requested_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  approved_on VARCHAR(10) CHECK (approved_on IS NULL OR approved_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  sent_on VARCHAR(10) CHECK (sent_on IS NULL OR sent_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  received_on VARCHAR(10) CHECK (received_on IS NULL OR received_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  closed_on VARCHAR(10) CHECK (closed_on IS NULL OR closed_on REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  return_due VARCHAR(10) CHECK (return_due IS NULL OR return_due REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  sent_carrier LONGTEXT NOT NULL DEFAULT (''),
+  sent_tracking LONGTEXT NOT NULL DEFAULT (''),
+  received_carrier LONGTEXT NOT NULL DEFAULT (''),
+  received_tracking LONGTEXT NOT NULL DEFAULT (''),
+  outcome VARCHAR(32) NOT NULL DEFAULT '' CHECK (outcome IN ('', 'replaced', 'repaired', 'credited', 'refused', 'withdrawn')),
+  note LONGTEXT NOT NULL DEFAULT (''),
+  user_id BIGINT,
+  version BIGINT NOT NULL DEFAULT 1,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+  INDEX rmas_open (closed_on),
+  INDEX rmas_user (user_id)
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS rma_items (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  rma_id BIGINT NOT NULL,
+  seq BIGINT NOT NULL,
+  device_id BIGINT,
+  room_id BIGINT,
+  device_name VARCHAR(255) NOT NULL DEFAULT '',
+  device_model LONGTEXT NOT NULL DEFAULT (''),
+  device_serial VARCHAR(255) NOT NULL DEFAULT '',
+  asset_tag LONGTEXT NOT NULL DEFAULT (''),
+  warranty_ends VARCHAR(10) CHECK (warranty_ends IS NULL OR warranty_ends REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  place LONGTEXT NOT NULL DEFAULT (''),
+  part VARCHAR(32) NOT NULL DEFAULT 'other' CHECK (part IN ('device', 'power_supply', 'disk', 'memory', 'gpu', 'nic', 'cpu', 'raid', 'fan', 'board', 'module', 'other')),
+  slot LONGTEXT NOT NULL DEFAULT (''),
+  manufacturer LONGTEXT NOT NULL DEFAULT (''),
+  model LONGTEXT NOT NULL DEFAULT (''),
+  part_number LONGTEXT NOT NULL DEFAULT (''),
+  serial VARCHAR(255) NOT NULL DEFAULT '',
+  firmware LONGTEXT NOT NULL DEFAULT (''),
+  fault LONGTEXT NOT NULL DEFAULT (''),
+  evidence LONGTEXT NOT NULL DEFAULT (''),
+  issue_id BIGINT,
+  issue LONGTEXT,
+  new_serial VARCHAR(255) NOT NULL DEFAULT '',
+  spare_id BIGINT,
+  spare_moved VARCHAR(5) NOT NULL DEFAULT '' CHECK (spare_moved IN ('', 'taken', 'put')),
+  FOREIGN KEY (rma_id) REFERENCES rmas (id) ON DELETE CASCADE,
+  FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE SET NULL,
+  FOREIGN KEY (room_id) REFERENCES rooms (id) ON DELETE SET NULL,
+  FOREIGN KEY (issue_id) REFERENCES issues (id) ON DELETE SET NULL,
+  FOREIGN KEY (spare_id) REFERENCES spares (id) ON DELETE SET NULL,
+  INDEX rma_items_of (rma_id, seq),
+  INDEX rma_items_device (device_id),
+  INDEX rma_items_room (room_id),
+  INDEX rma_items_issue (issue_id),
+  INDEX rma_items_spare (spare_id)
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS rma_notes (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  rma_id BIGINT NOT NULL,
+  at BIGINT NOT NULL,
+  user_id BIGINT,
+  actor LONGTEXT NOT NULL DEFAULT (''),
+  text LONGTEXT NOT NULL,
+  FOREIGN KEY (rma_id) REFERENCES rmas (id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+  INDEX rma_notes_of (rma_id, at),
+  INDEX rma_notes_user (user_id)
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+UPDATE alert_channels SET match_except = JSON_SET(match_except, '$.codes', JSON_ARRAY_APPEND(coalesce(JSON_EXTRACT(match_except, '$.codes'), JSON_ARRAY()), '$', 'life.rma_return'))
+  WHERE codes = '[]' AND code_groups = '[]' AND match_except NOT LIKE '%life.rma_return%';
