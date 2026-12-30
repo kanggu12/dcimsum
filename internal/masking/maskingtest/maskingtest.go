@@ -2,6 +2,7 @@
 package maskingtest
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -27,7 +28,11 @@ func Mask(form masking.Form, raw []byte, read map[string]any) (string, map[strin
 			o.Keep = append(o.Keep, s)
 		}
 	}
-	text, rest, _ := strings.Cut(masking.Mask(pieces, o).Text, end)
+	masked, err := masking.Mask(context.Background(), pieces, o)
+	if err != nil {
+		panic(err)
+	}
+	text, rest, _ := strings.Cut(masked.Text, end)
 	facts := map[string]any{}
 	for l := range strings.Lines(rest) {
 		k, v, _ := strings.Cut(l, " = ")

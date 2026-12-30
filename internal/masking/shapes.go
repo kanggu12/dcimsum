@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -33,6 +34,9 @@ func (m *masker) shapes() {
 	m.colons()
 	m.tokens()
 	m.hosts()
+	m.homes()
+	m.shares()
+	m.targets()
 	m.foreign()
 }
 
@@ -304,6 +308,7 @@ func (m *masker) dotted() {
 		if !digit(t[i]) {
 			continue
 		}
+		m.tick()
 		s := span{i, i}
 		dots := 0
 		for s.to < len(t) && (digit(t[s.to]) || t[s.to] == '.' && s.to+1 < len(t) && digit(t[s.to+1])) {
@@ -400,6 +405,7 @@ func (m *masker) colons() {
 		if !hexDigit(t[i]) && t[i] != ':' {
 			continue
 		}
+		m.tick()
 		s := span{i, i}
 		sep := byte(0)
 		n := 0
@@ -461,6 +467,9 @@ func (m *masker) colons() {
 		case len(groups) == 7 && of(2) && groups[0] < "08":
 			// The type of an identifier and the MAC address that it is.
 			m.digits(span{s.from + 3, s.to}, MAC, plain[2:])
+		case len(groups) == 3 && of(4) && (sep == '-' && strings.ContainsAny(plain, "abcdefABCDEF") && count(plain) > 0 || m.saysNumber(s.from, macWords)):
+			// As switches of some makers write it. With colons it is the number of a PCI card as well.
+			m.digits(s, MAC, plain)
 		case len(groups) == 6 && sep == ':' && !strings.Contains(run, "::") && len(run) < 17 && len(run) > 6 && short(groups):
 			// BSD and SNMP tools leave out the zeros.
 			full := ""
@@ -494,8 +503,18 @@ func (m *masker) colons() {
 		if c := t[i]; !hexDigit(c) || !hexDigit(t[i+1]) || alnum(m.before(i)) {
 			continue
 		}
-		// Six bytes with a space between, and no seventh before or behind; or three pairs of them with points.
+		// Six bytes with a space or a stroke between, and no seventh before or behind; or three pairs of them with points.
 		s := span{i, i + 17}
+		if sep := t[i+2]; sep == '_' && s.to <= len(t) {
+			ok := m.before(i) != '_' && !alnum(m.after(s.to)) && m.after(s.to) != '_'
+			for j := 0; ok && j < 17; j++ {
+				ok = (j%3 == 2) == (t[i+j] == '_') && (j%3 == 2 || hexDigit(t[i+j]))
+			}
+			if ok {
+				m.digits(s, MAC, strings.ReplaceAll(m.lower[s.from:s.to], "_", ""))
+			}
+			continue
+		}
 		if t[i+2] == ' ' && s.to <= len(t) {
 			ok := !alnum(m.after(s.to)) && !(i > 2 && t[i-1] == ' ' && hexDigit(t[i-2]) && hexDigit(t[i-3]) && (i == 3 || !alnum(t[i-4]))) &&
 				!(s.to+3 <= len(t) && t[s.to] == ' ' && hexDigit(t[s.to+1]) && hexDigit(t[s.to+2]) && !alnum(m.after(s.to+3)))
@@ -531,11 +550,21 @@ func (m *masker) tokens() {
 		if !alnum(t[i]) {
 			continue
 		}
+		m.tick()
 		s := span{i, i}
 		for s.to < len(t) && alnum(t[s.to]) {
 			s.to++
 		}
 		i = s.to
+		if s.to-s.from == 6 && s.to+7 <= len(t) && t[s.to] == '-' && !alnum(m.after(s.to+7)) && m.after(s.to+7) != '-' && m.before(s.from) != '-' {
+			// A MAC address in two halves.
+			run := m.lower[s.from:s.to] + m.lower[s.to+1:s.to+7]
+			if strings.Trim(run, "0123456789abcdef") == "" && count(run) > 0 && count(run) < 12 {
+				m.digits(span{s.from, s.to + 7}, MAC, run)
+				i = s.to + 7
+				continue
+			}
+		}
 		if s.from > 0 && t[s.from-1] == '\\' && s.to-s.from > 8 && strings.IndexByte("nrtbf", t[s.from]) >= 0 {
 			// The letter of an escape in front of the word.
 			s.from++
@@ -578,9 +607,11 @@ func (m *masker) tokens() {
 		}
 		both := letters && digits
 		switch {
-		case long == 12 && both:
+		case long == 12 && (both || m.saysNumber(s.from, macWords)):
 			m.digits(s, MAC, run)
 		case long == 16 && marked && !strings.HasPrefix(run, "0000") && !strings.HasPrefix(run, "ffff"):
+			m.digits(s, ID, run)
+		case long == 16 && !both && m.saysNumber(s.from, wideWords):
 			m.digits(s, ID, run)
 		case long == 16 && both && !marked, long == 16 && run[0] == '5' && !both && (m.before(s.from) == '.' || m.before(s.from) == '-'):
 			m.digits(s, ID, run)
@@ -588,6 +619,24 @@ func (m *masker) tokens() {
 			m.digits(s, ID, run)
 		}
 	}
+}
+
+// What is said in front of a MAC address and of a number of 16 digits. All of their digits can be decimal ones, and
+// then nothing else tells them from a count.
+var (
+	macWords  = strings.Fields("mac macaddr macaddress address hwaddr hwaddress ether lladdr bssid")
+	wideWords = strings.Fields("wwn wwpn wwnn wwid guid eui sasaddress")
+)
+
+// saysNumber is whether what stands before a place ends in one of these words.
+func (m *masker) saysNumber(at int, words []string) bool {
+	line := strings.TrimRight(m.lower[max(0, at-24):at], " \t\":=.")
+	for _, w := range words {
+		if strings.HasSuffix(line, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // uuidAt is whether 8-4-4-4-12 digits begin at a place.
@@ -605,7 +654,7 @@ func (m *masker) uuidAt(at int) bool {
 }
 
 var (
-	armour = regexp.MustCompile(`-----BEGIN ([A-Z0-9 ]+)-----((?:[^-]|-[^-])*)(?:-----END [A-Z0-9 ]+-----)?`)
+	armour = regexp.MustCompile(`-----BEGIN ([A-Z0-9 ]+)-----((?:[^-]|-{1,4}[^-])*)(?:-----END [A-Z0-9 ]+-----)?`)
 	// The kinds of SSH keys, and the key itself, which always begins with the length of the kind's name.
 	sshKey = regexp.MustCompile(`^(AAAA[BCEI][0-9A-Za-z+/]{20,}={0,2})`)
 	sums   = regexp.MustCompile(`^(?:(?:SHA|sha)\d+[:-]([A-Za-z0-9+/]{27,}={0,2})|MD5:((?:[0-9A-Fa-f]{2}:){15}[0-9A-Fa-f]{2}))`)
@@ -637,6 +686,7 @@ func (m *masker) blocks() {
 			})
 		}
 	}
+	m.tails()
 	m.every("AAAA", sshKey)
 	for _, w := range []string{"SHA1:", "SHA256:", "SHA384:", "SHA512:", "sha1-", "sha256-", "sha384-", "sha512-", "MD5:"} {
 		m.every(w, sums)
@@ -646,12 +696,41 @@ func (m *masker) blocks() {
 	}
 }
 
+// tails finds keys whose first line is cut off: what stands before the last one, as long as it is lines of base64.
+func (m *masker) tails() {
+	for at := 0; ; {
+		i := strings.Index(m.text[at:], "-----END ")
+		if i < 0 {
+			return
+		}
+		from := at + i
+		for from > at {
+			head := strings.TrimRight(m.text[at:from], "\r\n")
+			line := head[strings.LastIndexByte(head, '\n')+1:]
+			// All of its lines are fours of letters, but one that is cut.
+			if line == "" || len(line)%4 != 0 && len(line) < 16 || strings.Trim(line, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != "" {
+				break
+			}
+			from = at + len(head) - len(line)
+		}
+		s := span{from, at + i}
+		for s.to > s.from && (m.text[s.to-1] == '\n' || m.text[s.to-1] == '\r') {
+			s.to--
+		}
+		m.claim(s, Secret, m.at(s), func() string { return hidden })
+		at += i + len("-----END ")
+	}
+}
+
 // hidden is what comes in the place of a secret, as the readers of dcimsum write it already.
 const hidden = "[hidden]"
 
 // every hides what a pattern finds where one of these texts stands at the beginning of a word.
 func (m *masker) every(begins string, re *regexp.Regexp) {
+	// none is up to where a long word was read in vain: what begins in it is not read as far again.
+	none := 0
 	for i := 0; ; i++ {
+		m.tick()
 		next := strings.Index(m.text[i:], begins)
 		if next < 0 {
 			return
@@ -660,18 +739,26 @@ func (m *masker) every(begins string, re *regexp.Regexp) {
 		if alnum(m.before(i)) {
 			continue
 		}
-		at := re.FindStringSubmatchIndex(m.text[i:min(i+8192, len(m.text))])
+		far := 8192
+		if i < none {
+			far = 256
+		}
+		at := re.FindStringSubmatchIndex(m.text[i:min(i+far, len(m.text))])
+		if at == nil && i >= none {
+			none = i + far
+		}
 		for g := 2; g < len(at); g += 2 {
 			if at[g] >= 0 {
 				s := span{i + at[g], i + at[g+1]}
 				m.claim(s, Secret, m.at(s), func() string { return hidden })
+				i = max(i, s.to-1)
 			}
 		}
 	}
 }
 
 var (
-	phone = regexp.MustCompile(`^(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]\d{2,4}){1,3}|0\d{1,2}[ -]\d{3,4}-\d{4}\b|\(0\d{1,2}\) ?\d{3,4}-\d{4})`)
+	phone = regexp.MustCompile(`^(?:\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]\d{2,4}){1,3}|0\d{1,2}[ -]\d{3,4}-\d{4}\b|01[016789][ .-]?\d{3,4}[ .-]?\d{4}\b|0\d{1,2}\) ?\d{3,4}-\d{4}\b|\(0\d{1,2}\) ?\d{3,4}-\d{4})`)
 )
 
 // unitNames are what systemd's units end in: what stands before the @ of getty@tty1.service is no person.
@@ -685,6 +772,7 @@ func (m *masker) mails() {
 			break
 		}
 		i += next
+		m.tick()
 		s := span{i, i + 1}
 		for s.from > 0 && (alnum(m.text[s.from-1]) || strings.IndexByte("._%+=~-", m.text[s.from-1]) >= 0) {
 			s.from--
@@ -840,7 +928,7 @@ var publicDomains = strings.Fields(`kernel.org docker.io docker.com k8s.io kuber
 	centos.org fedoraproject.org opensuse.org suse.com alpinelinux.org archlinux.org freedesktop.org dmtf.org snia.org openssl.org openssh.com libssh.org gnu.org intel.com amd.com dell.com hpe.com hp.com lenovo.com
 	supermicro.com mellanox.com broadcom.com cisco.com arista.com juniper.net apache.org python.org nginx.org nginx.com postgresql.org mysql.com mariadb.org redis.io grafana.com prometheus.io elastic.co hashicorp.com
 	opencontainers.org containerd.io cncf.io projectcalico.org cilium.io rancher.io rancher.com microsoft.com windows.com google.com googleapis.com w3.org ietf.org iana.org ieee.org xmlsoap.org oasis-open.org
-	apc.com schneider-electric.com vertiv.com raritan.com eaton.com cyberpower.com rittal.com stulz.com github.com gitlab.com bitbucket.org launchpad.net systemd.io openssh.org isc.org ntp.org lldpd.github.io resf.org`)
+	apc.com schneider-electric.com vertiv.com raritan.com eaton.com cyberpower.com rittal.com stulz.com github.com gitlab.com bitbucket.org launchpad.net systemd.io vmware.com netapp.com purestorage.com synology.com qnap.com nvmexpress.org openssh.org isc.org ntp.org lldpd.github.io resf.org`)
 
 // publicDomain is whether a name is one of those, with nothing in front that somebody chose.
 func publicDomain(d string) bool {
@@ -863,15 +951,22 @@ func publicDomain(d string) bool {
 
 // links finds whom an address on the web is of: the name and the password in front, the host, and what is asked of it.
 func (m *masker) links() {
+	// to is where the last link ends, and asked how far what was asked of a host was looked through: one link can stand
+	// in another, and ends where that does.
+	to, asked := 0, 0
 	for i := 0; ; {
+		m.tick()
 		next := strings.Index(m.text[i:], "://")
 		if next < 0 {
 			break
 		}
 		i += next + 3
-		s := span{i, i}
-		for s.to < len(m.text) && strings.IndexByte(" \t\r\n\"'<>\\,;)]", m.text[s.to]) < 0 {
-			s.to++
+		s := span{i, max(i, to)}
+		if i >= to {
+			for s.to < len(m.text) && strings.IndexByte(" \t\r\n\"'<>\\,;)]", m.text[s.to]) < 0 {
+				s.to++
+			}
+			to = s.to
 		}
 		if s.to == s.from {
 			continue
@@ -909,7 +1004,8 @@ func (m *masker) links() {
 		m.host(where)
 		// On a site where everybody has a page the page is whose it is.
 		shared := host == "github.com" || host == "gitlab.com" || host == "bitbucket.org" || host == "launchpad.net"
-		if end < s.to && (shared || !publicDomain(host)) && !strings.HasPrefix(m.text[end:s.to], "/redfish/") {
+		if end < s.to && asked < s.to && (shared || !publicDomain(host)) && !strings.HasPrefix(m.text[end:s.to], "/redfish/") {
+			asked = s.to
 			m.strict(span{end, s.to}, "name")
 		}
 	}
@@ -935,6 +1031,9 @@ func topLevel(name string) bool {
 
 // isHost is whether a name with dots in it is that of a machine, and not of a file or of a setting.
 func (m *masker) isHost(name string) bool {
+	if len(name) > mostName {
+		return false
+	}
 	for d := name; ; {
 		if m.domains[d] {
 			return true
@@ -972,6 +1071,7 @@ func (m *masker) hosts() {
 		if !alnum(t[i]) {
 			continue
 		}
+		m.tick()
 		s := span{i, i}
 		dots := 0
 		for s.to < len(t) && in(t[s.to]) {
@@ -1013,6 +1113,90 @@ func (m *masker) hosts() {
 			if len(l) > 3 && !endings[l] && !fileEndings[l] && !common(l) && !everywhere[l] {
 				m.learn(l, Name, "name")
 			}
+		}
+	}
+}
+
+// homes finds the names of people in the folders that are theirs.
+func (m *masker) homes() {
+	for _, folder := range []string{"/home/", "/users/", `\users\`} {
+		for at := 0; ; {
+			i := strings.Index(m.lower[at:], folder)
+			if i < 0 {
+				break
+			}
+			m.tick()
+			at += i + len(folder)
+			s := span{at, at}
+			for s.to < len(m.text) && s.to-at < 64 && (alnum(m.text[s.to]) || strings.IndexByte("._-", m.text[s.to]) >= 0) {
+				s.to++
+			}
+			for s.to > at && !alnum(m.text[s.to-1]) {
+				s.to--
+			}
+			if m.ownWords(m.at(s)) {
+				m.person(s)
+			}
+		}
+	}
+}
+
+// shares finds the servers of shared folders: //nas/iso, as a BMC names the image that it mounts.
+func (m *masker) shares() {
+	for at := 0; ; {
+		i := strings.Index(m.text[at:], "//")
+		if i < 0 {
+			return
+		}
+		m.tick()
+		s := span{at + i + 2, at + i + 2}
+		for s.to < len(m.text) && s.to-s.from < mostName && (alnum(m.text[s.to]) || strings.IndexByte("._-", m.text[s.to]) >= 0) {
+			s.to++
+		}
+		at = max(s.to, s.from)
+		// Behind a colon it is a link, and a path can have two strokes in it.
+		if s.to > s.from && m.after(s.to) == '/' && strings.IndexByte(" \t\n\"'(=", m.before(s.from-2)) >= 0 && hostName(m.at(s)) && !common(m.at(s)) {
+			m.host(s)
+		}
+	}
+}
+
+// targets finds whose a disk over the network is: iqn.2004-10.example.acme:web1, with the domain the wrong way round.
+func (m *masker) targets() {
+	for _, begins := range []string{"iqn.", "nqn."} {
+		for at := 0; ; {
+			i := strings.Index(m.lower[at:], begins)
+			if i < 0 {
+				break
+			}
+			m.tick()
+			at += i + len(begins)
+			if alnum(m.before(at - len(begins))) {
+				continue
+			}
+			// The month in which the domain was theirs.
+			s := span{at, at}
+			for s.to < len(m.text) && s.to-at < 8 && (digit(m.text[s.to]) || m.text[s.to] == '-') {
+				s.to++
+			}
+			if s.to-at != 7 || m.after(s.to) != '.' {
+				continue
+			}
+			s.from, s.to = s.to+1, s.to+1
+			for s.to < len(m.text) && s.to-at < mostName && (alnum(m.text[s.to]) || m.text[s.to] == '.' || m.text[s.to] == '-') {
+				s.to++
+			}
+			parts := strings.Split(m.lower[s.from:s.to], ".")
+			slices.Reverse(parts)
+			if d := strings.Join(parts, "."); !publicDomain(d) {
+				m.strict(s, "name")
+			}
+			s.from = s.to
+			for s.to < len(m.text) && s.to-at < mostName && (alnum(m.text[s.to]) || strings.IndexByte(":._-", m.text[s.to]) >= 0) {
+				s.to++
+			}
+			m.strict(s, "name")
+			at = s.to
 		}
 	}
 }

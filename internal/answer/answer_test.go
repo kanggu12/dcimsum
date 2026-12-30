@@ -1,7 +1,9 @@
 package answer
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -10,6 +12,15 @@ import (
 )
 
 func pointer[T any](v T) *T { return &v }
+
+func written(t *testing.T, a Answer, known []masking.Known, hide []string) File {
+	t.Helper()
+	f, err := Write(context.Background(), a, known, hide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
 
 // sample is a server that is read over SSH and through its BMC, of which the second did not work the last time.
 func sample() Answer {
@@ -35,7 +46,7 @@ func sample() Answer {
 // The file says what the device is, how each read ended, what it answered and what was read of it, and nothing of
 // whose it is.
 func TestWrite(t *testing.T) {
-	f := Write(sample(), []masking.Known{{Kind: masking.Name, As: "host", Text: "falcon07"}, {Kind: masking.Name, As: "room", Text: "Hall Orion"}}, nil)
+	f := written(t, sample(), []masking.Known{{Kind: masking.Name, As: "host", Text: "falcon07"}, {Kind: masking.Name, As: "room", Text: "Hall Orion"}}, nil)
 	if f.Name != "dcimsum-answer-dell-inc-poweredge-r760.txt" {
 		t.Errorf("the file is called %q", f.Name)
 	}
@@ -79,7 +90,7 @@ func TestWrite(t *testing.T) {
 
 // A word that a person adds goes from the text and from the name of the file.
 func TestHide(t *testing.T) {
-	f := Write(sample(), nil, []string{"PowerEdge R760", "generic"})
+	f := written(t, sample(), nil, []string{"PowerEdge R760", "generic"})
 	if strings.Contains(strings.ToLower(f.Text), "r760") || strings.Contains(f.Text, "generic") || f.Name != "dcimsum-answer-dell-inc.txt" {
 		t.Errorf("%s\n%s", f.Name, f.Text)
 	}
@@ -89,7 +100,7 @@ func TestHide(t *testing.T) {
 func TestNothingRead(t *testing.T) {
 	d := &model.Device{}
 	d.Kind = "pdu"
-	f := Write(Answer{Version: "0.18.0", Device: d}, nil, nil)
+	f := written(t, Answer{Version: "0.18.0", Device: d}, nil, nil)
 	b, err := json.Marshal(f)
 	if err != nil || f.Name != "dcimsum-answer-pdu.txt" || !strings.Contains(string(b), `"counts":[],"changes":[]`) {
 		t.Errorf("%s %v", b, err)
@@ -103,7 +114,16 @@ func TestNothingOfWhatWasThere(t *testing.T) {
 	b.Reads[1].Raw = []byte(strings.ReplaceAll(string(b.Reads[1].Raw), "7XK2M93", "9QF8B71"))
 	b.Reads[1].Run.ErrorDetail = strings.ReplaceAll(b.Reads[1].Run.ErrorDetail, "10.31.7.44", "172.20.0.9")
 	b.Facts[2].Value = model.RawJSON(`"9QF8B71"`)
-	if x, y := Write(a, nil, nil), Write(b, nil, nil); x.Text != y.Text {
+	if x, y := written(t, a, nil, nil), written(t, b, nil, nil); x.Text != y.Text {
 		t.Errorf("not the same:\n%s\n%s", x.Text, y.Text)
+	}
+}
+
+// Somebody who closed the page gets no file, and the server does not go on with it.
+func TestWriteStops(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if f, err := Write(ctx, sample(), nil, nil); !errors.Is(err, context.Canceled) || len(f.Text) != 0 {
+		t.Errorf("got %d bytes and %v", len(f.Text), err)
 	}
 }

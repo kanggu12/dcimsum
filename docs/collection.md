@@ -369,11 +369,12 @@ Names, addresses, serial numbers and secrets in it are replaced: all that dcimsu
 devices, rooms, users and networks, the tags and the custom fields, and all that looks like an address, a MAC address, a
 serial number, a UUID, an e-mail address, a key or a password. The same one is replaced by the same all through, so the
 text still tells which disk is in which array, and dcimsum reads it as it read the device. Makers, models, part numbers,
-versions and readings stay.
+versions and readings stay. A password goes even if it is an ordinary word or a number, where a label, an option or a
+command says that it is one.
 
 Some names stay where nothing beside them says that they are names, as they would take half of the text with them: an
 ordinary word, such as `storage` or `web`, one of fewer than three letters and digits, one of digits alone, and a rack
-called `A01`.
+or an outlet called `A01`.
 
 The sheet says how much was replaced and shows the text with those places marked. **Find in the file** looks for a word
 that should not be there, and one under **More words to mask** is taken out wherever it stands. dcimsum sends the file

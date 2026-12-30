@@ -21,12 +21,12 @@ var labelled = func() map[string]string {
 		"peer":   "host server peer rhost remotehost relay relayhost master primary upstream target destination dst src source client",
 		"place":  "syslocation physicallocation location room rack building site datacenter datacentre campus addressline street city",
 		"person": "syscontact contact contactname owner author maintainer responsible createdby installedby",
-		"user":   "username loginname accountname logname ruser",
+		"user":   "username loginname accountname logname ruser login logon logout loginid acct",
 		// "User : MD5" is a table of what users may do.
 		"user=": "user account binddn",
 		"dn=":   "cn ou dc uid o",
 		"secret": "pwd passcode community credential credentials psk pincode licensekey apikey accesskey authkey privkey privatekey secretkey sharedkey encryptionkey sessionkey masterkey clientkey wepkey wpakey " +
-			"authpass privpass communitystring communityvalue passwordhash secrethash",
+			"authpass privpass communitystring communityvalue communities passwordhash secrethash authenticationkey privacykey presharedkey privatekeypem",
 	} {
 		for _, w := range strings.Fields(l) {
 			all[w] = as
@@ -65,11 +65,15 @@ func (m *masker) label(at int) string {
 			as = found
 		}
 		if n == 0 && as == "" {
-			for _, end := range []string{"password", "passwd", "passphrase", "secret", "token"} {
-				if strings.HasSuffix(w, end) {
+			for _, end := range []string{"password", "passwd", "pwd", "pass", "passphrase", "secret", "token"} {
+				if strings.HasSuffix(w, end) && w != "bypass" {
 					as = "secret"
 				}
 			}
+		}
+		if n > 0 && w == "x" && strings.HasSuffix(joined, "key") {
+			// X-Key and X-Vault-Key: headers with which a program shows who it is.
+			as = "secret"
 		}
 		if i == 0 || strings.IndexByte(" _-/.", m.lower[i-1]) < 0 {
 			break
@@ -100,13 +104,41 @@ var phrases = func() map[string][]phrase {
 	add("user", "publickey password session", ` for (?:invalid user |user )?`+user)
 	add("user", "authenticated", ` as `+user)
 	add("user", "su", ` to `+user)
+	// What BMCs write into their logs.
+	add("user", "session", ` (?:by|of|for) (?:user )?`+user)
+	add("user", "added created deleted removed changed modified updated connected disconnected mounted unmounted opened closed cleared initiated requested performed", ` by (?:user )?`+user)
+	add("user", "attempt attempts denied exceeded", ` for (?:invalid user |user )?`+user)
+	add("peer", "name hostname", ` (?:was )?(?:changed|set) to `+host)
 	add("secret", "password passwd passphrase token secret community pass pw key apikey", `[ \t]+(?:\d[ \t]+)?`+word)
 	add("secret", "identified", ` by `+word)
+	// Lines of settings that say a secret without a sign, and the place of it in each.
+	const said = `("[^"\n]*"|[^\s"\\]+)`
+	add("sure", "rocommunity rwcommunity rocommunity6 rwcommunity6 trapcommunity requirepass masterauth", `[ \t]+`+said)
+	add("sure", "com2sec com2sec6", `[ \t]+(?:-\w+[ \t]+\S+[ \t]+)?\S+[ \t]+\S+[ \t]+`+said)
+	add("sure", "trapsink trap2sink informsink", `[ \t]+\S+[ \t]+`+said)
+	add("sure", "createuser", `[ \t]+(?:-e[ \t]+\S+[ \t]+)?\S+[ \t]+(?:md5|sha[0-9-]*)[ \t]+`+said+`(?:[ \t]+(?:des|aes[0-9-]*)[ \t]+`+said+`)?`)
+	add("sure", "key", ` \d+ (?:(?:md5|sha\d*|aes\d*|cmac|m|a|s|n) )?("[^"\n]*"|[^\s"\\,;]{6,})`)
+	add("sure", "snmp", `-server (?:community|host \S+(?: traps| informs)?(?: version (?:1|2c))?) `+said)
+	add("sure", "enable", ` (?:password|secret)(?: \d)? `+said)
+	add("sure", "username", ` \S+ (?:privilege \d+ )?(?:password|secret)(?: \d)? `+said)
+	add("sure", "tacacs radius", `-server (?:host \S+ )?key(?: \d)? `+said)
+	add("option", "pin", `[ \t]+`+word)
+	// A command of its own program (commands.go).
+	for p := range programs {
+		begins := strings.FieldsFunc(p, func(r rune) bool { return r == '-' || r == '_' })[0]
+		if len(all[begins]) == 0 {
+			add("command", begins, `()`)
+		}
+	}
+	add("sure", "echo", `[ \t]+(?:-\w+[ \t]+)?`+said+`[ \t]*\|[ \t]*(?:sudo[ \t]+-s|passwd[ \t]+--stdin|[^|\n]*--password-stdin)`)
 	add("bearer", "bearer basic digest", `[ \t]+([a-z0-9+/._=-]{8,})`)
 	// Whose table of cron it is.
 	add("owner", "crontabs", `/`+user)
 	add("owner", "spool", `/cron/(?:tabs/)?`+user)
 	add("serial", "s", `/n[ \t]*[:=#]?[ \t]*([a-z0-9][a-z0-9/_-]*)`)
+	add("column", "serial", `(?:[ _-]?(?:number|num|no\.?))?[ \t#]+([a-z0-9][a-z0-9/_-]*)`)
+	add("column", "serialnumber sn ppid", `[ \t#]+([a-z0-9][a-z0-9/_-]*)`)
+	add("column", "ser", `\.? no\.?[ \t:#]+([a-z0-9][a-z0-9/_-]*)`)
 	return all
 }()
 
@@ -118,10 +150,13 @@ type phrase struct {
 // labels finds what follows a name for it.
 func (m *masker) labels() {
 	t := m.lower
+	// hidden and split are how far the last secret and the last name in parts went: what is in one is gone already.
+	hid, split := 0, 0
 	for i := 0; i < len(t); i++ {
 		if t[i] != ':' && t[i] != '=' || i == 0 || t[i-1] == ':' {
 			continue
 		}
+		m.tick()
 		as := m.label(i)
 		if t[i] == '=' && (as == "user=" || as == "dn=") {
 			as = as[:len(as)-1]
@@ -136,26 +171,47 @@ func (m *masker) labels() {
 		case "tag":
 			m.serial(m.value(at, true), true)
 		case "host":
-			m.host(m.value(at, false))
+			if s := m.value(at, false); s.to-s.from <= mostName {
+				m.host(s)
+			}
 		case "peer":
-			m.maybeHost(m.value(at, false))
+			if s := m.value(at, false); s.to-s.from <= mostName {
+				m.maybeHost(s)
+			}
 		case "place", "person":
 			m.called(m.value(at, true), as)
 		case "user":
-			m.maybePerson(m.value(at, false))
+			if s := m.value(at, false); s.to-s.from <= mostName {
+				m.maybePerson(s)
+			}
 		case "dn":
-			m.strict(m.value(at, false), "name")
+			if s := m.value(at, false); s.to > split {
+				split = s.to
+				m.strict(s, "name")
+			}
 		case "secret":
-			s := m.value(at, false)
-			if strings.HasSuffix(t[:i], "\npasswd") && plainWords[t[s.from:s.to]] {
+			if at < hid {
+				continue
+			}
+			if s := m.value(at, false); strings.HasSuffix(t[:i], "\npasswd") && plainWords[t[s.from:s.to]] {
 				// The line of nsswitch.conf.
 				continue
 			}
+			s := m.secretValue(at)
+			hid = s.to
 			m.secret(s)
 		}
 	}
+	ran := 0
 	words(t, func(w span) {
+		m.tick()
 		for _, p := range phrases[t[w.from:w.to]] {
+			if p.as == "command" {
+				if w.from >= ran {
+					ran = m.command(w.from)
+				}
+				continue
+			}
 			at := p.re.FindStringSubmatchIndex(t[w.from:min(w.to+240, len(t))])
 			if at == nil {
 				continue
@@ -173,12 +229,30 @@ func (m *masker) labels() {
 				}
 			case "serial":
 				m.serial(s, false)
+			case "column":
+				// Without a sign it is a number only if it looks like one: "serial console ttyS0" is none.
+				if n := count(v); n >= 2 && len(v) >= 7 && (n < len(v) || n >= 8) {
+					m.serial(s, false)
+				}
+			case "sure":
+				for g := 2; g < len(at); g += 2 {
+					if at[g] >= 0 {
+						m.secret(m.unquoted(span{w.from + at[g], w.from + at[g+1]}))
+					}
+				}
+			case "option":
+				if m.isOption(w.from) && v[0:min(len(v), 1)] != "-" {
+					m.secret(s)
+				}
 			case "bearer":
 				if !common(v) {
 					m.secret(s)
 				}
 			case "secret":
-				if v != "" && !common(v) && count(v)+len(v) > 3 && (w.from > 0 && t[w.from-1] == '-' || t[w.from:w.to] != "key") {
+				if v != "" && v[0] != '-' && t[w.from:w.to] != "key" && m.isOption(w.from) {
+					// Behind an option stands nothing else, whatever word it is.
+					m.secret(s)
+				} else if v != "" && !common(v) && count(v)+len(v) > 3 && (w.from > 0 && t[w.from-1] == '-' || t[w.from:w.to] != "key") {
 					m.secret(s)
 				}
 			}
@@ -226,10 +300,15 @@ func (m *masker) value(at int, several bool) span {
 		return s
 	}
 	word := func(from int) int {
-		for from < len(t) && strings.IndexByte(" \t\r\n,;\"'<>|(){}[]\\", t[from]) < 0 {
-			from++
+		// The next label can stand in the same word, and that is not read to its end again.
+		if from < m.wordFrom || from >= m.wordTo {
+			m.wordFrom, m.wordTo = from, from
+			for m.wordTo < len(t) && strings.IndexByte(" \t\r\n,;\"'<>|(){}[]\\", t[m.wordTo]) < 0 {
+				m.wordTo++
+			}
+			return m.wordTo
 		}
-		return from
+		return m.wordTo
 	}
 	s.to = word(at)
 	if !several || s.to == s.from {
@@ -238,7 +317,7 @@ func (m *masker) value(at int, several bool) span {
 	end := s.to
 	for n := 0; n < 5 && end+1 < len(t) && t[end] == ' ' && t[end+1] != ' '; n++ {
 		next := word(end + 1)
-		if next == end+1 || strings.ContainsAny(t[end:next], ":=") {
+		if next == end+1 || next-end > mostName || strings.ContainsAny(t[end:next], ":=") {
 			// "SN: 5A12 MN: AP89": the last word before the next label is that label.
 			return s
 		}
@@ -251,6 +330,9 @@ func (m *masker) value(at int, several bool) span {
 // serial claims a serial number, or another number by which one machine is known. It is sure where the place can hold
 // nothing else; "Serial: enabled" is about a line.
 func (m *masker) serial(s span, sure bool) {
+	if s.to-s.from > mostName {
+		return
+	}
 	was := strings.TrimSpace(m.at(s))
 	if was == "" || nothing(was) || m.keep[strings.ToLower(was)] || m.inFixed(s) {
 		return
@@ -281,10 +363,117 @@ func (m *masker) serial(s span, sure bool) {
 	m.claim(s, Serial, strings.ToLower(was), func() string { return m.serialFake(was) })
 }
 
+// noSecret is what stands where no secret is set. A password that is an ordinary word or a number is one all the same.
+var noSecret = map[string]bool{"n/a": true, "none": true, "null": true, "nil": true, "not set": true, "not specified": true, "not configured": true, "undefined": true, "yes": true, "no": true, "true": true, "false": true,
+	"enabled": true, "disabled": true, "required": true, "present": true, "absent": true, "[hidden]": true}
+
+// mostName is the longest that a name or a number of a part is, as a host's.
+const mostName = 253
+
+// secretValue is a secret behind its label: all that is in quotation marks, or up to the next space with every sign in
+// it. A sign ends it only where another setting begins behind that, or nothing comes.
+func (m *masker) secretValue(at int) span {
+	t := m.text
+	if at < len(t) && (t[at] == '[' || t[at] == '{') && m.keyBefore(at) {
+		// A list or an object of JSON, whose strings are looked at one by one.
+		return span{at, at}
+	}
+	s := m.value(at, false)
+	if s.from == at {
+		// Behind a label with a colon that begins its line all of the line is the secret: some have spaces in them.
+		line := at - 1
+		for line > 0 && at-line < 40 && (alnum(t[line]) || strings.IndexByte(" :_-", t[line]) >= 0) {
+			line--
+		}
+		if colon := strings.TrimRight(t[line:at], " "); (line == 0 || t[line] == '\n') && strings.Count(colon, ":") == 1 && colon[len(colon)-1] == ':' {
+			end := s.from
+			for end < len(t) && t[end] != '\n' && t[end] != '\r' {
+				end++
+			}
+			if !strings.ContainsAny(t[s.from:end], ":=\"'\\") {
+				s.to = s.from + len(strings.TrimRight(t[s.from:end], " \t"))
+				return s
+			}
+		}
+	}
+	if s.from > at && s.to == s.from && t[at] == '\'' && s.to+1 < len(t) && strings.IndexByte(" \t\r\n,;)", t[s.to+1]) < 0 {
+		// Nothing in marks, and the secret glued to them.
+		s = span{s.to + 1, s.to + 1}
+	} else if s.from > at {
+		// In quotation marks. One that has a backslash in front is a part of the secret.
+		if t[at] == '"' {
+			for s.to = s.from; s.to < len(t) && t[s.to] != '"' && t[s.to] != '\n'; s.to++ {
+				if t[s.to] == '\\' {
+					s.to++
+				}
+			}
+			s.to = min(s.to, len(t))
+		}
+		return s
+	}
+	open := 0
+	for ; s.to < len(t); s.to++ {
+		switch c := t[s.to]; c {
+		case ' ', '\t', '\r', '\n', '"', '\'', '<', '>':
+			return s
+		case '\\':
+			if s.to+1 < len(t) && strings.IndexByte(`nrt"\'`, t[s.to+1]) >= 0 {
+				return s
+			}
+		case '(', '[', '{':
+			open++
+		case ')', ']', '}':
+			if open--; open < 0 {
+				return s
+			}
+		case ',', ';', '|', '&':
+			next := s.to + 1
+			for next < len(t) && next-s.to < 32 && (alnum(t[next]) || t[next] == '_' || t[next] == '-') {
+				next++
+			}
+			if next == s.to+1 && (next == len(t) || strings.IndexByte(" \t\r\n\"'\\", t[next]) >= 0) || next < len(t) && (t[next] == '=' || t[next] == ':') || mountWords[m.lower[s.to+1:next]] {
+				return s
+			}
+		}
+	}
+	return s
+}
+
+// mountWords are the options of a mount that stand without a value.
+var mountWords = set("rw ro hard soft intr nointr auto noauto user nouser users nofail exec noexec suid nosuid dev nodev sync async relatime noatime nodiratime nolock tcp udp seal nobrl noperm serverino noserverino mfsymlinks guest _netdev defaults")
+
+// keyBefore is whether the key of a JSON document stands in front of a value.
+func (m *masker) keyBefore(at int) bool {
+	head := strings.TrimRight(m.text[max(0, at-8):at], " \t")
+	return strings.HasSuffix(head, `":`)
+}
+
+// unquoted is a place without the quotation marks around it.
+func (m *masker) unquoted(s span) span {
+	if s.to-s.from > 1 && m.text[s.from] == '"' && m.text[s.to-1] == '"' {
+		return span{s.from + 1, s.to - 1}
+	}
+	return s
+}
+
+// isOption is whether the word at a place is the end of an option, as in --db-password.
+func (m *masker) isOption(at int) bool {
+	from := at
+	for from > 0 && at-from < 40 && (alnum(m.text[from-1]) || m.text[from-1] == '-' || m.text[from-1] == '_') {
+		from--
+	}
+	return from < at && m.text[from] == '-' && (from == 0 || strings.IndexByte(" \t\n\"'[", m.text[from-1]) >= 0)
+}
+
 // secret claims a password or a key.
 func (m *masker) secret(s span) {
 	was := m.at(s)
-	if was == "" || nothing(was) || strings.Trim(was, "*x.") == "" || m.inFixed(s) {
+	if was == "" || noSecret[strings.ToLower(was[:min(len(was), 16)])] || strings.Trim(was, "*x.") == "" || m.inFixed(s) {
+		return
+	}
+	if s.from > 1 && letterless(was) && count(was) == len(was) && m.keyBefore(s.from) {
+		// A number in JSON, which must stay one.
+		m.claim(s, Secret, was, func() string { return "0" })
 		return
 	}
 	m.claim(s, Secret, was, func() string { return hidden })
@@ -294,7 +483,7 @@ func (m *masker) secret(s span) {
 // number.
 func (m *masker) called(s span, as string) {
 	was := strings.TrimSpace(m.at(s))
-	if was == "" || nothing(was) || everywhere[strings.ToLower(was)] || m.keep[strings.ToLower(was)] || m.inFixed(s) || !m.ownWords(was) && !numberedName(was) {
+	if s.to-s.from > 1024 || was == "" || nothing(was) || everywhere[strings.ToLower(was)] || m.keep[strings.ToLower(was)] || m.inFixed(s) || !m.ownWords(was) && !numberedName(was) {
 		return
 	}
 	s.from += strings.Index(m.at(s), was)
@@ -312,7 +501,19 @@ func (m *masker) ownWords(t string) bool {
 
 // usual is whether a word says nothing of whose it is.
 func (m *masker) usual(w string) bool {
-	if len(w) < 3 || common(w) || everywhere[strings.ToLower(w)] || m.keep[strings.ToLower(w)] || partName.MatchString(w) || count(w) == len(w) {
+	if len(w) < 3 {
+		return true
+	}
+	is, ok := m.ordinary[w]
+	if !ok {
+		is = m.isUsual(w)
+		m.ordinary[w] = is
+	}
+	return is
+}
+
+func (m *masker) isUsual(w string) bool {
+	if common(w) || everywhere[strings.ToLower(w)] || m.keep[strings.ToLower(w)] || partName.MatchString(w) || count(w) == len(w) {
 		return true
 	}
 	// NetworkManager, ServerAliveInterval.
@@ -385,8 +586,17 @@ func (m *masker) strict(s span, as string) {
 			// The name of an option.
 			return
 		}
-		m.claim(span{s.from + w.from, s.from + w.to}, Name, strings.ToLower(was), func() string { return m.fakes.name(as, was) })
+		m.claim(span{s.from + w.from, s.from + w.to}, Name, strings.ToLower(was), func() string { return m.fakes.name(m.kindOf(was, as), was) })
 	})
+}
+
+// kindOf is what a name that stands in other words is of, where another place told: the home of a user has the user's
+// name in it.
+func (m *masker) kindOf(name, as string) string {
+	if w := m.words[strings.ToLower(name)]; w != nil && w.kind == Name {
+		return w.as
+	}
+	return as
 }
 
 // maybeHost claims what may be the name of a host: not a word that any machine has.

@@ -1,12 +1,16 @@
 package masking
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // site is what a pretend installation has on record.
@@ -19,7 +23,15 @@ var site = Options{
 	Keep: []string{"Dell Inc.", "PowerEdge R760", "AP8941", "7.10.30.00", "MQM8700"},
 }
 
-func one(form Form, text string) Result { return Mask([]Piece{{Form: form, Text: text}}, site) }
+func one(form Form, text string) Result { return masked([]Piece{{Form: form, Text: text}}, site) }
+
+func masked(pieces []Piece, o Options) Result {
+	r, err := Mask(context.Background(), pieces, o)
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
 
 // probed is a text as a section of what the probe prints.
 func probed(section, text string) Result {
@@ -83,6 +95,41 @@ func TestNothingPrivateStays(t *testing.T) {
 			[]string{"10.31.7.", "b2 c3 d4", "178.195.212", "178.195.213"}, []string{".1.3.6.1.2.1.4.20.1.1.", ".1.3.6.1.2.1.4.22.1.2.7.", "0c 42 a1", ".17.4.3.1.2.12.66.161.", ".2.1.2.100.12.66.161.", "Integer: 7"}},
 		{"SNMP names", SNMP, ".1.3.6.1.2.1.1.1.0 = OctetString: \"APC Web/SNMP MN:AP8941 SN: 5A1234E56789\"\n.1.3.6.1.2.1.1.4.0 = OctetString: \"Jane Doe\"\n.1.3.6.1.2.1.1.5.0 = OctetString: \"pdu-b-left\"\n.1.3.6.1.2.1.1.6.0 = OctetString: \"Hall B\"\n.1.3.6.1.2.1.31.1.1.1.18.3 = OctetString: \"to customer Umbrella\"\n.1.3.6.1.2.1.31.1.1.1.1.3 = OctetString: \"Ethernet1/3\"\n.1.3.6.1.2.1.47.1.1.1.1.11.1 = OctetString: \"FOC2231X0AB\"\n.1.3.6.1.4.1.99.1 = OctetString: 67 70 75 30 37 00\n",
 			[]string{"5A1234E56789", "Jane", "pdu-b", "Hall B", "Umbrella", "FOC2231X0AB", "67 70 75 30 37"}, []string{"MN:AP8941", "Ethernet1/3"}},
+
+		{"secrets of numbers and ordinary words", Plain, "DB_PASS=monitor99\nPASS=server\nMYSQL_PWD=master\nrun --pin 48213377 --db-password storage\n-H 'X-Key: 5566778899'\nsecret=123456\npassword=server",
+			[]string{"monitor99", "server", "master", "48213377", "storage", "5566778899", "123456"}, []string{"DB_PASS=[hidden]", "PASS=[hidden]", "run --pin [hidden]", "-H 'X-Key: [hidden]'"}},
+		{"secrets with signs in them", Plain, "password=abc;def9\npassword: P@ss(word)tail\n//10.1.2.3/x /mnt cifs username=root,password=server,storage 0 0\n\"password\": \"kite\\\"tail7\"\npassword: correct horse battery staple\ntoken: ''Zq10x\nend",
+			[]string{"abc", "def9", "P@ss", "tail", "server", "storage", "kite", "horse", "staple", "Zq10x"}, []string{"cifs username=root,password=[hidden] 0 0", "\nend"}},
+		{"what stands behind a secret", Plain, "username=root,password=blue7,vers=3.0,rw 0 0\n{password=blue8, port=22}\nDB_PASS=blue9 /usr/bin/true\n(token=blue10) done",
+			[]string{"blue"}, []string{"password=[hidden],vers=3.0,rw 0 0", "password=[hidden], port=22}", "DB_PASS=[hidden] /usr/bin/true", "(token=[hidden]) done"}},
+		{"secrets in commands", Plain, "mysqldump -uroot -pBlue7Kite1 --all\ncurl -s -u api:11223344 -o x\nsshpass -p master ssh -p 2222\nsnmpwalk -v2c -c monitor99 -On\nipmitool -I lanplus -U root -P 'server 5' power status\nredis-cli -h localhost -a storage ping\ndocker login -u root -p falcon77",
+			[]string{"Blue7", "11223344", "master", "monitor99", "server", "storage", "falcon77"}, []string{"-p[hidden] --all", ":[hidden] -o x", "sshpass -p [hidden] ssh -p 2222", "-v2c -c [hidden] -On", "-P '[hidden]' power status", "-a [hidden] ping"}},
+		{"options that are no secret", Plain, "ssh -p 2222 -i x\nmkdir -p /data\ndocker run -p 8080:80 nginx\nmysql -p test\ncurl -u api\nnginx -c /etc/nginx/nginx.conf\nbypass: 1\nkey 1 of 2\npin 12 of connector\npassword changed by policy\nenable password",
+			nil, []string{"ssh -p 2222 -i x", "mkdir -p /data", "-p 8080:80 nginx", "mysql -p test", "curl -u api", "-c /etc/nginx/nginx.conf", "bypass: 1", "key 1 of 2", "pin 12 of connector", "password changed by policy"}},
+		{"secrets in lines of settings", Plain, "rocommunity monitor99 default\ncom2sec ro default server\ncreateUser root SHA \"storage1\" AES storage2\nrequirepass master\ntacacs-server key 7 0822455D0A16\nPresharedKey = 0123456789\nkey 5 12345678\nenable secret 5 $1$ab",
+			[]string{"monitor99", "server\n", "storage", "master", "0822455D", "0123456789", "12345678", "$1$ab"}, []string{"rocommunity [hidden] default", "SHA \"[hidden]\" AES [hidden]", "tacacs-server key 7 [hidden]"}},
+		{"more forms of a MAC address", Plain, "MAC 525400123456 link/ether aabbccddeeff\n0c42a1-b2c3d8 0c42-a1b2-c3da 0c_42_a1_b2_c3_dd\nMAC Address: 0c42:a1b2:c3d9",
+			[]string{"123456", "ddeeff", "b2c3d8", "a1b2-c3da", "b2_c3_dd", "a1b2:c3d9"}, []string{"0c42a1-", "0c_42_a1_"}},
+		{"numbers that are no address", Plain, "bytes 525400123456 0000:3b:00.0 1234-5678-9012 5001438012345679 00000000:18:00.0 2026-01-02",
+			nil, []string{"525400123456", "0000:3b:00.0", "1234-5678-9012", "5001438012345679", "00000000:18:00.0", "2026-01-02"}},
+		{"a WWN and a target", Plain, "WWPN: 5001438012345679\niqn.2004-10.example.contoso:falcon07 nqn.2014-08.example.contoso:nvme:falconvol",
+			[]string{"12345679", "contoso", "falcon"}, []string{"iqn.2004-10.", "nqn.2014-08."}},
+		{"serial numbers without a sign", Plain, "Serial Number   5CG1234XYZ\nSN 5CG1234XYA\nSN#5CG1234XYB\nSer. No.: 5CG1234XYC\nSerialNumber\t5CG1234XYD\nSerial console ttyS0 115200\nserial number not found",
+			[]string{"5CG1234"}, []string{"Serial console ttyS0 115200", "serial number not found"}},
+		{"keys that are cut", Plain, "-----BEGIN PRIVATE KEY-----\nMIIEabcd--efgh\nZmFrZWtleQ==\n-----END PRIVATE KEY-----\nafter\nZmFrZTIzNDU2\nZmFrZTU2Nw==\n-----END CERTIFICATE-----\nlast",
+			[]string{"MIIE", "efgh", "ZmFrZ"}, []string{"after", "last"}},
+		{"homes and telephones", Plain, "open /home/minsu/x and /Users/jihoon/y and C:\\Users\\sora\\z; call 01012345678 or 02)123-4567",
+			[]string{"minsu", "jihoon", "sora", "12345678", "123-4567"}, []string{"/home/", "/Users/", "C:\\Users\\"}},
+		{"what a BMC writes into its log", JSON, `{"Members":[{"Message":"Browser login: minsu - 10.31.7.44"},{"Message":"Login ID: jihoon from webguis"},{"Message":"User account sora2 was added by yuna."},{"Message":"Server name changed to falcon9."},{"Message":"Login attempt for dohyun failed"},{"Message":"The session by hana7 was opened"},{"Message":"//nas-hq/iso connected"}],"Description":"Uplink to Contoso cage 4","ServerFullyQualified":"kestrel9"}`,
+			[]string{"minsu", "jihoon", "sora2", "yuna", "falcon9", "dohyun", "hana7", "nas-hq", "Contoso", "kestrel9"}, []string{"Browser login: ", " was added by ", "Server name changed to ", "Login attempt for ", " failed", "Uplink to ", " cage 4"}},
+		{"what a BMC says of its parts", JSON, `[{"uri":"/redfish/v1/Chassis/1/PCIeDevices/1","body":{"Description":"Broadcom NetXtreme Gigabit Ethernet BCM5720"}},{"uri":"/redfish/v1/Systems/1/Bios","body":{"Description":"BIOS Configuration Pending Settings"}},{"uri":"/redfish/v1/Systems/1/LogServices/SEL/Entries/1","body":{"Message":"Power supply 2 failed: input voltage 198 V is below the lower critical threshold","MessageId":"PSU0003","SensorNumber":7}}]`,
+			nil, []string{"Broadcom NetXtreme Gigabit Ethernet BCM5720", "BIOS Configuration Pending Settings", "Power supply 2 failed: input voltage 198 V is below the lower critical threshold", "PSU0003", `"SensorNumber":7`}},
+		{"secrets in JSON", JSON, `{"RootPwd":"server","Communities":["storage","monitor99"],"AuthenticationKey":"12345678","PrivateKeyPem":"abc def","SnmpToken":44556677,"PasswordLength":8,"MaxPasswordAge":90,"Communities2":[{"CommunityString":"web"}]}`,
+			[]string{"server", "storage", "monitor99", "12345678", "abc def", "44556677", `"web"`}, []string{`"RootPwd":"[hidden]"`, `"PasswordLength":8`, `"MaxPasswordAge":90`}},
+		{"SNMP objects that nothing is known of", SNMP, ".1.3.6.1.4.1.99999.3.1.4 = OctetString: \"Contoso db\"\n.1.3.6.1.4.1.99999.3.1.5 = OctetString: \"minsu\"\n.1.3.6.1.4.1.99999.3.1.6 = OctetString: \"AB12CD34\"\n.1.3.6.1.4.1.99999.3.1.7 = OctetString: \"Jihoon Park 010 1234 5678\"\n.1.3.6.1.4.1.99999.3.1.8 = OctetString: \"billing-master\"\n",
+			[]string{"Contoso", "minsu", "AB12CD34", "Jihoon", "1234 5678", "billing"}, []string{"-master\""}},
+		{"what an SNMP device says of itself", SNMP, ".1.3.6.1.2.1.1.1.0 = OctetString: \"Schneider AP8853 rPDU2g\"\n.1.3.6.1.4.1.318.1 = OctetString: \"AP8853\"\n.1.3.6.1.4.1.318.2 = OctetString: \"v6.8.2\"\n.1.3.6.1.4.1.318.3 = OctetString: \"230 V 16 A 50 Hz 4.5 kWh\"\n.1.3.6.1.4.1.318.4 = OctetString: \"degC\"\n.1.3.6.1.4.1.318.5 = OctetString: \"Outlet Phase L1-L2 overload warning\"\n.1.3.6.1.4.1.318.6 = OctetString: \"sensor lost communication\"\n.1.3.6.1.4.1.318.7 = OctetString: \"Mar 15 2024 10:22:33\"\n.1.3.6.1.4.1.318.8 = OctetString: \"1.2.3 build 4567\"\n.1.3.6.1.4.1.318.9 = OctetString: \"AA12\"\n.1.3.6.1.4.1.318.10 = OctetString: \"GigabitEthernet1/0/1 SFP-10G-SR 1000BASE-T\"\n",
+			nil, []string{"Schneider AP8853 rPDU2g", "\"AP8853\"", "\"v6.8.2\"", "230 V 16 A 50 Hz 4.5 kWh", "degC", "Outlet Phase L1-L2 overload warning", "sensor lost communication", "Mar 15 2024 10:22:33", "1.2.3 build 4567", "\"AA12\"", "GigabitEthernet1/0/1 SFP-10G-SR 1000BASE-T"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := one(c.form, c.text)
@@ -151,6 +198,47 @@ func TestSectionsOfTheProbe(t *testing.T) {
 	}
 }
 
+// An answer is what a device sends, and one that is made to be slow is masked about as fast as another.
+func TestSlowAnswers(t *testing.T) {
+	const size = 256 << 10
+	long := func(s string) string { return strings.Repeat(s, size/len(s)) }
+	var nets strings.Builder
+	for i := 0; nets.Len() < size; i++ {
+		fmt.Fprintf(&nets, "172.%d.%d.%d ", 16+i>>16&15, i>>8&255, i&255)
+		fmt.Fprintf(&nets, "%d.%d.%d.9 ", 11+i>>16, i>>8&255, i&255)
+	}
+	for name, text := range map[string]string{
+		"links": long("://"), "links with hosts": long("a://b/"), "passwords": long("password:"), "passwords in lines": long("password: a "), "passwords with signs": long("password=a,"), "names in parts": long("dn:cn="), "serial numbers": long("sn:"),
+		"hosts": long("host="), "networks": nets.String(), "keys": long("AAAA"), "ends of keys": long("-----END "), "beginnings of keys": long("-----BEGIN A-----"), "marks": long(`\"`), "commands": long("mysql -p "), "words": long("a."), "base64": long("YWJj/"), "strokes": long("//a"), "homes": long("/home/"),
+		"numbers": long("12:"), "digits": long("1"), "minus": long("-"), "addresses": long("a@"), "brackets": long(`[`), "objects": long(`{"a":`),
+	} {
+		for _, form := range []Form{Plain, JSON, SNMP} {
+			start := time.Now()
+			one(form, text)
+			// It takes some hundredths of a second. The square of the length took from eight seconds to minutes.
+			if took := time.Since(start); took > 4*time.Second {
+				t.Errorf("%s as %v took %v", name, form, took)
+			}
+		}
+	}
+}
+
+// Nobody waits for an answer any more: the work ends, and there is no half of a file.
+func TestMaskStops(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if r, err := Mask(ctx, []Piece{{Form: Plain, Text: "gpu07"}}, site); !errors.Is(err, context.Canceled) || r.Text != "" {
+		t.Errorf("got %q and %v", r.Text, err)
+	}
+	ctx, stop = context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	start := time.Now()
+	_, err := Mask(ctx, []Piece{{Form: Plain, Text: strings.Repeat("falcon9.corp.lan 10.31.7.44 password=blue7 0c:42:a1:b2:c3:d4\n", 400_000)}}, site)
+	if took := time.Since(start); !errors.Is(err, context.DeadlineExceeded) || took > 3*time.Second {
+		t.Errorf("got %v after %v", err, took)
+	}
+}
+
 // The same thing is called the same all through, and two things are never called the same.
 func TestTheSameStaysTheSame(t *testing.T) {
 	got := one(Plain, "10.31.7.44 10.31.7.45 10.31.8.1 10.31.7.44 10.31.7.0/24 10.31.7.255\n0c:42:a1:b2:c3:d4 0c42.a1b2.c3d4 0c:42:a1:b2:c3:d5\nserial: J30A4C9K serial: J30A4C9L J30A4C9K")
@@ -198,7 +286,7 @@ func TestColumnsStayInLine(t *testing.T) {
 // A rack called as the revision of a BIOS is takes nothing out of the text, and one with a name of its own does.
 func TestShortCodesStay(t *testing.T) {
 	o := Options{Known: []Known{{Name, "rack", "A01"}, {Name, "rack", "GPU row Kestrel"}, {Name, "host", "db1"}}}
-	got := Mask([]Piece{{Form: Plain, Text: "BIOS Revision: A01, slot A01, beside GPU row Kestrel, from db1"}}, o)
+	got := masked([]Piece{{Form: Plain, Text: "BIOS Revision: A01, slot A01, beside GPU row Kestrel, from db1"}}, o)
 	if want := "BIOS Revision: A01, slot A01, beside rack-1, from host-1"; got.Text != want {
 		t.Errorf("%q, want %q", got.Text, want)
 	}
@@ -207,7 +295,7 @@ func TestShortCodesStay(t *testing.T) {
 // A person, a customer or a cluster with as short a name is somebody's, and goes.
 func TestShortNamesGo(t *testing.T) {
 	o := Options{Known: []Known{{Name, "user", "jk12"}, {Name, "name", "lg2"}, {Name, "room", "HQ3"}, {Name, "site", "DC7"}}}
-	got := Mask([]Piece{{Form: Plain, Text: "jk12 is on lg2 in HQ3 of DC7"}}, o)
+	got := masked([]Piece{{Form: Plain, Text: "jk12 is on lg2 in HQ3 of DC7"}}, o)
 	for _, w := range []string{"jk12", "lg2", "HQ3", "DC7"} {
 		if strings.Contains(got.Text, w) {
 			t.Errorf("%q is still there: %s", w, got.Text)
@@ -219,7 +307,7 @@ func TestShortNamesGo(t *testing.T) {
 func TestWordsToHide(t *testing.T) {
 	o := site
 	o.Hide = []string{"Umbrella", "q7", "eth0"}
-	got := Mask([]Piece{{Form: Fixed, Text: "device umbrella-1\n"}, {Form: Plain, Text: "UMBRELLA corp.umbrella q7x eth0 eth1\n"}}, o)
+	got := masked([]Piece{{Form: Fixed, Text: "device umbrella-1\n"}, {Form: Plain, Text: "UMBRELLA corp.umbrella q7x eth0 eth1\n"}}, o)
 	for _, w := range []string{"mbrella", "MBRELLA", "q7", "eth0"} {
 		if strings.Contains(got.Text, w) {
 			t.Errorf("%q is still there: %s", w, got.Text)
@@ -237,7 +325,7 @@ func TestWordsToHide(t *testing.T) {
 
 // The places that are told are those where the text is another.
 func TestChanges(t *testing.T) {
-	got := Mask([]Piece{{Form: Fixed, Text: "head 10.0.0.1\n"}, {Form: Plain, Text: "서울 10.31.7.44 ok\n\nmail kim@acme.example"}}, site)
+	got := masked([]Piece{{Form: Fixed, Text: "head 10.0.0.1\n"}, {Form: Plain, Text: "서울 10.31.7.44 ok\n\nmail kim@acme.example"}}, site)
 	lines := strings.Split(got.Text, "\n")
 	if lines[0] != "head 10.0.0.1" {
 		t.Errorf("dcimsum's own line became %q", lines[0])

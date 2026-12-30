@@ -19,6 +19,7 @@
 package masking
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -113,7 +114,10 @@ type Result struct {
 
 // masker is one text on its way.
 type masker struct {
-	text string
+	ctx context.Context
+	// ticks counts steps of the long loops, so that not each of them asks whether somebody still waits.
+	ticks int
+	text  string
 	// lower is the same text in lower case, byte for byte in the same places.
 	lower  string
 	claims []claim
@@ -129,6 +133,11 @@ type masker struct {
 	// numbers are the MAC addresses, the UUIDs and the like, by their digits.
 	numbers map[string]number
 	fakes   *fakes
+	// ordinary is what usual said of each word, and spoken the words with which the device describes itself.
+	ordinary map[string]bool
+	spoken   map[string]bool
+	// wordFrom and wordTo are the last word that value read.
+	wordFrom, wordTo int
 }
 
 type span struct{ from, to int }
@@ -143,9 +152,36 @@ type claim struct {
 	put func() string
 }
 
-// Mask puts the pieces together and replaces what is private in them.
-func Mask(pieces []Piece, o Options) Result {
-	m := &masker{words: map[string]*word{}, keep: map[string]bool{}, addresses: map[string]address{}, numbers: map[string]number{}, domains: map[string]bool{}}
+// stopped is what ends the work where nobody waits for it any more.
+type stopped struct{ error }
+
+// tick is called at every step of a loop over the text.
+func (m *masker) tick() {
+	if m.ticks++; m.ticks&1023 == 0 {
+		m.waited()
+	}
+}
+
+// waited ends the work when the context is over.
+func (m *masker) waited() {
+	if err := m.ctx.Err(); err != nil {
+		panic(stopped{err})
+	}
+}
+
+// Mask puts the pieces together and replaces what is private in them. The error is that of the context, when that ends
+// before the work does.
+func Mask(ctx context.Context, pieces []Piece, o Options) (r Result, err error) {
+	defer func() {
+		switch p := recover().(type) {
+		case nil:
+		case stopped:
+			r, err = Result{}, p.error
+		default:
+			panic(p)
+		}
+	}()
+	m := &masker{ctx: ctx, ordinary: map[string]bool{}, spoken: map[string]bool{}, words: map[string]*word{}, keep: map[string]bool{}, addresses: map[string]address{}, numbers: map[string]number{}, domains: map[string]bool{}}
 	var all strings.Builder
 	at := make([]span, len(pieces))
 	for i, p := range pieces {
@@ -192,10 +228,12 @@ func Mask(pieces []Piece, o Options) Result {
 		}
 	}
 	slices.SortFunc(m.fixed, func(a, b span) int { return a.from - b.from })
-	m.labels()
-	m.shapes()
-	m.search()
-	return m.write()
+	for _, step := range []func(){m.labels, m.shapes, m.search} {
+		m.waited()
+		step()
+	}
+	m.waited()
+	return m.write(), nil
 }
 
 // taken is whether something in the text is called that.
@@ -207,6 +245,7 @@ func (m *masker) taken(v string) bool {
 
 // claim says that a place is replaced.
 func (m *masker) claim(s span, kind Kind, key string, put func() string) {
+	m.tick()
 	if s.to > s.from {
 		m.claims = append(m.claims, claim{s, kind, key, put})
 	}
@@ -295,6 +334,7 @@ func (m *masker) write() Result {
 		step(rest)
 	}
 	for _, c := range m.settled() {
+		m.tick()
 		keep(c.from)
 		put := c.put()
 		was := Change{Line: line, From: column, Kind: c.kind}

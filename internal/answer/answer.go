@@ -5,6 +5,7 @@ package answer
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -46,8 +47,9 @@ type File struct {
 // forms are how each source writes what the device answered.
 var forms = map[string]masking.Form{"ssh": masking.Probe, "redfish": masking.JSON, "snmp": masking.SNMP}
 
-// Write makes the file. known are the words of this installation, and hide those that the person adds.
-func Write(a Answer, known []masking.Known, hide []string) File {
+// Write makes the file. known are the words of this installation, and hide those that the person adds. The error is that
+// of the context, when nobody waits for the file any more.
+func Write(ctx context.Context, a Answer, known []masking.Known, hide []string) (File, error) {
 	var p []masking.Piece
 	put := func(form masking.Form, text string) { p = append(p, masking.Piece{Form: form, Text: text}) }
 	line := func(label, value string) {
@@ -133,7 +135,10 @@ func Write(a Answer, known []masking.Known, hide []string) File {
 		}
 	}
 
-	r := masking.Mask(p, masking.Options{Known: known, Keep: append(kept(a.Facts), maker, kind, d.RecordedManufacturer, d.RecordedModel), Hide: hide})
+	r, err := masking.Mask(ctx, p, masking.Options{Known: known, Keep: append(kept(a.Facts), maker, kind, d.RecordedManufacturer, d.RecordedModel), Hide: hide})
+	if err != nil {
+		return File{}, err
+	}
 	name := "dcimsum-answer"
 	for _, w := range []string{maker, kind} {
 		if s := slug(w); s != "" && !hidden(s, hide) {
@@ -149,7 +154,7 @@ func Write(a Answer, known []masking.Known, hide []string) File {
 	if r.Changes == nil {
 		r.Changes = []masking.Change{}
 	}
-	return File{Name: name + ".txt", Text: r.Text, Counts: r.Counts, Changes: r.Changes}
+	return File{Name: name + ".txt", Text: r.Text, Counts: r.Counts, Changes: r.Changes}, nil
 }
 
 func day(t model.Millis) string { return t.Time().UTC().Format("2006-01-02") }

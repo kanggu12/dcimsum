@@ -23,13 +23,17 @@ type fakes struct {
 	made map[string]string
 	n    map[string]int
 	// nets are the networks of 256 addresses, and hosts how many addresses of each were given out.
-	nets  map[[3]byte][3]byte
-	hosts map[[3]byte]int
-	pool  int
+	nets map[[3]byte][3]byte
+	// there are the networks in the text, and numbered the numbers behind each kind of name in it. Both are read once:
+	// a router knows thousands of networks, and the whole text was looked through for each.
+	there    map[[3]byte]bool
+	numbered map[string]map[string]bool
+	hosts    map[[3]byte]int
+	pool     int
 }
 
 func newFakes(text string, taken func(string) bool) *fakes {
-	return &fakes{text: text, taken: taken, clear: map[string]bool{}, made: map[string]string{}, n: map[string]int{}, nets: map[[3]byte][3]byte{}, hosts: map[[3]byte]int{}}
+	return &fakes{text: text, taken: taken, clear: map[string]bool{}, made: map[string]string{}, numbered: map[string]map[string]bool{}, n: map[string]int{}, nets: map[[3]byte][3]byte{}, hosts: map[[3]byte]int{}}
 }
 
 // one is the fake of a thing, made the first time. next makes the one with a number; the first that is not in the
@@ -56,7 +60,7 @@ func (f *fakes) name(as, key string) string {
 	}
 	return f.one("name ", as, strings.ToLower(key), func(n int) string {
 		put := as + "-" + strconv.Itoa(n)
-		for !f.clear[as] && strings.Contains(f.text, put) {
+		for !f.clear[as] && f.behind(as)[put[len(as)+1:]] {
 			f.n[as]++
 			put = as + "-" + strconv.Itoa(f.n[as])
 		}
@@ -133,6 +137,57 @@ func (f *fakes) net() [3]byte {
 	return [3]byte{byte(240 + n>>16&7), byte(n >> 8), byte(n)}
 }
 
+// behind are the numbers that the text has behind a kind of name and a dash, each with all that it begins with: host-12
+// is in the way of host-1 as well.
+func (f *fakes) behind(as string) map[string]bool {
+	all, ok := f.numbered[as]
+	if !ok {
+		all = map[string]bool{}
+		f.numbered[as] = all
+		for at := 0; ; {
+			i := strings.Index(f.text[at:], as+"-")
+			if i < 0 {
+				break
+			}
+			at += i + len(as) + 1
+			// No count of names comes to more digits than that.
+			for to := at + 1; to <= len(f.text) && to-at < 10 && digit(f.text[to-1]); to++ {
+				all[f.text[at:to]] = true
+			}
+		}
+	}
+	return all
+}
+
+// networks are the first three numbers of all that looks like an address in the text.
+func (f *fakes) networks() map[[3]byte]bool {
+	if f.there != nil {
+		return f.there
+	}
+	f.there = map[[3]byte]bool{}
+	var last [3]int
+	run := 0
+	for i := 0; i < len(f.text); i++ {
+		if !digit(f.text[i]) {
+			run = 0
+			continue
+		}
+		n := 0
+		for ; i < len(f.text) && digit(f.text[i]); i++ {
+			n = min(n*10+int(f.text[i]-'0'), 256)
+		}
+		last = [3]int{last[1], last[2], n}
+		if i == len(f.text) || f.text[i] != '.' {
+			run = 0
+			continue
+		}
+		if run++; run >= 3 && max(last[0], last[1], last[2]) < 256 {
+			f.there[[3]byte{byte(last[0]), byte(last[1]), byte(last[2])}] = true
+		}
+	}
+	return f.there
+}
+
 // ipv4 keeps addresses of one network together, and the address of the network and the one for all of it.
 func (f *fakes) ipv4(a netip.Addr) netip.Addr {
 	b := a.As4()
@@ -141,7 +196,7 @@ func (f *fakes) ipv4(a netip.Addr) netip.Addr {
 	for !ok {
 		to = f.net()
 		// One that stands in the text would be taken for the one that was there.
-		if ok = !strings.Contains(f.text, fmt.Sprintf("%d.%d.%d.", to[0], to[1], to[2])); ok {
+		if ok = !f.networks()[to]; ok {
 			f.nets[from] = to
 		}
 	}

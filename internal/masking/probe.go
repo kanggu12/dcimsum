@@ -85,6 +85,7 @@ func (m *masker) lines(s span, f func(line span)) {
 		if i := strings.IndexByte(m.text[at:s.to], '\n'); i >= 0 {
 			end = at + i
 		}
+		m.tick()
 		f(span{at, end})
 		at = end + 1
 	}

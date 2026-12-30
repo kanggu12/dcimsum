@@ -3,6 +3,7 @@ package masking
 import (
 	"encoding/hex"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -38,6 +39,13 @@ var valued = []struct{ object, is string }{
 }
 
 func (m *masker) objects(s span) {
+	// What the device says that it is, in sysDescr and of its parts, is the model and the version wherever it stands.
+	m.lines(s, func(l span) {
+		name, rest, _ := strings.Cut(strings.TrimPrefix(m.text[l.from:min(l.to, l.from+1024)], "."), " = ")
+		if strings.HasPrefix(name, "1.3.6.1.2.1.1.1.") || strings.HasPrefix(name, "1.3.6.1.2.1.47.1.1.1.1.13.") {
+			words(rest, func(w span) { m.spoken[strings.ToLower(rest[w.from:w.to])] = true })
+		}
+	})
 	m.lines(s, func(l span) {
 		name, rest, ok := strings.Cut(m.at(l), " = ")
 		if !ok {
@@ -90,7 +98,11 @@ func (m *masker) said(v span, is string, listed bool) {
 		m.serial(v, true)
 		return
 	}
-	if listed || strings.ContainsAny(was, " \t") || m.keep[strings.ToLower(was)] || strings.ContainsFunc(was, func(r rune) bool { return r >= utf8.RuneSelf || !alnum(byte(r)) && r != '-' && r != '_' && r != '.' }) {
+	if listed || m.keep[strings.ToLower(was)] {
+		return
+	}
+	if strings.ContainsAny(was, " \t") || strings.ContainsFunc(was, func(r rune) bool { return r >= utf8.RuneSelf || !alnum(byte(r)) && r != '-' && r != '_' && r != '.' }) {
+		m.unknown(v)
 		return
 	}
 	// One word in an object that is not known. A serial number has letters and digits mixed in it, and is long.
@@ -100,10 +112,56 @@ func (m *masker) said(v span, is string, listed bool) {
 		}
 		return r
 	}, was)
-	if n := count(bare); len(bare) >= 9 && n >= 4 && !strings.ContainsAny(bare, "._") && !m.versioned(was) {
+	if n := count(bare); len(bare) >= 9 && n >= 4 && !strings.ContainsAny(bare, "._") && !m.versioned(was) && !m.spoken[strings.ToLower(was)] {
 		m.serial(v, true)
+		return
+	}
+	m.unknown(v)
+}
+
+// unknown claims the words of an object that nothing is known of, which can be what somebody calls an outlet: all but
+// those that any device says, those with which this one describes itself, and versions.
+func (m *masker) unknown(v span) {
+	t := m.at(v)
+	for at := 0; at < len(t); at++ {
+		if t[at] == ' ' || t[at] == '\t' {
+			continue
+		}
+		part := span{at, at}
+		for part.to < len(t) && t[part.to] != ' ' && t[part.to] != '\t' {
+			part.to++
+		}
+		at = part.to
+		if version.MatchString(t[part.from:part.to]) {
+			continue
+		}
+		words(t[part.from:part.to], func(w span) {
+			if was := t[part.from+w.from : part.from+w.to]; !m.usual(was) && !m.technical(was) {
+				at := v.from + part.from
+				m.strict(span{at + w.from, at + w.to}, "name")
+			}
+		})
 	}
 }
+
+// technical is whether a word is one that a device has for itself: one of those it calls itself, a unit, the number of
+// an outlet or of a phase, or more than one of an ordinary thing.
+func (m *masker) technical(w string) bool {
+	low := strings.ToLower(w)
+	return m.spoken[low] || terms[low] || socket.MatchString(w) || common(strings.TrimSuffix(low, "s")) || common(strings.TrimSuffix(low, "es")) || m.versioned(w)
+}
+
+var (
+	terms = set("volt volts amp amps ampere amperes watt watts var kva kwh wh kvar kvah btu hz khz mhz ghz rpm degc degf celsius fahrenheit kelvin psi kpa bar lpm gpm cfm cmh dbm lux ppm percent mbps gbps kbps " +
+		"acknowledged silenced snoozed tripped abnormal occupied unoccupied derating hysteresis imbalance distortion harmonic crest apparent residual calibration setpoint overtemperature undertemperature " +
+		"communication communications contactor transformer tachometer receptacle cord wye switched metered compressor condenser evaporator humidifier dehumidifier glycol economizer vcore " +
+		"rdimm udimm lrdimm sodimm netxtreme connectx samsung hynix micron kioxia represents representing spanning")
+	// AA1, B02 and L3: capital letters, as people write their hosts in small ones. And hw05, XGE2, 3200MT, 16A.
+	socket = regexp.MustCompile(`^(?:[A-Z]{1,2}\d{1,3}|(?i:hw|fw|sw|rev|ddr|xge|te|hu|fo|cpu|psu|fan)\d{1,3}|\d+(?:[KMGT][TB]?|BASE|V|A|W|kW|Hz))$`)
+)
+
+// version is a version or a date: numbers with points or dashes, with what builds have behind them.
+var version = regexp.MustCompile(`^[(]?[vVrR]?\d+(?:[.-]\d+)+(?:[-_.+~]?(?:rc|b|beta|p|r|sp|build)?\d*[a-z]?)?[),;]?$`)
 
 // versioned is whether a word is one of those that the caller said to keep, or a part of one.
 func (m *masker) versioned(w string) bool {

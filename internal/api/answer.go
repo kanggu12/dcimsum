@@ -35,7 +35,10 @@ func (s *Server) registerAnswer(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		f := answer.Write(*a, known, in.Hide)
+		f, err := answer.Write(ctx, *a, known, in.Hide)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
 		out := &FileOutput{ContentType: typeText, ContentDisposition: `attachment; filename="` + f.Name + `"`, Body: []byte(f.Text)}
 		if in.Format == "json" {
 			b, err := json.Marshal(f)

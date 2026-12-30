@@ -30,7 +30,8 @@ func (l leaf) key() string {
 
 // under is whether one of the keys that lead there is one of these.
 func (l leaf) under(keys ...string) bool {
-	for _, p := range l.path {
+	// No document of a machine is deeper, and one that is made so must not take the square of its length.
+	for _, p := range l.path[max(0, len(l.path)-32):] {
 		for _, k := range keys {
 			if p == k {
 				return true
@@ -69,6 +70,7 @@ func (m *masker) document(s span, rule func(leaf)) {
 		case c == ':':
 			awaits = false
 		case c == '"':
+			m.tick()
 			from := i + 1
 			for i++; i < len(t) && t[i] != '"'; i++ {
 				if t[i] == '\\' {
@@ -105,12 +107,14 @@ func plainKey(k string) string {
 
 var (
 	idKeys     = set("uuid guid wwn wwid eui64 nguid durablename sasaddress wwpn wwnn serviceidentification partuuid ptuuid deviceid2 nqn nodeguid portguid systemguid globaluniqueid")
-	hostKeys   = set("hostname fqdn systemname dnsname dnsracname dnsbmcname nodename sysname computername ntpservers ntpserver nameservers staticnameservers serveraddress serveraddresses serviceaddresses destination remoteserver syslogservers hostnames remotehost")
+	hostKeys   = set("serverfullyqualified hostname fqdn systemname dnsname dnsracname dnsbmcname nodename sysname computername ntpservers ntpserver nameservers staticnameservers serveraddress serveraddresses serviceaddresses destination remoteserver syslogservers hostnames remotehost")
 	domainKeys = set("domainname dnsdomainname domain searchdomains dnssearch")
 	userKeys   = set("username createdby useridentifier accountname loginname")
 	peopleKeys = set("contactname contact owner syscontact assignedto responsible")
 	placeKeys  = set("syslocation physicallocation contactinfo locationinfo info building room floor city street rack row datacenter datacentername roomname rackname aisle aislename")
-	secretKeys = set("password passphrase token secret community communitystring apikey accesskey privatekey authkey privkey sharedsecret encryptionkey secretkey sessiontoken xauthtoken snmpcommunity readcommunity writecommunity licensekey keystring")
+	secretKeys = set("pass pincode apikey accesskey authkey privkey licensekey keystring sharedkey presharedkey sessionkey masterkey")
+	// What the names of secrets end in, whatever is in front: RootPwd, ReadCommunities, SNMPAuthenticationKey.
+	secretEnds = strings.Fields("password passwords passwd pwd passphrase secret token authenticationkey encryptionkey privacykey privatekey privatekeypem secretkey community communities communitystring communitystrings communityname communitynames communityvalue")
 	numberKeys = set("latitude longitude altitudemeters")
 )
 
@@ -124,6 +128,8 @@ func (m *masker) resource(l leaf) {
 		switch {
 		case serialKey(k):
 			m.serial(l.at, true)
+		case secretKey(k):
+			m.secret(l.at)
 		case numberKeys[k]:
 			m.claim(l.at, Name, m.at(l.at), func() string { return "0" })
 		}
@@ -155,7 +161,7 @@ func (m *masker) resource(l leaf) {
 		m.called(l.at, "person")
 	case placeKeys[k] && l.under("location", "placement", "chassis", "body"), placeKeys[k] && k != "info":
 		m.called(l.at, "place")
-	case secretKeys[k]:
+	case secretKey(k):
 		m.secret(l.at)
 	case k == "phonenumber" || k == "faxnumber":
 		m.claim(l.at, Contact, m.at(l.at), func() string { return "000 0000" })
@@ -167,6 +173,19 @@ func (m *masker) resource(l leaf) {
 	case k == "inquirydata":
 		m.serial(l.at, true)
 	}
+}
+
+// secretKey is whether a key is that of a password, of a community or of another secret.
+func secretKey(k string) bool {
+	if secretKeys[k] {
+		return true
+	}
+	for _, end := range secretEnds {
+		if strings.HasSuffix(k, end) {
+			return true
+		}
+	}
+	return false
 }
 
 // answers is the rule for the log of a BMC's answers. The name of a whole machine is often one that people gave it, and
@@ -192,6 +211,10 @@ func (m *masker) answers() func(leaf) {
 				}
 				return
 			}
+		}
+		if !l.isKey && l.quoted && l.key() == "description" {
+			// Of a port it is what somebody wrote about it.
+			m.unknown(l.at)
 		}
 		m.resource(l)
 	}

@@ -331,6 +331,9 @@ func (m *masker) search() {
 // find gives every place in a text where a needle is.
 func (m *masker) find(x *index, text, lower string, f func(s span, n needle, key string)) {
 	for i := 0; i+3 <= len(lower); i++ {
+		if i&0xffff == 0xffff {
+			m.waited()
+		}
 		if !x.first[uint16(lower[i])<<8|uint16(lower[i+1])] {
 			continue
 		}
@@ -385,10 +388,13 @@ func (m *masker) bytesOf(x *index) {
 	inHexadecimal := func(c byte, was string) string { return pour(was, hex.EncodeToString([]byte{c})) }
 	inDecimal := func(c byte, _ string) string { return strconv.Itoa(int(c)) }
 	t := m.text
+	// packed is where the last run of base64 ends, whose parts between two slashes are looked at as well.
+	packed := 0
 	for i := 0; i < len(t); i++ {
 		if !alnum(t[i]) || i > 0 && alnum(t[i-1]) {
 			continue
 		}
+		m.tick()
 		s := span{i, i}
 		hexed, decimal := true, true
 		for s.to < len(t) && alnum(t[s.to]) {
@@ -427,8 +433,16 @@ func (m *masker) bytesOf(x *index) {
 			}
 			i = end - 1
 		case long >= 6:
+			within := s.from < packed
+			if within {
+				s.to = packed
+			}
 			for s.to < len(t) && (alnum(t[s.to]) || t[s.to] == '+' || t[s.to] == '/' || t[s.to] == '=') {
 				s.to++
+			}
+			if packed = s.to; within && s.to-s.from > 2048 {
+				i = max(i, s.from+long-1)
+				continue
 			}
 			b, err := base64.StdEncoding.DecodeString(m.at(s))
 			if err != nil {
@@ -515,7 +529,7 @@ func stands(text, lower string, s span, n needle) bool {
 		return !alnum(before) && !alnum(after)
 	case inTail:
 		head := s.from
-		for head > 0 && (digit(text[head-1]) || text[head-1] == '.') {
+		for head > max(0, s.from-512) && (digit(text[head-1]) || text[head-1] == '.') {
 			head--
 		}
 		return before == '.' && !alnum(after) && after != '.' && strings.Count(text[head:s.from], ".") > 8
