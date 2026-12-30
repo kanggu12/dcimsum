@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.18.0] - unreleased
+## [0.18.1] - 2026-12-31
 
 Equipment is followed to its end: which firmware it is to run, what goes back to its maker, and what leaves for good.
 The energy of a month has its own page, and signing in can take a second step.
@@ -41,6 +41,8 @@ The energy of a month has its own page, and signing in can take a second step.
   opened again.
 - With the example data, a restart of the server opened two issues again that were over: a BMC and a machine that did
   not answer for a while days ago.
+- On a machine with much to do, the floor plan moved the other way for a moment as it went back to the whole room.
+- An Escape that was pressed in the moment in which a dialog came did not close it.
 
 ## [0.17.3] - 2026-12-30
 
