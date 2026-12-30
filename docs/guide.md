@@ -35,6 +35,7 @@ fill in the same example data center. It is taken out again under **Import and e
 - [Warranties and spare parts](#warranties-and-spare-parts)
 - [Send a part back to its maker](#send-a-part-back-to-its-maker)
 - [Dispose of a device](#dispose-of-a-device)
+- [Hand in the energy of a month](#hand-in-the-energy-of-a-month)
 - [Share a room among teams](#share-a-room-among-teams)
 - [Fields of your own](#fields-of-your-own)
 
@@ -353,6 +354,25 @@ dcimsum rma step "#1" approved --number R-5518203 --due 2027-01-13
 dcimsum disposals add cn002 --way recycled --to "Example Recycling" --on 2027-01-23
 dcimsum disposals erase cn002 --how wiped --by "Operations team"
 dcimsum disposals finish cn002 --by "Operations team"
+```
+
+## Hand in the energy of a month
+
+**Power**, **Energy** has what the IT equipment took in each month, as far as it was read. What the whole facility took,
+with its cooling, is told once:
+
+1. **Meters** picks the devices whose power is that of a site or a room: the UPS in front of it, its PDUs, or a power
+   meter that is read over SNMP. They count for the hours that they were already read in as well.
+2. Or **Bills** takes the energy and the cost of each month. A column copied from a spreadsheet fills the year.
+
+The settings under **Energy** have the price, the currency and the grams of CO2 of a kilowatt-hour. **Print** puts the
+month on one sheet, with a line for every site and room.
+
+```sh
+dcimsum energy --month 2026-11
+dcimsum energy --from 2026-01 --to 2026-12 --out energy-2026.xlsx
+dcimsum energy meter add "Hall A" ups-a ups-b
+dcimsum energy bill Main 2026-11 --kwh 41200 --cost 7004
 ```
 
 ## Share a room among teams

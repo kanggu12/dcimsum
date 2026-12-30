@@ -146,6 +146,8 @@ The recorded value beside the collected one, taken over with a press.
   and off through the BMC or the PDU outlet.
 - **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
   temperature, humidity, water, smoke and doors. A definition made on a page reads those of any other maker.
+- **Adds up the month.** The energy of each site and room, its PUE by meters or by the bill, the cost and the CO2, on one
+  sheet to hand in.
 - **Learns from yours.** What a device answered comes as [one file](docs/collection.md#when-a-device-is-read-wrong) with
   its names, addresses and secrets replaced, for a report about one that is read wrong.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch

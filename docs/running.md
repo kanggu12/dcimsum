@@ -316,6 +316,7 @@ that pace. `dcimsum storage` prints the same.
 |:---|---:|---:|---:|
 | Every reading of the graphs | 7 days | 63 KiB | 0.4 MiB |
 | The lowest, average and highest of each hour | 180 days | 14 KiB | 2.5 MiB |
+| The energy of each hour of rooms, of everything and of meters | 1,130 days | next to nothing | |
 | The record of short reads that went well | 24 hours | 68 KiB | 0.1 MiB |
 | The record of the other collection runs | 90 days | 1 KiB | 0.1 MiB |
 | What its BMC and its kernel wrote | 365 days | what they write | 0.6 MiB at the most, 3,000 entries |

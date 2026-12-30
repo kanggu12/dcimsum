@@ -416,6 +416,28 @@ unit drawn on the plan and tied to its device shows what it reads, on the plan a
 UPS on mains or on battery with the minutes left. A leak, a UPS on battery or low, a battery to be replaced, a self-test
 that failed and a cooling unit's alarm are issues and alerts.
 
+### Energy and PUE
+
+The Power page has the energy of each month: what the IT equipment took, its average and its peak, what the whole
+facility took, the PUE, the cost and the CO2, for everything, for each site and for each server room. Twelve months
+stand beside each other, and a month is printed on one sheet of paper or saved as CSV or XLSX with all the others.
+
+The energy of the IT equipment is what the devices were read to draw. That of the facility comes from one of two:
+
+- **Meters.** Devices that say over SNMP what power goes through them: a UPS by its input, a PDU, or a power meter whose
+  [definition](collection.md) gives it. The power of all the meters of a site or a room is added up hour by hour.
+- **Bills.** The energy of a month as the bill has it, with its cost. A year is typed on one form, or pasted from a
+  spreadsheet. A month with a bill goes by it, whatever the meters say.
+
+The PUE compares the same time and the same places. With meters it is over the hours in which both sides were read; with
+a bill, which is of the whole month, the average power of the equipment is taken for the whole month. A site without
+meters or bills of its own goes by those of its server rooms, and the page says how many of them have any. Beside each
+number is the share of the hours that were measured, and an hour that was not measured is not guessed. A device that is
+fed by another meter of the same place is refused as one, as its power would count twice.
+
+The price of a kilowatt-hour, the currency and the grams of CO2 are in the settings under **Energy**; without them there
+is no cost and no CO2. The hours behind it are kept for 1,130 days, which is three years and a month.
+
 ### Issues and alerts
 
 Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
