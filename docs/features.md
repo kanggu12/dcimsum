@@ -113,7 +113,7 @@ together after a look at the list of them. Each model is drawn with its front as
 values are typed.
 
 <p>
-  <img alt="The models in use: 13 of them with the number of devices, height, weight, maximum power, the highest of the last 30 days, end of support, and a button that fills in the devices that lack a weight." src="assets/screen-models-dark.webp" width="100%">
+  <img alt="The models in use: 14 of them with the number of devices, height, weight, maximum power, the highest of the last 30 days, end of support, and a button that fills in the devices that lack a weight." src="assets/screen-models-dark.webp" width="100%">
 </p>
 
 The ports of a switch, a PDU or a patch panel that nothing is read from are those of its model, and a cable is recorded
@@ -123,6 +123,10 @@ seven in ten of its models and the most that the power supplies draw of four in 
 empty.
 
 ### Firmware
+
+<p>
+  <img alt="The firmware of the models: a row for each with its part, how many devices have it, a strip of its versions from the oldest to the newest, and a button that sets its baseline." src="assets/screen-firmware-dark.webp" width="100%">
+</p>
 
 The second tab of the page Models has the firmware of what was read: the BIOS and the BMC of each model of server, the
 system of switches, PDUs and UPSes, InfiniBand and RoCE cards, GPUs, RAID controllers and disks. Every model is one row
@@ -159,6 +163,10 @@ that is missing to its minimum. One that is taken out says which
 device it went into, and is listed there and with the part.
 
 ### RMA
+
+<p>
+  <img alt="An RMA of a disk: requested, approved and the new part received, with six days left to return the old one. Under the steps the disk with its serial numbers and what the kernel said of it, the numbers and addresses of the vendor, and the notes." src="assets/screen-rma-dark.webp" width="100%">
+</p>
 
 A part or a whole device that goes back to its maker is followed from the first request to the last parcel. It is begun
 from the issue it was found by, with the part, its serial number and what the machine said of it filled in, or from the
@@ -418,6 +426,10 @@ that failed and a cooling unit's alarm are issues and alerts.
 
 ### Energy and PUE
 
+<p>
+  <img alt="The energy of a site in November: what the whole facility and the IT equipment took, the average power, a PUE of 1.28, the cost and the CO2. Under them twelve months as bars with the PUE above each, and beside them the server rooms." src="assets/screen-energy-dark.webp" width="100%">
+</p>
+
 The Power page has the energy of each month: what the IT equipment took, its average and its peak, what the whole
 facility took, the PUE, the cost and the CO2, for everything, for each site and for each server room. Twelve months
 stand beside each other, and a month is printed on one sheet of paper or saved as CSV or XLSX with all the others.
@@ -436,7 +448,8 @@ number is the share of the hours that were measured, and an hour that was not me
 fed by another meter of the same place is refused as one, as its power would count twice.
 
 The price of a kilowatt-hour, the currency and the grams of CO2 are in the settings under **Energy**; without them there
-is no cost and no CO2. The hours behind it are kept for 1,130 days, which is three years and a month.
+is no cost and no CO2. Both are of the whole facility, and of the IT equipment alone where there is no figure of the
+facility. The hours behind it are kept for 1,130 days, which is three years and a month.
 
 ### Issues and alerts
 

@@ -128,6 +128,18 @@ Every cord followed to its UPS, and what goes dark or loses a feed without it.
 The recorded value beside the collected one, taken over with a press.
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+<img alt="An RMA of a disk that failed: three of its five steps are done and six days are left to return the old part, with the serial numbers of both, what the kernel said of it, and the numbers and addresses of the vendor." src="docs/assets/readme-rma-dark.webp" width="100%"><br>
+<b>Send a part back</b><br>
+From the issue to the last parcel, with the statement that the vendor asks for.
+</td>
+<td width="50%" valign="top">
+<img alt="The energy of a site in a month: 652,754 kilowatt-hours for the facility and 512,102 for the IT equipment, a PUE of 1.28, the cost and the CO2, over the bars of twelve months." src="docs/assets/readme-energy-dark.webp" width="100%"><br>
+<b>Add up the month</b><br>
+The energy, PUE, cost and CO2 of each site and room, on one sheet to hand in.
+</td>
+</tr>
 </table>
 
 - **Finds what is there.** A scan lists the servers and BMCs of a network, LLDP and MAC tables give the cables, and a
@@ -146,14 +158,11 @@ The recorded value beside the collected one, taken over with a press.
   and off through the BMC or the PDU outlet.
 - **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
   temperature, humidity, water, smoke and doors. A definition made on a page reads those of any other maker.
-- **Adds up the month.** The energy of each site and room, its PUE by meters or by the bill, the cost and the CO2, on one
-  sheet to hand in.
 - **Learns from yours.** What a device answered comes as [one file](docs/collection.md#when-a-device-is-read-wrong) with
   its names, addresses and secrets replaced, for a report about one that is read wrong.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
-- **Keeps track of what leaves.** An RMA from the issue to the last parcel, with the statement the vendor asks for, and
-  a certificate for each device that is disposed of, disk by disk.
+- **Keeps track of what leaves.** A disposal certificate for each device, with what was done to each of its disks.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by
   group, for all of it or for the rooms and racks of a [team](docs/features.md#teams-and-places).
