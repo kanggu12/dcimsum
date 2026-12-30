@@ -1,6 +1,10 @@
 package health
 
-import "github.com/kanggu12/dcimsum/internal/model"
+import (
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
 
 // Issues of how long a device is looked after: its warranty is about to end, or its maker no longer
 // supports its model. They come from the record and the day, and not from anything read of the
@@ -17,6 +21,9 @@ const (
 	// should have been by now. Subject is the return, Value the days left, negative once the day has passed,
 	// and Detail that day.
 	ReturnDue = model.RMAReturn
+	// Firmware: a part has another version of its firmware than the one that is wanted for its model. Subject is BIOS, BMC
+	// or the model of the part, and nothing for the device itself; Detail the versions it has and the wanted one.
+	Firmware = "life.firmware"
 )
 
 // ReturnDays is how long before its day an old part that is to be sent back is an issue. They are given some ten days:
@@ -25,6 +32,15 @@ const ReturnDays = 3
 
 // Return is an old part that is still to be sent back.
 type Return struct{ Name, Due string }
+
+// Off is a kind of part of a device whose firmware is another version than the wanted one.
+type Off struct {
+	Subject string
+	// Have are the versions there are, and Want the wanted one. Newer says that a newer one would do as well.
+	Have  []string
+	Want  string
+	Newer bool
+}
 
 // Life is what is on record of how long a device is looked after. The days are written as
 // 2027-03-31; an empty one is not on record.
@@ -69,4 +85,35 @@ func (c *checker) life() {
 	if l.SupportEnds != "" && l.SupportEnds < l.Today {
 		c.add(Issue{Code: EndOfSupport, Subject: l.Model, Level: Warning, Detail: l.SupportEnds})
 	}
+}
+
+// firmware finds the versions that are not the wanted ones.
+func (c *checker) firmware() {
+	// Whoever sets a device up or takes it out knows what is on it.
+	if c.in.Status == "planned" || c.in.Status == "decommissioning" {
+		return
+	}
+	for _, o := range c.in.Firmware {
+		want := o.Want
+		if o.Newer {
+			want += orLater
+		}
+		c.add(Issue{Code: Firmware, Subject: o.Subject, Level: Warning, Detail: strings.Join(o.Have, ", ") + wanted + want})
+	}
+}
+
+// The words between the versions of an issue. Whoever writes it in another language cuts it there (CutFirmware).
+const (
+	wanted  = ", wanted "
+	orLater = " or later"
+)
+
+// CutFirmware gives the versions of an issue's detail: those there are, the wanted one, and whether a newer one would do.
+func CutFirmware(detail string) (have, want string, newer bool) {
+	at := strings.LastIndex(detail, wanted)
+	if at < 0 {
+		return detail, "", false
+	}
+	want, newer = strings.CutSuffix(detail[at+len(wanted):], orLater)
+	return detail[:at], want, newer
 }

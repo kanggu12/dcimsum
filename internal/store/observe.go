@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/drift"
 	"github.com/kanggu12/dcimsum/internal/facts"
+	"github.com/kanggu12/dcimsum/internal/firmware"
 	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -338,6 +340,8 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 	same := []any{source, runID, now, deviceID}
 	moved := batch{tx: tx, into: into, after: seen}
 	changed := batch{tx: tx, into: into, after: seen + ", changed_at = excluded.changed_at"}
+	// Whether a fact changed that the firmware of the parts is found in.
+	flashed := false
 	history := batch{tx: tx, into: "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at)"}
 	for _, k := range keys {
 		b, err := json.Marshal(sanitize(obs.Facts[k]))
@@ -382,6 +386,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		if err := changed.add(ctx, deviceID, k, v, source, runID, now, now); err != nil {
 			return err
 		}
+		flashed = flashed || slices.Contains(firmware.Keys, k)
 	}
 	if n := len(same) - 4; n > 0 {
 		if _, err := tx.ExecContext(ctx, "UPDATE facts SET source = ?, run_id = ?, observed_at = ? WHERE device_id = ? AND key IN ("+marks(n)+")", same...); err != nil {
@@ -417,6 +422,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 				return err
 			}
 			gone = append(gone, k)
+			flashed = flashed || slices.Contains(firmware.Keys, k)
 			obs.News.Else = true
 		}
 		if err := history.write(ctx); err != nil {
@@ -432,6 +438,12 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 	}
 	if err := drop("facts", gone); err != nil {
 		return err
+	}
+	// With a full run also when nothing changed: which of two ways goes first depends on when each was read last.
+	if flashed || !obs.Partial {
+		if err := keepFirmware(ctx, tx, deviceID); err != nil {
+			return err
+		}
 	}
 	// The missing list of this source: a complete run's replaces it. A partial run (a BMC status
 	// read, or a run cut short) changes only the keys it reported, so that why the full read
@@ -850,6 +862,9 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		facts[k] = json.RawMessage(v)
 	}
 	if err := closeRows(rows); err != nil {
+		return err
+	}
+	if err := renameFirmware(ctx, tx, deviceID, r.Manufacturer, r.Model, facts); err != nil {
 		return err
 	}
 	o := drift.Observed{

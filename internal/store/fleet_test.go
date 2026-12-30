@@ -41,7 +41,8 @@ func TestFleetComparisons(t *testing.T) {
 					return err
 				}
 			}
-			return nil
+			// As a collection leaves them.
+			return keepFirmware(ctx, tx, id)
 		}
 		for i := 1; i <= 4; i++ {
 			facts := map[string]any{"kernel.release": "6.8.0-50", "memory.total_bytes": 540e9 + float64(i), "system.serial": fmt.Sprint("S", i), "os.hostname": fmt.Sprint("n", i)}

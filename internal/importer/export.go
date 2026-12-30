@@ -343,6 +343,9 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	if err := exportLife(ctx, st, q, d, o.RoomID); err != nil {
 		return nil, err
 	}
+	if err := exportFirmware(ctx, st, q, d, o.RoomID); err != nil {
+		return nil, err
+	}
 	if err := exportFields(ctx, st, q, d, o.RoomID); err != nil {
 		return nil, err
 	}

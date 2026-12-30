@@ -911,107 +911,111 @@
                       },
                       "life.rma_return": {
                         "text": "RMA return due",
-                        "index": 62
+                        "index": 63
+                      },
+                      "life.firmware": {
+                        "text": "Firmware off its baseline",
+                        "index": 37
                       },
                       "power.single_source": {
                         "text": "Power not redundant",
-                        "index": 37
+                        "index": 38
                       },
                       "power.failover_over": {
                         "text": "Over rating if a feed fails",
-                        "index": 38
+                        "index": 39
                       },
                       "leak.detected": {
                         "text": "Leak detected",
-                        "index": 39
+                        "index": 40
                       },
                       "power.on_battery": {
                         "text": "UPS on battery",
-                        "index": 40
+                        "index": 41
                       },
                       "power.battery_low": {
                         "text": "UPS battery low",
-                        "index": 41
+                        "index": 42
                       },
                       "cooling.alarm": {
                         "text": "Cooling unit alarm",
-                        "index": 42
+                        "index": 43
                       },
                       "power.over": {
                         "text": "Over power rating",
-                        "index": 43
+                        "index": 44
                       },
                       "snmp.bank_over": {
                         "text": "High PDU breaker load",
-                        "index": 44
+                        "index": 45
                       },
                       "snmp.smoke": {
                         "text": "Smoke detected",
-                        "index": 45
+                        "index": 46
                       },
                       "snmp.battery_replace": {
                         "text": "UPS battery to be replaced",
-                        "index": 46
+                        "index": 47
                       },
                       "snmp.self_test": {
                         "text": "UPS self-test failed",
-                        "index": 47
+                        "index": 48
                       },
                       "power.ups_load": {
                         "text": "High UPS load",
-                        "index": 48
+                        "index": 49
                       },
                       "rack.power_over": {
                         "text": "Rack over power budget",
-                        "index": 49
+                        "index": 50
                       },
                       "rack.weight_over": {
                         "text": "Rack over weight limit",
-                        "index": 50
+                        "index": 51
                       },
                       "spare.low": {
                         "text": "Spare part low",
-                        "index": 51
+                        "index": 52
                       },
                       "gateway.offline": {
                         "text": "Gateway not connected",
-                        "index": 60
+                        "index": 61
                       },
                       "gateway.elsewhere": {
                         "text": "Gateway connected from a new address",
-                        "index": 61
+                        "index": 62
                       },
                       "cluster.unreachable": {
                         "text": "Cluster not readable",
-                        "index": 52
+                        "index": 53
                       },
                       "netbox.failed": {
                         "text": "NetBox sync failed",
-                        "index": 53
+                        "index": 54
                       },
                       "secret_store.error": {
                         "text": "Secret store not readable",
-                        "index": 54
+                        "index": 55
                       },
                       "backup.failed": {
                         "text": "Automatic backup failed",
-                        "index": 55
+                        "index": 56
                       },
                       "server.disk": {
                         "text": "Data folder running out of space",
-                        "index": 56
+                        "index": 57
                       },
                       "server.lost": {
                         "text": "dcimsum server gone",
-                        "index": 57
+                        "index": 58
                       },
                       "alert.failed": {
                         "text": "Alert channel failing",
-                        "index": 58
+                        "index": 59
                       },
                       "secret.old": {
                         "text": "Credential not changed for long",
-                        "index": 59
+                        "index": 60
                       }
                     }
                   }

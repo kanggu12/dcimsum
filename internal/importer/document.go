@@ -46,6 +46,8 @@ type Document struct {
 	// The days kept for models, and the spare parts of the rooms (life.go).
 	Models []Model `json:"models,omitempty" nullable:"false"`
 	Spares []Spare `json:"spares,omitempty" nullable:"false"`
+	// The firmware that is wanted on the models (firmware.go).
+	Firmware []Firmware `json:"firmware,omitempty" nullable:"false" doc:"The baselines: which version of the firmware is wanted on every part of a model."`
 	// The units of racks that are reserved (reservations.go); Reservations are of addresses.
 	RackReservations []RackReservation `json:"rack_reservations,omitempty" nullable:"false"`
 	// What the custom fields are that racks and devices have values in (fields.go).
@@ -439,6 +441,9 @@ func (d *Document) tidyNames() {
 	}
 	for i := range d.Spares {
 		trim(&d.Spares[i].Site, &d.Spares[i].Room, &d.Spares[i].Name)
+	}
+	for i := range d.Firmware {
+		trim(&d.Firmware[i].Part, &d.Firmware[i].Manufacturer, &d.Firmware[i].Model, &d.Firmware[i].Version)
 	}
 	for i := range d.RackReservations {
 		trim(&d.RackReservations[i].Site, &d.RackReservations[i].Room, &d.RackReservations[i].Rack, &d.RackReservations[i].Name)

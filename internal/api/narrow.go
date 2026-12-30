@@ -31,6 +31,8 @@ var placed = map[string]string{
 	"getSettings": "", "listFactCatalog": "", "listMetrics": "", "listRoles": "", "getRole": "", "listCustomFields": "",
 	"listGateways": "", "getGateway": "gateways",
 	"listDeviceModels": "", "getDeviceModel": "", "getModelDraw": "", "getModelFacts": "", "searchModelLibrary": "", "listModelMakers": "", "exportDeviceModels": "",
+	// A wanted version is of a model, wherever its devices are; to say one takes the role everywhere.
+	"listFirmware": "", "listFirmwareDevices": "", "exportFirmware": "", "getFirmwareWant": "",
 
 	"getOverview": "", "getWall": "", "search": "", "getPlaceGraph": "", "getRackGraph": "", "listLimits": "", "setLimits": "",
 	"listTeams": "", "getTeam": "teams", "assignTeam": "", "listTeamUsage": "", "exportTeamUsage": "",

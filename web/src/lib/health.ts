@@ -17,7 +17,7 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
   "ssh", "bmc", "snmp", "snmp.smoke", "bmc.other_machine", "leak.detected", "power.battery_low", "power_off", "power.over", "snmp.bank_over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "snmp.battery_replace", "snmp.self_test", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "dimm", "bmc.log", "kernel.hardware", "tool.stuck", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem.hung", "filesystem", "filesystem.filling", "memory", "link", "ib_port", "gpu_link", "pci_link", "power.single_source",
-  "service", "certificate", "clock", "life.rma_return", "life.warranty_ending", "life.end_of_support",
+  "service", "certificate", "clock", "life.rma_return", "life.warranty_ending", "life.end_of_support", "life.firmware",
 ] as const;
 
 // rackCodes are the kinds of fault of a rack, which no device has: a check at the rack overdue, or more in it than it
@@ -36,7 +36,7 @@ export const groups: { name: string; codes: string[] }[] = [
   { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "snmp.bank_over", "snmp.battery_replace", "snmp.self_test", "rack.power_over", "cooling.alarm", "leak.detected", "snmp.smoke", "inlet", "gpu_temp"] },
   { name: "capacity", codes: ["filesystem.hung", "filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low", "space.reservation_over"] },
   { name: "software", codes: ["cluster_node", "cluster_alert", "tool.stuck", "service", "certificate", "clock"] },
-  { name: "warranty", codes: ["life.warranty_ending", "life.end_of_support", "life.rma_return", "check.overdue"] },
+  { name: "warranty", codes: ["life.warranty_ending", "life.end_of_support", "life.rma_return", "life.firmware", "check.overdue"] },
   { name: "dcimsum", codes: ["backup.failed", "server.disk", "server.lost", "alert.failed", "cluster.unreachable", "netbox.failed", "secret_store.error", "secret.old"] },
 ];
 
@@ -76,6 +76,8 @@ const tabs: Record<string, string> = {
   "snmp.bank_over": "hardware", "snmp.smoke": "hardware", "snmp.battery_replace": "hardware", "snmp.self_test": "hardware",
   // The days of a device stand with what is on record of it, on the first tab.
   "life.warranty_ending": "overview", "life.end_of_support": "overview", "life.rma_return": "overview",
+  // Its firmware is with the parts that have it.
+  "life.firmware": "hardware",
 };
 // A switch or a PDU has no BMC: what one would say of its fans and temperatures it says over SNMP,
 // and that stands with its hardware.
@@ -269,6 +271,20 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "life.end_of_support":
       text = say("life.end_of_support.ended", { day: i.detail });
       break;
+    case "life.firmware": {
+      // The detail is the versions that there are, and after ", wanted " the one that is, with "or later" where a newer
+      // one is as good.
+      const at = i.detail.lastIndexOf(", wanted ");
+      if (at < 0) {
+        text = i.detail;
+        break;
+      }
+      const have = i.detail.slice(0, at);
+      const want = i.detail.slice(at + ", wanted ".length);
+      const later = want.endsWith(" or later");
+      text = say(later ? "life.firmware.least" : "life.firmware.exact", { have, want: later ? want.slice(0, -" or later".length) : want });
+      break;
+    }
     case "power.single_source": {
       // The detail is the level of the part, and after it the power supplies that give nothing.
       const at = i.detail.indexOf(" ");

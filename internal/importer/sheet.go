@@ -243,6 +243,95 @@ func WriteModels(w io.Writer, format string, list []model.DeviceModel) error {
 	return writeCSV(w, names, len(list), row)
 }
 
+// sheetColumn is one column of a sheet of things of one type.
+type sheetColumn[T any] struct {
+	name  string
+	width int
+	get   func(v *T) any
+}
+
+// writeColumns writes a list as a sheet with these columns, "csv" or "xlsx".
+func writeColumns[T any](w io.Writer, format, title string, columns []sheetColumn[T], list []T) error {
+	names, widths := make([]string, len(columns)), make([]int, len(columns))
+	for i, c := range columns {
+		names[i], widths[i] = c.name, c.width
+	}
+	row := func(i int) []any {
+		out := make([]any, len(columns))
+		for j, c := range columns {
+			out[j] = c.get(&list[i])
+		}
+		return out
+	}
+	if format == "xlsx" {
+		return writeXLSX(w, title, names, widths, len(list), row)
+	}
+	return writeCSV(w, names, len(list), row)
+}
+
+// firmwareRow is one version of a model, which has one row for each of its versions.
+type firmwareRow struct {
+	*model.FirmwareModel
+	*model.FirmwareVersion
+}
+
+// yes is a mark in a column that is empty otherwise.
+func yes(v bool) any {
+	if v {
+		return "yes"
+	}
+	return nil
+}
+
+// WriteFirmware writes the versions there are of each model as a sheet, "csv" or "xlsx", a row for each version.
+func WriteFirmware(w io.Writer, format string, list []model.FirmwareModel) error {
+	var rows []firmwareRow
+	for i := range list {
+		for j := range list[i].Versions {
+			rows = append(rows, firmwareRow{&list[i], &list[i].Versions[j]})
+		}
+	}
+	want := func(get func(w *model.FirmwareWant) any) func(r *firmwareRow) any {
+		return func(r *firmwareRow) any {
+			if r.Want == nil {
+				return nil
+			}
+			return get(r.Want)
+		}
+	}
+	return writeColumns(w, format, "Firmware", []sheetColumn[firmwareRow]{
+		{"part", 9, func(r *firmwareRow) any { return r.Part }},
+		{"manufacturer", 20, func(r *firmwareRow) any { return r.Manufacturer }},
+		{"model", 28, func(r *firmwareRow) any { return r.Model }},
+		{"version", 28, func(r *firmwareRow) any { return r.Version }},
+		{"devices", 9, func(r *firmwareRow) any { return r.FirmwareVersion.Devices }},
+		{"parts", 9, func(r *firmwareRow) any { return r.FirmwareVersion.Parts }},
+		{"differs", 9, func(r *firmwareRow) any { return yes(r.Differs) }},
+		{"baseline", 28, want(func(w *model.FirmwareWant) any { return w.Firmware })},
+		{"rule", 9, want(func(w *model.FirmwareWant) any { return w.Rule })},
+		{"note", 30, want(func(w *model.FirmwareWant) any { return w.Note })},
+		{"url", 40, want(func(w *model.FirmwareWant) any { return w.URL })},
+	}, rows)
+}
+
+// WriteFirmwareDevices writes the devices that have some firmware as a sheet, "csv" or "xlsx".
+func WriteFirmwareDevices(w io.Writer, format string, list []model.FirmwareDevice) error {
+	return writeColumns(w, format, "Firmware", []sheetColumn[model.FirmwareDevice]{
+		{"device", 24, func(d *model.FirmwareDevice) any { return d.DeviceName }},
+		{"room", 18, func(d *model.FirmwareDevice) any { return d.RoomName }},
+		{"rack", 12, func(d *model.FirmwareDevice) any { return d.RackName }},
+		{"position_u", 10, func(d *model.FirmwareDevice) any { return intOf(d.PositionU) }},
+		{"part", 9, func(d *model.FirmwareDevice) any { return d.Part }},
+		{"manufacturer", 20, func(d *model.FirmwareDevice) any { return d.Manufacturer }},
+		{"model", 28, func(d *model.FirmwareDevice) any { return d.Model }},
+		{"slots", 20, func(d *model.FirmwareDevice) any { return strings.Join(d.Slots, " ") }},
+		{"version", 28, func(d *model.FirmwareDevice) any { return d.Version }},
+		{"differs", 9, func(d *model.FirmwareDevice) any { return yes(d.Differs) }},
+		{"baseline", 28, func(d *model.FirmwareDevice) any { return d.Wanted }},
+		{"rule", 9, func(d *model.FirmwareDevice) any { return d.Rule }},
+	}, list)
+}
+
 // cellText is a value as text.
 func cellText(v any) string {
 	switch v := v.(type) {

@@ -6,34 +6,8 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
-// column is one column of a sheet that has a row for each of some things.
-type column[T any] struct {
-	name  string
-	width int
-	get   func(v *T) any
-}
-
-// writeColumns writes things as a sheet, "csv" or "xlsx".
-func writeColumns[T any](w io.Writer, format, sheet string, cols []column[T], list []T) error {
-	names, widths := make([]string, len(cols)), make([]int, len(cols))
-	for i, c := range cols {
-		names[i], widths[i] = c.name, c.width
-	}
-	row := func(i int) []any {
-		out := make([]any, len(cols))
-		for j, c := range cols {
-			out[j] = c.get(&list[i])
-		}
-		return out
-	}
-	if format == "xlsx" {
-		return writeXLSX(w, sheet, names, widths, len(list), row)
-	}
-	return writeCSV(w, names, len(list), row)
-}
-
 // disposalColumns are what a disposal says of the device.
-var disposalColumns = []column[model.Disposal]{
+var disposalColumns = []sheetColumn[model.Disposal]{
 	{"name", 18, func(d *model.Disposal) any { return d.Name }},
 	{"kind", 11, func(d *model.Disposal) any { return d.Kind }},
 	{"manufacturer", 16, func(d *model.Disposal) any { return d.Manufacturer }},
@@ -56,7 +30,7 @@ type disposedDisk struct {
 	disk *model.DisposalDisk
 }
 
-var disposedDiskColumns = []column[disposedDisk]{
+var disposedDiskColumns = []sheetColumn[disposedDisk]{
 	{"device", 18, func(k *disposedDisk) any { return k.of.Name }},
 	{"device_serial", 18, func(k *disposedDisk) any { return k.of.Serial }},
 	{"disk", 16, func(k *disposedDisk) any { return k.disk.Name }},
@@ -75,9 +49,9 @@ var disposedDiskColumns = []column[disposedDisk]{
 func WriteDisposals(w io.Writer, format string, disks bool, list []model.Disposal) error {
 	if !disks {
 		cols := append(disposalColumns[:len(disposalColumns):len(disposalColumns)],
-			column[model.Disposal]{"disks", 8, func(d *model.Disposal) any { return d.DiskCount }},
-			column[model.Disposal]{"disks_not_erased", 16, func(d *model.Disposal) any { return d.Unerased }},
-			column[model.Disposal]{"note", 32, func(d *model.Disposal) any { return d.Note }})
+			sheetColumn[model.Disposal]{"disks", 8, func(d *model.Disposal) any { return d.DiskCount }},
+			sheetColumn[model.Disposal]{"disks_not_erased", 16, func(d *model.Disposal) any { return d.Unerased }},
+			sheetColumn[model.Disposal]{"note", 32, func(d *model.Disposal) any { return d.Note }})
 		return writeColumns(w, format, "Disposals", cols, list)
 	}
 	var all []disposedDisk

@@ -48,3 +48,43 @@ func TestLife(t *testing.T) {
 		}
 	}
 }
+
+// A version that is not the wanted one is an issue of what has it, with both versions in it.
+func TestFirmwareOff(t *testing.T) {
+	in := Input{Status: "active", Limits: DefaultLimits, Firmware: []Off{
+		{Subject: "BIOS", Have: []string{"2.9.4"}, Want: "2.14.1", Newer: true},
+		{Subject: "GOODDISK 7T", Have: []string{"GDC5602Q", "GDC5702Q"}, Want: "GDC7202Q"},
+		{Have: []string{"9.3(8)"}, Want: "10.2(3)F"},
+	}}
+	want := map[string]struct {
+		detail, have, want string
+		newer              bool
+	}{
+		"BIOS":        {"2.9.4, wanted 2.14.1 or later", "2.9.4", "2.14.1", true},
+		"GOODDISK 7T": {"GDC5602Q, GDC5702Q, wanted GDC7202Q", "GDC5602Q, GDC5702Q", "GDC7202Q", false},
+		"":            {"9.3(8), wanted 10.2(3)F", "9.3(8)", "10.2(3)F", false},
+	}
+	found := Check(in)
+	if len(found) != len(want) {
+		t.Fatalf("%+v", found)
+	}
+	for _, i := range found {
+		w := want[i.Subject]
+		if i.Code != Firmware || i.Level != Warning || i.Detail != w.detail {
+			t.Errorf("%+v", i)
+		}
+		if have, wanted, newer := CutFirmware(i.Detail); have != w.have || wanted != w.want || newer != w.newer {
+			t.Errorf("%q is cut into %q, %q and %v", i.Detail, have, wanted, newer)
+		}
+	}
+	for _, status := range []string{"planned", "decommissioning"} {
+		in.Status = status
+		if found := Check(in); len(found) != 0 {
+			t.Errorf("%s: %+v", status, found)
+		}
+	}
+	// One that an older or a newer dcimsum wrote in another way is shown as it is.
+	if have, wanted, _ := CutFirmware("2.9.4"); have != "2.9.4" || wanted != "" {
+		t.Errorf("%q %q", have, wanted)
+	}
+}

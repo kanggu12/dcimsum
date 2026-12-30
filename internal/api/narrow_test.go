@@ -263,7 +263,9 @@ func newWorld(t *testing.T) *world {
 		w.a.do("POST", fmt.Sprintf("/rmas/%d/notes", back), map[string]any{"text": w.word("what the vendor said", a)}).fine(t)
 		host := w.word("the name it gives itself", a)
 		w.e.saw(id, &store.Observation{
-			Facts: map[string]any{"os.hostname": host, "os.fqdn": host + ".example.net", "system.serial": w.word("the serial it says", a), "system.product": "EX-2200", "kernel.release": w.word("its kernel", a), "bmc.power_state": "on", "bmc.power_watts": 300,
+			Facts: map[string]any{"os.hostname": host, "os.fqdn": host + ".example.net", "system.serial": w.word("the serial it says", a), "system.product": "EX-2200", "bios.version": w.word("the version of its BIOS", a),
+				"storage.disks":  []any{map[string]any{"name": w.word("a disk", a), "model": w.word("the model of its disk", a), "revision": w.word("the version of its disk", a)}},
+				"kernel.release": w.word("its kernel", a), "bmc.power_state": "on", "bmc.power_watts": 300,
 				"lldp.neighbors": []any{map[string]any{"local_port": "eth0", "system_name": "nobody"}}, "sessions.signed_in": []any{map[string]any{"session": "1", "user": w.word("who is signed in", a)}}},
 			Missing:   map[string]string{"gpu.count": "not_installed"},
 			Addresses: []model.ObservedAddress{{Interface: "eth0", Address: fmt.Sprintf("10.70.%d.7/16", n), MAC: fmt.Sprintf("02:00:00:00:00:%02x", n), Source: "ssh"}},
@@ -408,6 +410,10 @@ func newWorld(t *testing.T) *world {
 	w.put("UPDATE runs SET job_id = 9001")
 	w.make("/roles", map[string]any{"name": "GPU"})
 	w.make("/device-models", map[string]any{"manufacturer": "Example", "model": "EX-2200", "weight_kg": 20})
+	// A version that every device should have and none has: each has an issue, and the one of a disk that nobody has here
+	// is in nobody's list but of those who see everything.
+	w.make("/firmware/wants", map[string]any{"part": "bios", "model": "EX-2200", "firmware": "9.9.9", "tell": true})
+	w.make("/firmware/wants", map[string]any{"part": "gpu", "model": "GPU 9", "firmware": "1.1"})
 	w.put("INSERT INTO saved_views (user_id, page, name, query, shared, created_at, updated_at) VALUES (1, 'devices', ?, ?, 1, 1, 1)", w.word("a view for everybody", at{}), "q="+w.word("what it looks for", at{}))
 	hour := int64(now)/3600_000 - 2
 	for _, r := range w.things["rooms"] {
@@ -545,6 +551,7 @@ var narrowQueries = map[string][]string{
 		"level=pdu&id=5", "level=pdu&id=8", "level=pdu&id=13"},
 	"tracePort": {"port=eth0", "port={port}"}, "listLabels": {"device={device}", "rack={racks}", "cable={cables}"}, "findSpace": {"height_u=2", "height_u=2&any_room=true", "count=3&height_u=1&spread=true"},
 	"getRackImage": {"face=front", "face=rear"}, "drawRoomPlan": {"paint=health"}, "listDeviceMACs": {""}, "getMetrics": {""},
+	"listFirmwareDevices": {"", "part=bios&model=EX-2200", "differ=true", "device={device}"}, "exportFirmware": {"", "of=devices"},
 }
 
 // Everything that may be read by somebody of some places is asked for by five of them: with nothing more, with each of
@@ -636,7 +643,7 @@ func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[s
 			ids = append(ids, k.id)
 		}
 		if len(ids) == 0 {
-			of := map[string]string{"getRole": "device_roles", "getDeviceModel": "device_models", "getAudit": "audit"}[o.OperationID]
+			of := map[string]string{"getRole": "device_roles", "getDeviceModel": "device_models", "getAudit": "audit", "getFirmwareWant": "firmware_wants"}[o.OperationID]
 			if of == "" {
 				of = table
 			}

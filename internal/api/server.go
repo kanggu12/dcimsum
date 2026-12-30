@@ -196,6 +196,7 @@ type Server struct {
 	// overviews and racks are for as long as nothing is written (kept.same).
 	overviews kept[*store.Overview]
 	racks     kept[[]model.Rack]
+	firmwares kept[[]model.FirmwareModel]
 	// present is who has the plan of a room open.
 	present presence
 	// saidGone is when the log was last told that the database does not answer.
@@ -259,6 +260,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerLife(api)
 	s.registerModels(api)
 	s.registerAnswer(api)
+	s.registerFirmware(api)
 	s.registerFields(api)
 	s.registerSearch(api)
 	s.registerDiscover(api)

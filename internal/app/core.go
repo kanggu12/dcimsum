@@ -156,6 +156,7 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 		// The demo has nothing old to clear out, and adds up its weeks once it has them.
 		go maintain(ctx, st, ev, sc, last, log)
 		go rollPlaces(ctx, st, log)
+		go fillFirmware(ctx, st, ev, log)
 	}
 	// A copy of a database asks nobody anything by itself.
 	go k.api.KeepSAML(ctx, !c.NoCollect && !c.Demo)

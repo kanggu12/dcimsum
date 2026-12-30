@@ -210,6 +210,9 @@ type resource[In, Out any] struct {
 	remove                  func(ctx context.Context, tx *sql.Tx, id, version int64) error
 	name                    func(*Out) string
 	version                 func(*Out) int64
+	// after is what has to be done once a change is committed, before it is answered: before is nil for a new thing, and
+	// after for one that is deleted.
+	after func(ctx context.Context, before, after *Out)
 	// Roles for reading, for creating and replacing, and for deleting.
 	read, write, del string
 }
@@ -246,6 +249,9 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if r.after != nil {
+				r.after(ctx, nil, out)
+			}
 			return &One[Out]{ETag: etag(r.version(out)), Body: out}, nil
 		})
 	}
@@ -256,10 +262,10 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				if err != nil {
 					return nil, err
 				}
-				var out *Out
+				var before, out *Out
 				_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-					before, err := r.get(ctx, store.Seen(tx), in.ID)
-					if err != nil {
+					var err error
+					if before, err = r.get(ctx, store.Seen(tx), in.ID); err != nil {
 						return nil, err
 					}
 					if err := r.update(ctx, tx, in.ID, version, &in.Body); err != nil {
@@ -273,6 +279,9 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				if err != nil {
 					return nil, err
 				}
+				if r.after != nil {
+					r.after(ctx, before, out)
+				}
 				return &One[Out]{ETag: etag(r.version(out)), Body: out}, nil
 			})
 	}
@@ -284,9 +293,10 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			var before *Out
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := r.get(ctx, store.Seen(tx), in.ID)
-				if err != nil {
+				var err error
+				if before, err = r.get(ctx, store.Seen(tx), in.ID); err != nil {
 					return nil, err
 				}
 				if err := r.remove(ctx, tx, in.ID, version); err != nil {
@@ -294,6 +304,9 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				}
 				return &edit{Action: "delete", Entity: r.entity, ID: in.ID, Summary: r.name(before), Before: before}, nil
 			})
+			if err == nil && r.after != nil {
+				r.after(ctx, before, nil)
+			}
 			return nil, err
 		})
 	}

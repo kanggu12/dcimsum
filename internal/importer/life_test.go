@@ -177,13 +177,17 @@ func TestRemoveExampleLife(t *testing.T) {
 	if strings.Join(names, ",") != "EN-2400,EN-4800,EP-0U-24,EX-1100,EX-2200,EX-4400G,EX-S60" || len(spares) != 6 {
 		t.Fatalf("models %v, %d spare parts", names, len(spares))
 	}
+	if wants, _ := s.ListFirmwareWants(ctx, s.Read()); len(wants) != 1 {
+		t.Fatalf("baselines %+v", wants)
+	}
 	if res := removeExample(t, s, e); !res.Applied {
 		t.Fatalf("%+v", res.Problems)
 	}
 	models, _ = s.ListStoredModels(ctx, s.Read())
 	spares, _ = s.ListSpares(ctx, s.Read(), store.SpareFilter{})
-	if len(models) != 0 || len(spares) != 0 {
-		t.Errorf("left: %+v %+v", models, spares)
+	wants, _ := s.ListFirmwareWants(ctx, s.Read())
+	if len(models) != 0 || len(spares) != 0 || len(wants) != 0 {
+		t.Errorf("left: %+v %+v %+v", models, spares, wants)
 	}
 }
 

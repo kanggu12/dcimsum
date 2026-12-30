@@ -6665,6 +6665,17 @@
    "description": "For the spine switches"
   }
  ],
+ "firmware": [
+  {
+   "part": "bmc",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "version": "1.21.4",
+   "rule": "least",
+   "note": "Older versions leave the fans at full speed after a restart of the BMC",
+   "url": "https://example.com/ex-2200/bmc"
+  }
+ ],
  "power_sources": [
   {
    "name": "UPS-A",

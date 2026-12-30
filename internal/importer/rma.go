@@ -12,7 +12,7 @@ type returned struct {
 	it *model.RMAItem
 }
 
-var returnedColumns = []column[returned]{
+var returnedColumns = []sheetColumn[returned]{
 	{"vendor", 16, func(r *returned) any { return r.of.Vendor }},
 	{"case_number", 16, func(r *returned) any { return r.of.CaseNumber }},
 	{"rma_number", 16, func(r *returned) any { return r.of.RMANumber }},

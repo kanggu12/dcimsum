@@ -61,8 +61,8 @@ func ofEach(ids []int64, ask string) string {
 }
 
 // readRows runs a statement and gives its rows to row, one after the other.
-func readRows(ctx context.Context, tx *sql.Tx, query string, args []any, row func(rows *sql.Rows) error) error {
-	rows, err := tx.QueryContext(ctx, query, args...)
+func readRows(ctx context.Context, q querier, query string, args []any, row func(rows *sql.Rows) error) error {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -265,6 +265,14 @@ func faultsOfMany(ctx context.Context, tx *sql.Tx, ids []int64) (map[int64]*faul
 	}
 	for id, f := range all {
 		f.in.Nodes = nodes[id]
+	}
+	// The firmware that is not the wanted one.
+	off, err := firmwareOff(ctx, tx, list)
+	if err != nil {
+		return nil, err
+	}
+	for id, f := range all {
+		f.in.Firmware = off[id]
 	}
 	// The newest errors of each in the logs (hardwareLog).
 	err = readRows(ctx, tx, ofEach(slices.Sorted(maps.Keys(all)), "SELECT device_id, id, at, source, kind, part, level, message FROM device_events WHERE "+hardwareErrors(ctx))+" ORDER BY device_id, at DESC, id DESC", nil, func(rows *sql.Rows) error {

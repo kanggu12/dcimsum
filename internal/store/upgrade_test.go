@@ -320,7 +320,9 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 		// It stands for all the devices behind a gateway, which were told of as ssh, bmc and snmp each.
 		"gateway.offline",
 		// Somebody else may have the token of a gateway, and with it secrets of the devices.
-		"gateway.elsewhere"}
+		"gateway.elsewhere",
+		// There is one only for a model that somebody asked to be told of.
+		"life.firmware"}
 	fresh := []string{}
 	for _, code := range health.Kinds() {
 		if slices.Contains(broken, code) {

@@ -489,6 +489,20 @@ func rollPlaces(ctx context.Context, st *store.Store, log *slog.Logger) {
 	}
 }
 
+// fillFirmware reads the firmware of the devices out of what was collected before dcimsum kept it by itself. It is done
+// once after an upgrade; a start after that finds nothing to do.
+func fillFirmware(ctx context.Context, st *store.Store, ev *events.Broker, log *slog.Logger) {
+	n, err := st.FillFirmware(ctx)
+	if err != nil && ctx.Err() == nil {
+		log.Warn("reading the firmware of the devices out of their facts", "error", err)
+	}
+	if n > 0 {
+		log.Info("read the firmware of the devices out of their facts", "devices", n)
+		// A list that is open already has them now.
+		ev.Changed("device", 0)
+	}
+}
+
 // logRequests logs failed requests at warn and the rest at debug, with how long they took.
 // Requests turned away because the server is busy (503 with Retry-After) come in floods, so
 // they are counted and logged at most once every 10 seconds, with how many there were.

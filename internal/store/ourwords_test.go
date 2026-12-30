@@ -16,7 +16,7 @@ var notOurWords = map[string]string{
 	"identity_providers.sign_in_url": "address", "netboxes.trust_addresses": "address", "netboxes.url": "address", "observed_addresses.address": "address",
 	"observed_neighbors.mgmt_address": "address", "opendcims.url": "address", "scan_finds.address": "address", "scans.addresses": "address",
 	"secret_stores.url": "address", "servers.address": "address", "sessions.ip": "address", "tickets.url": "address", "tls_pins.address": "address",
-	"work_orders.ticket_url": "address",
+	"work_orders.ticket_url": "address", "firmware_wants.url": "address",
 	// The words of parts and of settings, which would take the parts out of the text.
 	"custom_fields.name": "a label", "device_roles.name": "a kind of device", "power_circuits.name": "a breaker, as the PDU itself calls it",
 	"snmp_definitions.name": "a kind of device", "spares.name": "a kind of part", "disposal_disks.name": "a bay", "devices.serial_log": "a setting", "identity_providers.email_claim": "a setting",

@@ -849,6 +849,7 @@ var tableRules = map[string]rule{
 	"device_credentials": theirs, "auth_strikes": theirs, "runs": theirs, "power_actions": theirs, "power_steps": theirs, "fact_missing": theirs,
 	"observed_addresses": theirs, "observed_macs": theirs, "device_now": theirs, "samples": theirs, "sample_hours": theirs, "pdu_circuits": theirs,
 	"snmp_definition_devices": theirs, "device_events": theirs, "bmc_now": theirs, "device_peaks": theirs, "serial_log": theirs,
+	"device_firmware": theirs,
 
 	"access_path_hops": nobody, "credentials": nobody, "credential_rules": nobody, "host_keys": nobody, "tls_pins": nobody, "secret_stores": nobody, "store_secrets": nobody,
 	"scans": nobody, "scan_finds": nobody, "netboxes": nobody, "netbox_secrets": nobody, "netbox_items": nobody, "netbox_runs": nobody, "opendcims": nobody, "opendcim_secrets": nobody,
@@ -857,7 +858,7 @@ var tableRules = map[string]rule{
 
 	// What is the same for every place: the settings, the roles and the models of devices, how the makers' devices are
 	// read, and what the servers of dcimsum tell each other.
-	"meta": everyones, "settings": everyones, "device_roles": everyones, "device_models": everyones, "snmp_definitions": everyones, "sample_series": everyones,
+	"meta": everyones, "settings": everyones, "device_roles": everyones, "device_models": everyones, "firmware_wants": everyones, "snmp_definitions": everyones, "sample_series": everyones,
 	"servers": everyones, "leader": everyones, "events": everyones, "storage_days": everyones,
 }
 

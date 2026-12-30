@@ -340,6 +340,12 @@ func faultsOf(ctx context.Context, tx *sql.Tx, deviceID int64) (*faults, error) 
 	if in.Log, err = hardwareLog(ctx, tx, deviceID); err != nil {
 		return nil, err
 	}
+	// The firmware that is not the wanted one (firmware.go).
+	off, err := firmwareOff(ctx, tx, itoa(int(deviceID)))
+	if err != nil {
+		return nil, err
+	}
+	in.Firmware = off[deviceID]
 	f := &faults{in, map[string]openIssue{}}
 	// The faults of the chain of power are found from all of it at once (RecheckPower), and a disk that will
 	// be full from a week of readings (RecheckFilling): they stay as they are here.

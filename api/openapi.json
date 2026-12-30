@@ -8141,24 +8141,7 @@
         ],
         "type": "object"
       },
-      "FinishInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "start": {
-            "description": "Start empty, or with the example data to look around in.",
-            "enum": [
-              "empty",
-              "example"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "start"
-        ],
-        "type": "object"
-      },
-      "FinishInputBody1": {
+      "FinishDisposalsInputBody": {
         "additionalProperties": false,
         "properties": {
           "document": {
@@ -8200,6 +8183,361 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "FinishInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "start": {
+            "description": "Start empty, or with the example data to look around in.",
+            "enum": [
+              "empty",
+              "example"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "start"
+        ],
+        "type": "object"
+      },
+      "FirmwareDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "differs": {
+            "description": "Another version is wanted.",
+            "type": "boolean"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "part": {
+            "enum": [
+              "bios",
+              "bmc",
+              "system",
+              "nic",
+              "gpu",
+              "raid",
+              "disk"
+            ],
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "rule": {
+            "description": "exact or least; empty when no version is wanted.",
+            "type": "string"
+          },
+          "slots": {
+            "description": "What the parts are called in the device, as sda or mlx5_0. Empty for a BIOS, a BMC and a device itself.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          },
+          "wanted": {
+            "description": "The wanted version; empty when there is none.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "room_id",
+          "room_name",
+          "rack_id",
+          "rack_name",
+          "position_u",
+          "part",
+          "manufacturer",
+          "model",
+          "slots",
+          "version",
+          "wanted",
+          "rule",
+          "differs"
+        ],
+        "type": "object"
+      },
+      "FirmwareModel": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "How many devices have such a part.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "differ": {
+            "description": "How many devices have another version than the wanted one; 0 when none is wanted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "manufacturer": {
+            "description": "The maker, as most of the parts have it; empty when they do not say.",
+            "type": "string"
+          },
+          "model": {
+            "description": "The model, as most of the parts have it: of the device for bios, bmc and system, and of the part for the others. Empty for devices that have none on record and do not say it.",
+            "type": "string"
+          },
+          "part": {
+            "enum": [
+              "bios",
+              "bmc",
+              "system",
+              "nic",
+              "gpu",
+              "raid",
+              "disk"
+            ],
+            "type": "string"
+          },
+          "parts": {
+            "description": "How many such parts there are.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "versions": {
+            "description": "The versions there are, the oldest first, and the wanted one with 0 devices where nothing has it.",
+            "items": {
+              "$ref": "#/components/schemas/FirmwareVersion"
+            },
+            "type": "array"
+          },
+          "want": {
+            "$ref": "#/components/schemas/FirmwareWant",
+            "description": "The wanted version; left out when there is none."
+          }
+        },
+        "required": [
+          "part",
+          "manufacturer",
+          "model",
+          "devices",
+          "parts",
+          "differ",
+          "versions"
+        ],
+        "type": "object"
+      },
+      "FirmwareVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "How many devices have a part with it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "differs": {
+            "description": "Another one is wanted.",
+            "type": "boolean"
+          },
+          "parts": {
+            "description": "How many parts have it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          },
+          "wanted": {
+            "description": "It is the one that is wanted.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
+          "devices",
+          "parts",
+          "differs",
+          "wanted"
+        ],
+        "type": "object"
+      },
+      "FirmwareWant": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "firmware": {
+            "description": "The wanted version, as the parts tell theirs.",
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "manufacturer": {
+            "description": "The maker of the model; empty where the list of versions has none.",
+            "maxLength": 191,
+            "type": "string"
+          },
+          "model": {
+            "description": "The model: of the device for bios, bmc and system, and of the part for the others.",
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "part": {
+            "description": "What has the firmware: bios and bmc of a server, system for a switch, a PDU or a UPS itself, nic, gpu, raid for a RAID controller, disk.",
+            "enum": [
+              "bios",
+              "bmc",
+              "system",
+              "nic",
+              "gpu",
+              "raid",
+              "disk"
+            ],
+            "type": "string"
+          },
+          "rule": {
+            "default": "least",
+            "description": "exact: this version alone. least: this version or a newer one. A version that cannot be compared with it differs in both.",
+            "enum": [
+              "exact",
+              "least"
+            ],
+            "type": "string"
+          },
+          "tell": {
+            "description": "Every device with another version has an issue (life.firmware).",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where the maker has it, from https:// or http://.",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "part",
+          "model",
+          "firmware"
+        ],
+        "type": "object"
+      },
+      "FirmwareWantInput": {
+        "additionalProperties": false,
+        "properties": {
+          "firmware": {
+            "description": "The wanted version, as the parts tell theirs.",
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
+          },
+          "manufacturer": {
+            "description": "The maker of the model; empty where the list of versions has none.",
+            "maxLength": 191,
+            "type": "string"
+          },
+          "model": {
+            "description": "The model: of the device for bios, bmc and system, and of the part for the others.",
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "part": {
+            "description": "What has the firmware: bios and bmc of a server, system for a switch, a PDU or a UPS itself, nic, gpu, raid for a RAID controller, disk.",
+            "enum": [
+              "bios",
+              "bmc",
+              "system",
+              "nic",
+              "gpu",
+              "raid",
+              "disk"
+            ],
+            "type": "string"
+          },
+          "rule": {
+            "default": "least",
+            "description": "exact: this version alone. least: this version or a newer one. A version that cannot be compared with it differs in both.",
+            "enum": [
+              "exact",
+              "least"
+            ],
+            "type": "string"
+          },
+          "tell": {
+            "description": "Every device with another version has an issue (life.firmware).",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Where the maker has it, from https:// or http://.",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "model",
+          "firmware"
         ],
         "type": "object"
       },
@@ -10063,6 +10401,13 @@
             },
             "type": "array"
           },
+          "firmware": {
+            "description": "The baselines: which version of the firmware is wanted on every part of a model.",
+            "items": {
+              "$ref": "#/components/schemas/ImportFirmware"
+            },
+            "type": "array"
+          },
           "format": {
             "description": "Always dcimsum.",
             "type": "string"
@@ -10300,6 +10645,44 @@
           "model",
           "devices",
           "fields"
+        ],
+        "type": "object"
+      },
+      "ImportFirmware": {
+        "additionalProperties": false,
+        "properties": {
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "part": {
+            "description": "What has the firmware: bios, bmc, system, nic, gpu, raid or disk.",
+            "type": "string"
+          },
+          "rule": {
+            "description": "least: this version or a newer one, which is also what none says. exact: this version alone.",
+            "type": "string"
+          },
+          "tell": {
+            "description": "Every device with another version has an issue.",
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "model",
+          "version"
         ],
         "type": "object"
       },
@@ -15789,6 +16172,46 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/FactChange"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageFirmwareDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FirmwareDevice"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageFirmwareModel": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FirmwareModel"
             },
             "type": "array"
           },
@@ -38693,7 +39116,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FinishInputBody1"
+                "$ref": "#/components/schemas/FinishDisposalsInputBody"
               }
             }
           },
@@ -40693,6 +41116,744 @@
         ]
       }
     },
+    "/firmware": {
+      "get": {
+        "description": "Needs the viewer role. It is of what was read of the devices last: the BIOS and the BMC of servers, the firmware of switches, PDUs and UPSes, and that of network cards, GPUs, RAID controllers and disks. A model with a baseline is there too when nothing is of it, for whoever sees everything.",
+        "operationId": "listFirmware",
+        "parameters": [
+          {
+            "description": "Only the firmware of this kind of part.",
+            "explode": false,
+            "in": "query",
+            "name": "part",
+            "schema": {
+              "description": "Only the firmware of this kind of part.",
+              "enum": [
+                "bios",
+                "bmc",
+                "system",
+                "nic",
+                "gpu",
+                "raid",
+                "disk"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words in the maker and the model; for devices in their names, racks and versions as well.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words in the maker and the model; for devices in their names, racks and versions as well.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what has another version than the baseline.",
+            "explode": false,
+            "in": "query",
+            "name": "differ",
+            "schema": {
+              "description": "Only what has another version than the baseline.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageFirmwareModel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the firmware versions there are of each model, how many devices have each, and the baseline",
+        "tags": [
+          "Firmware"
+        ]
+      }
+    },
+    "/firmware/devices": {
+      "get": {
+        "description": "Needs the viewer role. The parts of one device that are of one model and have one version are one entry. With differ it is the list of what has to be updated.",
+        "operationId": "listFirmwareDevices",
+        "parameters": [
+          {
+            "description": "Only the firmware of this kind of part.",
+            "explode": false,
+            "in": "query",
+            "name": "part",
+            "schema": {
+              "description": "Only the firmware of this kind of part.",
+              "enum": [
+                "bios",
+                "bmc",
+                "system",
+                "nic",
+                "gpu",
+                "raid",
+                "disk"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words in the maker and the model; for devices in their names, racks and versions as well.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words in the maker and the model; for devices in their names, racks and versions as well.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what has another version than the baseline.",
+            "explode": false,
+            "in": "query",
+            "name": "differ",
+            "schema": {
+              "description": "Only what has another version than the baseline.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the parts of this model, of any maker when none is given.",
+            "explode": false,
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "description": "Only the parts of this model, of any maker when none is given.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The maker of the model, in any of its spellings.",
+            "explode": false,
+            "in": "query",
+            "name": "manufacturer",
+            "schema": {
+              "description": "The maker of the model, in any of its spellings.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the parts of the model that say no maker.",
+            "explode": false,
+            "in": "query",
+            "name": "no_manufacturer",
+            "schema": {
+              "description": "Only the parts of the model that say no maker.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the parts that say no model.",
+            "explode": false,
+            "in": "query",
+            "name": "no_model",
+            "schema": {
+              "description": "Only the parts that say no model.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the parts with this version.",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Only the parts with this version.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the devices in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the devices in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 500,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageFirmwareDevice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the devices with their firmware versions, by the name of the device",
+        "tags": [
+          "Firmware"
+        ]
+      }
+    },
+    "/firmware/export": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "exportFirmware",
+        "parameters": [
+          {
+            "description": "Only the firmware of this kind of part.",
+            "explode": false,
+            "in": "query",
+            "name": "part",
+            "schema": {
+              "description": "Only the firmware of this kind of part.",
+              "enum": [
+                "bios",
+                "bmc",
+                "system",
+                "nic",
+                "gpu",
+                "raid",
+                "disk"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Words in the maker and the model; for devices in their names, racks and versions as well.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words in the maker and the model; for devices in their names, racks and versions as well.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what has another version than the baseline.",
+            "explode": false,
+            "in": "query",
+            "name": "differ",
+            "schema": {
+              "description": "Only what has another version than the baseline.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the parts of this model, of any maker when none is given.",
+            "explode": false,
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "description": "Only the parts of this model, of any maker when none is given.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The maker of the model, in any of its spellings.",
+            "explode": false,
+            "in": "query",
+            "name": "manufacturer",
+            "schema": {
+              "description": "The maker of the model, in any of its spellings.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the parts of the model that say no maker.",
+            "explode": false,
+            "in": "query",
+            "name": "no_manufacturer",
+            "schema": {
+              "description": "Only the parts of the model that say no maker.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the parts that say no model.",
+            "explode": false,
+            "in": "query",
+            "name": "no_model",
+            "schema": {
+              "description": "Only the parts that say no model.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the parts with this version.",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Only the parts with this version.",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the devices in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the devices in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "models: a row for each version of a model. devices: a row for each device and version, which the filters of the devices are for.",
+            "explode": false,
+            "in": "query",
+            "name": "of",
+            "schema": {
+              "default": "models",
+              "description": "models: a row for each version of a model. devices: a row for each device and version, which the filters of the devices are for.",
+              "enum": [
+                "models",
+                "devices"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write the firmware versions, or the devices that have them, as a spreadsheet",
+        "tags": [
+          "Firmware",
+          "Transfer"
+        ]
+      }
+    },
+    "/firmware/wants": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createFirmwareWant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirmwareWantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareWant"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a firmware want",
+        "tags": [
+          "Firmware"
+        ]
+      }
+    },
+    "/firmware/wants/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteFirmwareWant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a firmware want",
+        "tags": [
+          "Firmware"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getFirmwareWant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareWant"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a firmware want",
+        "tags": [
+          "Firmware"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateFirmwareWant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirmwareWantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareWant"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a firmware want",
+        "tags": [
+          "Firmware"
+        ]
+      }
+    },
     "/gateway/link": {
       "get": {
         "description": "What dcimsum gateway does, with the gateway's token as a bearer token. The WebSocket carries an SSH connection, in which the server opens the connections to the devices.",
@@ -42148,7 +43309,7 @@
     },
     "/issues": {
       "get": {
-        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, gateway.offline, gateway.elsewhere, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, snmp.bank_over, snmp.battery_replace, snmp.self_test, rack.power_over, cooling.alarm, leak.detected, snmp.smoke, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low, space.reservation_over), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, life.rma_return, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
+        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, gateway.offline, gateway.elsewhere, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, snmp.bank_over, snmp.battery_replace, snmp.self_test, rack.power_over, cooling.alarm, leak.detected, snmp.smoke, inlet, gpu_temp), capacity (filesystem.hung, filesystem, filesystem.filling, memory, rack.weight_over, spare.low, space.reservation_over), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, life.rma_return, life.firmware, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
         "operationId": "listIssues",
         "parameters": [
           {

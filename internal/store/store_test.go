@@ -27,6 +27,7 @@ func open(t *testing.T) *Store {
 	t.Cleanup(func() {
 		// Whatever a test left there.
 		sameFaults(t, s)
+		sameFirmware(t, s)
 		s.Close()
 	})
 	return s
@@ -100,6 +101,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"work_steps":         typeFor[model.WorkStep](),
 		"opendcims":          typeFor[model.OpenDCIM](),
 		"device_models":      typeFor[model.StoredModel](),
+		"firmware_wants":     typeFor[model.FirmwareWant](),
 		"spares":             typeFor[model.Spare](),
 		"disposals":          typeFor[model.Disposal](),
 		"rmas":               typeFor[model.RMA](),
@@ -167,6 +169,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"place_limits":        "read by ListPlaceLimits and limitsOf, written by SetPlaceLimits",
 		"ticket_issues":       "ids only, read by issueTickets, written by LinkTicket",
 		"team_members":        "ids only, read by fillTeams and AccessFor, written by writeTeam",
+		"device_firmware":     "parts and versions, read by FirmwareModels and FirmwareDevices, written by keepFirmware",
 		"team_groups":         "read by fillTeams and byGroups, written by writeTeam",
 		"place_groups":        "read by fillPlaceGroups and byGroups, written by setPlaceGroups",
 		"work_step_things":    "ids only, read by the rule of work_orders and written by noteThings",
