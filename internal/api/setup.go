@@ -445,7 +445,7 @@ func (s *Server) saveSettings(ctx context.Context, values map[string]json.RawMes
 			changed, err := s.store.RecheckIssues(ctx)
 			if len(changed) > 0 {
 				s.events.ChangedAll("device", changed)
-				s.events.ChangedAll("issue", nil)
+				s.events.Changed("issue", 0)
 			}
 			return err
 		}

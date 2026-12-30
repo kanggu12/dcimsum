@@ -265,7 +265,20 @@ func TestRackCheckOverdue(t *testing.T) {
 		v := a.do("GET", "/settings", nil).want(t, 200).header.Get("ETag")
 		a.do("PUT", "/settings", map[string]any{"values": map[string]any{"health.rack_check_days": days}}, "If-Match", v).want(t, 200)
 	}
-	set(30)
+	// Open pages are told of issues that came or went with it: a list of issues stayed as it was until it was opened again.
+	told := func(what string, do func()) {
+		t.Helper()
+		got, stop := e.srv.events.Subscribe()
+		defer stop()
+		do()
+		for len(got) > 0 {
+			if ev := <-got; ev.Entity == "issue" {
+				return
+			}
+		}
+		t.Errorf("no page is told of the issues after %s", what)
+	}
+	told("the setting", func() { set(30) })
 	r := a.do("GET", "/issues?code=check.overdue", nil).want(t, 200)
 	if r.body["total"] != 2.0 {
 		t.Fatalf("overdue racks: %s", r.raw)
@@ -313,7 +326,9 @@ func TestRackCheckOverdue(t *testing.T) {
 		t.Fatalf("A01 after a partial check: %v", a01)
 	}
 	id := a.do("POST", "/rack-checks", map[string]any{"rack_id": 1}).want(t, 201).body["id"]
-	a.do("POST", fmt.Sprintf("/rack-checks/%v/end", id), map[string]any{"rest": "as_recorded"}).want(t, 200)
+	told("the end of a check", func() {
+		a.do("POST", fmt.Sprintf("/rack-checks/%v/end", id), map[string]any{"rest": "as_recorded"}).want(t, 200)
+	})
 	if n := a.do("GET", "/issues?code=check.overdue", nil).want(t, 200).body["total"]; n != 1.0 {
 		t.Fatalf("overdue after A01 was checked: %v", n)
 	}

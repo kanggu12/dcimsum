@@ -7,33 +7,38 @@ date when the release is tagged.
 
 ## [0.18.0] - unreleased
 
-Equipment is followed to its end: which firmware it is to run, what goes back to its maker, and what leaves for good. The
-energy of a month has its own page, and signing in can take a second step.
+Equipment is followed to its end: which firmware it is to run, what goes back to its maker, and what leaves for good.
+The energy of a month has its own page, and signing in can take a second step.
 
 ### Added
 
 - **RMA**: parts and devices that go back to their maker, begun from an issue with the part and its serial number filled
-  in, through the steps of a replacement, a repair, a visit or a credit. The statement for the vendor is printed, saved as
-  a PDF, copied as text or exported. An old part that is due back within three days is an issue of its device.
+  in, through the steps of a replacement, a repair, a visit or a credit. The statement for the vendor is printed, saved
+  as a PDF, copied as text or exported. An old part that is due back within three days is an issue of its device.
 - **Disposals**: devices that leave for good, with what was done to the data on each of their disks, a certificate to
   print for each, and lists by year as XLSX or CSV. The record stays after the device is deleted.
-- **Firmware**, a tab of the page Models: which versions there are of every model of server, BMC, switch, InfiniBand card,
-  GPU, RAID controller and disk, and how many devices have each. Two presses make one of them the baseline. The devices
-  off it are listed, marked on their own page and, if wanted, given an issue. It is filled from what was read before the
-  update.
-- **Energy**, a tab of the page Power: what the IT equipment and the whole facility took in each month, the PUE, the cost
-  and the CO2, for everything, each site and each server room. A month is printed on one sheet, and all of them are saved
-  as CSV or XLSX. What a facility took comes from meters that are read, a UPS by its input, a PDU or a power meter, or
-  from the bills, of which a year can be pasted from a spreadsheet.
+- **Firmware**, a tab of the page Models: which versions there are of every model of server, BMC, switch, InfiniBand
+  card, GPU, RAID controller and disk, and how many devices have each. Two presses make one of them the baseline. The
+  devices off it are listed, marked on their own page and, if wanted, given an issue. It is filled from what was read
+  before the update.
+- **Energy**, a tab of the page Power: what the IT equipment and the whole facility took in each month, the PUE, the
+  cost and the CO2, for everything, each site and each server room. A month is printed on one sheet, and all of them are
+  saved as CSV or XLSX. What a facility took comes from meters that are read, a UPS by its input, a PDU or a power
+  meter, or from the bills, of which a year can be pasted from a spreadsheet.
 - **Two-step sign-in**: whoever types their password at dcimsum, with an account of its own or of a directory, can add a
   code from an authenticator app, with recovery codes for when the phone is gone. An admin can ask it of admins or of
   everyone, and reset it for a user. `dcimsum admin reset-second-step` lets in an admin who has lost both.
 - **Masked file** on the Raw output tab: all that a device answered as one text that can be shown to anybody. Names,
-  addresses, serial numbers and secrets are replaced, and what was read of it still is. It is what a report about a device
-  that is read wrong needs.
+  addresses, serial numbers and secrets are replaced, and what was read of it still is. It is what a report about a
+  device that is read wrong needs.
 - All of them are in the API, on the command line (`dcimsum rma`, `disposals`, `firmware`, `energy`, `second-step` and
   `devices answer`) and, but for the second step, among the MCP tools. The search finds RMAs and disposals by serial
   number.
+
+### Fixed
+
+- An open list of issues did not follow a change of the setting for how often a rack is to be checked, until it was
+  opened again.
 
 ## [0.17.3] - 2026-12-30
 

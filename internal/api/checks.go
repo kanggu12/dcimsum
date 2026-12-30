@@ -280,7 +280,7 @@ func (s *Server) registerChecks(api huma.API) {
 		}
 		s.events.Changed("rack", out.RackID)
 		if issues {
-			s.events.ChangedAll("issue", nil)
+			s.events.Changed("issue", 0)
 		}
 		return &One[model.RackCheck]{ETag: etag(out.Version), Body: out}, nil
 	})
@@ -386,8 +386,8 @@ func (s *Server) recheckRacks(ctx context.Context) error {
 		return err
 	})
 	if changed {
-		s.events.ChangedAll("issue", nil)
-		s.events.ChangedAll("rack", nil)
+		s.events.Changed("issue", 0)
+		s.events.Changed("rack", 0)
 	}
 	return err
 }
