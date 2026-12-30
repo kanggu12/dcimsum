@@ -263,6 +263,13 @@ Rooms and racks:
   dcimsum spares list | add | set | take | put | moves | delete
                                         the spare parts kept in each room, and taking them out and
                                         putting them back (dcimsum spares -h for how)
+  dcimsum rma list | parts | add | show | sheet | step | note | delete
+                                        parts and devices that go back to their maker, from the
+                                        statement to the day the old part has to be sent back
+                                        (dcimsum rma -h for how)
+  dcimsum disposals list | show | add | erase | finish | delete
+                                        devices that leave, and what was done with their disks
+                                        (dcimsum disposals -h for how)
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating and what it
                                         measures itself
   dcimsum power-chain [--room ROOM] [--rack RACK] [--json]
@@ -554,6 +561,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = teamsCmd(args[1:], stdout, stderr)
 	case "spares":
 		err = sparesCmd(args[1:], stdout, stderr)
+	case "rma":
+		err = rmaCmd(args[1:], stdout, stderr)
+	case "disposals":
+		err = disposalsCmd(args[1:], stdin, stdout, stderr)
 	case "space":
 		err = spaceCmd(args[1:], stdout, stderr)
 	case "reserve":
