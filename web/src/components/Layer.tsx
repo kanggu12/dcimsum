@@ -276,10 +276,13 @@ export function Dialog({
   onClose,
   keep,
   hold,
+  cross,
   width = 440,
 }: {
   title: ReactNode;
   children?: ReactNode;
+  // cross gives it the sign to close it with, for one whose buttons all do something else.
+  cross?: boolean;
   actions: ReactNode;
   onClose: () => void;
   // width is the most it takes, in pixels.
@@ -292,6 +295,7 @@ export function Dialog({
   // only once, which a slipped key would throw away. Its own button closes it.
   keep?: boolean;
 }) {
+  const { t } = useT();
   // Escape is still taken by a dialog that keeps: the sheet under it must not close instead.
   const [leaving, fade] = useLeave(onClose, 160);
   const leave = () => {
@@ -321,9 +325,16 @@ export function Dialog({
       >
         {/* One padding all round, 20 px: the title's capitals, the buttons' foot and both sides.
             A dialog is short; its buttons need no band of their own under a rule. */}
-        <h2 id={titleId} className="px-5 pt-[15px]">
-          {title}
-        </h2>
+        <div className="flex items-start gap-3 px-5 pt-[15px]">
+          <h2 id={titleId} className="min-w-0 flex-1">
+            {title}
+          </h2>
+          {cross && (
+            <button type="button" className="btn btn-quiet btn-icon -mt-1 -mr-2 pointer-coarse:-mt-[9px] pointer-coarse:-mr-3" onClick={leave} aria-label={t("action.close")} title={t("action.close")}>
+              <X size={16} />
+            </button>
+          )}
+        </div>
         {/* What is longer than the window scrolls between the title and the buttons. The 4 px at its
             foot are the light round a field that stands last, which the box cut off, and take no room. */}
         {children && <div className="-mb-1 mt-2 min-h-0 overflow-y-auto px-5 pb-1 text-ink-2">{children}</div>}

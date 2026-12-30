@@ -32,6 +32,7 @@ import {
   MessageSquare,
   Monitor,
   Network,
+  Package,
   Pencil,
   Play,
   Plug,
@@ -73,11 +74,13 @@ const signs = {
   settings: { install: Warehouse, collect: RefreshCw, power: Power, console: SquareTerminal, access: KeyRound, auth: UserRound, backup: Archive, retention: Hourglass, health: Gauge, import: FileDown, servers: ServerCog },
   // What the machine is made of.
   facts: { system: Server, power: PlugZap, cooling: Fan, room: Thermometer, cpu: Cpu, memory: MemoryStick, storage: HardDrive, gpu: CircuitBoard, infiniband: Share2 },
+  // What goes back to its maker.
+  part: { device: Server, power_supply: PlugZap, disk: HardDrive, memory: MemoryStick, gpu: CircuitBoard, nic: EthernetPort, cpu: Cpu, raid: ServerCog, fan: Fan, board: CircuitBoard, module: Cable, other: Package },
   field: { text: Type, number: Hash, date: CalendarDays, choice: List, boolean: ToggleRight, link: Link2 },
   channel: { email: Mail, webhook: Webhook, ntfy: BellRing, pagerduty: BellRing, jira: Ticket, servicenow: Ticket },
 } satisfies Record<string, Record<string, LucideIcon>>;
 
-const fallback: Record<keyof typeof signs, LucideIcon> = { credential: KeyRound, purpose: KeyRound, job: RefreshCw, work: ClipboardList, step: Dot, settings: Tag, facts: Server, field: Type, channel: MessageSquare };
+const fallback: Record<keyof typeof signs, LucideIcon> = { credential: KeyRound, purpose: KeyRound, job: RefreshCw, work: ClipboardList, step: Dot, settings: Tag, facts: Server, field: Type, channel: MessageSquare, part: Package };
 
 export function Sign({ of, kind, size = 14, className = "" }: { of: keyof typeof signs; kind: string; size?: number; className?: string }) {
   const Icon = (signs[of] as Record<string, LucideIcon>)[kind] ?? fallback[of];
@@ -99,7 +102,11 @@ const deeds: [RegExp, LucideIcon][] = [
   [/^kvm_/, Monitor],
   [/^(run|start|try|test|snmp_try|snmp_walk)$/, Play],
   [/^download$/, Download],
-  [/^(done|acknowledge|accept|drift_accept|reach_confirm|settle)$/, Check],
+  [/^(done|acknowledge|accept|drift_accept|reach_confirm|settle|approved|closed|finish)$/, Check],
+  [/^sent$/, ArrowUpFromLine],
+  [/^received$/, ArrowDownToLine],
+  [/^requested$/, Mail],
+  [/^note$/, StickyNote],
   [/^(undo|restore|unacknowledge|unmark|resend)$/, Undo2],
   [/^(cancel|end)$/, Ban],
   [/^connect$/, Cable],

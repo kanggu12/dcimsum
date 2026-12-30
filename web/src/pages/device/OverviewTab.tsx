@@ -7,6 +7,7 @@ import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { useThisDay } from "../../components/Calendar";
+import { LeavingRows } from "../../components/Returns";
 import { ModelSheet } from "../../components/ModelForm";
 import { Copyable } from "../../components/Copyable";
 import { CustomMore } from "../../components/Custom";
@@ -512,6 +513,7 @@ function LifeRows() {
           </dd>
         </>
       )}
+      <LeavingRows device={d.id} />
     </>
   );
 }

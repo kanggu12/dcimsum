@@ -9,6 +9,7 @@ import { api, call, type S } from "../../api/client";
 import { Ago } from "../../components/Ago";
 import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
+import { ReturnOf } from "../../components/Returns";
 import { can } from "../../components/Header";
 import { useLimit } from "../../components/Limits";
 import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Two, Warm } from "../../components/Mini";
@@ -104,7 +105,8 @@ function Issues() {
             )}
             <Since at={i.opened_at} className="flex-none text-ink-3 max-sm:mr-auto max-sm:ml-5 sm:col-start-5" />
             {operator && (
-              <span className="sm:col-start-6 sm:justify-self-end">
+              <span className="flex items-center gap-2.5 sm:col-start-6 sm:justify-self-end">
+                <ReturnOf device={d.id} issue={i} />
                 <AckButton id={i.id} acked={i.acked} what={`${d.name}, ${faultLine(t, locale, i)}`} />
               </span>
             )}

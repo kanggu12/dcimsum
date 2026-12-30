@@ -4,6 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { ArrowRight } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ask } from "../../api/ask";
 import { By } from "../../components/By";
 import { api, call, type S } from "../../api/client";
 import { useFieldOf } from "../../components/Custom";
@@ -19,6 +20,8 @@ import { formatTime, useT } from "../../i18n";
 import { sayValue } from "../../lib/custom";
 import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { issuePath } from "../../lib/health";
+import { partName } from "../../lib/rma";
+import { Track } from "../rma/Track";
 import { olderThan, shownOf } from "../../lib/pages";
 import { sourceNames, wayOf, ways, type Way } from "../../lib/ways";
 import { Dash, Outcome, Section, useDevice, useErrorText } from "./parts";
@@ -33,6 +36,7 @@ export function HistoryTab() {
       <Changes />
       <Runs />
       <Parts />
+      <Returns />
       {operator && <Edits />}
     </div>
   );
@@ -546,6 +550,49 @@ function Parts() {
         </table>
       </ListBox>
       <Older moves={moves} />
+    </Section>
+  );
+}
+
+// Returns are the parts of the device, or the whole of it, that went back to their maker.
+function Returns() {
+  const { t } = useT();
+  const { device: d } = useDevice();
+  const items = useQuery(ask.rmas({ device: d.id })).data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <Section title={t("rma.of_device")}>
+      <ListBox of="" className="-mx-2.5">
+        <table className="table">
+          <tbody>
+            {items.map((r) => {
+              const its = r.items.filter((i) => i.device_id === d.id);
+              return (
+                <tr key={r.id}>
+                  <td className="!h-auto w-[150px] py-2 align-top">
+                    <span className="mono text-ink-2">{r.requested_on}</span>
+                  </td>
+                  <td className="!h-auto py-2 align-top !whitespace-normal">
+                    <Link to={`/rma/${r.id}`} className="font-medium hover:underline">
+                      {r.name}
+                    </Link>
+                  </td>
+                  <td className="hidden !h-auto py-2 align-top !whitespace-normal sm:table-cell">
+                    {its.map((i, n) => (
+                      <div key={n}>
+                        {partName(t, i)} <span className="mono text-ink-3">{i.serial}</span>
+                      </div>
+                    ))}
+                  </td>
+                  <td className="!h-auto py-2 align-top">
+                    <Track of={r} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </ListBox>
     </Section>
   );
 }

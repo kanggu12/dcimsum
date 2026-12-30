@@ -19,14 +19,14 @@ export function Several<V extends string | number>({ label, options, value, onCh
 }
 
 // Picked are those that were, each with its way out.
-export function Picked<V extends string | number>({ list, onRemove }: { list: { value: V; label: string }[]; onRemove: (v: V) => void }) {
+export function Picked<V extends string | number>({ list, onRemove, out = (name) => `- ${name}` }: { list: { value: V; label: string }[]; onRemove: (v: V) => void; out?: (name: string) => string }) {
   if (!list.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
       {list.map((x) => (
         <span key={x.value} className="tag max-w-full gap-1">
           <span className="truncate">{x.label}</span>
-          <button type="button" className="tap text-ink-3 hover:text-ink" onClick={() => onRemove(x.value)} aria-label={`- ${x.label}`}>
+          <button type="button" className="tap text-ink-3 hover:text-ink" onClick={() => onRemove(x.value)} aria-label={out(x.label)}>
             <X size={12} />
           </button>
         </span>

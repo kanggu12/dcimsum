@@ -176,6 +176,7 @@ export function EditSheet({
   creating,
   saveLabel,
   primary,
+  reads,
   problem,
   step,
   footerStart,
@@ -197,6 +198,8 @@ export function EditSheet({
   saveLabel?: string;
   // primary stands where the button that saves is, while there is a step before saving.
   primary?: ReactNode;
+  // reads is for somebody who may only look at it: there is nothing to save, and one way out.
+  reads?: boolean;
   // problem is what something other than the save was refused for, such as a look ahead with the form as
   // it stands; step is which of its steps the form is at.
   problem?: unknown;
@@ -247,18 +250,18 @@ export function EditSheet({
           {footerStart}
           <span className="flex-1" />
           <button className="btn" onClick={close} disabled={state.busy}>
-            {t("action.cancel")}
+            {t(reads ? "action.close" : "action.cancel")}
           </button>
           {onAnother && (
             <button className="btn" disabled={state.busy || !ready} onClick={onAnother}>
               {t("device.save_another")}
             </button>
           )}
-          {primary ?? (
+          {!reads && (primary ?? (
             <button className="btn btn-primary" disabled={state.busy || !ready} onClick={() => state.save()}>
               {state.busy ? t("action.saving") : saveLabel || (creating ? t("action.create") : t("action.save"))}
             </button>
-          )}
+          ))}
         </>
       }
     >

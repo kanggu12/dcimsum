@@ -68,6 +68,8 @@ const Work = later<Mine & { steps?: boolean }>(() => import("./pages/Work"));
 const Models = later<Mine>(() => import("./pages/Models"));
 const Fields = later<Mine>(() => import("./pages/Fields"));
 const Spares = later<Mine>(() => import("./pages/Spares"));
+const Rma = later<Mine>(() => import("./pages/Rma"));
+const Disposals = later<Mine>(() => import("./pages/Disposals"));
 const Labels = later<Mine>(() => import("./pages/Labels"));
 const Jobs = later<Mine>(() => import("./pages/Jobs"));
 const Consoles = later<Mine>(() => import("./pages/Consoles"));
@@ -99,6 +101,8 @@ const pages: Record<string, LaterPage<Mine>> = {
   models: Models,
   fields: Fields,
   spares: Spares,
+  rma: Rma,
+  disposals: Disposals,
   labels: Labels,
   jobs: Jobs,
   consoles: Consoles,
@@ -400,6 +404,9 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/work/:id/steps" element={<Work me={me} steps />} />
               <Route path="/models" element={<Models me={me} />} />
               <Route path="/spares" element={<Spares me={me} />} />
+              <Route path="/rma" element={<Rma me={me} />} />
+              <Route path="/rma/:id" element={<Rma me={me} />} />
+              <Route path="/disposals" element={<Disposals me={me} />} />
               <Route path="/labels" element={<Labels me={me} />} />
               <Route path="/jobs" element={<Jobs me={me} />} />
               <Route path="/jobs/:id" element={<Jobs me={me} />} />

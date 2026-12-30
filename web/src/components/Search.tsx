@@ -5,7 +5,7 @@
 // first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
 // Ctrl+Enter to their own page.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Cable, CalendarClock, ClipboardList, Columns3, type LucideIcon, Map as MapIcon, Package, Plus, Search, Server, UsersRound, X, Zap } from "lucide-react";
+import { Bookmark, Cable, CalendarClock, ClipboardList, Columns3, type LucideIcon, Map as MapIcon, Package, PackageOpen, Plus, Recycle, Search, Server, UsersRound, X, Zap } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -45,13 +45,14 @@ const adds = [
   { to: "/cables?add=1", key: "cables.add" },
   { to: "/ip?add=1", key: "ip.add" },
   { to: "/work?add=1", key: "work.new" },
+  { to: "/rma?add=1", key: "rma.add" },
   { to: "/models?add=1", key: "models.add" },
 ];
 
 // What the search finds besides devices and racks, which have searches of their own over all their
 // fields: how many of each, and the sign and the address of one. A part of the power chain is pointed
 // at on the page of it, a cable is alone in its list.
-const others: Hit["entity"][] = ["room", "team", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare", "rack_reservation"];
+const others: Hit["entity"][] = ["room", "team", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare", "rma", "disposal", "rack_reservation"];
 const OF_EACH = 4;
 export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
   switch (h.entity) {
@@ -69,6 +70,10 @@ export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
       return `/work/${h.id}`;
     case "spare":
       return `/spares?part=${h.id}`;
+    case "rma":
+      return `/rma/${h.id}`;
+    case "disposal":
+      return `/disposals?disposal=${h.id}`;
     case "rack_reservation":
       return `/racks/reserved?reservation=${h.id}`;
     // power_source, power_panel, power_circuit
@@ -76,12 +81,14 @@ export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
       return `/power?at=${h.entity.replace("power_", "")}:${h.id}`;
   }
 };
-const hitIcon: Record<string, LucideIcon> = { room: MapIcon, team: UsersRound, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package, rack_reservation: CalendarClock };
+const hitIcon: Record<string, LucideIcon> = { room: MapIcon, team: UsersRound, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package, rma: PackageOpen, disposal: Recycle, rack_reservation: CalendarClock };
 // The lists that take the same words, for the kinds of which there are more than are shown.
 const listOf: Partial<Record<string, (q: string) => string>> = {
   cable: (q) => `/cables?q=${encodeURIComponent(q)}`,
   work_order: (q) => `/work?show=all&q=${encodeURIComponent(q)}`,
   spare: (q) => `/spares?q=${encodeURIComponent(q)}`,
+  rma: (q) => `/rma?show=all&q=${encodeURIComponent(q)}`,
+  disposal: (q) => `/disposals?q=${encodeURIComponent(q)}`,
   rack_reservation: (q) => `/racks/reserved?q=${encodeURIComponent(q)}`,
 };
 
@@ -373,7 +380,7 @@ function HitRow({ hit: h }: { hit: Hit }) {
       {h.detail && <span className="min-w-0 truncate text-ink-3 max-sm:ml-7 max-sm:flex-1">{h.detail}</span>}
       <span className={`max-w-[60%] flex-none truncate text-ink-2 sm:w-[200px] sm:text-right ${h.detail ? "text-right" : "max-sm:ml-7"}`}>
         <span className={h.where || h.state ? "mr-1.5 text-ink-3" : "text-ink-3"}>{t(`nav.search.kind.${h.entity}`)}</span>
-        {h.state ? t(`work.state.${h.state}`) : h.where}
+        {h.entity === "rma" ? t(h.state === "closed" ? "rma.show.closed" : "rma.show.open") : h.entity === "disposal" ? t(h.state === "done" ? "disposal.show.done" : "disposal.show.open") : h.state ? t(`work.state.${h.state}`) : h.where}
       </span>
     </>
   );

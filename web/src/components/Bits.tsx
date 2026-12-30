@@ -282,6 +282,10 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/racks/reserved?reservation=${id}`;
     case "work_order":
       return `/work/${id}`;
+    case "rma":
+      return `/rma/${id}`;
+    case "disposal":
+      return `/disposals?disposal=${id}`;
     case "photo":
       return `/photos?photo=${id}`;
     case "prefix":
@@ -404,3 +408,6 @@ export function Level({ pct }: { pct: number }) {
     </span>
   );
 }
+
+// Dash is the mark of a value that is not there, quieter than the values around it.
+export const Dash = () => <span className="text-ink-3">-</span>;

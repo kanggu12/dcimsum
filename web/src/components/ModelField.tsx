@@ -14,11 +14,11 @@ import { useListPlace } from "./listPlace";
 // How many are offered at once: the most used here that match, and then those of the library.
 const SHOWN = 8;
 
-type Offer = { key: string; label: string; hint?: ReactNode; rule?: boolean; take: () => void };
+export type Offer = { key: string; label: string; hint?: ReactNode; rule?: boolean; take: () => void };
 
 // Typed is a field with what it offers under it. The field keeps the keyboard, and Enter is the form's until
 // the arrows are on a line.
-function Typed({ id, value, onChange, onLeave, offers, invalid, placeholder, min }: { id: string; value: string; onChange: (v: string) => void; onLeave?: () => void; offers: Offer[]; invalid?: boolean; placeholder?: string; min?: number }) {
+export function Typed({ id, value, onChange, onLeave, offers, invalid, placeholder, min }: { id: string; value: string; onChange: (v: string) => void; onLeave?: () => void; offers: Offer[]; invalid?: boolean; placeholder?: string; min?: number }) {
   const [open, setOpen] = useState(false);
   // -1 is no line: Enter then is the form's, and what was typed stays.
   const [active, setActive] = useState(-1);

@@ -3929,6 +3929,187 @@ html[data-cross="theme"]::view-transition-new(root) {
   display: none;
 }
 
+/* A paper that goes out of the house (components/Paper.tsx): the same on the screen, in either theme, as on the printer. */
+.paper {
+  padding: 32px 36px;
+  background: #fff;
+  color: #14181d;
+  color-scheme: light;
+  overflow-x: auto;
+}
+:root[data-theme="dark"] .paper {
+  background: #eceef0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .paper {
+    background: #eceef0;
+  }
+}
+.doc {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.doc + .doc {
+  margin-top: 40px;
+  padding-top: 40px;
+  border-top: 1px dashed #a4abb3;
+}
+/* In the two columns that the lines under it have. */
+.doc header {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1.5px solid #14181d;
+}
+.doc h1 {
+  margin-bottom: 2px;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.doc header p {
+  font-size: 14px;
+}
+.doc dl > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 0 12px;
+  padding: 1.5px 0;
+}
+.doc dt {
+  color: #5a636d;
+}
+.doc dd {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.doc-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 28px;
+  margin-bottom: 18px;
+}
+.doc table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.doc th,
+.doc td {
+  padding: 5px 12px 5px 0;
+  border-bottom: 0.5pt solid #a4abb3;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.doc :is(th, td):last-child {
+  padding-right: 0;
+}
+.doc th {
+  color: #5a636d;
+  font-weight: 500;
+  border-bottom-color: #14181d;
+}
+.doc tr:has(+ tr > .doc-said) > td {
+  border-bottom: 0;
+}
+.doc pre {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.doc td p {
+  white-space: pre-line;
+}
+.doc-note {
+  margin-top: 16px;
+  white-space: pre-line;
+}
+.doc-signs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  margin-top: 52px;
+}
+.doc-signs span {
+  padding-top: 5px;
+  border-top: 1px solid #14181d;
+  color: #5a636d;
+}
+@media (max-width: 639px) {
+  .paper {
+    padding: 18px 16px;
+  }
+  /* As wide as it is printed, and drawn along: cells broken in the middle of a serial number read as something else. */
+  .paper .doc {
+    min-width: 720px;
+  }
+}
+@media print {
+  /* One to a sheet. */
+  .print-sheet .doc + .doc {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    break-before: page;
+  }
+  .print-sheet .doc header {
+    margin-bottom: 14px;
+  }
+}
+
+/* The steps of a return: stops on one line, each with its day under its name. On a phone one under the other. */
+.rma-steps {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.rma-steps > li {
+  position: relative;
+}
+.rma-steps > li > * {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding-right: 14px;
+  text-align: left;
+}
+.rma-steps > li > * > span:last-child {
+  padding-top: 1px;
+}
+/* The line runs over the name, from a stop to the next one. */
+.rma-steps > li::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--track);
+}
+.rma-steps > li[data-done]::before,
+.rma-steps > li:has(.step-done)::before {
+  background: var(--data);
+}
+.rma-steps > li:has(button:hover) .step-stop {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+@media (max-width: 767px) {
+  .rma-steps {
+    grid-template-columns: 1fr;
+    row-gap: 8px;
+  }
+  .rma-steps > li::before {
+    display: none;
+  }
+}
+
 /* A rack's sheet for its door (pages/rack/Share.tsx): not seen on the screen, and the only thing
    on the paper, black on white whatever the theme. */
 .print-sheet {

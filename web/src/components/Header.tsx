@@ -50,6 +50,8 @@ const parts: Item[][] = [
   [
     { to: "/models", key: "nav.models" },
     { to: "/spares", key: "nav.spares" },
+    { to: "/rma", key: "nav.rma" },
+    { to: "/disposals", key: "nav.disposals" },
     { to: "/labels", key: "nav.labels" },
     { to: "/clusters", key: "nav.clusters" },
   ],

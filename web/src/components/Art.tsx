@@ -3,7 +3,7 @@
 // blue that is set down as the picture comes, and here and there a dot thrown off to a side.
 import type { ReactNode } from "react";
 
-export type Subject = "racks" | "devices" | "cables" | "calm" | "search" | "work" | "spares" | "addresses" | "keys" | "way" | "people" | "photos" | "power" | "plan" | "readings" | "log" | "file" | "labels" | "compare" | "clusters" | "console" | "message" | "same" | "model" | "gone" | "sheet" | "out";
+export type Subject = "racks" | "devices" | "cables" | "calm" | "search" | "work" | "spares" | "addresses" | "keys" | "way" | "people" | "photos" | "power" | "plan" | "readings" | "log" | "file" | "labels" | "compare" | "clusters" | "console" | "message" | "same" | "model" | "gone" | "sheet" | "out" | "returns" | "leaving";
 
 // Each in a box of 64 by 64. The ink is currentColor; `ice` is the blue piece, and `far` what stands back.
 const ice = (piece: ReactNode, from: "top" | "left" | "right" = "top") => (
@@ -223,6 +223,22 @@ const pictures: Record<Subject, () => ReactNode> = {
     </>
   ),
   // A frame that stands empty, and its unit on the floor beside it.
+  // A box that goes out one way while another comes the other.
+  returns: () => (
+    <>
+      <path d="M8 34h26v24h-26ZM18 34v8h6v-8Z" fillRule="evenodd" />
+      {ice(<path d="M32 8h24v22h-24ZM41 8v7h6v-7Z" fillRule="evenodd" />, "right")}
+      {far(<path d="M10 22h10v-6l10 8l-10 8v-6h-10ZM54 46h-8v-6l-8 8l8 8v-6h8Z" />)}
+    </>
+  ),
+  // A machine on its way out of the frame that it stood in.
+  leaving: () => (
+    <>
+      <path d="M8 6h30v52h-30ZM13 11h20v42h-20Z" fillRule="evenodd" />
+      {far(<path d="M15 16h16v5h-16ZM15 24h16v5h-16Z" />)}
+      {ice(<path d="M24 36h34v11h-34ZM51 40h3v3h-3Z" fillRule="evenodd" />, "left")}
+    </>
+  ),
   gone: () => (
     <>
       <path d="M6 6h32v52h-32ZM11 11v42h22v-42Z" fillRule="evenodd" />

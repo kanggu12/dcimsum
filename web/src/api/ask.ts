@@ -54,6 +54,14 @@ export const ask = {
   warranties: () => queryOptions({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) }),
   models: () => queryOptions({ queryKey: ["device-models", { seen: true }], queryFn: () => call(api.GET("/device-models", { params: { query: { seen: true } } })) }),
   spares: (query: QueryOf<"/spares">) => queryOptions({ queryKey: ["spares", query], queryFn: () => call(api.GET("/spares", { params: { query } })) }),
+  // What goes back to its maker, and one of them.
+  rmas: (query: QueryOf<"/rmas">) => queryOptions({ queryKey: ["rmas", query], queryFn: () => fetchAll((offset, limit) => call(api.GET("/rmas", { params: { query: { ...query, limit, offset } } })), 500) }),
+  rma: (id: number) => queryOptions({ queryKey: ["rma", id], queryFn: () => call(api.GET("/rmas/{id}", { params: { path: { id } } })), enabled: id > 0 }),
+  // The devices that leave the record for good.
+  disposals: (query: QueryOf<"/disposals">) => queryOptions({ queryKey: ["disposals", query], queryFn: () => fetchAll((offset, limit) => call(api.GET("/disposals", { params: { query: { ...query, limit, offset } } })), 500) }),
+  disposal: (id: number) => queryOptions({ queryKey: ["disposal", id], queryFn: () => call(api.GET("/disposals/{id}", { params: { path: { id } } })), enabled: id > 0 }),
+  // What a device is made of, as collection saw it last.
+  parts: (device: number) => queryOptions({ queryKey: ["device", device, "parts"], queryFn: () => call(api.GET("/devices/{id}/parts", { params: { path: { id: device } } })) }),
   clusters: () => queryOptions({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }),
 
   chain: (room = 0, rack = 0) => queryOptions({ queryKey: ["power-chain", room, rack], queryFn: () => call(api.GET("/power", { params: { query: { room_id: room || undefined, rack_id: rack || undefined } } })) }),

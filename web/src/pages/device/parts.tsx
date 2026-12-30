@@ -419,5 +419,4 @@ export function StaleNote({ source, runs }: { source: Way; runs?: S["Run"][] }) 
   );
 }
 
-// Dash is the mark of a value that is not there, quieter than the values around it.
-export const Dash = () => <span className="text-ink-3">-</span>;
+export { Dash } from "../../components/Bits";

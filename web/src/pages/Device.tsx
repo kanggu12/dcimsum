@@ -3,7 +3,7 @@
 // readings, its hardware, what runs on it, its network, BMC, history and the raw output
 // collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, Gauge, RefreshCw, Tag, Trash2 } from "lucide-react";
+import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, Gauge, PackageOpen, Recycle, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
 import { useBy } from "../components/By";
@@ -30,6 +30,7 @@ import { formatTime, useT } from "../i18n";
 import { comparePath } from "../lib/compare";
 import { tabOf } from "../lib/health";
 import { idOf, notThere } from "../lib/route";
+import { newRma } from "../lib/rma";
 import { hasWay, isPassive, lastTry, ways } from "../lib/ways";
 import { timeIn } from "../lib/range";
 import { useGone, useSeen } from "../lib/recent";
@@ -309,6 +310,8 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
                     { label: t("compare.action"), icon: Columns2, run: () => nav(comparePath([d.id])) },
                     { label: t("photos.add"), icon: ImagePlus, run: album.pick },
                     { label: t("labels.make"), icon: Tag, run: () => nav(`/labels?tab=device&device=${d.id}`) },
+                    { label: t("rma.start"), icon: PackageOpen, rule: true, run: () => nav(newRma({ device: d.id })) },
+                    { label: t("disposal.one"), icon: Recycle, run: () => nav(`/disposals?add=1&device=${d.id}`) },
                     { label: t("action.delete"), icon: Trash2, rule: true, danger: true, run: () => setDeleting(true) },
                   ]}
                 />

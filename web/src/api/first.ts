@@ -44,6 +44,8 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
   work: (_, id) => (id ? [] : [get(ask.work({ open: true, limit: sizes.work, offset: 0 }))]),
   models: () => [get(ask.models()), get(ask.warranties())],
   spares: () => [get(ask.spares({ limit: 5000 })), get(ask.spares({ low: true, limit: 5000 })), get(ask.rooms())],
+  rma: (_, id) => (id ? [get(ask.rma(id))] : [get(ask.rmas({ state: "open" })), get(ask.rmas({ state: "late" }))]),
+  disposals: () => [get(ask.disposals({}))],
   clusters: () => [get(ask.clusters())],
   access: (me) => (everywhere(me, "operator") ? [ask.credentials(), ask.rules(), ask.accessPaths(), ask.gateways(), ask.hostKeys(), ask.stores(), ask.definitions(), ask.pins()].map((o) => get(o as FetchQueryOptions)) : []),
   alerts: () => [get(ask.channels())],
