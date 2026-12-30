@@ -32,7 +32,7 @@ finish() {
   code=$?
   if [ "$code" != 0 ]; then
     for n in s1 s2 s3; do echo "--- the end of $n's log" >&2; docker logs --tail 25 "$id-$n" >&2 2>&1 || true; done
-    for n in db1 db2 db3; do echo "--- the end of $n's log" >&2; docker logs --tail 8 "$id-$n" >&2 2>&1 || true; done
+    for n in db1 db2 db3; do echo "--- the end of $n's log" >&2; docker logs --tail 80 "$id-$n" >&2 2>&1 || true; done
   fi
   docker rm -fv "$id"-{s1,s2,s3,db1,db2,db3,client} >/dev/null 2>&1 || true
   docker network rm "$net" "$net-peers" >/dev/null 2>&1 || true
@@ -104,9 +104,13 @@ db() {
     mariadb)
       local more=()
       [ "$how" = first ] && more=(--wsrep-new-cluster)
+      # A new node is given its copy by mariabackup. With rsync the node that gives it first locks every table, which it does
+      # not get while changes keep coming: it gives up, and the new one ends itself.
+      # The disk is not waited for at each change, or the new one takes in the changes it missed no faster than others come.
+      # What a server confirmed is in the other two as well, and a container that is killed loses nothing it has written.
       "${run[@]}" -e MARIADB_ROOT_PASSWORD=test "$image" --wsrep-on=ON --wsrep-provider=/usr/lib/galera/libgalera_smm.so \
-        --wsrep-cluster-address=gcomm://db1p,db2p,db3p --wsrep-node-address="db${n}p" --wsrep-node-name="db$n" --wsrep-sst-method=rsync \
-        --binlog-format=ROW --innodb-autoinc-lock-mode=2 --max-connections=300 "${more[@]}" >/dev/null ;;
+        --wsrep-cluster-address=gcomm://db1p,db2p,db3p --wsrep-node-address="db${n}p" --wsrep-node-name="db$n" --wsrep-sst-method=mariabackup \
+        --binlog-format=ROW --innodb-autoinc-lock-mode=2 --innodb-flush-log-at-trx-commit=2 --max-connections=300 "${more[@]}" >/dev/null ;;
     percona)
       local join=()
       [ "$how" = first ] || join=(-e "CLUSTER_JOIN=db1p,db2p,db3p")
