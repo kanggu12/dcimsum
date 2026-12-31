@@ -2,6 +2,7 @@ package store
 
 import (
 	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -120,6 +121,19 @@ func TestEnergyMonthsOfAZone(t *testing.T) {
 	_, n, spans := energySpans(day(2027, 3), day(2027, 4), zone("Asia/Seoul"), over)
 	if n != 744 || spans[0].end-spans[0].lo != 30 || spans[0].hours != 744 || spans[1].end != spans[1].lo || spans[1].hours != 720 {
 		t.Errorf("%d hours, %+v", n, spans)
+	}
+}
+
+// 72,851 kWh for 53,768 are a PUE of 1.3549, which a page writes as 1.35. Told as 1.355 it would become 1.36 there.
+func TestPUEIsRoundedOnce(t *testing.T) {
+	line := &energyLine{watts: steady(720, 53768000.0/720, 0, 720), peak: noHours(720)}
+	line.whole = line.watts
+	u := useOf(line, energyFacility{bills: billOf(72851, nil, "2026-11")}, monthOf("2026-11", 0, 720), energyRates{})
+	roundUse(&u)
+	if u.PUE == nil || math.Abs(*u.PUE-72851.0/53768) > 1e-6 {
+		t.Errorf("%+v, want a PUE of %v", u, 72851.0/53768)
+	} else if got := strconv.FormatFloat(*u.PUE, 'f', 2, 64); got != "1.35" {
+		t.Errorf("with two digits the PUE is %s", got)
 	}
 }
 

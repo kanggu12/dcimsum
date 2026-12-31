@@ -462,12 +462,17 @@ func anyRoom(rooms []*energyRoom, h int) bool {
 	return false
 }
 
-// roundUse rounds what is told to a thousandth, once all of it is worked out.
+// roundUse rounds what is told to a thousandth, once all of it is worked out. A PUE keeps more: a page writes two digits
+// of it, and 1.3549 that was made 1.355 first would be 1.36 there.
 func roundUse(u *model.EnergyUse) {
+	if u.PUE != nil {
+		v := math.Round(*u.PUE*1e6) / 1e6
+		u.PUE = &v
+	}
 	for _, v := range []*float64{&u.ITKWh, &u.PUEFacilityKWh, &u.PUEITKWh, &u.TotalKWh, &u.OtherKWh, &u.UnsplitKWh} {
 		*v = round3(*v)
 	}
-	for _, v := range []**float64{&u.AverageW, &u.PeakW, &u.FacilityKWh, &u.PUE, &u.Cost, &u.CO2KG} {
+	for _, v := range []**float64{&u.AverageW, &u.PeakW, &u.FacilityKWh, &u.Cost, &u.CO2KG} {
 		*v = rounded(*v)
 	}
 }

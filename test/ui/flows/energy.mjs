@@ -25,6 +25,7 @@ const step = (month, by) => {
 };
 const long = (month) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(month + "-01T00:00:00Z"));
 const whole = (n) => Math.round(n).toLocaleString("en-US");
+const pue = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // paste is what a copied piece of a spreadsheet does in a field.
 const paste = (field, text) =>
@@ -54,7 +55,7 @@ export default async function (t) {
   await t.step("the months, from the page of the power", async () => {
     await page.getByRole("link", { name: "Energy", exact: true }).click();
     await figure("facility").waitFor();
-    await t.check("energy: the page opens with the month that has both", (await says("facility", whole(opened.facility_kwh))) && (await says("it", whole(opened.it_kwh))) && (await says("pue", opened.pue.toFixed(2))), await page.locator("dl").first().innerText());
+    await t.check("energy: the page opens with the month that has both", (await says("facility", whole(opened.facility_kwh))) && (await says("it", whole(opened.it_kwh))) && (await says("pue", pue(opened.pue))), await page.locator("dl").first().innerText());
     const months = page.getByRole("radiogroup", { name: "Energy by month" }).getByRole("radio");
     await t.check("energy: twelve months are there", (await months.count()) === 12, String(await months.count()));
     await t.check("energy: how much of the time was measured stands beside it", /\d+% of hours measured/.test(await figure("it").innerText()), await figure("it").innerText());
@@ -179,7 +180,7 @@ export default async function (t) {
     await page.emulateMedia({ media: "print" });
     const paper = page.locator(".energy-paper");
     const text = await paper.innerText();
-    await t.check("paper: the month, the figures and every place", ["Energy report", long(opened.month), whole(opened.facility_kwh), opened.pue.toFixed(2), "Hall A", "Hall B"].every((w) => text.includes(w)), text);
+    await t.check("paper: the month, the figures and every place", ["Energy report", long(opened.month), whole(opened.facility_kwh), pue(opened.pue), "Hall A", "Hall B"].every((w) => text.includes(w)), text);
     await t.check("paper: the page itself is not on it", !(await page.locator("main").isVisible()));
     if (t.browser.browserType().name() === "chromium") {
       const pdf = await page.pdf({ format: "A4", margin: { top: "10mm", bottom: "10mm", left: "10mm", right: "10mm" } });
