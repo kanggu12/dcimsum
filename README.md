@@ -31,7 +31,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/hero-still-dark.webp">
-    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 763 devices, 708 kilowatts, the warmest inlet at 33 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
+    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 764 devices, 704 kilowatts, the warmest inlet at 33 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
   </picture>
 </p>
 
@@ -111,7 +111,7 @@ Drag a device to another unit; space, power and weight add up beside it.
 Load, memory, disks and GPUs of every one of them on a page.
 </td>
 <td width="50%" valign="top">
-<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,917 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
+<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,913 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
 <b>Look inside one</b><br>
 Each GPU, disk, fan and power supply, now and over 180 days.
 </td>
@@ -135,7 +135,7 @@ The recorded value beside the collected one, taken over with a press.
 From the issue to the last parcel, with the statement that the vendor asks for.
 </td>
 <td width="50%" valign="top">
-<img alt="The energy of a site in a month: 652,754 kilowatt-hours for the facility and 512,102 for the IT equipment, a PUE of 1.28, the cost and the CO2, over the bars of twelve months." src="docs/assets/readme-energy-dark.webp" width="100%"><br>
+<img alt="The energy of a site in a month: 652,754 kilowatt-hours for the facility and 511,565 for the IT equipment, a PUE of 1.28, the cost and the CO2, over the bars of twelve months." src="docs/assets/readme-energy-dark.webp" width="100%"><br>
 <b>Add up the month</b><br>
 The energy, PUE, cost and CO2 of each site and room, on one sheet to hand in.
 </td>

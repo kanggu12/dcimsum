@@ -340,7 +340,7 @@ supplies and fans that failed, the logs of the BMCs, and which firmware the mach
 out of an update is seen.
 
 <p>
-  <img alt="The BMCs of 605 machines: 715 kW, 15 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the firmware versions of each model." src="assets/screen-monitor-bmc-dark.webp" width="100%">
+  <img alt="The BMCs of 605 machines: 698 kW, 16 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the firmware versions of each model." src="assets/screen-monitor-bmc-dark.webp" width="100%">
 </p>
 
 <p>
@@ -395,11 +395,11 @@ with the most wrong in them are shown. When the server cannot be reached the scr
 [one can start with it by itself](guide.md#put-it-on-a-screen).
 
 <p>
-  <img alt="The display mode on a large screen: the installation's name and the time, 763 devices, 722 kilowatts, 33 degrees and 70 percent of the rack space in large figures, the 48 racks of Hall A with their devices colored by health, one more room named beside it, four more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
+  <img alt="The display mode on a large screen: the installation's name and the time, 764 devices, 705 kilowatts, 33 degrees and 70 percent of the rack space in large figures, the 48 racks of Hall A with their devices colored by health, one more room named beside it, four more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
 </p>
 
 <p>
-  <img alt="The last 24 hours of the GPU server gpu021: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
+  <img alt="The last 24 hours of the GPU server gpu01: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
 </p>
 
 ### The power chain
@@ -415,7 +415,7 @@ add circuit PANEL/A1-01 --count 12`. A large chain opens with its panels folded,
 rating in it.
 
 <p>
-  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 43 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 56 percent for either UPS, and how many devices it feeds. A tab beside it has the 53 racks with what each draws of its budget." src="assets/screen-power-dark.webp" width="100%">
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 44 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 55 percent for either UPS, and how many devices it feeds. A tab beside it has the 53 racks with what each draws of its budget." src="assets/screen-power-dark.webp" width="100%">
 </p>
 
 UPSes and cooling units are devices, read over SNMP: UPSes by UPS-MIB and the lists of APC, Eaton, Vertiv and
@@ -473,7 +473,7 @@ issues and the page of a device have the ticket of each with a link and its stat
 the dashboard has its number, and the list of devices a mark that leads to it.
 
 <p>
-  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 37 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
+  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 39 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
 </p>
 
 ### Power control
