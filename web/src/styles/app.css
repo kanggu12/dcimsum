@@ -3471,7 +3471,8 @@
     padding: 0 8px;
     border-radius: 2px;
     border: 1px solid transparent;
-    background: var(--track);
+    /* A little less than a track: on a row that has a ground of its own its word was a hair too faint in the dark. */
+    background: color-mix(in oklab, var(--track), transparent 20%);
     color: var(--ink-2);
     font-size: 12px;
     /* Its own, not the heading's it may sit in: the words stay in the middle of the frame. */

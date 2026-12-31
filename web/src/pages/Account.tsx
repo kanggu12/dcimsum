@@ -212,7 +212,7 @@ function Second({ me }: { me: S["Me"] }) {
   const [act, setAct] = useState<SecondAct | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   return (
-    <section className="panel flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-5 lg:col-span-2" aria-labelledby="second-step">
+    <section className="panel flex flex-wrap items-center gap-x-6 gap-y-3 px-4 pt-4 pb-5 sm:px-5 sm:pb-4 lg:col-span-2" aria-labelledby="second-step">
       <div className="min-w-0 flex-1 basis-[260px]">
         <h2 id="second-step" className="flex items-center gap-2.5">
           {t("second.title")}
