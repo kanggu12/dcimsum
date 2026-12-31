@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -783,5 +784,136 @@ func TestPlacesOfWhatOthersTookAway(t *testing.T) {
 	var theirs int
 	if err := s.Read().QueryRow("SELECT count(*) FROM place_hours WHERE kind = 'part' AND place_id >= ? AND place_id < ?", partID(other, 0), partID(other+1, 0)).Scan(&theirs); err != nil || theirs == 0 || n != theirs {
 		t.Errorf("%d hours are left, %d of them of the other team: %v", n, theirs, err)
+	}
+}
+
+// The example keeps the weeks of one device after the other. What is added up between two of them has only the first in it,
+// and is added up again when the second is there: of everything, and of the example's own racks, rooms and teams.
+func TestPlacesWhileTheExampleComes(t *testing.T) {
+	inOneHour()
+	s := open(t)
+	ctx := context.Background()
+	site, room, rack := fixture(t, s)
+	now := model.Now()/hourMS*hourMS + 30*60_000
+	// Somebody's own server was there before, and what it drew is added up.
+	readFor(t, s, placed(t, s, "own", "server", rack, 1), "bmc", int64(now)/hourMS-48, int64(now)/hourMS, map[string]any{"bmc.power_watts": 1000.0})
+	roll(t, s, now)
+	theirRoom, theirRack := annex(t, s, site, "Example")
+	var team int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if team, err = s.CreateTeam(ctx, tx, &model.TeamInput{TeamFields: model.TeamFields{Name: "Example"}}); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("UPDATE racks SET team_id = ? WHERE id = ?", team, theirRack); err != nil {
+			return err
+		}
+		for entity, id := range map[string]int64{"room": theirRoom, "rack": theirRack, "team": team} {
+			if err := s.AddExampleItem(ctx, tx, entity, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	for i, name := range []string{"example-1", "example-2"} {
+		id := placed(t, s, name, "server", theirRack, int64(1+2*i))
+		write(t, s, func(tx *sql.Tx) error {
+			return s.FillSamples(ctx, tx, id, "bmc", now, map[metrics.Series]uint64{}, func(yield func(model.Millis, []metrics.Reading) bool) {
+				for h := model.Millis(48); h > 0 && yield(now-h*hourMS, powered(100, 20)); h-- {
+				}
+			})
+		})
+		// The work comes by after each of them.
+		roll(t, s, now)
+	}
+	for _, c := range []struct {
+		name             string
+		room, rack, team int64
+		watts            float64
+	}{
+		{"everything", 0, 0, 0, 1200}, {"their room", theirRoom, 0, 0, 200}, {"their rack", 0, theirRack, 0, 200}, {"their team", 0, 0, team, 200},
+		{"the own room", room, 0, 0, 1000}, {"the own rack", 0, rack, 0, 1000},
+	} {
+		g, err := s.GetPlaceGraph(ctx, s.Read(), c.room, c.rack, c.team, now-24*hourMS, now-2*hourMS, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, w := range g.Watts {
+			if w == nil || *w != c.watts {
+				t.Errorf("%s: part %d of %d has %v W, want %v: %s", c.name, i, g.Count, w, c.watts, text(t, g.Watts))
+				break
+			}
+		}
+	}
+}
+
+// What is added up while the example is still being stored lacks the devices that came meanwhile, and is not kept: neither
+// the hours of the places nor the highest of each device.
+func TestPlacesAddedUpWhileTheExampleIsStored(t *testing.T) {
+	inOneHour()
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	now := model.Now()/hourMS*hourMS + 30*60_000
+	write(t, s, func(tx *sql.Tx) error { return s.AddExampleItem(ctx, tx, "rack", rack) })
+	const devices, hours = 20, 30
+	made := make([]int64, devices)
+	for i := range made {
+		made[i] = placed(t, s, fmt.Sprintf("example-%d", i), "server", rack, int64(1+2*i))
+	}
+	round := func() (more bool, err error) {
+		if more, err = s.RollPlaces(ctx, now.Time()); err != nil {
+			return false, err
+		}
+		again, err := s.RollPeaks(ctx, now.Time())
+		return more || again, err
+	}
+	stored, ended := make(chan struct{}), make(chan error, 1)
+	go func() {
+		for {
+			if _, err := round(); err != nil {
+				ended <- err
+				return
+			}
+			select {
+			case <-stored:
+				ended <- nil
+				return
+			default:
+			}
+		}
+	}()
+	for _, id := range made {
+		write(t, s, func(tx *sql.Tx) error {
+			return s.FillSamples(ctx, tx, id, "bmc", now, map[metrics.Series]uint64{}, func(yield func(model.Millis, []metrics.Reading) bool) {
+				for h := model.Millis(hours); h > 0 && yield(now-h*hourMS, powered(100, 20)); h-- {
+				}
+			})
+		})
+	}
+	close(stored)
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; ; n++ {
+		more, err := round()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
+			break
+		}
+		if n > 200 {
+			t.Fatal("it never ends")
+		}
+	}
+	var short, peaks int
+	if err := s.Read().QueryRow("SELECT count(*) FROM place_hours WHERE kind IN ('all', 'rack') AND watts IS NOT NULL AND watts <> ?", 100*devices).Scan(&short); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Read().QueryRow("SELECT count(*) FROM device_peaks WHERE watts = 100").Scan(&peaks); err != nil {
+		t.Fatal(err)
+	}
+	if short > 0 || peaks != devices {
+		t.Errorf("%d hours lack a device, and %d of %d devices have their highest", short, peaks, devices)
 	}
 }

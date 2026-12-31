@@ -492,6 +492,10 @@ func (s *Store) RollEnergy(ctx context.Context, now time.Time) error {
 		if m.Until != nil {
 			to = min(to, *m.Until)
 		}
+		mark, err := s.GetMeta(ctx, s.Read(), hoursChanged)
+		if err != nil {
+			return err
+		}
 		// Read outside of the write, which nothing else has to wait for then.
 		hours, err := s.metersHours(ctx, s.Read(), *m.DeviceID, from, to)
 		if err != nil {
@@ -499,6 +503,9 @@ func (s *Store) RollEnergy(ctx context.Context, now time.Time) error {
 		}
 		if err := s.Write(ctx, func(tx *sql.Tx) error {
 			// Only as it was read: the meter may be gone by now, or its hours be opened again.
+			if now, err := s.GetMeta(ctx, tx, hoursChanged); err != nil || now != mark {
+				return err
+			}
 			res, err := tx.ExecContext(ctx, "UPDATE energy_meters SET kept_hour = ? WHERE id = ? AND kept_hour = ?", to, m.ID, m.Kept)
 			if err != nil {
 				return err

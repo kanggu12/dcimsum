@@ -56,6 +56,10 @@ func (s *Store) RollPeaks(ctx context.Context, now time.Time) (more bool, err er
 // addPeaks looks at some hours and keeps what is higher than what there was. was is the note before it, which
 // the example changes when it comes or goes in the middle.
 func (s *Store) addPeaks(ctx context.Context, was string, from, to int64) error {
+	mark, err := s.GetMeta(ctx, s.Read(), hoursChanged)
+	if err != nil {
+		return err
+	}
 	found, err := s.readPeaks(ctx, " AND h.hour >= ? AND h.hour <= ?", from, to)
 	if err != nil {
 		return err
@@ -66,6 +70,9 @@ func (s *Store) addPeaks(ctx context.Context, was string, from, to int64) error 
 		}
 	}
 	return s.Write(ctx, func(tx *sql.Tx) error {
+		if now, err := s.GetMeta(ctx, tx, hoursChanged); err != nil || now != mark {
+			return err
+		}
 		if now, err := s.GetMeta(ctx, tx, peaksRolled); err != nil || now != was {
 			return err
 		}

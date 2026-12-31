@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"fmt"
 	"maps"
@@ -29,6 +30,17 @@ const placesKept = "places.kept"
 // with none missing between them. Everything before the first reading there is counts as done.
 const placesRolled = "places.rolled"
 
+// hoursChanged is where the database has a mark that is another one after each write that changes readings of hours that are
+// over: the example as it comes and goes, and what a gateway brings late. What is added up of such hours is read outside of
+// the write that keeps it, and is not kept when the mark is another one by then. The notes of what is added up do not tell:
+// a second change finds them empty already, and leaves them so.
+const hoursChanged = "hours.changed"
+
+// changeHours sets another mark.
+func (s *Store) changeHours(ctx context.Context, tx *sql.Tx) error {
+	return s.SetMeta(ctx, tx, hoursChanged, rand.Text())
+}
+
 // rolledHours are the first and the last hour in place_hours; with none, the first is past the last.
 func (s *Store) rolledHours(ctx context.Context, q querier) (from, to int64, err error) {
 	return s.hourSpan(ctx, q, placesRolled)
@@ -47,12 +59,15 @@ func (s *Store) hourSpan(ctx context.Context, q querier, key string) (from, to i
 	return from, to, nil
 }
 
-// forgetPlaces drops what is added up of everything and of places that are gone, to be added up again: for a write that
-// changes the readings of hours that are over, as the example does when it comes and goes. The racks, rooms and teams that
-// there are had none of it in them and keep their hours as they are: a device that was deleted since took its readings along,
+// forgetPlaces drops what is added up of everything, of the example's places and of those that are gone, to be added up
+// again: for a write that changes the readings of hours that are over, as the example does when it comes and goes. The other
+// racks, rooms and teams had none of it in them and keep their hours as they are: a device that was deleted since took its readings along,
 // and a month that a report was made of would have less in it than it had. The hours that are kept for longer than the
 // readings they are of (prunePlaces) stay too: nothing is there to add them up of.
 func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
+	if err := s.changeHours(ctx, tx); err != nil {
+		return err
+	}
 	// The highest of each device is of the same hours (peaks.go).
 	if err := s.forgetPeaks(ctx, tx); err != nil {
 		return err
@@ -80,9 +95,12 @@ func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
 			from = min(from, oldest.Int64)
 		}
 	}
-	for _, gone := range []string{"kind = 'all'", "kind = 'room' AND place_id NOT IN (SELECT id FROM rooms)", "kind = 'rack' AND place_id NOT IN (SELECT id FROM racks)",
-		"kind = 'team' AND place_id NOT IN (SELECT id FROM teams)", "kind = 'part' AND place_id NOT IN (" + partIDs + ")"} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE "+gone+" AND hour >= ?", from); err != nil {
+	drop := []string{"kind = 'all'"}
+	for _, of := range ownPlaces {
+		drop = append(drop, "kind = '"+of.kind+"' AND place_id NOT IN ("+of.ids+")")
+	}
+	for _, which := range drop {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE "+which+" AND hour >= ?", from); err != nil {
 			return err
 		}
 	}
@@ -103,8 +121,18 @@ func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// partIDs is the SQL of partID for every team in every room.
-const partIDs = "SELECT t.id * 4294967296 + r.id FROM teams t, rooms r"
+// ownPlaces are the places whose hours stay as they are when the example comes or goes, by the SQL of their ids: all but its
+// own. The weeks of its devices are stored one after the other, and what was added up in between has some of them in it.
+var ownPlaces = func() []struct{ kind, ids string } {
+	const own = " NOT IN (SELECT id FROM example_items WHERE entity = "
+	return []struct{ kind, ids string }{
+		{"room", "SELECT id FROM rooms WHERE id" + own + "'room')"},
+		{"rack", "SELECT id FROM racks WHERE id" + own + "'rack')"},
+		{"team", "SELECT id FROM teams WHERE id" + own + "'team')"},
+		// partID of every team in every room.
+		{"part", "SELECT t.id * 4294967296 + r.id FROM teams t, rooms r WHERE t.id" + own + "'team') AND r.id" + own + "'room')"},
+	}
+}()
 
 // keptPlaces are the racks, rooms, teams and their parts that forgetPlaces left in some hours.
 func (s *Store) keptPlaces(ctx context.Context, q querier, from, to int64) (map[hourOf]*placeHour, error) {
@@ -116,13 +144,13 @@ func (s *Store) keptPlaces(ctx context.Context, q querier, from, to int64) (map[
 		return nil, nil
 	}
 	out := map[hourOf]*placeHour{}
-	for _, of := range [][2]string{{"room", "SELECT id FROM rooms"}, {"rack", "SELECT id FROM racks"}, {"team", "SELECT id FROM teams"}, {"part", partIDs}} {
-		rows, err := q.QueryContext(ctx, "SELECT place_id, hour, watts, peak, devices, metered, inlet, units, present FROM place_hours WHERE kind = ? AND place_id IN ("+of[1]+") AND hour >= ? AND hour <= ?", of[0], from, to)
+	for _, of := range ownPlaces {
+		rows, err := q.QueryContext(ctx, "SELECT place_id, hour, watts, peak, devices, metered, inlet, units, present FROM place_hours WHERE kind = ? AND place_id IN ("+of.ids+") AND hour >= ? AND hour <= ?", of.kind, from, to)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
-			k, v := hourOf{area: area{kind: of[0]}}, &placeHour{}
+			k, v := hourOf{area: area{kind: of.kind}}, &placeHour{}
 			if err := rows.Scan(&k.id, &k.hour, &v.watts, &v.peak, &v.devices, &v.metered, &v.inlet, &v.units, &v.present); err != nil {
 				rows.Close()
 				return nil, err
@@ -175,6 +203,9 @@ func keep(places, kept map[hourOf]*placeHour) {
 
 // reopenHours has the hours from one on added up again: something was stored in them after they were over.
 func (s *Store) reopenHours(ctx context.Context, tx *sql.Tx, hour int64) error {
+	if err := s.changeHours(ctx, tx); err != nil {
+		return err
+	}
 	first, last, err := s.rolledHours(ctx, tx)
 	if err != nil {
 		return err
@@ -885,6 +916,10 @@ func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64, fre
 	if err != nil {
 		return err
 	}
+	mark, err := s.GetMeta(ctx, s.Read(), hoursChanged)
+	if err != nil {
+		return err
+	}
 	places, err := s.addUpPlaces(ctx, s.Read(), placeScope{}, from, to, true, 0)
 	if err != nil {
 		return err
@@ -927,6 +962,9 @@ func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64, fre
 	}
 	// The example may come or go while this is added up, and with it the hours (forgetPlaces).
 	changed := func(tx *sql.Tx) (bool, error) {
+		if now, err := s.GetMeta(ctx, tx, hoursChanged); err != nil || now != mark {
+			return true, err
+		}
 		now, err := s.GetMeta(ctx, tx, placesRolled)
 		return now != was, err
 	}
