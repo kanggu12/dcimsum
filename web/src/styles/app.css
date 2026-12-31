@@ -2613,43 +2613,72 @@
     border-color: transparent;
     background: none;
   }
+  /* The words stand in a strip as wide as they are, of the glass that the line has under the header: the panes under it begin
+     at the same edge. */
+  .jump-words {
+    position: relative;
+    display: flex;
+    width: max-content;
+    height: 36px;
+    align-items: stretch;
+    border: 1px solid var(--panel-edge);
+    border-radius: 2px;
+    background: var(--grain) var(--glass-stuck);
+    box-shadow: var(--lift);
+  }
+  .jump-words[hidden] {
+    display: none;
+  }
+  /* Under the header it is as high as the line of glass there and has no edge of its own: the words stay where they are. */
+  .jump[data-stuck] > .jump-words {
+    height: 40px;
+    border-block-width: 0;
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
   .jump-word {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 7px;
-    height: 28px;
-    padding: 0 9px;
-    border-radius: 2px;
-    color: var(--ink-2);
+    padding: 0 14px;
+    color: var(--ink-3);
     white-space: nowrap;
-    transition: background 150ms, color 150ms;
+    transition:
+      background 150ms,
+      color 150ms;
   }
-  .jump-word:first-child {
-    margin-left: -9px;
+  /* The strip's edge is close by on every side: the ring of the keyboard is drawn inside the word. */
+  .jump-word:focus-visible {
+    outline-offset: -3px;
   }
-  /* Where one is looked at at a time they stand in one frame, whose edge is that of the panes under it. */
-  .jump[data-alone] > .jump-words {
-    gap: 0;
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    background: var(--panel);
-  }
-  .jump[data-alone] .jump-word {
-    margin: 0;
-    padding: 0 12px;
-    border-radius: 0;
-  }
-  /* Under the header it is as high as its line of glass, and not a box a few pixels from the edges of that. */
-  .jump[data-alone][data-stuck] > .jump-words {
-    border-block-width: 0;
-    border-radius: 0;
-  }
-  .jump[data-alone][data-stuck] .jump-word {
-    height: 40px;
+  /* What stands in the window with it is as light as it is read. */
+  .jump-word[data-seen] {
+    color: var(--ink-2);
   }
   .jump-word:hover {
     background: var(--hover);
     color: var(--ink);
+  }
+  .jump-word[aria-current] {
+    background: none;
+    color: var(--ink);
+  }
+  /* The one that is looked at: a lighter piece of the strip from its head to its foot, with the ice of what is picked along it. */
+  .jump-block {
+    position: absolute;
+    inset-block: 0;
+    background: var(--press);
+    box-shadow: inset 0 -2px 0 var(--accent);
+    pointer-events: none;
+    transition:
+      left 260ms var(--glide),
+      width 260ms var(--glide);
+  }
+  .jump-line {
+    width: 1px;
+    background: var(--line);
   }
   /* What is out of sight while another part of the page is looked at, and what had nothing but that in it. A section that is
      alone in its pane has no line over it. */

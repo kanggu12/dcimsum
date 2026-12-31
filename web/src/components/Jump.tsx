@@ -3,6 +3,7 @@
 // line, as on a phone, they are the choices of a field. On a page that would be many windows long the parts are looked at one at
 // a time with those after it that the window has room for, and all of them where that is asked for.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { Rows3 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "../i18n";
 import { forget, keep, recall } from "../lib/keep";
@@ -143,7 +144,9 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
     window.addEventListener("resize", on);
     return () => (window.removeEventListener("scroll", on), window.removeEventListener("resize", on), cancelAnimationFrame(due));
   }, [parts, box]);
-  useLayoutEffect(() => setWide(words.current?.scrollWidth ?? 0), [parts]);
+  // The one that is looked at stands on a block that goes from one to the other, as that of the menu does.
+  const [block, setBlock] = useState<{ left: number; width: number; moved: boolean } | null>(null);
+  const stood = useRef<string>(undefined);
   const go = (i: number) => {
     if (alone) {
       wish(i < 0 ? ALL : (parts[i]?.key ?? ""));
@@ -170,18 +173,40 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
   const now = alone ? (whole && parts.length > 1 ? -1 : Math.max(0, first)) : at;
   // With all of them there is nothing more to show.
   const more = !!alone && parts.length > 1 && (whole || !sight.all);
+  const on = now < 0 ? ALL : parts[now]?.key;
+  useLayoutEffect(() => {
+    const row = words.current;
+    if (!row) return;
+    const measure = (moved: boolean) => {
+      setWide(row.offsetWidth);
+      const el = row.querySelector<HTMLElement>("[aria-current]");
+      setBlock((b) => (el ? { left: el.offsetLeft, width: el.offsetWidth, moved: moved && !!b } : null));
+    };
+    measure(stood.current !== undefined && stood.current !== on);
+    stood.current = on;
+    // A part that gets a mark, or a font that comes late, makes its word another width.
+    const size = new ResizeObserver(() => measure(false));
+    size.observe(row);
+    return () => size.disconnect();
+  }, [parts, on, more]);
   return (
-    <nav ref={box} aria-label={t("page.parts")} className="jump" data-stuck={stuck || undefined} hidden={!waits && !many} data-alone={alone ? "" : undefined}>
-      <div ref={words} className={`jump-words flex w-max items-center gap-1 ${fits ? "" : "invisible absolute"}`} aria-hidden={!fits || undefined}>
+    <nav ref={box} aria-label={t("page.parts")} className="jump" data-stuck={stuck || undefined} hidden={!waits && !many}>
+      <div ref={words} className={`jump-words ${fits ? "" : "invisible absolute"}`} hidden={!parts.length} aria-hidden={!fits || undefined}>
+        {block && <span aria-hidden="true" className="jump-block" style={{ left: block.left, width: block.width, transition: block.moved ? undefined : "none" }} />}
         {parts.map((p, i) => (
-          <button key={i} type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={i === now || undefined} data-seen={(alone && !whole && (sight.all || (i > first && i <= sight.last))) || undefined} onClick={() => go(i)}>
+          <button key={i} type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={i === now || undefined} data-seen={(alone && (whole || sight.all || (i > first && i <= sight.last))) || undefined} onClick={() => go(i)}>
             {said(p)}
           </button>
         ))}
         {more && (
-          <button type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={whole || undefined} onClick={() => go(-1)}>
-            {t("page.parts.all")}
-          </button>
+          <>
+            {/* Not one more part but all of them: past a line, with a sign of its own. */}
+            <span aria-hidden="true" className="jump-line" />
+            <button type="button" tabIndex={fits ? undefined : -1} className="jump-word" aria-current={whole || undefined} onClick={() => go(-1)}>
+              <Rows3 size={14} aria-hidden="true" />
+              {t("page.parts.all")}
+            </button>
+          </>
         )}
       </div>
       {!fits && (

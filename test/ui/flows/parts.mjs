@@ -25,10 +25,25 @@ export default async function (t) {
     const at = await page.locator("main h2:visible", { hasText: /^GPU/ }).first().boundingBox();
     const bar = await nav(page).boundingBox();
     await t.check("parts: a press shows it, right under the line and alone", at.y > bar.y + bar.height && at.y < bar.y + 110 && (await page.locator("main h2:visible").count()) === 1 && page.url().includes("part=gpu"), JSON.stringify({ at, bar, url: page.url() }));
+    // The block stands under the word that was pressed, and goes there: it is asked once it has arrived.
+    const under = () => page.evaluate(() => {
+      const [b, w, s] = [".jump-block", ".jump-word[aria-current]", ".jump-words"].map((q) => document.querySelector(q).getBoundingClientRect());
+      return { off: Math.max(Math.abs(b.left - w.left), Math.abs(b.width - w.width), Math.abs(b.top - w.top), b.top - s.top - 1, s.bottom - b.bottom - 1), left: w.left };
+    });
+    const stands = async () => (await under()).off < 1;
+    await t.check("parts: the block stands under the word, from the strip's head to its foot", await waitFor(stands, 3000), JSON.stringify(await under()));
     await page.reload();
     await t.check("parts: it is there when the page is read again", await waitFor(async () => (await page.locator("main h2:visible").first().innerText().catch(() => "")).startsWith("GPU"), 15000));
     await nav(page).getByRole("button", { name: "Show all" }).click();
     await waitFor(async () => (await page.locator("main h2:visible").count()) > 4, 5000);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await sleep(300);
+    await waitFor(stands, 3000);
+    const down = (await under()).left;
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await sleep(300);
+    const up = (await under()).left;
+    await t.check("parts: the words stay where they are as the page is scrolled", Math.abs(up - down) < 0.6, `${up} at the top, ${down} further down`);
     await page.evaluate(() => window.scrollTo(0, 900));
     await sleep(300);
     await t.check("parts: with all of them the line stays under the menu", Math.round((await nav(page).boundingBox()).y) === 48);
