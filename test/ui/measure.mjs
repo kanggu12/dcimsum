@@ -109,10 +109,10 @@ export function measure() {
     if (!s) styles.set(e, (s = faced(e, getComputedStyle(e))));
     return s;
   };
-  // The glass of the bar, of a pane with a list and of the list's foot is a sheet of its own under what stands in them: to
-  // the eye it is their own face.
+  // The glass of the bar, of a pane with a list, of the list's foot and of the parts under the header is a sheet of its own
+  // under what stands in them: to the eye it is their own face.
   const faced = (e, own) => {
-    if (!e.matches(".bar, .panel, .list-foot")) return own;
+    if (!e.matches(".bar, .panel, .list-foot, .jump")) return own;
     const sheet = getComputedStyle(e, "::before");
     if (sheet.content === "none" || sheet.position !== "absolute" || sheet.zIndex !== "-1") return own;
     const get = (s, k) => (k === "backgroundColor" || k === "backdropFilter" ? sheet[k] : typeof s[k] === "function" ? s[k].bind(s) : s[k]);
@@ -358,7 +358,10 @@ export function measure() {
     // What passes under a bar is not seen there.
     for (const b of bars) {
       if (b.root.contains(e) || e.contains(b.root)) continue;
-      if (b.rect.top <= 0.5) r.top = Math.max(r.top, b.rect.bottom);
+      // The parts stand right under the header, and are not the foot of anything.
+      const parts = b.el.matches(".jump");
+      if (parts && !bars.some((h) => h.rect.top <= 0.5 && Math.abs(h.rect.bottom - b.rect.top) <= 1.5)) continue;
+      if (parts || b.rect.top <= 0.5) r.top = Math.max(r.top, b.rect.bottom);
       else r.bottom = Math.min(r.bottom, b.rect.top);
     }
     return r;
@@ -517,7 +520,10 @@ export function measure() {
       least(l.host, cs(l.host).color, said(l.host));
     }
     for (const f of live.filter((e) => e.matches("input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), textarea"))) {
-      if (!dimmed(f) && (f.value || f.placeholder)) least(f, f.value ? cs(f).color : getComputedStyle(f, "::placeholder").color, (f.value || f.placeholder).slice(0, 40));
+      if (dimmed(f) || !(f.value || f.placeholder)) continue;
+      const colour = f.value ? cs(f).color : getComputedStyle(f, "::placeholder").color;
+      // What a field is for is said in it only where no heading stands over it: elsewhere it is not drawn.
+      if (f.value || rgba(colour)[3] > 0) least(f, colour, (f.value || f.placeholder).slice(0, 40));
     }
   }
 
@@ -699,6 +705,8 @@ export function measure() {
   };
   for (const e of live) {
     if (["TD", "TH", "THEAD", "TBODY", "TABLE"].includes(e.tagName) || drawing(e) || dimmed(e)) continue;
+    // The glass under the parts goes on past them to both sides of the window: it has no edge where they begin.
+    if (e.matches(".jump")) continue;
     const r = e.getBoundingClientRect();
     if (r.width < 8 || r.height < 1) continue;
     if (e.tagName === "TR") {

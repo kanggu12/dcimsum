@@ -76,6 +76,8 @@ export async function run({ page, base, width, ko, shot, fault }) {
   // Toasts. "Collect now" on a server that does not collect says so in a toast that stays for
   // eight seconds; the page is opened afresh for each, as the button then stays off.
   // The device's panels say the same words, so the toast is found by its place.
+  // Whether it can be read is asked before the picture: a page is measured a window at a time, and on a busy machine the
+  // toast has gone by the end of that.
   const toastText = page.locator("[role=status] .toast-text", { hasText: L("Scheduled collection is off in the server settings.", "서버 설정에서 정기 수집이 꺼져 있습니다.") }).first();
   const collect = async () => {
     await page.goto(base + `/devices/${device}`);
@@ -84,37 +86,39 @@ export async function run({ page, base, width, ko, shot, fault }) {
     await toastText.waitFor();
     // The pointer would stay on the button, lit, in the picture.
     await page.mouse.move(1, 1);
+    // It comes in from the bar: where it stands is asked once it stands there.
+    await page.waitForTimeout(650);
   };
   await collect();
-  await shot("toast");
   await hit(toastText, "toast");
+  await shot("toast");
 
   await collect();
   await page.getByRole("button", { name: L("Edit", "편집"), exact: true }).first().click();
   await page.getByRole("dialog").waitFor();
-  await shot("toast-sheet");
   await hit(toastText, "toast over a sheet");
+  await shot("toast-sheet");
   await page.keyboard.press("Escape");
 
   await collect();
   await page.getByRole("button", { name: L("More", "더 보기"), exact: true }).click();
   await page.getByRole("menuitem", { name: L("Delete", "삭제") }).click();
   await page.getByRole("alertdialog").waitFor();
-  await shot("toast-confirm");
   await hit(toastText, "toast over a confirmation");
+  await shot("toast-confirm");
   await page.keyboard.press("Escape");
 
   await collect();
   await page.getByRole("button", { name: L("Your account", "내 계정") }).click();
-  await shot("toast-menu");
   await hit(toastText, "toast over a menu");
+  await shot("toast-menu");
   await page.keyboard.press("Escape");
 
   await collect();
   await page.mouse.wheel(0, 600);
   await page.waitForTimeout(200);
-  await shot("toast-scrolled");
   await hit(toastText, "toast on a scrolled page");
+  await shot("toast-scrolled");
 
   // A collection that ends while another page is open is told there, with the way back to it.
   // The server here does not collect, so the start and the job are answered in the browser: the

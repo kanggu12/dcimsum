@@ -58,6 +58,10 @@ const ALLOW = [
   { check: "covered", what: /is under div\.tip/ },
   // Labels are picked from a list of any length beside the sheet that is printed.
   { check: "row", shot: /^patch-labels/, what: /panes on one row/ },
+  // The sheet stays in sight beside that list, with nothing going along under it: it is a pane like the others.
+  { check: "glass", shot: /^patch-labels/, what: /section\.panel\.min-w-0\.p-5/ },
+  // The guide's last line is a strip of its own under a rule, with as much room over its button as under it.
+  { check: "pad", shot: /^fitted-dashboard/, what: /section\.panel\.mb-4\.overflow-clip.*bottom 12 \(bottom set by a\.btn/ },
   // The head of a table is 10 px wider on each side than its words, which stand on the panel's 20. Over
   // the column of buttons it has no word, and is taken for the thing that is nearest to the edge.
   { check: "pad", shot: /^patch-pairs/, what: /right 10 \(right set by th\)/ },
@@ -166,7 +170,9 @@ async function measureAll(page) {
   const seen = new Set(first.findings.map((f) => f.check + "|" + f.what + "|" + f.detail));
   for (const y of steps) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
-    // What the pointer is over now has faded in: a button half there is no state a person reads.
+    // The page hears of it with the next frame, which on a busy machine can be later than any wait: then what is under
+    // the header has its glass. And what the pointer is over now has faded in: a button half there is no state a person reads.
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(ok)))));
     await page.waitForTimeout(250);
     const m = await page.evaluate(measure);
     for (const f of m.findings) {
@@ -199,7 +205,7 @@ async function selftest() {
     await page.waitForTimeout(400);
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word", "d-level": "level", "d-level-sign": "level", "d-level-dl": "level", "d-level-figures": "level", "d-level-fields": "level", "d-gap": "gap", "d-start": "start", "d-column": "column", "d-column-buttons": "column" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-jump": "read", "d-jump-glass": "glass", "d-word": "word", "d-level": "level", "d-level-sign": "level", "d-level-dl": "level", "d-level-figures": "level", "d-level-fields": "level", "d-gap": "gap", "d-start": "start", "d-column": "column", "d-column-buttons": "column" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];

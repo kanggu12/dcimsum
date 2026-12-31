@@ -14,6 +14,9 @@
       .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
       .sec { position: relative; }
       .note { color: var(--ink-3); }
+      /* Here the glass under the parts is no wider than its column, for what stands in the other one. */
+      .sec > .jump::before { inset: 0; }
+      #ok-unsaid::placeholder { color: transparent; }
     </style>
   </head>
   <body>
@@ -87,6 +90,11 @@
         <div class="sec">
           <span id="d-word">overview.drift.tile</span>
           <span id="d-read" style="color: color-mix(in oklab, var(--ink) 45%, var(--desk))">Words too faint to read</span>
+        </div>
+
+        <div class="sec">
+          <!-- The parts of a page under the header on glass that hides too little of what goes along under it. -->
+          <nav id="d-jump-glass" class="jump" data-stuck style="--glass-stuck: rgb(127 127 127 / 0.3)"><div class="jump-words"><button id="d-jump" class="jump-word">Hardware</button></div></nav>
         </div>
 
         <div class="sec">
@@ -321,6 +329,13 @@
         <div class="sec">
           <div id="ok-ellipsis" style="width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Words cut with a mark at the cut</div>
           <input class="field" id="ok-field" style="width: 240px; margin-top: 12px" placeholder="Find a device" />
+          <!-- What it is for stands over it, and is in the field only on a phone. -->
+          <input class="field" id="ok-unsaid" style="width: 240px; margin-top: 12px" placeholder="Note" />
+        </div>
+
+        <div class="sec">
+          <!-- The parts of a page while they stand under the header, on their glass. -->
+          <nav class="jump" data-stuck><div class="jump-words"><button id="ok-jump" class="jump-word">Hardware</button><button class="jump-word">Software</button></div></nav>
         </div>
 
         <div class="sec" style="width: 320px">
