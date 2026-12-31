@@ -22,7 +22,7 @@ import { useComing } from "./DemoWait";
 import { useProblemText } from "./Bits";
 import { useEscape, useFocusLayer, useToast, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
-import { Logo } from "./Logo";
+import { Called, Logo } from "./Logo";
 import { About, GitHubMark, Out } from "./Project";
 import { usePast } from "../lib/title";
 import { icons } from "./pageIcons";
@@ -526,15 +526,15 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           name to a few letters with room to spare at the right. */}
       <div className="frame flex h-full items-center gap-[clamp(12px,calc(12px+(100vw-1280px)/20),20px)]">
         <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink sm:flex-none" title={info?.name} aria-label={gone ? `${info?.name || "dcimsum"}, ${t("nav.overview")}` : undefined}>
-          {/* The mark is drawn 2.5 units into its box: pulled back by as much, its baskets stand on the
+          {/* The mark is drawn 2 units into its box: pulled back by as much, its baskets stand on the
               page's left edge, over the title. */}
-          <span className="-ml-[2.5px] flex-none">
+          <span className="-ml-[2px] flex-none">
             <Logo size={24} busy={busy} />
           </span>
           {/* Beside the menu it takes a share of the window at the most; on a phone what the bar has. */}
           {/* A pixel lower than the middle of its line: with the menu's words, a step larger, on one
               baseline. The search's word and the account's name likewise. */}
-          <span className={`truncate pt-px font-semibold tracking-tight sm:max-w-[clamp(88px,14vw,280px)] ${gone ? "max-sm:hidden" : ""}`}>{info?.name || "dcimsum"}</span>
+          <span className={`truncate pt-px font-semibold tracking-tight sm:max-w-[clamp(88px,14vw,280px)] ${gone ? "max-sm:hidden" : ""}`}><Called name={info?.name} /></span>
           {/* On a phone what is looked at has the name's place once its own heading is over the window. */}
           {gone && (
             <span key={gone.words} className="flex min-w-0 items-center gap-2 font-semibold tracking-tight [animation:fade-in_150ms_ease-out] sm:hidden">

@@ -13,7 +13,7 @@ import { Desk } from "../components/Desk";
 import { Segmented } from "../components/Fields";
 import { FaultLine, HealthDot } from "../components/Health";
 import { useEscape } from "../components/Layer";
-import { Logo } from "../components/Logo";
+import { Called, Logo } from "../components/Logo";
 import { useStay } from "../components/Leave";
 import { SignInAgain } from "../components/SignInAgain";
 import { useT } from "../i18n";
@@ -244,7 +244,7 @@ export default function Display({ me }: { me: S["Me"] }) {
 // Head says whose installation it is, what is shown, how it is doing in a word, and the time.
 function Head({ title, o, up, since, tall }: { title: string; o?: S["Overview"]; up: boolean; since: number; tall: boolean }) {
   const { t, locale, tz } = useT();
-  const name = useInfo().data?.name || "dcimsum";
+  const name = useInfo().data?.name;
   useTitle(t("display.open"));
   const clock = useClock();
   const part = (of: Intl.DateTimeFormatOptions, at = clock) => {
@@ -267,7 +267,7 @@ function Head({ title, o, up, since, tall }: { title: string; o?: S["Overview"];
       <span className="flex-none">
         <Logo size={46} />
       </span>
-      <span className="min-w-0 truncate text-[26px] leading-9 font-semibold tracking-tight">{name}</span>
+      <span className="min-w-0 truncate text-[26px] leading-9 font-semibold tracking-tight"><Called name={name} high={16} /></span>
       <span className="h-8 w-px flex-none bg-[var(--line-2)]" aria-hidden="true" />
       <h1 className="min-w-0 truncate text-[26px] leading-9 font-medium text-ink-2">{title}</h1>
       <div className="ml-auto flex flex-none items-center gap-8">

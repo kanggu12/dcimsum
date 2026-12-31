@@ -193,8 +193,10 @@
      picked rack on the plan). */
   --page-accent: oklch(0.52 0.1 236);
   --page-ink: oklch(0.41 0.011 250);
-  /* The mark's lid. */
+  /* The ice of the mark; and its lid's two facets, the one to the light and the one away from it. */
   --brand: oklch(0.62 0.1 234);
+  --brand-lit: #4fa3cc;
+  --brand-deep: #2c769d;
   --ring: oklch(0.55 0.1 236 / 0.34);
   /* A measure (units taken, how full). Kinds of device take its steps, deep to light. */
   --data: oklch(0.58 0.13 236);
@@ -363,6 +365,8 @@
   --page-accent: oklch(0.82 0.08 230);
   --page-ink: oklch(0.84 0.009 250);
   --brand: oklch(0.82 0.075 230);
+  --brand-lit: #b4e0f6;
+  --brand-deep: #67b2da;
   --ring: oklch(0.82 0.08 230 / 0.4);
   --data: oklch(0.79 0.115 230);
   --load: oklch(0.79 0.115 230);

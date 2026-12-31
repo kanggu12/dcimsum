@@ -39,10 +39,8 @@ function Card({ title, children, wide = 380, foot, aside, pane }: { title: React
       <div className={`glass relative hidden !bg-[var(--glass-thin)] flex-none border-y-0 border-l-0 lg:block ${pane ? "w-[288px] 2xl:w-[340px]" : "w-[38%] max-w-[560px]"}`}>
         {/* What is on the glass stays in the window while a long step is scrolled beside it. */}
         <div className={`sticky top-0 flex h-dvh flex-col justify-between ${pane ? "p-8 pt-12 2xl:px-10" : "p-12"}`}>
-          {/* The steamer is drawn 8 units into its box: pulled back by as much, so that its edge
-              and the words' stand on one line; and 4 units down: pulled up by as much, so that its
-              top stands on the card's top line beside it. */}
-          <div className="relative -mt-[3.5px] -ml-[7px]">
+          {/* Cut to its shapes, its edge is on the line of the words under it, and its top on that of the card beside it. */}
+          <div className="relative">
             <Wordmark height={pane ? 38 : 44} />
           </div>
           {pane}

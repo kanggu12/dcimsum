@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { project } from "../lib/project";
-import { Logo } from "./Logo";
+import { Logo, Name } from "./Logo";
 
 // GitHub's own mark, which it gives for links to what is there.
 export function GitHubMark({ size = 16 }: { size?: number }) {
@@ -37,10 +37,10 @@ export function Footer() {
       <div className="foot flex min-h-12 flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line-soft py-3 text-xs text-ink-3">
         <span className="flex items-center gap-2">
           {/* Pulled back by what the mark keeps clear in its box: its baskets stand on the page's left edge, as in the bar. */}
-          <span className="-ml-[2px] flex-none">
+          <span className="-ml-[1.5px] flex-none">
             <Logo size={18} />
           </span>
-          <span className="font-semibold tracking-tight text-ink-2">dcimsum</span>
+          <Name high={7} />
           {version && (
             <Out to={project.notes(version)} className={`mono ${link}`} title={t("project.notes_of", { version })}>
               {version}
@@ -74,7 +74,7 @@ export function Imprint() {
   return (
     <footer className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 px-4 py-5 text-xs text-ink-3">
       <span className="flex items-baseline gap-2">
-        <span className="font-semibold tracking-tight text-ink-2">dcimsum</span>
+        <Name high={7} />
         {version && <span className="mono">{version}</span>}
       </span>
       <Out to={project.license} className={link}>
@@ -93,12 +93,12 @@ export function About() {
   const version = useInfo().data?.version;
   return (
     <div className="about -mx-2.5 mt-2 -mb-2.5 flex items-center gap-3 border-t border-line px-[22px] py-3.5">
-      <span className="-ml-[3px] flex-none">
+      <span className="-ml-[2px] flex-none">
         <Logo size={32} />
       </span>
       <div className="min-w-0 flex-1 leading-[18px]">
         <div className="flex items-baseline gap-2">
-          <span className="font-semibold tracking-tight">dcimsum</span>
+          <Name high={8} />
           {version && <span className="mono truncate text-xs text-ink-2">{version}</span>}
         </div>
         <div className="flex gap-x-2.5 text-xs text-ink-3">
