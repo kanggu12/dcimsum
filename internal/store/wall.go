@@ -107,6 +107,7 @@ func (s *Store) GetRackGraph(ctx context.Context, q querier, measure string, roo
 	if err != nil {
 		return nil, err
 	}
+	leaveYoung(hours, to)
 	type cell struct {
 		v float64
 		n int

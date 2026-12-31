@@ -18381,7 +18381,7 @@
             "type": "array"
           },
           "watts": {
-            "description": "The average power of each step: what the devices say added up, or for a rack whose PDUs are all metered what those measure.",
+            "description": "The average power of each step: what the devices say added up, or for a rack whose PDUs are all metered what those measure. An hour that has just begun is null until as many devices were read in it as in the one before, for ten minutes at the most.",
             "items": {
               "format": "double",
               "type": [

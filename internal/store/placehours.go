@@ -827,6 +827,24 @@ func (s *Store) hoursOfPlaces(ctx context.Context, q querier, kind string, scope
 	return out, nil
 }
 
+// young is for how long an hour may lack devices that were not read in it yet: they are read every few minutes.
+const young = 10 * 60_000
+
+// leaveYoung takes the hour that a graph ends in out of the hours of each place, for as long as it has just begun and fewer
+// devices were read in it than in the one before. What a few of them draw looked like the power of all, which had
+// dropped, at the start of every hour.
+func leaveYoung(hours map[hourOf]*placeHour, to model.Millis) {
+	last := int64(to) / hourMS
+	if int64(to)%hourMS >= young {
+		return
+	}
+	for k, v := range hours {
+		if before := hours[hourOf{k.area, last - 1}]; k.hour == last && before != nil && v.devices < before.devices {
+			delete(hours, k)
+		}
+	}
+}
+
 // hoursOfBoth are the kept hours, all together, of somebody who has places and teams: of their rooms and of their teams,
 // without the part that the teams have in those rooms, which is in both. Each is kept as it was in its hour, so that what
 // has come or gone since changes nothing of the hours before.
@@ -1048,7 +1066,7 @@ type PlaceGraph struct {
 	// Watts is the power added up over the devices that gave a reading in the step, or of a rack whose
 	// PDUs all measure what they measure; Devices is how many those were. A sum that dropped because
 	// fewer answered must not look like power saved.
-	Watts   []*float64 `json:"watts" nullable:"false" doc:"The average power of each step: what the devices say added up, or for a rack whose PDUs are all metered what those measure."`
+	Watts   []*float64 `json:"watts" nullable:"false" doc:"The average power of each step: what the devices say added up, or for a rack whose PDUs are all metered what those measure. An hour that has just begun is null until as many devices were read in it as in the one before, for ten minutes at the most."`
 	Peak    []*float64 `json:"peak" nullable:"false" doc:"The highest the power was at once within the step, as read every few minutes; null where only averages are left, and for steps shorter than an hour."`
 	Devices []int      `json:"devices" nullable:"false" doc:"How many devices said what they draw."`
 	Metered []int      `json:"metered" nullable:"false" doc:"Of how many racks the power is what their PDUs measured."`
@@ -1152,6 +1170,7 @@ func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID, te
 	if err != nil {
 		return nil, err
 	}
+	leaveYoung(hours, to)
 	if teamID != 0 {
 		g.Units, g.Present = make([]*int64, count), make([]*int64, count)
 	}

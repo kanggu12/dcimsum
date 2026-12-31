@@ -917,3 +917,42 @@ func TestPlacesAddedUpWhileTheExampleIsStored(t *testing.T) {
 		t.Errorf("%d hours lack a device, and %d of %d devices have their highest", short, peaks, devices)
 	}
 }
+
+// An hour that has just begun has a place in the graphs once as many devices were read in it as in the one before, or after
+// ten minutes: the power of the first few of them looked like all of it, dropped.
+func TestPlacesInAnHourThatHasJustBegun(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	hour := (model.Now()/hourMS - 5) * hourMS
+	a, b := placed(t, s, "a", "server", rack, 1), placed(t, s, "b", "server", rack, 3)
+	for h := model.Millis(1); h <= 3; h++ {
+		drew(t, s, a, "bmc", hour-h*hourMS+60_000, 300, 20)
+		drew(t, s, b, "bmc", hour-h*hourMS+60_000, 500, 30)
+	}
+	drew(t, s, a, "bmc", hour+60_000, 300, 20)
+	last := func(name string, minute model.Millis, watts, inlet *float64) {
+		t.Helper()
+		from, to := hour-24*hourMS, hour+minute*60_000
+		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, from, to, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		racks, err := s.GetRackGraph(ctx, s.Read(), "inlet", 0, from, to)
+		if err != nil || len(racks.Racks) != 1 {
+			t.Fatalf("%s %v", text(t, racks), err)
+		}
+		of := racks.Racks[0].Values
+		if got, want := text(t, []*float64{g.Watts[g.Count-1], g.InletC[g.Count-1], of[len(of)-1]}), text(t, []*float64{watts, inlet, inlet}); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+		// The hour before is there either way.
+		if w := g.Watts[g.Count-2]; w == nil || *w != 800 {
+			t.Errorf("%s: the hour before has %s", name, text(t, w))
+		}
+	}
+	last("one of two was read, after three minutes", 3, nil, nil)
+	last("and after ten", 10, ptr(300.0), ptr(20.0))
+	drew(t, s, b, "bmc", hour+4*60_000, 500, 30)
+	last("both were read, after five minutes", 5, ptr(800.0), ptr(30.0))
+}
