@@ -554,8 +554,8 @@ export function measure() {
           if (!scrolls && s.webkitLineClamp === "none") add("clip", path(l.host), `"${said(l.host)}" is cut at the top or foot by ${short(a)}`, l.r.left, l.r.top);
           doneY = true;
         }
-        // Words wholly outside a box that hides them are not seen at all.
-        if ((x && (l.r.right <= box.left || l.r.left >= box.right)) || (y && (l.r.bottom <= box.top || l.r.top >= box.bottom))) break;
+        // Words outside a box that hides them, or no more than a pixel in it, are not seen at all.
+        if ((x && (l.r.right <= box.left + 1 || l.r.left >= box.right - 1)) || (y && (l.r.bottom <= box.top || l.r.top >= box.bottom))) break;
       }
       if (fixedish(a)) break;
     }

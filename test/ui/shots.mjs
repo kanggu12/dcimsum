@@ -46,6 +46,8 @@ const ALLOW = [
   { check: "pad", shot: /^fitted-device-bmc-360/, what: /top set by dt/ },
   // The steps of a work order are a line of stops in their column, which begin a little under the line of the row.
   { check: "near", shot: /^alerts-work/, what: /step-stop/ },
+  // On a phone what differs is two rows with no line between them, and in one tint when they are picked: the box is in the first.
+  { check: "near", shot: /^drift-selected-360/, what: /input\.check \(foot\) \/ tbody.* > tr \(foot\)/ },
   // The page goes on under the shade of a sheet, to its foot.
   { check: "covered", shot: /^fields-form/, what: /is under div\.fixed\.inset-x-0\.top-12\.bottom-0/ },
   // The head of a table goes along with the rows under it: how far it is from the next line is of the moment.
