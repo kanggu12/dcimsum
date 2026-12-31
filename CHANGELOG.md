@@ -5,6 +5,13 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.18.2] - 2026-12-31
+
+### Fixed
+
+- A PUE was at times shown 0.01 too high, as 1.36 for 1.3549, on the page Energy, on its printed sheet and by
+  `dcimsum energy`. The API and the exported files give it with six decimals now.
+
 ## [0.18.1] - 2026-12-31
 
 Equipment is followed to its end: which firmware it is to run, what goes back to its maker, and what leaves for good.
