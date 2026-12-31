@@ -8,6 +8,12 @@ import { Figure } from "../../components/Mini";
 import { useT } from "../../i18n";
 import { attentionOf, calmOf, tone } from "./attention";
 
+// Sign is the light of one of them, in the middle of a place as wide as the widest of the shapes: the words after them begin on
+// one line.
+function Sign({ of: key }: { of: string }) {
+  return <span className="grid w-2.5 flex-none place-items-center">{key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}</span>;
+}
+
 // strip is all of it in one line across the page, for a window that has no room for a pane.
 export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["Me"]; high?: number; strip?: boolean }) {
   const { t } = useT();
@@ -37,9 +43,9 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
               <li key={key} className="group/tile min-w-0 flex-auto border-r border-b border-line-soft">
                 {/* The first begins where the words of the panes over it do. */}
                 <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2 px-2.5 whitespace-nowrap group-first/tile:pl-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
-                  {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot flex-none ${tone(key)}`} />}
+                  <Sign of={key} />
+                  <span className="min-w-0 truncate text-ink-2 group-hover/tile:text-ink">{t(`${key}.short`)}</span>
                   <Figure value={n} className="text-[16px]" />
-                  <span className="min-w-0 truncate text-ink-2">{t(`${key}.short`)}</span>
                 </Link>
               </li>
             ))}
@@ -64,21 +70,22 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
         </p>
       )}
       {list.length > 0 && (
-        // The rows share out the height of the pane, as far as they still read as one list. Two columns where there is room, and
-        // in each the lights, the numbers and the words stand under each other. Under the last of them there is no line: it ran beside the edge of the pane.
+        // The rows share out the height of the pane, as far as they still read as one list, in two columns where there is room.
+        // In each the signs, the words and the numbers stand under each other: the numbers at its end, where the pane above has
+        // its times, so that they are read down as a column. Under the last of them there is no line: it ran beside the edge of the pane.
         <ul
-          className="-mb-px grid max-h-[calc(var(--rows)*50px+1px)] flex-1 grid-cols-[auto_auto_minmax(0,1fr)] border-t border-line-soft @min-[400px]:max-h-[calc(var(--half)*50px+1px)] @min-[400px]:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
+          className="-mb-px grid max-h-[calc(var(--rows)*50px+1px)] flex-1 border-t border-line-soft @min-[400px]:max-h-[calc(var(--half)*50px+1px)] @min-[400px]:grid-cols-2"
           style={{ gridAutoRows: "minmax(34px, auto)", "--rows": list.length, "--half": Math.ceil(list.length / 2) } as CSSProperties}
         >
           {list.map(({ n, key, to }) => (
-            <li key={key} className="col-span-3 grid grid-cols-subgrid border-b border-line-soft last:border-b-0 @min-[400px]:odd:border-r @min-[400px]:nth-last-2:odd:border-b-0">
+            <li key={key} className="group/tile flex min-w-0 border-b border-line-soft last:border-b-0 @min-[400px]:odd:border-r @min-[400px]:nth-last-2:odd:border-b-0">
               {/* The ring of the keyboard is drawn inside the line: the pane clips what is outside it. */}
-              <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} className="col-span-full grid grid-cols-subgrid items-center px-4 max-lg:min-h-[46px] hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5 @min-[400px]:@max-[520px]:even:pl-4">
-                {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
-                <Figure value={n} className="ml-2.5 justify-self-end text-[16px]" />
-                <span className={`ml-3 truncate ${key === "overview.collect_off" ? "text-ink-3" : "text-ink-2"}`} title={t(`${key}.tile`)}>
+              <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} className="flex min-w-0 flex-1 items-center px-4 max-lg:min-h-[46px] hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
+                <Sign of={key} />
+                <span className="ml-2.5 min-w-0 flex-1 truncate text-ink-2 group-hover/tile:text-ink" title={t(`${key}.tile`)}>
                   {t(`${key}.short`)}
                 </span>
+                <Figure value={n} className={`ml-3 text-[16px] ${key === "overview.collect_off" ? "text-ink-2" : ""}`} />
               </Link>
             </li>
           ))}

@@ -81,6 +81,24 @@ export default async function (t) {
   }
 
   // A cable's end is a device and its port: the ports stand under one another, however long the names before them are.
+  // In each of its columns the signs, the words and the numbers stand under each other, and the numbers end where the times of
+  // the pane over it do.
+  await t.step("what needs attention", async () => {
+    const page = await open("/", "main section:has(> .pane-head) > ul.grid a .readout", { viewport: { width: 1440, height: 900 } });
+    const look = await page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const list = [...document.querySelectorAll("main section:has(> .pane-head) > ul.grid")].find((u) => u.querySelector("a > :first-child > .dot"));
+      const rows = [...list.querySelectorAll("a")].map((a) => ({ sign: (box(a.querySelector(".dot")).left + box(a.querySelector(".dot")).right) / 2, word: box(a.children[1]).left, end: box(a.querySelector(".readout")).right, col: Math.round(box(a).left) }));
+      const pane = box(list.closest("section"));
+      return { rows, room: rows.map((r) => pane.right - r.end) };
+    });
+    const cols = [...new Set(look.rows.map((r) => r.col))].map((c) => look.rows.filter((r) => r.col === c));
+    const off = cols.flatMap((c) => ["sign", "word", "end"].filter((k) => spread(c.map((r) => r[k])) > 1).map((k) => `${k}: ${c.map((r) => r[k].toFixed(1)).join(" ")}`));
+    await t.check("overview: signs, words and numbers of what needs attention stand in columns", cols.length === 2 && off.length === 0, off.join(" | ") || String(cols.length));
+    await t.check("overview: the numbers end 20 px from the pane's edge", Math.abs(Math.min(...look.room) - 21) <= 1.5, String(Math.min(...look.room)));
+    await page.context().close();
+  });
+
   await t.step("the ends of the cables", async () => {
     const page = await open("/cables?q=leaf-a01", "main tbody tr");
     const at = await page.evaluate(() => [0, 1].map((end) => [...document.querySelectorAll("main tbody tr")].map((row) => [...row.querySelectorAll("td span:has(> a[href^='/devices/'])")][end]).filter(Boolean).map((e) => [e.querySelector("a").textContent.length, Math.round(e.querySelector(".mono").getBoundingClientRect().left)])));
