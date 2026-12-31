@@ -52,7 +52,8 @@ func newServer(t *testing.T, publicURL string) (address, data string) {
 		}
 	})
 	address = "http://" + listen
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	// A second on a machine that has nothing else to do, and close to twenty where every core is wanted three times over.
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(20 * time.Millisecond) {
 		res, err := http.Get(address + "/api/v1/health")
 		if err == nil {
 			res.Body.Close()
