@@ -150,7 +150,7 @@ export default function Energy({ me }: { me: S["Me"] }) {
               <Segmented label={t("energy.view")} value={view} options={[{ value: "months", label: t("energy.view.months") }, { value: "places", label: t("energy.view.places") }]} onChange={(v) => update({ view: v === "places" ? v : null })} />
             </div>
           )}
-          <div className={places.length === 1 ? "" : "grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"}>
+          <div className={places.length === 1 ? "" : "grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"}>
             <section className={`panel min-w-0 ${view === "places" && places.length > 1 ? "max-lg:hidden" : ""}`} aria-label={t("energy.chart")}>
               <div className="pane-head flex-wrap gap-x-5 gap-y-1.5">
                 <h2 className="min-w-0 truncate">{place ? nameOf(t, place) : <SkText w={120} />}</h2>
