@@ -119,8 +119,8 @@
   /* The glass: a pane on the page; what floats over other panes (the bar, a menu, a toast);
      what is read over the page (a sheet, a dialog). The thin one is for a few large words with
      nothing but the desk behind them (the sign-in page). */
-  --glass-panel: rgb(255 255 255 / 0.62);
-  --glass-lift: 1.02;
+  --glass-panel: rgb(255 255 255 / 0.42);
+  --glass-lift: 1.04;
   --glass: rgb(252 252 253 / 0.76);
   /* The head and the foot of a list, with its rows right under their words: they are read also where no blur is drawn, as on
      a remote desktop. */
@@ -141,6 +141,13 @@
   --panel-edge: rgb(255 255 255 / 0.7);
   --glass-line: rgb(20 34 54 / 0.11);
   --rim: rgb(255 255 255 / 0.95);
+  /* Every pane is a sheet of acrylic: what is behind it comes through spread and lifted, under a thin tint and a grain that
+     is felt more than seen, and a fine line inside its edge is the cut through it. One recipe for what lies on the desk,
+     and one, thicker, for what floats over other panes. */
+  --grain: url("../assets/grain.webp");
+  --acrylic: blur(20px) saturate(1.5) brightness(var(--glass-lift));
+  --acrylic-float: blur(30px) saturate(1.7);
+  --cut-edge: inset 0 0 0 1px rgb(255 255 255 / 0.4);
   /* A band in a pane (a group's row, a button under the pointer): see-through, as the pane is. */
   --panel-2: rgb(20 34 54 / 0.038);
   --code: rgb(20 34 54 / 0.058);
@@ -309,16 +316,16 @@
   --face-line: oklch(0.74 0.009 250);
   --dim: oklch(0.56 0.009 250);
   --shade: rgb(0 0 0 / 0.5);
-  --glass-panel: rgb(23 23 24 / 0.62);
-  --glass-lift: 1.3;
-  --glass: rgb(18 18 19 / 0.66);
-  --glass-stuck: rgb(18 18 19 / 0.9);
+  --glass-panel: rgb(36 37 40 / 0.48);
+  --glass-lift: 1.9;
+  --glass: rgb(24 25 27 / 0.6);
+  --glass-stuck: rgb(32 33 36 / 0.9);
   --glass-thin: rgb(30 30 31 / 0.4);
-  --glass-toast: rgb(30 30 31 / 0.8);
-  --glass-strong: rgb(32 32 33 / 0.8);
-  --glass-sheet: rgb(24 24 25 / 0.7);
-  --glass-side: rgb(24 24 25 / 0.82);
-  --glass-drop: rgb(27 27 28 / 0.74);
+  --glass-toast: rgb(36 37 40 / 0.74);
+  --glass-strong: rgb(36 37 40 / 0.74);
+  --glass-sheet: rgb(30 31 34 / 0.62);
+  --glass-side: rgb(28 29 32 / 0.74);
+  --glass-drop: rgb(32 33 36 / 0.68);
   --drop-line: oklch(0.88 0.014 250 / 0.38);
   --drop-on: oklch(0.88 0.014 250 / 0.11);
   --drop-shadow: 0 10px 18px -8px rgb(0 0 0 / 0.5), 0 30px 54px -14px rgb(0 0 0 / 0.8);
@@ -329,20 +336,21 @@
   --near: oklch(0.95 0.008 250 / 0.88);
   --breath: color-mix(in oklab, var(--bad-dot), white 45%);
   --rim: oklch(0.94 0.01 250 / 0.23);
+  --cut-edge: inset 0 0 0 1px oklch(0.94 0.01 250 / 0.045);
   --panel-2: oklch(0.88 0.014 250 / 0.05);
   --code: oklch(0.88 0.014 250 / 0.09);
   --map-box: #252629;
   --map-box-on: color-mix(in oklab, var(--accent) 22%, #252629);
-  --table-head: rgb(27 28 30);
+  --table-head: rgb(38 39 42);
   --line: oklch(0.88 0.014 250 / 0.14);
   --line-soft: oklch(0.88 0.014 250 / 0.085);
   --line-2: oklch(0.88 0.014 250 / 0.27);
   --field-line: oklch(0.59 0.013 250);
   --ink: oklch(0.96 0.003 250);
   --ink-2: oklch(0.865 0.008 250);
-  --ink-3: oklch(0.765 0.011 250);
-  --field: rgb(6 6 7 / 0.56);
-  --button: oklch(0.88 0.014 250 / 0.085);
+  --ink-3: oklch(0.79 0.01 250);
+  --field: rgb(16 17 19 / 0.5);
+  --button: oklch(0.88 0.014 250 / 0.1);
   --track: oklch(0.88 0.014 250 / 0.15);
   --hover: oklch(0.88 0.014 250 / 0.072);
   --press: oklch(0.88 0.014 250 / 0.13);
@@ -410,7 +418,7 @@
   --ok-dot: oklch(0.74 0.17 150);
   --warn: oklch(0.85 0.12 88);
   --warn-dot: oklch(0.795 0.147 85.5);
-  --bad: oklch(0.77 0.14 27);
+  --bad: oklch(0.785 0.132 27);
   --bad-dot: oklch(0.67 0.2 25);
   --danger-fill: oklch(0.52 0.19 26);
   --info: oklch(0.8 0.1 240);
@@ -421,6 +429,25 @@
   /* In the dark a status light glows, as an LED on a machine does. */
   --lit: 0 0 7px 0;
   --lit-fade: 35%;
+}
+
+/* Who has asked the system for less of what shows through gets panes that are closed. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-panel: var(--panel);
+    --glass: var(--panel);
+    --glass-stuck: var(--panel);
+    --glass-thin: var(--panel);
+    --glass-toast: var(--panel);
+    --glass-strong: var(--panel);
+    --glass-sheet: var(--panel);
+    --glass-side: var(--panel);
+    --glass-drop: var(--panel);
+    --grain: none;
+    --acrylic: none;
+    --acrylic-float: none;
+  }
 }
 
 /* A rack, wherever it is drawn: a graphite cabinet in either theme. What is inside it takes the
@@ -821,22 +848,22 @@
   /* A pane of frosted glass. The prefixed backdrop-filter comes first: the build's minifier keeps
      only the last of the two, and Chromium knows only the unprefixed one. */
   .panel {
-    background-color: var(--glass-panel);
+    background: var(--grain) var(--glass-panel);
     /* The desk's light comes through it, spread. */
-    -webkit-backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
-    backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
+    -webkit-backdrop-filter: var(--acrylic);
+    backdrop-filter: var(--acrylic);
     /* Its edge: one line, brighter where the light meets it. */
     border: 1px solid var(--panel-edge);
     border-image: linear-gradient(125deg, var(--edge-lit), var(--panel-edge) 28%, var(--panel-edge) 78%, color-mix(in oklab, var(--edge-lit) 55%, var(--panel-edge))) 1;
     border-radius: var(--r-lg);
-    box-shadow: var(--lift);
+    box-shadow: var(--cut-edge), var(--lift);
   }
   /* A pane that floats over others (a picker's list) lets less through, to read over them. */
   .panel.fixed,
   .panel.absolute {
-    background-color: var(--glass-strong);
-    -webkit-backdrop-filter: blur(30px) saturate(1.6);
-    backdrop-filter: blur(30px) saturate(1.6);
+    background: var(--grain) var(--glass-strong);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     border: 1px solid var(--glass-line);
     border-image: none;
     box-shadow:
@@ -845,9 +872,9 @@
   }
   /* A sheet, a dialog: the thickest glass, as what they hold is read. */
   .glass-sheet {
-    background-color: var(--glass-sheet);
-    -webkit-backdrop-filter: blur(36px) saturate(1.6);
-    backdrop-filter: blur(36px) saturate(1.6);
+    background: var(--grain) var(--glass-sheet);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     border: 1px solid var(--glass-line);
     box-shadow:
       inset 0 1px 0 var(--rim),
@@ -890,18 +917,18 @@
   }
   /* What floats: the bar, the plan's tools, a menu. */
   .glass {
-    background: var(--glass);
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
-    backdrop-filter: blur(24px) saturate(1.6);
+    background: var(--grain) var(--glass);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     border: 1px solid var(--glass-line);
     box-shadow:
       inset 0 1px 0 var(--rim),
       var(--shadow);
   }
   .glass-strong {
-    background: var(--glass-strong);
-    -webkit-backdrop-filter: blur(30px) saturate(1.6);
-    backdrop-filter: blur(30px) saturate(1.6);
+    background: var(--grain) var(--glass-strong);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     border: 1px solid var(--glass-line);
     box-shadow:
       inset 0 1px 0 var(--rim),
@@ -910,9 +937,9 @@
   /* Glass that fills a side of the window (the plan's panel): its own lines are drawn by the
      page, as only one side of it meets anything. */
   .glass-side {
-    background: var(--glass-side);
-    -webkit-backdrop-filter: blur(30px) saturate(1.6);
-    backdrop-filter: blur(30px) saturate(1.6);
+    background: var(--grain) var(--glass-side);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
   }
   /* The bar across the top: glass from side to side, with a line under it and none round it. */
   .bar {
@@ -926,9 +953,9 @@
     inset: 0 calc(-1 * var(--scroll, 0px)) 0 0;
     z-index: -1;
     content: "";
-    background: var(--glass);
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
-    backdrop-filter: blur(24px) saturate(1.6);
+    background: var(--grain) var(--glass);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     /* Its foot line lies outside its height, so that what stands in the middle of the bar is as
        far from the line as from the window's edge. */
     box-shadow: 0 1px 0 var(--glass-line);
@@ -1479,9 +1506,9 @@
     display: flex;
     flex-direction: column;
     max-width: calc(100vw - 16px);
-    background-color: var(--glass-drop);
-    -webkit-backdrop-filter: blur(28px) saturate(1.7);
-    backdrop-filter: blur(28px) saturate(1.7);
+    background: var(--grain) var(--glass-drop);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     border: 1px solid var(--drop-line);
     border-radius: var(--r-md);
     box-shadow: var(--drop-shadow);
@@ -1504,9 +1531,9 @@
     padding: 4px 8px;
     border: 1px solid var(--glass-line);
     border-radius: var(--r-sm);
-    background-color: var(--glass-drop);
-    -webkit-backdrop-filter: blur(20px) saturate(1.7);
-    backdrop-filter: blur(20px) saturate(1.7);
+    background: var(--grain) var(--glass-drop);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     box-shadow: var(--drop-shadow);
     color: var(--ink);
     font-size: 12px;
@@ -1525,9 +1552,9 @@
   /* The menus of the header are of the same make, and stand clear of the bar: hung from its foot, they looked as if they
      were stuck behind it. */
   .drop-card {
-    background-color: var(--glass-drop);
-    -webkit-backdrop-filter: blur(28px) saturate(1.7);
-    backdrop-filter: blur(28px) saturate(1.7);
+    background: var(--grain) var(--glass-drop);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     border: 1px solid var(--glass-line);
     box-shadow:
       inset 0 1px 0 var(--rim),
@@ -2510,9 +2537,9 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: var(--glass-panel);
-    -webkit-backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
-    backdrop-filter: blur(22px) saturate(1.3) brightness(var(--glass-lift));
+    background: var(--grain) var(--glass-panel);
+    -webkit-backdrop-filter: var(--acrylic);
+    backdrop-filter: var(--acrylic);
   }
   .list-rows {
     position: relative;
@@ -2572,9 +2599,9 @@
     z-index: -1;
   }
   .jump[data-stuck]::before {
-    background: var(--glass-stuck);
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
-    backdrop-filter: blur(24px) saturate(1.6);
+    background: var(--grain) var(--glass-stuck);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     box-shadow: 0 1px 0 var(--glass-line);
   }
   /* The field of a narrow window is a row of the glass while it is under the header: no box a hair from its edges. */
@@ -2631,15 +2658,6 @@
   }
   .panel:has(> section[data-aside]) > section:not([data-aside]):not(.panel > :not([data-aside]) ~ section) {
     border-top-width: 0;
-  }
-  /* The one that is read, once the page has been gone down, or that is there alone. */
-  .jump-word[data-seen] {
-    color: var(--ink);
-  }
-  .jump[data-alone] .jump-word[aria-current],
-  .jump[data-stuck] .jump-word[aria-current] {
-    background: var(--press);
-    color: var(--ink);
   }
   /* While the list goes on under it the foot is a bar of its own, clear of the window's edge and of the pane's. */
   .list-foot {
@@ -2770,9 +2788,9 @@
   }
   .list-rows[data-stuck] > .list-glass::before,
   .list-foot[data-stuck]::before {
-    background: var(--glass-stuck);
-    -webkit-backdrop-filter: blur(24px) saturate(1.6);
-    backdrop-filter: blur(24px) saturate(1.6);
+    background: var(--grain) var(--glass-stuck);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     box-shadow: var(--stuck);
   }
   .list-foot[data-stuck]::before {
@@ -3441,9 +3459,9 @@
     padding: 0 16px;
   }
   .toast {
-    background: var(--glass-toast);
-    -webkit-backdrop-filter: blur(16px) saturate(1.7);
-    backdrop-filter: blur(16px) saturate(1.7);
+    background: var(--grain) var(--glass-toast);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     border-bottom: 1px solid var(--glass-line);
     animation: toast-in 420ms var(--spring);
   }
@@ -3451,9 +3469,9 @@
   .demo-wait {
     border: 1px solid var(--glass-line);
     border-radius: var(--r-sm);
-    background: var(--glass-toast);
-    -webkit-backdrop-filter: blur(16px) saturate(1.7);
-    backdrop-filter: blur(16px) saturate(1.7);
+    background: var(--grain) var(--glass-toast);
+    -webkit-backdrop-filter: var(--acrylic-float);
+    backdrop-filter: var(--acrylic-float);
     box-shadow: var(--shadow);
     animation: toast-in 420ms var(--spring);
   }
