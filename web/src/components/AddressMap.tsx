@@ -44,8 +44,8 @@ const looks: Record<CellKind, CSSProperties> = {
   host: { background: "color-mix(in oklab, var(--load) 88%, black)", color: "var(--on-mark)" },
   // Steel, and no second blue beside that of a host: the two are told apart at a glance.
   bmc: { background: "var(--cell-bmc)", color: "#fff" },
-  // Under half of it: at 40 a number on it read at 4.2:1 in the dark.
-  seen: { background: "color-mix(in oklab, var(--load) 30%, var(--track))", color: "var(--ink)" },
+  // A quarter of it: at 30 a number on it read at 4:1 in the dark, over the brightest of the page behind.
+  seen: { background: "color-mix(in oklab, var(--load) 24%, var(--track))", color: "var(--ink)" },
   reserved: { background: `${hatch("color-mix(in oklab, var(--load) 55%, transparent)")}, var(--track)`, boxShadow: "inset 0 0 0 1px var(--load)" },
   gateway: { background: "var(--primary)", color: "var(--on-primary)" },
   conflict: { background: "color-mix(in oklab, var(--bad-dot) 93%, black)", color: "var(--on-mark)" },

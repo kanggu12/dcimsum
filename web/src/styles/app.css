@@ -318,8 +318,8 @@
   --face-line: oklch(0.74 0.009 250);
   --dim: oklch(0.56 0.009 250);
   --shade: rgb(0 0 0 / 0.5);
-  --glass-panel: rgb(36 37 40 / 0.48);
-  --glass-lift: 1.9;
+  --glass-panel: rgb(36 37 40 / 0.5);
+  --glass-lift: 1.7;
   --glass: rgb(24 25 27 / 0.6);
   --glass-stuck: rgb(32 33 36 / 0.9);
   --glass-thin: rgb(30 30 31 / 0.4);
@@ -350,7 +350,7 @@
   --field-line: oklch(0.59 0.013 250);
   --ink: oklch(0.96 0.003 250);
   --ink-2: oklch(0.865 0.008 250);
-  --ink-3: oklch(0.79 0.01 250);
+  --ink-3: oklch(0.8 0.01 250);
   --field: rgb(16 17 19 / 0.5);
   --button: oklch(0.88 0.014 250 / 0.1);
   --track: oklch(0.88 0.014 250 / 0.15);
@@ -422,7 +422,7 @@
   --ok-dot: oklch(0.74 0.17 150);
   --warn: oklch(0.85 0.12 88);
   --warn-dot: oklch(0.795 0.147 85.5);
-  --bad: oklch(0.785 0.132 27);
+  --bad: oklch(0.8 0.118 27);
   --bad-dot: oklch(0.67 0.2 25);
   --danger-fill: oklch(0.52 0.19 26);
   --info: oklch(0.8 0.1 240);
@@ -1181,8 +1181,9 @@
     background: var(--primary-hover);
     border-color: var(--primary-hover);
   }
+  /* On the ground of a button the red leans a little to the ink: as it is it read at 4.3:1 there in the dark. */
   .btn-danger {
-    color: var(--bad);
+    color: color-mix(in oklab, var(--bad), var(--ink) 15%);
   }
   /* On the glass of a bar what passes under it can be light: the red leans to the ink there. */
   .glass-strong .btn-danger {
@@ -3229,6 +3230,12 @@
   }
   .table tbody tr[aria-selected="true"] .tag:not([class*="tag-"]) {
     color: var(--ink);
+  }
+  /* On the tint of what is picked, marked or not alike, faint words and red ones have less to stand out from: in the dark
+     both are a step lighter there. */
+  :root[data-theme="dark"] :is(.table tbody tr:is([aria-selected="true"], .row-marked), .compare td[data-odd]) {
+    --ink-3: oklch(0.85 0.01 250);
+    --bad: oklch(0.85 0.088 27);
   }
   /* On a phone the columns stand closer, so that a row's button is in sight without a swipe. The
      first and the last keep their distance from the edges, which the headings line up with. */
