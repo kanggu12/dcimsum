@@ -202,6 +202,11 @@ func TestLabelPrinters(t *testing.T) {
 	for _, bad := range []string{"two words", "host:0", "host:99999", "http://host", "^XA"} {
 		a.do("POST", "/label-printers", map[string]any{"name": "Hall A", "address": bad}).want(t, 422, "invalid")
 	}
+	// This host itself is closed, as for everything whose address somebody types, until the server is told otherwise.
+	for _, closed := range []string{"localhost", l.Addr().String(), "169.254.169.254"} {
+		a.do("POST", "/label-printers", map[string]any{"name": "Hall A", "address": closed}).want(t, 422, "closed_address")
+	}
+	e.srv.cfg.AllowThisHost = true
 	p := a.do("POST", "/label-printers", map[string]any{"name": "Hall A", "address": l.Addr().String()}).want(t, 201)
 	id := p.body["id"]
 	if p.body["dpi"] != 203.0 {
@@ -209,9 +214,10 @@ func TestLabelPrinters(t *testing.T) {
 	}
 	a.do("POST", "/label-printers", map[string]any{"name": "HALL A", "address": "other"}).want(t, 409, "taken")
 
-	// This host itself is closed, as for everything whose address somebody types, until the server is told otherwise.
+	// A name can lead to a closed address later: it is looked at again when it is printed.
 	body := map[string]any{"device": []any{cn}, "template": []any{"device-network"}, "copies": 2}
-	o.do("POST", fmt.Sprintf("/label-printers/%v/print", id), body).want(t, 502, "unusable")
+	e.srv.cfg.AllowThisHost = false
+	o.do("POST", fmt.Sprintf("/label-printers/%v/print", id), body).want(t, 502, "printer_unreachable")
 	e.srv.cfg.AllowThisHost = true
 	if r := o.do("POST", fmt.Sprintf("/label-printers/%v/print", id), body).want(t, 200); r.body["labels"] != 2.0 {
 		t.Errorf("printed: %s", r.raw)
@@ -226,10 +232,28 @@ func TestLabelPrinters(t *testing.T) {
 	if s := printed(); !strings.Contains(s, "^PW12\n^LL8\n") || !strings.Contains(s, "^GFA,16,16,2,IF,:::::::^FS") {
 		t.Errorf("dots: %s", s)
 	}
+	// A printer that breaks off with labels unread has not printed them.
+	short, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = short.Close() }()
+	go func() {
+		for {
+			c, err := short.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = io.ReadFull(c, make([]byte, 10))
+			_ = c.Close()
+		}
+	}()
+	other := a.do("POST", "/label-printers", map[string]any{"name": "Hall B", "address": short.Addr().String()}).want(t, 201).body["id"]
+	o.do("POST", fmt.Sprintf("/label-printers/%v/print", other), body).want(t, 502, "printer_stopped")
 	dots["height"] = 9
 	o.do("POST", fmt.Sprintf("/label-printers/%v/print", id), map[string]any{"dots": []any{dots}}).want(t, 422, "invalid")
 	o.do("POST", fmt.Sprintf("/label-printers/%v/print", id), map[string]any{}).want(t, 422, "required")
-	if r := a.do("GET", "/audit?entity=label_printer", nil).want(t, 200); strings.Count(string(r.raw), `"action":"label_printer.print"`) != 2 {
+	if r := a.do("GET", "/audit?entity=label_printer", nil).want(t, 200); strings.Count(string(r.raw), `"action":"label_printer.print"`) != 3 || strings.Count(string(r.raw), "cut short") != 1 {
 		t.Errorf("who printed: %s", r.raw)
 	}
 }

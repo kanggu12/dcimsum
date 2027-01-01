@@ -330,7 +330,7 @@ function useDrawn(design: S["LabelTemplateInput"], thing: number, enabled: boole
 // Seen is the label as it will be, with its width and its height beside it, as a drawing has them.
 function Seen({ label, w, h, waiting }: { label?: S["Label"]; w: number; h: number; waiting: boolean }) {
   const { t } = useT();
-  const left = label?.left_out ?? [];
+  const left = [...(label?.left_out ?? []).map((x) => t(`labels.left_out.${x}`)), ...(label?.tight ?? []).slice(0, 1).map((line) => t("labels.tight.design", { line }))];
   return (
     <div>
       <figure className="label-drawn" style={{ "--ratio": w / h } as React.CSSProperties} aria-label={t("labels.preview")}>
@@ -345,7 +345,7 @@ function Seen({ label, w, h, waiting }: { label?: S["Label"]; w: number; h: numb
       {/* A part that there is no room for is not on the label, and nobody would look for it. */}
       {left.length > 0 && (
         <p className="error-text mt-3" role="status">
-          {left.map((x) => t(`labels.left_out.${x}`)).join(" ")}
+          {left.join(" ")}
         </p>
       )}
     </div>

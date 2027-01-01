@@ -95,6 +95,7 @@ type Label struct {
 	Lines    []string `json:"lines" nullable:"false" doc:"Its lines, as they read."`
 	Codes    []string `json:"codes,omitempty" doc:"What its QR code and its barcode hold."`
 	LeftOut  []string `json:"left_out,omitempty" enum:"qr,barcode,logo" doc:"What the template has and this label does not: there is no room for it at this size, or a barcode cannot hold the text."`
+	Tight    []string `json:"tight,omitempty" doc:"The lines that are too long for it: at the smallest size that can still be read, their letters are pressed to less than two thirds of their width."`
 	// SVG is the label drawn in millimeters.
 	SVG string `json:"svg" doc:"The label as an SVG image, sized in millimeters, black on white."`
 }

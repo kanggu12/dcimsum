@@ -28,6 +28,7 @@ const labelTemplatesUsage = `Usage:
                                         what the texts of a label can name, as {serial}
   dcimsum label-templates save NAME [--for device|rack|cable] [--size 50x25] [--line TEXT]...
                                     [--qr TEXT|none] [--barcode TEXT|none] [--logo FILE|none]
+                                    [--qr-side left|right] [--logo-side left|right]
                                     [--align left|center] [--font sans|mono] [--border[=false]]
                                     [--repeat N] [--standard[=false]] [--like TEMPLATE] [--name NEW]
                                         make a template, or change what is given of one. --line

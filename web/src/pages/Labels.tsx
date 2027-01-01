@@ -20,6 +20,7 @@ import { useT } from "../i18n";
 import { at } from "../lib/base";
 import { within } from "../lib/beside";
 import { save } from "../lib/file";
+import { packed, unpacked } from "../lib/ids";
 import { keep, recall } from "../lib/keep";
 import { useSought } from "../lib/listquery";
 import { APART, MARGIN, sheetsFor } from "../lib/paper";
@@ -33,8 +34,9 @@ import { idOf, Templates } from "./labels/Templates";
 import "../styles/labels.css";
 
 const entities: Entity[] = ["device", "rack", "cable"];
-// As many as one press takes of a list.
-const MOST = 500;
+// As many as one press takes of a list, and as many as an address chooses, of each kind; the server gives 500 at a time.
+const MOST = 1000;
+const PAGE = 500;
 
 // size is the labels' in the printer, where that is not as the template says: "50x25", or "other" with w and h. out is where
 // they go: roll and sheet are paper of the browser's printer, file is for a label printer, and a number is one of the server's.
@@ -45,8 +47,9 @@ const plain: Setup = { size: "", w: 50, h: 25, out: "roll", dpi: 203, copies: 1,
 function setupOf(): Setup {
   try {
     const v = JSON.parse(recall("labels") ?? "null");
+    // A number that was being typed when the page was left is none: the others stay as they were.
+    if (v && typeof v.out === "string") return { ...plain, ...v, w: v.w ?? plain.w, h: v.h ?? plain.h, copies: v.copies ?? plain.copies };
     if (v && typeof v.w === "number" && typeof v.h === "number") {
-      if (typeof v.out === "string") return { ...plain, ...v };
       // Kept before there were templates, when every label had the one size.
       const size = v.w === plain.w && v.h === plain.h ? "" : presets.some(([w, h]) => w === v.w && h === v.h) ? `${v.w}x${v.h}` : "other";
       return { ...plain, size, w: v.w, h: v.h, out: v.sheet ? "sheet" : "roll" };
@@ -68,10 +71,13 @@ export default function Labels() {
   const toast = useToast();
   const problem = useProblemText();
   const me = useMe().data;
+  // Templates and printers are of no place. Whoever works in some places prints on them, and changes none.
   const write = everywhere(me, "operator");
+  const admin = everywhere(me, "admin");
+  const prints = !!me && me.role !== "viewer";
   const [params, setParams] = useSearchParams();
   const tab = (entities.includes(params.get("tab") as Entity) ? params.get("tab") : (entities.find((e) => params.get(e)) ?? "device")) as Entity;
-  const chosen = (e: Entity) => (params.get(e) ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const chosen = (e: Entity) => unpacked(params.get(e) ?? "", MOST);
   const fromAddress = () => ({ cable: chosen("cable"), rack: chosen("rack"), device: chosen("device") });
   // What is chosen is the page's own, so that a box ticked is ticked at once; the address follows it,
   // a moment later. An address changed from outside (a link, the back button) is chosen in turn.
@@ -96,7 +102,7 @@ export default function Labels() {
     const one = [...new Set(list)];
     setGone(0);
     setIds((was) => ({ ...was, [e]: one }));
-    update({ [e]: one.join(",") || null });
+    update({ [e]: packed(one) || null });
   };
 
   const [setup, setSetup] = useState(setupOf);
@@ -150,7 +156,7 @@ export default function Labels() {
     const left = (e: Entity) => ids[e].filter((id) => !missing.some((m) => m.entity === e && m.id === id));
     const next = { cable: left("cable"), rack: left("rack"), device: left("device") };
     setIds(next);
-    update(Object.fromEntries(entities.map((e) => [e, next[e].join(",") || null])));
+    update(Object.fromEntries(entities.map((e) => [e, packed(next[e]) || null])));
     setGone(missing.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missing]);
@@ -198,7 +204,7 @@ export default function Labels() {
   };
 
   // The label printers of the server. One that is gone since is paper again.
-  const printers = useQuery({ queryKey: ["label-printers"], queryFn: () => call(api.GET("/label-printers")), enabled: write }).data?.items ?? [];
+  const printers = useQuery({ queryKey: ["label-printers"], queryFn: () => call(api.GET("/label-printers")), enabled: prints }).data?.items ?? [];
   const printer = printers.find((p) => String(p.id) === setup.out);
   const out = printer || ["roll", "sheet", "file"].includes(setup.out) ? setup.out : "roll";
   const [form, setForm] = useState<S["LabelPrinter"] | "new" | null>(null);
@@ -210,8 +216,18 @@ export default function Labels() {
       let zpl = "";
       let batch: S["LabelDots"][] = [];
       let bytes = 0;
+      let sent = 0;
       const give = async () => {
-        if (printer && batch.length) await call(api.POST("/label-printers/{id}/print", { params: { path: { id: printer.id } }, body: { dots: batch, copies: setup.copies, lang: locale } }));
+        if (printer && batch.length) {
+          try {
+            await call(api.POST("/label-printers/{id}/print", { params: { path: { id: printer.id } }, body: { dots: batch, copies: setup.copies, lang: locale } }));
+          } catch (e) {
+            // Of a long run the first may be printed: how many is what to go on from.
+            if (sent) toast(t("labels.sent_before", { n: sent * setup.copies, all: drawn.length * setup.copies, name: printer.name }), "bad");
+            throw e;
+          }
+          sent += batch.length;
+        }
         batch = [];
         bytes = 0;
       };
@@ -235,6 +251,7 @@ export default function Labels() {
 
   const things = ids[tab].map((id) => ({ id, name: drawn.find((l) => l.entity === tab && l.id === id)?.name ?? `#${id}` }));
   const left = drawn.filter((l) => l.left_out?.length);
+  const tight = drawn.filter((l) => l.tight?.length);
   return (
     <>
       <PageHead
@@ -260,10 +277,17 @@ export default function Labels() {
       />
       {/* What they look like, over what they are for and the labels as they will be. */}
       <section className="panel mb-4 px-4 pt-3 pb-5 sm:px-5" aria-label={t("labels.templates")}>
-        <div className="mb-4 flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <Segmented value={tab} onChange={(e) => update({ tab: e, q: null })} label={t("labels.title")} options={entities.map((e) => ({ value: e, label: ids[e].length ? `${t(`labels.tab.${e}`)} ${ids[e].length}` : t(`labels.tab.${e}`) }))} />
-        </div>
-        {templates.error && !list ? <ErrorNote error={templates.error} retry={() => templates.refetch()} bare /> : <Templates entity={tab} list={list} value={as[tab]} onPick={pick} things={things} write={write} />}
+        <Templates
+          entity={tab}
+          list={list}
+          error={!list && templates.error ? templates.error : undefined}
+          retry={() => templates.refetch()}
+          value={as[tab]}
+          onPick={pick}
+          things={things}
+          write={write}
+          tabs={<Segmented value={tab} onChange={(e) => update({ tab: e, q: null })} label={t("labels.title")} options={entities.map((e) => ({ value: e, label: ids[e].length ? `${t(`labels.tab.${e}`)} ${ids[e].length}` : t(`labels.tab.${e}`) }))} />}
+        />
       </section>
       <div className="grid gap-4 lg:grid-cols-2 min-[1100px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section className="panel min-w-0 overflow-clip lg:self-start">
@@ -297,10 +321,10 @@ export default function Labels() {
                         { value: "sheet", label: t("labels.out.sheet") },
                         ...printers.map((p, i) => ({ value: String(p.id), label: p.name, hint: `${p.dpi} dpi`, rule: i === 0 })),
                         { value: "file", label: t("labels.out.file"), rule: true },
-                        ...(me?.role === "admin" ? [{ value: "add", label: t("labels.printer.add") }] : []),
+                        ...(admin ? [{ value: "add", label: t("labels.printer.add") }] : []),
                       ]}
                     />
-                    {printer && me?.role === "admin" && (
+                    {printer && admin && (
                       <button type="button" className="btn btn-icon" aria-label={t("labels.printer.edit", { name: printer.name })} title={t("labels.printer.edit", { name: printer.name })} onClick={() => setForm(printer)}>
                         <Pencil size={14} />
                       </button>
@@ -329,6 +353,11 @@ export default function Labels() {
               {left.length > 0 && (
                 <p className="error-text mt-0! mb-4" role="status">
                   {t("labels.left_out", { n: left.length, what: [...new Set(left.flatMap((l) => l.left_out!))].map((x) => t(`labels.part.${x}`)).join(", ") })}
+                </p>
+              )}
+              {tight.length > 0 && (
+                <p className="error-text mt-0! mb-4" role="status">
+                  {t("labels.tight", { n: tight.length, line: tight[0]!.tight![0]! })}
                 </p>
               )}
               {count === 0 ? (
@@ -385,9 +414,13 @@ function Chooser({ tab, ids, onChoose, q, onQ }: { tab: Entity; ids: Record<Enti
         : devices.data?.items.map((d) => ({ id: d.id, name: d.name, a: d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : "", b: d.recorded_serial ?? "" }));
   const everyOne = useMutation({
     mutationFn: async () => {
-      const every = { ...query, limit: MOST, offset: 0 };
-      const found = tab === "cable" ? await qc.fetchQuery(ask.labelled.cables(every)) : tab === "rack" ? await qc.fetchQuery(ask.labelled.racks(every)) : await qc.fetchQuery(ask.labelled.devices(every));
-      return { of: tab, ids: found.items.map((x) => x.id) };
+      const out: number[] = [];
+      for (let offset = 0; offset < Math.min(MOST, list.page.total); offset += PAGE) {
+        const some = { ...query, limit: PAGE, offset };
+        const found = tab === "cable" ? await qc.fetchQuery(ask.labelled.cables(some)) : tab === "rack" ? await qc.fetchQuery(ask.labelled.racks(some)) : await qc.fetchQuery(ask.labelled.devices(some));
+        out.push(...found.items.map((x) => x.id));
+      }
+      return { of: tab, ids: out };
     },
     onSuccess: (r) => onChoose(r.of, [...new Set([...ids[r.of], ...r.ids])]),
   });
@@ -411,7 +444,7 @@ function Chooser({ tab, ids, onChoose, q, onQ }: { tab: Entity; ids: Record<Enti
           {/* The box at the head is of the page: here all that the search leaves. */}
           {list.page.total > list.page.size && (
             <button className="btn btn-quiet" disabled={everyOne.isPending} onClick={() => everyOne.mutate()}>
-              {t("labels.all_found", { n: Math.min(MOST, list.page.total) })}
+              {list.page.total > MOST ? t("labels.first_found", { n: MOST }) : t("labels.all_found", { n: list.page.total })}
             </button>
           )}
         </div>

@@ -186,6 +186,9 @@ func changes(q parts) []change {
 		{op: "acceptDrift", method: "POST", path: "/drift/accept", body: m("items", list(m("device_id", q.device, "version", 0, "seen", m("model", "x"))))},
 		{op: "startRackCheck", method: "POST", path: "/rack-checks", body: m("rack_id", q.rack)},
 		{op: "markRackCheck", method: "PUT", path: at("/rack-checks/{id}/marks/", q.check) + fmt.Sprint(q.device), body: m("verdict", "as_recorded")},
+		{op: "tryLabel", method: "POST", path: "/labels/try", body: m("design", m("entity", "device", "width_mm", 50, "height_mm", 25, "lines", list(m("text", "{name} {serial} {place} {team}"))), "ids", list(q.device))},
+		{op: "tryLabel", method: "POST", path: "/labels/try", body: m("design", m("entity", "cable", "width_mm", 50, "height_mm", 25, "lines", list(m("text", "{here} {there}"))), "ids", list(q.cable))},
+		{op: "printLabels", method: "POST", path: "/label-printers/1/print", body: m("device", list(q.device), "rack", list(q.rack), "template", list("device-network"))},
 		{op: "deleteRackReservations", method: "POST", path: "/rack-reservations/delete", body: m("items", list(m("id", q.reservation, "version", 0)))},
 		{op: "deleteDevices", method: "POST", path: "/devices/delete", body: m("items", list(m("id", q.device, "version", 0)), "with_cables", true)},
 	}
@@ -244,6 +247,10 @@ func (w *world) send(p *person, c change) reply {
 // refused checks that a request was refused for the place of what it names, told nothing, and changed nothing.
 func (w *world) refused(p *person, c, never change) {
 	w.t.Helper()
+	if c.op == "printLabels" && (p.sees || p.name == "one who sees two rooms") {
+		// Who sees a thing may have its label from the printer, as from a file: nothing of it is changed.
+		return
+	}
 	entries := w.one("SELECT count(*) FROM audit")
 	r := w.send(p, c)
 	what := fmt.Sprintf("%s: %s %s %v", p.name, c.method, c.path, c.body)
@@ -252,8 +259,12 @@ func (w *world) refused(p *person, c, never change) {
 	if fields, ok := r.body["fields"].([]any); ok && len(fields) > 0 {
 		code, _ = fields[0].(map[string]any)["code"].(string)
 	}
-	if items, ok := r.body["items"].([]any); ok && (len(items) == 0 || p.name == "one who sees two rooms" || p.sees) && slices.Contains([]string{"listSignedIn", "listPowerNodes", "listPowerOutlets"}, c.op) {
+	if items, ok := r.body["items"].([]any); ok && (len(items) == 0 || p.name == "one who sees two rooms" || p.sees) && slices.Contains([]string{"listSignedIn", "listPowerNodes", "listPowerOutlets", "tryLabel"}, c.op) {
 		// Asked of many devices, as the power dialog does, they tell of those that are there.
+		return
+	}
+	if c.op == "tryLabel" && c.body["design"].(map[string]any)["entity"] == "cable" && w.there(p, "cables", c.body["ids"].([]any)[0].(int64)) {
+		// The end that is theirs has its label.
 		return
 	}
 	// What they do not see is refused in the words of what never was.
@@ -415,7 +426,7 @@ func TestNarrowWritesChangeNothingElsewhere(t *testing.T) {
 			t.Errorf("there is no operation %s", id)
 			continue
 		}
-		if o.Method != http.MethodGet && !sent[id] && !slices.Contains([]string{"logout", "changePassword", "updatePrefs", "beginSecondStep", "confirmSecondStep", "endSecondStep", "renewRecoveryCodes", "createCalendar", "deleteCalendar", "createToken", "createView", "closeConsole", "closeKVM"}, id) {
+		if o.Method != http.MethodGet && !sent[id] && !slices.Contains([]string{"logout", "changePassword", "updatePrefs", "beginSecondStep", "confirmSecondStep", "endSecondStep", "renewRecoveryCodes", "createCalendar", "deleteCalendar", "createToken", "createView", "addTextPicture", "closeConsole", "closeKVM"}, id) {
 			t.Errorf("%s is not tried with what is not theirs: add it to changes", id)
 		}
 	}
@@ -526,6 +537,8 @@ func (w *world) wordOf(what string) string {
 func TestNarrowWritesLeaveTheSame(t *testing.T) {
 	// Those of a timeline are written out, in what was recorded.
 	times := regexp.MustCompile(`[0-9]{13}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z`)
+	// What is another each time: the port that the printer of the test listens on, and the name that nobody guesses of a picture.
+	made := regexp.MustCompile(`127\.0\.0\.1:[0-9]+|[0-9]+x[0-9]+-[a-z0-9]{20}`)
 	leaves := func(everywhere bool) map[string]string {
 		w := newWorld(t)
 		// In their hall there are cables to other rooms, a neighbor of the switch that is elsewhere, and circuits whose
@@ -558,7 +571,7 @@ func TestNarrowWritesLeaveTheSame(t *testing.T) {
 			delete(rows, table)
 		}
 		for table, text := range rows {
-			rows[table] = times.ReplaceAllString(text, "T")
+			rows[table] = made.ReplaceAllString(times.ReplaceAllString(text, "T"), "M")
 		}
 		return rows
 	}

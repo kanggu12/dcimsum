@@ -45,7 +45,9 @@ func (o *Drawing) ZPL(dpi int, font string, copies int) string {
 			dot := max(dots(m.w)/len(m.bars), 1)
 			b.WriteString(graphic(x, y, len(m.bars)*dot, dots(m.h), func(px, _ int) bool { return m.bars[px/dot] }))
 		case ofPicture:
-			b.WriteString(inked(m.picture, x, y, dots(m.w), dots(m.h)))
+			if ink := m.picture.ink(dots(m.w), dots(m.h)); ink != "" {
+				fmt.Fprintf(&b, "^FO%d,%d%s", x, y, ink)
+			}
 		case ofFrame:
 			fmt.Fprintf(&b, "^FO%d,%d^GB%d,%d,%d,B,1^FS\n", x, y, dots(m.w), dots(m.h), max(dots(m.size), 1))
 		case ofWords:
@@ -93,6 +95,12 @@ func escaped(s string) string {
 
 // graphic is a picture of dots at a place, dark where at says so.
 func graphic(x, y, w, h int, at func(x, y int) bool) string {
+	line, data := dotted(w, h, at)
+	return Graphic(x, y, line, data)
+}
+
+// dotted are the dots of a picture, and how many bytes each line of them has.
+func dotted(w, h int, at func(x, y int) bool) (int, []byte) {
 	line := (w + 7) / 8
 	data := make([]byte, line*h)
 	for py := range h {
@@ -102,12 +110,17 @@ func graphic(x, y, w, h int, at func(x, y int) bool) string {
 			}
 		}
 	}
-	return Graphic(x, y, line, data)
+	return line, data
 }
 
 // Graphic is a field with a picture of dots, each line of it so many bytes, the first dot the highest bit.
 func Graphic(x, y, line int, data []byte) string {
-	return fmt.Sprintf("^FO%d,%d^GFA,%d,%d,%d,%s^FS\n", x, y, len(data), len(data), line, packed(data, line))
+	return fmt.Sprintf("^FO%d,%d%s", x, y, field(line, data))
+}
+
+// field is such a field without its place.
+func field(line int, data []byte) string {
+	return fmt.Sprintf("^GFA,%d,%d,%d,%s^FS\n", len(data), len(data), line, packed(data, line))
 }
 
 // Dots is a label that was drawn elsewhere, as the dots of the printer, each line beginning with a new byte.
@@ -186,8 +199,19 @@ func runs(b *strings.Builder, s string) {
 	}
 }
 
-// inked is a logo in black dots alone: what is grey is given by how close they stand.
-func inked(p *Picture, x, y, w, h int) string {
+// ink is a logo of so many dots in black ones alone, without its place: what is grey is given by how close they stand.
+func (p *Picture) ink(w, h int) string {
+	if s, ok := p.inks[[2]int{w, h}]; ok {
+		return s
+	}
+	if p.inks == nil {
+		p.inks = map[[2]int]string{}
+	}
+	p.inks[[2]int{w, h}] = p.inked(w, h)
+	return p.inks[[2]int{w, h}]
+}
+
+func (p *Picture) inked(w, h int) string {
 	img, _, err := image.Decode(bytes.NewReader(p.Data))
 	if err != nil || w < 1 || h < 1 {
 		return ""
@@ -213,7 +237,7 @@ func inked(p *Picture, x, y, w, h int) string {
 		}
 	}
 	// What a dot is darker or lighter than it should be goes to those beside and under it (Floyd and Steinberg).
-	return graphic(x, y, w, h, func(px, py int) bool {
+	return field(dotted(w, h, func(px, py int) bool {
 		at := py*w + px
 		dark := light[at] < 128
 		rest := light[at]
@@ -230,5 +254,5 @@ func inked(p *Picture, x, y, w, h int) string {
 		give(0, 1, 5.0/16)
 		give(1, 1, 1.0/16)
 		return dark
-	})
+	}))
 }

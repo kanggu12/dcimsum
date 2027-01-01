@@ -36,12 +36,14 @@ func (s Size) Check() error {
 	return nil
 }
 
-// Picture is a logo: a PNG or a JPEG.
+// Picture is a logo: a PNG or a JPEG. One of them is on all labels of a run, which are drawn one after the other.
 type Picture struct {
 	Type string
 	Data []byte
 	// Its size, of which only the shape counts.
 	W, H int64
+	// inks are the dots that it was made into, by the size.
+	inks map[[2]int]string
 }
 
 // Drawing is a label as it is set: what stands on it, where, in millimeters.
@@ -53,7 +55,9 @@ type Drawing struct {
 	Codes []string
 	// LeftOut are the parts that there was no room for, or that cannot be drawn: qr, barcode, logo.
 	LeftOut []string
-	marks   []mark
+	// Tight are the lines whose letters are pressed so narrow that they are hard to read.
+	Tight []string
+	marks []mark
 }
 
 // kinds of marks
@@ -118,9 +122,7 @@ func Draw(d *model.LabelDesign, values map[string]string, logo *Picture, dpi int
 	}
 	part := d.HeightMM / float64(times)
 	for i := range times {
-		if err := out.set(d, rows, values, logo, dpi, part*float64(i), part); err != nil {
-			return nil, err
-		}
+		out.set(d, rows, values, logo, dpi, part*float64(i), part)
 	}
 	if d.Border {
 		out.marks = append(out.marks, mark{kind: ofFrame, x: 0.5, y: 0.5, w: d.WidthMM - 1, h: d.HeightMM - 1, size: 0.3})
@@ -145,7 +147,7 @@ func (o *Drawing) left(what string) {
 }
 
 // set sets all of a label into a band of it, from y on and h tall.
-func (o *Drawing) set(d *model.LabelDesign, rows []row, values map[string]string, logo *Picture, dpi int, y0, h float64) error {
+func (o *Drawing) set(d *model.LabelDesign, rows []row, values map[string]string, logo *Picture, dpi int, y0, h float64) {
 	w := o.W
 	// The margin grows with the label, from a millimeter on the smallest to three.
 	m := round(min(max(min(w, h)*0.06, 1), 3))
@@ -163,9 +165,6 @@ func (o *Drawing) set(d *model.LabelDesign, rows []row, values map[string]string
 	}
 	if text := Fill(d.QR, values); text != "" {
 		code, err := qr.Encode(text)
-		if err != nil && Fields(d.QR) != nil && slices.Contains(Fields(d.QR), PageField) {
-			return fmt.Errorf("the address of the code: %w", err)
-		}
 		// As tall as its room, but never more than two fifths of the width: the words need the rest.
 		side := min(foot-top, w*0.4)
 		var n float64
@@ -178,7 +177,7 @@ func (o *Drawing) set(d *model.LabelDesign, rows []row, values map[string]string
 		} else {
 			at := mark{kind: ofCode, x: round(left), y: round((top + foot - side) / 2), w: round(side), h: round(side), code: code}
 			switch {
-			case len(rows) == 0:
+			case len(rows) == 0 && logo == nil:
 				at.x = round((w - side) / 2)
 			case d.QRSide == "right":
 				at.x = round(right - side)
@@ -192,19 +191,25 @@ func (o *Drawing) set(d *model.LabelDesign, rows []row, values map[string]string
 			}
 		}
 	}
-	// The logo stands beside the first lines, which make room for it.
+	// The logo stands beside the first lines, which make room for it. Without any it has the room to itself.
 	var beside, below float64
 	if logo != nil && logo.W > 0 && logo.H > 0 {
-		high := min((foot-top)*0.36, 14)
+		high, most := min((foot-top)*0.36, 14), (right-left)*0.38
+		if len(rows) == 0 {
+			high, most = foot-top, right-left
+		}
 		long := high * float64(logo.W) / float64(logo.H)
-		if most := (right - left) * 0.38; len(rows) > 0 && long > most {
+		if long > most {
 			long, high = most, high*most/long
 		}
 		if high < 2.5 || long < 2.5 {
 			o.left("logo")
 		} else {
 			at := mark{kind: ofPicture, x: round(right - long), y: round(top), w: round(long), h: round(high), picture: logo}
-			if d.LogoSide == "left" {
+			switch {
+			case len(rows) == 0:
+				at.x, at.y = round((left+right-long)/2), round((top+foot-high)/2)
+			case d.LogoSide == "left":
 				at.x = round(left)
 			}
 			o.marks = append(o.marks, at)
@@ -214,7 +219,6 @@ func (o *Drawing) set(d *model.LabelDesign, rows []row, values map[string]string
 	if len(rows) > 0 {
 		o.words(d, rows, left, right, top, foot, beside, below)
 	}
-	return nil
 }
 
 // barcode sets a barcode along the foot, high tall, with what it holds under it where there is room for that.
@@ -365,6 +369,9 @@ func (o *Drawing) words(d *model.LabelDesign, rows []row, left, right, top, foot
 		// Still too long at the smallest size, the letters are pressed into the width.
 		if need := width(r.text, mono, r.bold) * size; need > room[i]+0.01 {
 			at.w, at.held = round(room[i]), true
+			if room[i] < need*2/3 && !slices.Contains(o.Tight, r.text) {
+				o.Tight = append(o.Tight, r.text)
+			}
 		} else if !mono {
 			at.w = round(need)
 		}
@@ -384,10 +391,16 @@ func round(v float64) float64 {
 }
 
 // SVG is the label as an image, black on white.
-func (o *Drawing) SVG() string {
+func (o *Drawing) SVG() string { return o.svg(nil, "") }
+
+// svg is that, with its pictures in it, or by the names that they have in the page around it. id is what it is called there.
+func (o *Drawing) svg(named map[*Picture]string, id string) string {
 	var b strings.Builder
 	w, h := mm(o.W), mm(o.H)
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%smm" height="%smm" viewBox="0 0 %s %s">`, w, h, w, h)
+	if id != "" {
+		id = ` id="` + id + `"`
+	}
+	fmt.Fprintf(&b, `<svg%s xmlns="http://www.w3.org/2000/svg" width="%smm" height="%smm" viewBox="0 0 %s %s">`, id, w, h, w, h)
 	if len(o.Words) > 0 {
 		fmt.Fprintf(&b, `<title>%s</title>`, html.EscapeString(o.Words[0]))
 	}
@@ -412,6 +425,10 @@ func (o *Drawing) SVG() string {
 			}
 			b.WriteString(`"/></svg>`)
 		case ofPicture:
+			if name := named[m.picture]; name != "" {
+				fmt.Fprintf(&b, `<use x="%s" y="%s" width="%s" height="%s" href="#%s"/>`, mm(m.x), mm(m.y), mm(m.w), mm(m.h), name)
+				continue
+			}
 			fmt.Fprintf(&b, `<image x="%s" y="%s" width="%s" height="%s" href="data:%s;base64,%s"/>`, mm(m.x), mm(m.y), mm(m.w), mm(m.h), m.picture.Type, base64.StdEncoding.EncodeToString(m.picture.Data))
 		case ofFrame:
 			fmt.Fprintf(&b, `<rect x="%s" y="%s" width="%s" height="%s" rx="0.8" fill="none" stroke="#000" stroke-width="%s"/>`, mm(m.x), mm(m.y), mm(m.w), mm(m.h), mm(m.size))
@@ -476,10 +493,31 @@ func Page(title string, list []*Drawing, copies int, sheet bool) (string, error)
 	}
 	b.WriteString(" html, body { margin: 0; background: #fff; } .labels > div { overflow: hidden; } .labels svg { display: block; }")
 	b.WriteString(" @media screen { body { padding: 10mm; background: #eee; } .labels { display: flex; flex-wrap: wrap; gap: 4mm; } .labels > div { outline: 1px solid #aaa; } }")
-	b.WriteString("</style></head><body><div class=\"labels\">\n")
+	b.WriteString("</style></head><body>")
+	// A logo is in the page once, and not in every label of it.
+	named := map[*Picture]string{}
 	for _, d := range list {
-		one := "<div class=\"" + called(d.Size) + "\">" + d.SVG() + "</div>\n"
-		b.WriteString(strings.Repeat(one, max(copies, 1)))
+		for _, m := range d.marks {
+			if m.picture != nil && named[m.picture] == "" {
+				name := "logo" + strconv.Itoa(len(named)+1)
+				named[m.picture] = name
+				fmt.Fprintf(&b, `<svg width="0" height="0" style="position:absolute"><symbol id="%s" viewBox="0 0 %d %d"><image width="%[2]d" height="%[3]d" href="data:%[4]s;base64,%[5]s"/></symbol></svg>`,
+					name, m.picture.W, m.picture.H, m.picture.Type, base64.StdEncoding.EncodeToString(m.picture.Data))
+			}
+		}
+	}
+	b.WriteString("<div class=\"labels\">\n")
+	for i, d := range list {
+		id := ""
+		if copies > 1 {
+			id = "label" + strconv.Itoa(i+1)
+		}
+		b.WriteString("<div class=\"" + called(d.Size) + "\">" + d.svg(named, id) + "</div>\n")
+		if copies > 1 {
+			// The copies are drawn from the first one, which is in the page once.
+			w, h := mm(d.W), mm(d.H)
+			b.WriteString(strings.Repeat(fmt.Sprintf(`<div class="%s"><svg width="%smm" height="%smm" viewBox="0 0 %[2]s %[3]s"><use href="#%[4]s" width="%[2]s" height="%[3]s"/></svg></div>`+"\n", called(d.Size), w, h, id), copies-1))
+		}
 	}
 	b.WriteString("</div></body></html>\n")
 	return b.String(), nil

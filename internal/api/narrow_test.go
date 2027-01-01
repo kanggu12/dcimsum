@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/labels"
 	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -86,6 +89,8 @@ type world struct {
 	reserved map[int64]bool
 	// leaving is that a request about disposals is made up.
 	leaving bool
+	// picture is the key of one in a text.
+	picture string
 }
 
 // word makes a word for something at a place.
@@ -397,6 +402,37 @@ func newWorld(t *testing.T) *world {
 	w.put("INSERT INTO ticket_issues (ticket_id, issue_id) SELECT 1, id FROM issues WHERE closed_at IS NULL")
 	w.put("INSERT INTO alert_sends (channel_id, kind, key, title, content, state, created_at) VALUES (1, 'issues', 'k', ?, '', 'sent', 1)", w.word("a message", at{}))
 
+	// Labels with every field there is on them, a printer that takes them, and a picture of a text.
+	for _, entity := range model.LabelEntities {
+		fields := labels.KnownFields(entity)
+		if entity != "cable" {
+			fields = append(fields, "field.note_of_ours")
+		}
+		var lines []any
+		for some := range slices.Chunk(fields, 3) {
+			lines = append(lines, map[string]any{"text": "{" + strings.Join(some, "} {") + "}"})
+		}
+		w.make("/label-templates", map[string]any{"name": entity, "entity": entity, "width_mm": 300, "height_mm": 300, "qr": "{page}", "lines": lines})
+	}
+	paper, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = paper.Close() })
+	go func() {
+		for {
+			c, err := paper.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = io.Copy(io.Discard, c)
+			_ = c.Close()
+		}
+	}()
+	w.e.srv.cfg.AllowThisHost = true
+	w.make("/label-printers", map[string]any{"name": "Hall", "address": paper.Addr().String()})
+	_, w.picture, _ = strings.Cut(w.a.do("POST", "/pictures", map[string]any{"file": pngOf(t, 30, 20)}).want(t, 201).body["src"].(string), "/pictures/")
+
 	// Connections and what is only for those who run dcimsum.
 	w.put("INSERT INTO access_paths (name, description, created_at, updated_at) VALUES (?, ?, 1, 1)", w.word("a way through a jump host", at{}), w.word("of it", at{}))
 	w.put("INSERT INTO credentials (id, name, kind, username, secret, created_at, updated_at) VALUES (1, ?, 'ssh_password', ?, ?, 1, 1)", w.word("a credential", at{}), w.word("an account", at{}), []byte("x"))
@@ -584,13 +620,16 @@ func (w *world) there(p *person, table string, id int64) bool {
 	return false
 }
 
+// narrowLabels asks for labels with every field of what they are for on them: the templates of the world.
+var narrowLabels = []string{"device={device}&template=1&base=https://x", "rack={racks}&template=2&base=https://x", "cable={cables}&template=3&base=https://x", "cable=1,2,3,4,5,6,7,8,9&skip_missing=true&template=3&base=https://x&lang=ko"}
+
 // queries are the requests that need more than what is made up from the description, and paths what stands for a
 // parameter in the path that is no id.
 var narrowQueries = map[string][]string{
 	"compareDevices": {"ids={device},{device2}"}, "search": {"q=zq", "q=EX-2200", "q=10.70."}, "getModelDraw": {"model=EX-2200"}, "getModelFacts": {"model=EX-2200"}, "listPrefixAddresses": {"limit=1000"},
 	"getPowerFailure": {"level=panel&id=1", "level=panel&id=2", "level=panel&id=3", "level=circuit&id=1", "level=circuit&id=2", "level=circuit&id=3", "level=source&id=1", "level=source&id=2", "level=source&id=3",
 		"level=pdu&id=5", "level=pdu&id=8", "level=pdu&id=13"},
-	"tracePort": {"port=eth0", "port={port}"}, "listLabels": {"device={device}", "rack={racks}", "cable={cables}"}, "findSpace": {"height_u=2", "height_u=2&any_room=true", "count=3&height_u=1&spread=true"},
+	"tracePort": {"port=eth0", "port={port}"}, "listLabels": narrowLabels, "exportLabels": narrowLabels, "findSpace": {"height_u=2", "height_u=2&any_room=true", "count=3&height_u=1&spread=true"},
 	"getRackImage": {"face=front", "face=rear"}, "drawRoomPlan": {"paint=health"}, "listDeviceMACs": {""}, "getMetrics": {""},
 	"suggestRca": {"issue=1", "issue=5", "issue=7", "issue=9", "issue=11", "issue=19", "issue=1,2,3,4,5,6,7,8,9,10"}, "exportRcas": {"", "sheet=actions", "id=1", "id=2", "id=3", "id=4", "id=8", "id=9"},
 	"listFirmwareDevices": {"", "part=bios&model=EX-2200", "differ=true", "device={device}"}, "exportFirmware": {"", "of=devices"},
@@ -685,7 +724,7 @@ func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[s
 			ids = append(ids, k.id)
 		}
 		if len(ids) == 0 {
-			of := map[string]string{"getRole": "device_roles", "getDeviceModel": "device_models", "getAudit": "audit", "getFirmwareWant": "firmware_wants"}[o.OperationID]
+			of := map[string]string{"getRole": "device_roles", "getDeviceModel": "device_models", "getAudit": "audit", "getFirmwareWant": "firmware_wants", "getLabelTemplate": "label_templates", "getLabelPrinter": "label_printers"}[o.OperationID]
 			if of == "" {
 				of = table
 			}
@@ -775,7 +814,7 @@ func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[s
 		}
 	}
 	for _, id := range ids {
-		at := strings.ReplaceAll(path, "{id}", fmt.Sprint(id))
+		at := strings.NewReplacer("{id}", fmt.Sprint(id), "{key}", w.picture).Replace(path)
 		if strings.Contains(at, "{") {
 			w.t.Fatalf("%s has a parameter that the test knows nothing of", path)
 		}

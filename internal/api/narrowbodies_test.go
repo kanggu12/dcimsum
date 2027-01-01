@@ -24,11 +24,13 @@ var othersBy = map[string][]string{
 	"cable_id": {"cage to far"}, "access_path_id": {"a path of others"}, "bmc_access_path_id": {"a path of others"}, "assignee_id": {"a stranger"},
 	"issue_id": {"an issue far away", "an issue of blue"}, "work_order_id": {"work on far away", "work on of blue"}, "rma_id": {"back far", "back cage"}, "spare_id": {"spare far", "spare cage"},
 	"reservations": {"units distant", "units blue"}, "racks": {"distant", "blue"}, "devices": {"far away", "of blue"}, "was": {"far pdu", "far away"},
+	"device": {"far away", "of blue"}, "rack": {"distant", "blue"}, "cable": {"cage to far"},
 }
 
 // listed are the things that a request has by a plain id, in a list of them.
 var listed = map[string][]string{"bulkUpdateDevices": {"far away", "of blue"}, "deleteDevices": {"far away", "of blue"}, "moveDevices": {"far away", "of blue"}, "copyRack": {"far away", "of blue"},
-	"deleteRackReservations": {"units distant", "units blue"}, "extendRackReservations": {"units distant", "units blue"}, "saveLayout": {"distant", "blue"}, "ackIssues": {"an issue far away", "an issue of blue"}, "finishDisposals": {"leaving far", "leaving cage"}}
+	"deleteRackReservations": {"units distant", "units blue"}, "extendRackReservations": {"units distant", "units blue"}, "saveLayout": {"distant", "blue"}, "ackIssues": {"an issue far away", "an issue of blue"}, "finishDisposals": {"leaving far", "leaving cage"},
+	"tryLabel": {"far away", "of blue"}, "tryLabel of a cable": {"cage to far"}}
 
 // spot is a place in the body of a request where an id stands.
 type spot struct {
@@ -70,7 +72,7 @@ func spotsOf(body any) []spot {
 				in, field, list := reach(path), k, false
 				if strings.HasSuffix(k, "_ids") {
 					field, list = strings.TrimSuffix(k, "s"), true
-				} else if l, ok := v[k].([]any); ok && slices.Contains([]string{"ids", "racks", "devices", "reservations", "was"}, k) && (len(l) == 0 || isNumber(l[0])) {
+				} else if l, ok := v[k].([]any); ok && slices.Contains([]string{"ids", "racks", "devices", "reservations", "was", "device", "rack", "cable"}, k) && (len(l) == 0 || isNumber(l[0])) {
 					list = true
 				}
 				switch {
@@ -217,6 +219,7 @@ func replacements(w *world, issue, order, step, found int64) []change {
 		{op: "setReliabilityTarget", method: "PUT", path: "/reliability/targets", body: m("team_id", w.id["Red"], "target", 99.5)},
 		{op: "ackIssues", method: "POST", path: "/issues/ack", body: m("ids", list(issue), "acked", true)},
 		{op: "addRackCheckFound", method: "POST", path: at("/rack-checks/%d/found", "check open"), body: m("position_u", 33, "serial", "S", "photo_id", nil)},
+		{op: "printLabels", method: "POST", path: "/label-printers/1/print", body: m("cable", list(w.id["within"]), "template", list("cable-flag"))},
 		{op: "markRackCheck", method: "PUT", path: at("/rack-checks/%d/marks/", "check open") + fmt.Sprint(device), body: m("verdict", "different", "note", "x", "photo_id", nil)},
 	}
 }
@@ -274,6 +277,9 @@ func TestNarrowOthersInBodies(t *testing.T) {
 			if s.field == "id" || s.field == "ids" {
 				others = listed[c.op]
 			}
+			if d, ok := c.body["design"].(map[string]any); ok && d["entity"] == "cable" {
+				others = listed[c.op+" of a cable"]
+			}
 			if len(others) == 0 {
 				t.Errorf("%s: nothing is known to put for %s", c.op, s.at)
 			}
@@ -299,7 +305,7 @@ func TestNarrowOthersInBodies(t *testing.T) {
 				}
 				// Asked of many devices, as the power dialog does, these tell of those that are there; and of the faults that are
 				// named those that are theirs are known then.
-				asked := slices.Contains([]string{"listSignedIn", "listPowerNodes", "listPowerOutlets", "ackIssues"}, c.op)
+				asked := slices.Contains([]string{"listSignedIn", "listPowerNodes", "listPowerOutlets", "ackIssues", "tryLabel"}, c.op)
 				if r.status < 300 && !asked {
 					t.Errorf("%s was done: %d %s", what, r.status, r.raw)
 				}

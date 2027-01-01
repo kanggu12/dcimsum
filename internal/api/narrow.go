@@ -46,7 +46,13 @@ var placed = map[string]string{
 	"getRackDevicesGraph": "racks", "getRackImage": "racks", "listRackUplinks": "racks",
 	"listRackReservations": "", "getRackReservation": "rack_reservations", "createRackReservation": "", "createRackReservations": "",
 	"updateRackReservation": "rack_reservations", "deleteRackReservation": "rack_reservations", "deleteRackReservations": "", "extendRackReservations": "", "exportRackReservations": "",
-	"findSpace": "", "listLabels": "",
+	"findSpace": "",
+	// Labels are of the things they see. What a label looks like and where it is printed are of no place: whoever has a
+	// role somewhere uses them, and changing them takes the role everywhere.
+	"listLabels": "", "exportLabels": "", "tryLabel": "", "listLabelTemplates": "", "getLabelTemplate": "", "listLabelFields": "",
+	"listLabelPrinters": "", "getLabelPrinter": "", "printLabels": "",
+	// Nobody finds a picture of a text without the text, which is where its name is.
+	"addTextPicture": "", "getTextPicture": "",
 
 	"listDevices": "", "getDevice": "devices", "createDevice": "", "createDevices": "", "updateDevice": "devices", "deleteDevice": "devices", "deleteDevices": "",
 	"bulkUpdateDevices": "", "moveDevices": "", "compareDevices": "", "exportDevices": "",

@@ -1,10 +1,10 @@
 // What the labels can look like, as cards with a label of each: those that were made here first, then those that dcimsum has
 // by itself, which are copied to be changed.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Copy, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { CircleCheck, Copy, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
-import { useProblemText } from "../../components/Bits";
+import { ErrorNote, useProblemText } from "../../components/Bits";
 import { Confirm, useToast } from "../../components/Layer";
 import { MoreMenu } from "../../components/MoreMenu";
 import { Sk } from "../../components/Skeleton";
@@ -24,7 +24,11 @@ export function useTemplateName() {
 const inputOf = (x: Template): S["LabelTemplateInput"] => ({ name: x.name, entity: x.entity, width_mm: x.width_mm, height_mm: x.height_mm, lines: x.lines, qr: x.qr, qr_side: x.qr_side, barcode: x.barcode, logo: x.logo, logo_side: x.logo_side, align: x.align, font: x.font, border: x.border, repeat: x.repeat, standard: x.standard });
 const blank = (entity: Entity): S["LabelTemplateInput"] => ({ name: "", entity, width_mm: 50, height_mm: 25, lines: [{ text: "{name}", size: "large", bold: true }], qr_side: "left", logo_side: "left", align: "left", font: "sans", repeat: 1 });
 
-export function Templates({ entity, list, value, onPick, things, write }: { entity: Entity; list?: Template[]; value?: Template; onPick: (id: string) => void; things: Thing[]; write: boolean }) {
+// So many cards are two rows of a common window: more are searched, or opened, so that the lists under them stay in sight.
+const FEW = 11;
+
+// tabs are the kinds of things, which stand over the cards.
+export function Templates({ entity, list, error, retry, value, onPick, things, write, tabs }: { entity: Entity; list?: Template[]; error?: unknown; retry: () => void; value?: Template; onPick: (id: string) => void; things: Thing[]; write: boolean; tabs: ReactNode }) {
   const { t } = useT();
   const called = useTemplateName();
   const toast = useToast();
@@ -40,9 +44,44 @@ export function Templates({ entity, list, value, onPick, things, write }: { enti
   });
   const edit = (x: Template) => setOpen({ of: x, from: inputOf(x) });
   const copy = (x: Template) => setOpen({ from: { ...inputOf(x), name: t("labels.template.copy_of", { name: called(x) }), standard: false } });
-  const shown = list?.filter((x) => x.entity === entity);
+  const every = list?.filter((x) => x.entity === entity);
+  const many = (every?.length ?? 0) > FEW + 1;
+  const [words, setWords] = useState<Partial<Record<Entity, string>>>({});
+  const sought = words[entity] ?? "";
+  const [all, setAll] = useState(false);
+  const word = sought.trim().toLowerCase();
+  const found = word ? every?.filter((x) => called(x).toLowerCase().includes(word)) : every;
+  // The one in use is among the few, in front of them where it is not one of the first.
+  const few = many && !all && !word && found;
+  const at = few ? few.findIndex((x) => !!value && idOf(x) === idOf(value)) : -1;
+  const shown = few ? (at >= FEW ? [few[at]!, ...few.slice(0, FEW - 1)] : few.slice(0, FEW)) : found;
+  const head = (
+    <div className="mb-4 flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {tabs}
+      {many && (
+        <div className="flex items-center gap-3 max-sm:w-full">
+          <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none">
+            <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+            <input className="field pl-8" placeholder={t("labels.template.search")} aria-label={t("labels.template.search")} value={sought} onChange={(e) => setWords({ ...words, [entity]: e.target.value })} />
+          </div>
+          <button type="button" className="btn btn-quiet" aria-expanded={all} disabled={!!word} onClick={() => setAll(!all)}>
+            {all ? t("labels.template.fewer") : t("labels.template.all", { n: every!.length })}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+  if (error)
+    return (
+      <>
+        {head}
+        <ErrorNote error={error} retry={retry} bare />
+      </>
+    );
   return (
     <>
+      {head}
+      {word && !shown?.length && <p className="mb-4 text-ink-2">{t("labels.template.none")}</p>}
       <div className="label-cards" role="radiogroup" aria-label={t("labels.templates")}>
         {!shown && Array.from({ length: 5 }, (_, i) => <Sk key={i} h="124px" />)}
         {shown?.map((x) => {

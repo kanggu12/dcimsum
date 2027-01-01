@@ -34,7 +34,7 @@ export function PrinterForm({ of, onClose, onSaved, onDeleted }: { of?: Printer;
       onClose();
       onSaved(x);
     },
-    words: (field, code) => (field === "name" && code === "taken" ? t("labels.printer.taken") : field === "address" ? t("labels.printer.error.address") : field === "font" ? t("labels.printer.error.font") : undefined),
+    words: (field, code) => (field === "name" && code === "taken" ? t("labels.printer.taken") : field === "address" ? t(code === "closed_address" ? "error.closed_address" : "labels.printer.error.address") : field === "font" ? t("labels.printer.error.font") : undefined),
   });
   return (
     <EditSheet

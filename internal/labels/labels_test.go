@@ -117,12 +117,13 @@ func TestFill(t *testing.T) {
 // What is on a label stays on it, whatever it says and whatever its size, and no two things lie over each other.
 func TestStaysOnLabel(t *testing.T) {
 	values := map[string]string{"name": "gpu-server-17", "serial": "SN-0012345", "asset_tag": "A-004417", "place": "Hall A, A01 U12", "model": "Example EX-8800", "page": "https://dcim.example.com/devices/417"}
-	logo := &Picture{Type: "image/png", W: 300, H: 100}
+	// A common one, and two that are nothing but a line.
+	logos := []*Picture{{Type: "image/png", W: 300, H: 100}, {Type: "image/png", W: 2000, H: 1}, {Type: "image/png", W: 1, H: 2000}}
 	lines := model.LabelLines{{Text: "{name}", Size: "huge", Bold: true}, {Text: "{model}"}, {Text: "S/N {serial}", Size: "small"}, {Text: "{place}"}, {Text: "서울 서버룸 관리팀", Size: "small"}, {Text: "{nothing}"}}
 	for _, size := range []Size{{10, 10}, {25, 12}, {38, 25}, {50, 25}, {62, 29}, {70, 37}, {100, 50}, {25, 76}, {300, 20}, {297, 210}} {
 		for _, font := range []string{"sans", "mono"} {
 			for i := range 64 {
-				d := model.LabelDesign{WidthMM: size.W, HeightMM: size.H, Font: font, Lines: lines[:1+i%len(lines)], Border: i&1 > 0, Repeat: int64(1 + i%3)}
+				d := model.LabelDesign{WidthMM: size.W, HeightMM: size.H, Font: font, Lines: lines[:i%(len(lines)+1)], Border: i&1 > 0, Repeat: int64(1 + i%3)}
 				if i&2 > 0 {
 					d.QR = "{page}"
 				}
@@ -137,7 +138,7 @@ func TestStaysOnLabel(t *testing.T) {
 				}
 				var with *Picture
 				if i&32 > 0 {
-					with = logo
+					with = logos[i%len(logos)]
 				}
 				o, err := Draw(&d, values, with, 203*(i%2))
 				if err != nil {
@@ -182,6 +183,38 @@ func TestStaysOnLabel(t *testing.T) {
 
 // Held against the list of the standard: each value has eleven modules, its bars an even number of them, and no two are
 // the same.
+// A label of a code or a logo alone has it in the middle, as large as there is room for.
+func TestLogoAlone(t *testing.T) {
+	d := model.LabelDesign{WidthMM: 50, HeightMM: 25}
+	o, err := Draw(&d, nil, &Picture{W: 300, H: 100}, 0)
+	if err != nil || len(o.marks) != 1 {
+		t.Fatalf("%+v %v", o, err)
+	}
+	if m := o.marks[0]; m.w < 40 || m.x < 1 || m.x+m.w > 49 || m.x+m.w/2 != 25 || m.y+m.h/2 < 12.4 || m.y+m.h/2 > 12.6 {
+		t.Errorf("a logo alone: %+v", m)
+	}
+}
+
+// What a device says of itself may have any sign in it.
+func TestSignsOfNoPicture(t *testing.T) {
+	o := draw(t, of(50, 25, "{serial}", "{serial}"), map[string]string{"serial": "SN\x00\x1b[0m\t12\ufffe\xff3"}, 0)
+	wellFormed(t, o.SVG())
+	if o.Words[0] != "SN [0m 12 3" || o.Codes[0] != "SN [0m 12 3" {
+		t.Errorf("%q %q", o.Words, o.Codes)
+	}
+}
+
+// A code that is too long is left out, and a line that is too long is said to be.
+func TestTooLong(t *testing.T) {
+	o := draw(t, of(25, 12, "{page}", "{name}"), map[string]string{"name": strings.Repeat("gpu-server-", 8), "page": "https://dcim.example.com/" + strings.Repeat("a", 250)}, 0)
+	if !slices.Contains(o.LeftOut, "qr") || len(o.Tight) != 1 || o.Tight[0] != o.Words[0] {
+		t.Errorf("left out %q, tight %q", o.LeftOut, o.Tight)
+	}
+	if o = draw(t, of(50, 25, "", "gpu-server-17", "Hall A, A01 U12"), nil, 0); o.Tight != nil {
+		t.Errorf("what fits is tight: %q", o.Tight)
+	}
+}
+
 func TestCode128(t *testing.T) {
 	seen := map[string]bool{}
 	for v, p := range patterns[:106] {
@@ -292,6 +325,22 @@ func TestPage(t *testing.T) {
 	if !strings.Contains(page, "size: A4") || strings.Contains(page, "break-after: page") || strings.Count(page, "<svg") != 6 {
 		t.Errorf("on sheets: %s", page)
 	}
+	// A logo is in it once, and the copies are of the first: a hundred of each are a few lines more.
+	logo := &Picture{Type: "image/png", W: 300, H: 100, Data: bytes.Repeat([]byte{1}, 40<<10)}
+	var many []*Drawing
+	for range 50 {
+		d := of(50, 25, "", "one")
+		o, err := Draw(&d, nil, logo, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		many = append(many, o)
+	}
+	page, _ = Page("labels", many, 100, false)
+	if strings.Count(page, "data:image/png") != 1 || strings.Count(page, `class="l50x25"`) != 5000 || len(page) > 2<<20 {
+		t.Errorf("%d labels with a logo are %d bytes, with %d logos", strings.Count(page, `class="l50x25"`), len(page), strings.Count(page, "data:image/png"))
+	}
+	wellFormed(t, page[strings.Index(page, "<body>"):strings.Index(page, "</html>")])
 	// Labels of two sizes have pages of two sizes.
 	page, _ = Page("labels", []*Drawing{a, draw(t, of(63.5, 38.1, "", "three"), nil, 0)}, 1, false)
 	if !strings.Contains(page, "@page l63_5x38_1 { size: 63.5mm 38.1mm; margin: 0; } .l63_5x38_1 { page: l63_5x38_1; }") || !strings.Contains(page, `<div class="l50x25"><svg`) {

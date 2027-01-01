@@ -190,6 +190,7 @@ type printLabelsInput struct {
 	HeightMM float64  `json:"height_mm,omitempty" minimum:"10" maximum:"300"`
 	Printer  string   `json:"printer,omitempty" doc:"The label printer to print on, by its name."`
 	Copies   int      `json:"copies,omitempty" minimum:"1" maximum:"100" doc:"How many of each, on a label printer."`
+	Base     string   `json:"base,omitempty" maxLength:"500" doc:"Where dcimsum is opened, as https://dcim.example.com, for the QR codes of labels that are printed on a printer; the server's public address without it."`
 }
 
 // labelDrawn is what stands on a label.
@@ -200,6 +201,7 @@ type labelDrawn struct {
 	Lines   []string `json:"lines"`
 	Codes   []string `json:"codes,omitempty"`
 	LeftOut []string `json:"left_out,omitempty"`
+	Tight   []string `json:"tight,omitempty"`
 }
 
 func printLabels(ctx context.Context, c *call, in *printLabelsInput) (any, error) {
@@ -271,6 +273,9 @@ func printLabels(ctx context.Context, c *call, in *printLabelsInput) (any, error
 		}
 		if in.HeightMM > 0 {
 			body["height_mm"] = in.HeightMM
+		}
+		if in.Base != "" {
+			body["base"] = in.Base
 		}
 		var done struct {
 			Labels int `json:"labels"`

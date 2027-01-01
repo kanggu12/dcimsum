@@ -3,6 +3,7 @@ package api
 // Labels to print for cables, racks and devices: their templates, drawing them, and the printers that take them.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -102,10 +104,10 @@ type LabelPrinted struct {
 
 // labelWords are the few words of a label that are no names.
 var labelWords = map[string]map[string]string{
-	"en": {"to": "to", "open": "other end not on record", "no_rack": "not in a rack", "row": "row %s",
+	"en": {"to": "to", "open": "other end not on record", "elsewhere": "other end in another place", "no_rack": "not in a rack", "row": "row %s",
 		"server": "Server", "switch": "Switch", "storage": "Storage", "pdu": "PDU", "ups": "UPS", "cooling": "Cooling unit", "patch_panel": "Patch panel", "sensor": "Room sensor", "other": "Other",
 		"copper": "Copper", "fiber": "Fiber", "dac": "DAC", "aoc": "AOC", "infiniband": "InfiniBand", "power": "Power", "true": "Yes", "false": "No"},
-	"ko": {"to": "상대", "open": "상대 미등록", "no_rack": "랙 없음", "row": "%s열",
+	"ko": {"to": "상대", "open": "상대 미등록", "elsewhere": "상대는 다른 곳에 있음", "no_rack": "랙 없음", "row": "%s열",
 		"server": "서버", "switch": "스위치", "storage": "스토리지", "pdu": "PDU", "ups": "UPS", "cooling": "냉방기", "patch_panel": "패치 패널", "sensor": "환경 센서", "other": "기타",
 		"copper": "구리", "fiber": "광", "dac": "DAC", "aoc": "AOC", "infiniband": "InfiniBand", "power": "전원", "true": "예", "false": "아니요"},
 }
@@ -150,11 +152,11 @@ func (s *Server) registerLabels(api huma.API) {
 			}
 			name := "labels-" + time.Now().UTC().Format("2006-01-02")
 			if in.Format == "zpl" {
-				var b strings.Builder
-				for _, x := range got.items {
-					b.WriteString(x.ZPL(in.DPI, in.Font, in.Copies))
+				zpl, err := got.zpl(in.DPI, in.Font, in.Copies)
+				if err != nil {
+					return nil, err
 				}
-				return &FileOutput{ContentType: typeZPL, ContentDisposition: `attachment; filename="` + name + `.zpl"`, Body: []byte(b.String())}, nil
+				return &FileOutput{ContentType: typeZPL, ContentDisposition: `attachment; filename="` + name + `.zpl"`, Body: zpl}, nil
 			}
 			list := make([]*labels.Drawing, len(got.items))
 			for i, x := range got.items {
@@ -259,7 +261,19 @@ func (s *Server) registerLabels(api huma.API) {
 	})
 	(&resource[model.LabelPrinterInput, model.LabelPrinter]{
 		entity: "label_printer", noun: "LabelPrinter", path: "/label-printers", tag: tag,
-		get: s.store.GetLabelPrinter, create: s.store.CreateLabelPrinter, update: s.store.UpdateLabelPrinter, remove: s.store.DeleteLabelPrinter,
+		get: s.store.GetLabelPrinter, remove: s.store.DeleteLabelPrinter,
+		create: func(ctx context.Context, tx *sql.Tx, in *model.LabelPrinterInput) (int64, error) {
+			if err := s.openPrinter(in.Address); err != nil {
+				return 0, err
+			}
+			return s.store.CreateLabelPrinter(ctx, tx, in)
+		},
+		update: func(ctx context.Context, tx *sql.Tx, id, version int64, in *model.LabelPrinterInput) error {
+			if err := s.openPrinter(in.Address); err != nil {
+				return err
+			}
+			return s.store.UpdateLabelPrinter(ctx, tx, id, version, in)
+		},
 		name: func(v *model.LabelPrinter) string { return v.Name }, version: func(v *model.LabelPrinter) int64 { return v.Version },
 		read: viewer, write: admin, del: admin,
 	}).register(s, api)
@@ -280,73 +294,123 @@ func (s *Server) registerLabels(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if err := s.sendToPrinter(ctx, p.Address, zpl); err != nil {
-			return nil, problem(http.StatusBadGateway, "unusable", "The printer did not take them: "+err.Error())
+		// From here it goes to its end, also when whoever asked has left the page: half a run of labels is of no use.
+		ctx = context.WithoutCancel(ctx)
+		begun, stopped := s.sendToPrinter(ctx, p.Address, zpl)
+		if !begun && stopped != nil {
+			return nil, problem(http.StatusBadGateway, "printer_unreachable", "The printer did not take them: "+stopped.Error())
 		}
+		// Also of a run that was cut short: some of it is printed.
 		if _, err := s.change(ctx, func(*sql.Tx) (*edit, error) {
-			return &edit{Action: "print", Entity: "label_printer", ID: p.ID, Summary: fmt.Sprintf("%s (%d)", p.Name, n)}, nil
+			// The labels are of what they see, and nothing of the printer is changed.
+			store.Theirs(ctx)
+			sum := fmt.Sprintf("%s (%d)", p.Name, n)
+			if stopped != nil {
+				sum = fmt.Sprintf("%s (%d, cut short)", p.Name, n)
+			}
+			return &edit{Action: "print", Entity: "label_printer", ID: p.ID, Summary: sum}, nil
 		}); err != nil {
 			return nil, err
+		}
+		if stopped != nil {
+			return nil, problem(http.StatusBadGateway, "printer_stopped", "The printer stopped before it had taken all of them: "+stopped.Error())
 		}
 		return &One[LabelPrinted]{Body: &LabelPrinted{Labels: n}}, nil
 	})
 }
 
+// openPrinter refuses an address that is closed to dcimsum, as this host itself is: nothing would ever be printed there.
+func (s *Server) openPrinter(address string) error {
+	host, _, err := net.SplitHostPort(labels.PrinterAddress(strings.TrimSpace(address)))
+	if err != nil {
+		// The store says what is wrong with it.
+		return nil
+	}
+	if err := outbound.CheckHost(host, s.cfg.AllowThisHost); err != nil {
+		return &store.FieldError{Code: "closed_address", Field: "address", Detail: err.Error()}
+	}
+	return nil
+}
+
 // printed is what is sent to a printer, and how many labels that is.
-func (s *Server) printed(ctx context.Context, p *model.LabelPrinter, in *LabelPrint) (string, int, error) {
+func (s *Server) printed(ctx context.Context, p *model.LabelPrinter, in *LabelPrint) ([]byte, int, error) {
 	copies := max(in.Copies, 1)
-	var b strings.Builder
 	if len(in.Dots) > 0 {
+		var b bytes.Buffer
 		if len(in.Cable)+len(in.Rack)+len(in.Device) > 0 {
-			return "", 0, fieldProblem("dots", "invalid", "Either things or labels that are drawn already.")
+			return nil, 0, fieldProblem("dots", "invalid", "Either things or labels that are drawn already.")
 		}
 		for i, d := range in.Dots {
 			line := (d.Width + 7) / 8
 			if len(d.Data) != line*d.Height {
-				return "", 0, fieldProblem(fmt.Sprintf("dots[%d].data", i), "invalid", fmt.Sprintf("%d lines of %d bytes are %d bytes, and these are %d.", d.Height, line, line*d.Height, len(d.Data)))
+				return nil, 0, fieldProblem(fmt.Sprintf("dots[%d].data", i), "invalid", fmt.Sprintf("%d lines of %d bytes are %d bytes, and these are %d.", d.Height, line, line*d.Height, len(d.Data)))
 			}
 			b.WriteString(labels.Dots(d.Width, d.Height, d.Data, copies))
 		}
-		return b.String(), len(in.Dots) * copies, nil
+		return b.Bytes(), len(in.Dots) * copies, nil
 	}
 	got, err := s.labelsOf(ctx, &LabelsInput{Cable: in.Cable, Rack: in.Rack, Device: in.Device,
 		LabelLook: LabelLook{Template: in.Template, WidthMM: in.WidthMM, HeightMM: in.HeightMM, QR: in.QR, Base: in.Base, Lang: in.Lang, DPI: int(p.DPI)}})
 	if err != nil {
-		return "", 0, err
+		return nil, 0, err
 	}
 	if len(got.items) == 0 {
-		return "", 0, problem(http.StatusUnprocessableEntity, "required", "Say what the labels are for.")
+		return nil, 0, problem(http.StatusUnprocessableEntity, "required", "Say what the labels are for.")
 	}
-	for _, x := range got.items {
-		b.WriteString(x.ZPL(int(p.DPI), p.Font, copies))
-	}
-	return b.String(), len(got.items) * copies, nil
+	zpl, err := got.zpl(int(p.DPI), p.Font, copies)
+	return zpl, len(got.items) * copies, err
 }
 
-// sendToPrinter gives a printer what it is to print, over a connection of its own.
-func (s *Server) sendToPrinter(ctx context.Context, address, zpl string) error {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+// maxZPL is the most that is written for a printer at once: a logo is in each label, and at 600 dots to an inch a large one
+// is some hundred kilobytes of dots.
+const maxZPL = 32 << 20
+
+// zpl are the labels for a printer, one after the other.
+func (d *drawnLabels) zpl(dpi int, font string, copies int) ([]byte, error) {
+	var b bytes.Buffer
+	for i, x := range d.items {
+		b.WriteString(x.ZPL(dpi, font, copies))
+		if b.Len() > maxZPL {
+			return nil, problem(http.StatusUnprocessableEntity, "too_many", fmt.Sprintf("These labels are more than %d MB for a printer, for their logo: at most %d of them at once.", maxZPL>>20, max(i, 1)))
+		}
+	}
+	return b.Bytes(), nil
+}
+
+// printerWait is how long a printer may take nothing: it does so while it prints what it has, and for good when it is out of
+// labels.
+const printerWait = time.Minute
+
+// sendToPrinter gives a printer what it is to print, over a connection of its own. begun is whether it took anything.
+func (s *Server) sendToPrinter(ctx context.Context, address string, zpl []byte) (begun bool, err error) {
+	dial, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	c, err := outbound.Dialer(s.cfg.AllowThisHost).DialContext(ctx, "tcp", labels.PrinterAddress(address))
+	c, err := outbound.Dialer(s.cfg.AllowThisHost).DialContext(dial, "tcp", labels.PrinterAddress(address))
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = c.Close() }()
-	if until, ok := ctx.Deadline(); ok {
-		_ = c.SetDeadline(until)
-	}
-	if _, err := io.WriteString(c, zpl); err != nil {
-		return err
-	}
-	// Closed for writing alone: one that closes at once can lose what it has not read yet.
-	if t, ok := c.(*net.TCPConn); ok {
-		if err := t.CloseWrite(); err != nil {
-			return err
+	for part := range slices.Chunk(zpl, 32<<10) {
+		_ = c.SetWriteDeadline(time.Now().Add(printerWait))
+		if n, err := c.Write(part); err != nil {
+			return begun || n > 0, err
 		}
-		_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
-		_, _ = io.Copy(io.Discard, io.LimitReader(c, 4096))
+		begun = true
 	}
-	return nil
+	t, ok := c.(*net.TCPConn)
+	if !ok {
+		return true, nil
+	}
+	// Closed for writing alone. Then a printer closes too, or says nothing and keeps the connection for a while. One that
+	// breaks it off had something left that it had not read.
+	if err := t.CloseWrite(); err != nil {
+		return true, err
+	}
+	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := io.Copy(io.Discard, io.LimitReader(c, 4096)); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+		return true, err
+	}
+	return true, nil
 }
 
 // labelWork is what is to be drawn.
@@ -373,7 +437,7 @@ type drawnLabels struct {
 }
 
 func (x *drawnLabel) label() model.Label {
-	return model.Label{Entity: x.entity, ID: x.id, Side: x.side, Name: x.name, WidthMM: x.W, HeightMM: x.H, Lines: append([]string{}, x.Words...), Codes: x.Codes, LeftOut: x.LeftOut, SVG: x.SVG()}
+	return model.Label{Entity: x.entity, ID: x.id, Side: x.side, Name: x.name, WidthMM: x.W, HeightMM: x.H, Lines: append([]string{}, x.Words...), Codes: x.Codes, LeftOut: x.LeftOut, Tight: x.Tight, SVG: x.SVG()}
 }
 
 // labelsOf draws the labels that a request asks for.
@@ -485,8 +549,11 @@ func labelFields(d *model.LabelDesign) []string {
 	return out
 }
 
-// Above this a logo is taken small: it is in every label of an answer.
-const maxLogo = 48 << 10
+// Above these a logo is taken small: it is in every label of an answer, and is decoded for a printer.
+const (
+	maxLogo       = 48 << 10
+	maxLogoPixels = 2_000_000
+)
 
 // labelLogo reads the picture of a design, nil without one.
 func (s *Server) labelLogo(ctx context.Context, d *model.LabelDesign) (*labels.Picture, error) {
@@ -497,7 +564,7 @@ func (s *Server) labelLogo(ctx context.Context, d *model.LabelDesign) (*labels.P
 	data, err := s.store.TextPictureFile(ctx, s.store.Read(), key, false)
 	if err == nil {
 		// A printer's dots are made from a PNG or a JPEG.
-		if info, bad := picture.Read(data); len(data) > maxLogo || bad != nil || info.Type == "image/webp" {
+		if info, bad := picture.Read(data); len(data) > maxLogo || bad != nil || info.Type == "image/webp" || info.W*info.H > maxLogoPixels {
 			data, err = s.store.TextPictureFile(ctx, s.store.Read(), key, true)
 		}
 	}
@@ -653,7 +720,13 @@ func (s *Server) drawLabels(ctx context.Context, w *labelWork) (*drawnLabels, er
 			v := maps.Clone(v)
 			v["here"], v["here_place"], v["here_device"], v["here_port"] = here.all, here.place, here.device, here.port
 			v["there_place"], v["there_device"], v["there_port"] = there.place, there.device, there.port
-			if v["there"] = words["to"] + " " + there.all; there.all == "" {
+			switch {
+			case there.all != "":
+				v["there"] = words["to"] + " " + there.all
+			case c.Elsewhere:
+				// It is at a device that this person does not see: the label says that much and no more.
+				v["there"] = words["elsewhere"]
+			default:
 				v["there"] = words["open"]
 			}
 			return add("cable", c.ID, side, labelPage["cable"]+strconv.FormatInt(c.ID, 10), v)
