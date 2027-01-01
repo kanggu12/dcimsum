@@ -197,8 +197,9 @@ func (e *Engine) ReadNow(ctx context.Context, id int64) error {
 // read reads one cluster and stores how it went. The caller is busy with its state.
 func (e *Engine) read(ctx context.Context, c *model.Cluster, s *state) error {
 	if s.version != c.Version {
-		// Another address, or another token: nothing of before holds.
-		*s = state{busy: s.busy, version: c.Version, kept: &Kept{}, class: c.Error}
+		// Another address, or another token: nothing of before holds. busy is not written, also not with what it is: who is
+		// not busy with the state looks at it.
+		s.version, s.kept, s.refused, s.class, s.next = c.Version, &Kept{}, 0, c.Error, time.Time{}
 	}
 	now := e.now()
 	s.next = now.Add(readEvery)
