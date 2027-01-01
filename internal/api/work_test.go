@@ -206,7 +206,17 @@ func TestWorkStepRecordsChanged(t *testing.T) {
 			t.Errorf("step %d: changes %q, want %q", i+1, got, want)
 		}
 	}
+	// Its words change, as where a box in them is ticked, and what it was planned against stays: the change of the records is
+	// still told.
 	move := list[0]
+	words := fmt.Sprintf("%s/steps/%v/text", path, move["id"])
+	w := a.do("PUT", words, map[string]any{"text": "- [x] Label both ends"}, "If-Match", fmt.Sprintf(`"%v"`, move["version"])).want(t, 200)
+	if w.body["text"] != "- [x] Label both ends" || codes(w.body) != "device_moved" || w.body["position_u"] != 20.0 {
+		t.Errorf("with other words it is %s", w.raw)
+	}
+	a.do("PUT", words, map[string]any{"text": "x"}, "If-Match", fmt.Sprintf(`"%v"`, move["version"])).want(t, 409, "version_conflict")
+	a.do("PUT", words, map[string]any{"text": "x"}).want(t, 428)
+	move = w.body
 	tag := fmt.Sprintf(`"%v"`, move["version"])
 	r := done(a, id, move["id"], tag, nil).want(t, 409, "records_changed")
 	if cur := r.body["current"].(map[string]any); codes(cur) != "device_moved" || !strings.Contains(r.body["detail"].(string), "A01 U10") {

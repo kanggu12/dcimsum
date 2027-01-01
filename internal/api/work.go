@@ -349,6 +349,40 @@ func (s *Server) registerWork(api huma.API) {
 			return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
 		})
 
+	type StepTextInput struct {
+		WorkStepPath
+		IfMatch string `header:"If-Match" doc:"The version the change is made from: the ETag the step was read with. Required."`
+		Body    struct {
+			Text string `json:"text" maxLength:"10000" doc:"What is to be done, in words: all of a note, and what goes with any other step."`
+		}
+	}
+	words := op("writeWorkStep", http.MethodPut, "/work-orders/{id}/steps/{step}/text", operator, "Change the words of a step that is not done", "Work")
+	words.Description += " The rest of the step stays, with what changed in the records since it was planned. This is how a box of a checklist is ticked: `- [ ]` becomes `- [x]`."
+	huma.Register(api, words, func(ctx context.Context, in *StepTextInput) (*One[model.WorkStep], error) {
+		version, err := ifMatch(in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		var out *model.WorkStep
+		_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+			before, err := s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.store.WriteWorkStep(ctx, tx, in.ID, in.Step, version, in.Body.Text); err != nil {
+				return nil, err
+			}
+			if out, err = s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step); err != nil {
+				return nil, err
+			}
+			return s.stepEdit(ctx, tx, "update", out, before, out)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+	})
+
 	type StepDeleteInput struct {
 		WorkStepPath
 		IfMatch string `header:"If-Match" doc:"The version being deleted: the ETag the step was read with. Required."`

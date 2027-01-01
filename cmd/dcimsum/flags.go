@@ -21,8 +21,9 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 			rest = append(rest, args[i+1:]...)
 			break
 		}
-		// "-" on its own is an argument to flag too (standard input, by custom).
-		if len(a) < 2 || a[0] != '-' {
+		// "-" on its own is an argument to flag too (standard input, by custom). One with room behind it begins a list, as in
+		// "- [x] Label both ends": no flag has that.
+		if len(a) < 2 || a[0] != '-' || a[1] == ' ' {
 			rest = append(rest, a)
 			continue
 		}

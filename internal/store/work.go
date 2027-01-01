@@ -1202,6 +1202,27 @@ func (s *Store) UpdateWorkStep(ctx context.Context, tx *sql.Tx, order, id, versi
 	return stays(ctx, tx, "work_steps", id)
 }
 
+// WriteWorkStep changes the words of a step that is not done, as where a box in them is ticked. What it was planned against
+// stays, and so does what changed since.
+func (s *Store) WriteWorkStep(ctx context.Context, tx *sql.Tx, order, id, version int64, text string) error {
+	if _, err := s.openWorkOrder(ctx, tx, order); err != nil {
+		return err
+	}
+	cur, err := s.GetWorkStep(ctx, tx, order, id)
+	if err != nil {
+		return err
+	}
+	if cur.DoneAt != nil {
+		return &ClosedError{Detail: "the step is done; what it did stays as it was done"}
+	}
+	if cur.Kind == "note" && strings.TrimSpace(text) == "" {
+		return &FieldError{Code: "required", Field: "text", Detail: "a note says what is to be done"}
+	}
+	return updateRow(ctx, tx, "work_steps", id, version, &struct {
+		Text string `db:"text"`
+	}{text}, func() (any, error) { return s.GetWorkStep(ctx, seen{tx}, order, id) })
+}
+
 // DeleteWorkStep deletes a step that is not done.
 func (s *Store) DeleteWorkStep(ctx context.Context, tx *sql.Tx, order, id, version int64) error {
 	if _, err := s.openWorkOrder(ctx, tx, order); err != nil {

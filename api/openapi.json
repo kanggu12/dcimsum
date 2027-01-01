@@ -12718,6 +12718,16 @@
             "description": "The label as an SVG image, sized in millimeters, black on white.",
             "type": "string"
           },
+          "tight": {
+            "description": "The lines that are too long for it: at the smallest size that can still be read, their letters are pressed to less than two thirds of their width.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "width_mm": {
             "format": "double",
             "type": "number"
@@ -21523,6 +21533,9 @@
               "step_first",
               "has_ticket",
               "ticket_refused",
+              "printer_unreachable",
+              "printer_stopped",
+              "closed_address",
               "other_server",
               "other_place",
               "no_place_of_yours",
@@ -22160,6 +22173,10 @@
             "maxLength": 10,
             "type": "string"
           },
+          "new_work": {
+            "$ref": "#/components/schemas/RCAWork",
+            "description": "Makes the action into a new work order. It is done then once that is."
+          },
           "owner": {
             "maxLength": 200,
             "type": "string"
@@ -22233,12 +22250,12 @@
             "format": "int64",
             "type": "integer"
           },
-          "done_due": {
-            "description": "Those done that had a day.",
+          "down_s": {
             "format": "int64",
             "type": "integer"
           },
-          "down_s": {
+          "due": {
+            "description": "Those with a day that are done or should be.",
             "format": "int64",
             "type": "integer"
           },
@@ -22247,7 +22264,7 @@
             "type": "string"
           },
           "in_time": {
-            "description": "Those done by their day, of done_due.",
+            "description": "Those done by their day, of due.",
             "format": "int64",
             "type": "integer"
           },
@@ -22322,7 +22339,7 @@
           "late",
           "done",
           "in_time",
-          "done_due",
+          "due",
           "repeats"
         ],
         "type": "object"
@@ -23212,6 +23229,22 @@
             "format": "int64",
             "readOnly": true,
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RCAWork": {
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "description": "The title of the report and all of the action when left out.",
+            "maxLength": 10000,
+            "type": "string"
+          },
+          "title": {
+            "description": "The first line of the action when left out.",
+            "maxLength": 200,
+            "type": "string"
           }
         },
         "type": "object"
@@ -25903,7 +25936,7 @@
             "type": "integer"
           },
           "unwatched_s": {
-            "description": "Left out as nobody knows: the device was not read, or there was none yet.",
+            "description": "Left out as nobody knows: the device was not read for a while. What was before it was read first is not among it.",
             "format": "int64",
             "type": "integer"
           }
@@ -26025,7 +26058,7 @@
             "type": "integer"
           },
           "unwatched_s": {
-            "description": "Left out as nobody knows: the device was not read, or there was none yet.",
+            "description": "Left out as nobody knows: the device was not read for a while. What was before it was read first is not among it.",
             "format": "int64",
             "type": "integer"
           }
@@ -26243,7 +26276,7 @@
             "type": "integer"
           },
           "unwatched_s": {
-            "description": "Left out as nobody knows: the device was not read, or there was none yet.",
+            "description": "Left out as nobody knows: the device was not read for a while. What was before it was read first is not among it.",
             "format": "int64",
             "type": "integer"
           }
@@ -30500,6 +30533,20 @@
         ],
         "type": "object"
       },
+      "StepTextInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "What is to be done, in words: all of a note, and what goes with any other step.",
+            "maxLength": 10000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
       "StepsCreateInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -32467,6 +32514,11 @@
           "text": {
             "maxLength": 10000,
             "minLength": 1,
+            "type": "string"
+          },
+          "was": {
+            "description": "What the line said when you began to change it. Where somebody else has changed it since, nothing is changed, and the answer is a 409 with the line as it is now.",
+            "maxLength": 10000,
             "type": "string"
           }
         },
@@ -58058,12 +58110,12 @@
             }
           },
           {
-            "description": "What has a row: each place, each of the twelve months, the devices that were down for longest, or the longest times that one was down. Left out, a workbook has all four on sheets of their own, and a CSV file the places.",
+            "description": "What has a row: each place, each of the twelve months, each device that was down or had an issue, or each time that one was down, the longest first. Left out, a workbook has all four on sheets of their own, and a CSV file the places.",
             "explode": false,
             "in": "query",
             "name": "sheet",
             "schema": {
-              "description": "What has a row: each place, each of the twelve months, the devices that were down for longest, or the longest times that one was down. Left out, a workbook has all four on sheets of their own, and a CSV file the places.",
+              "description": "What has a row: each place, each of the twelve months, each device that was down or had an issue, or each time that one was down, the longest first. Left out, a workbook has all four on sheets of their own, and a CSV file the places.",
               "enum": [
                 "places",
                 "months",
@@ -66216,6 +66268,94 @@
           }
         ],
         "summary": "Mark a step done, which makes its change in the records",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps/{step}/text": {
+      "put": {
+        "description": "Needs the operator role. The rest of the step stays, with what changed in the records since it was planned. This is how a box of a checklist is ticked: `- [ ]` becomes `- [x]`.",
+        "operationId": "writeWorkStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the step was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the step was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepTextInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkStep"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Change the words of a step that is not done",
         "tags": [
           "Work"
         ]

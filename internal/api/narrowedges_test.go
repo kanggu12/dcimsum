@@ -132,7 +132,11 @@ func TestNarrowWorkOfWhatIsGone(t *testing.T) {
 	w.id["loose"] = device
 	order := blue.c.do("POST", "/work-orders", map[string]any{"title": w.word("the order for it", owner), "notes": w.word("its notes", owner)}).want(t, 201)
 	at1 := fmt.Sprintf("/work-orders/%v", order.body["id"])
-	blue.c.do("POST", at1+"/steps", map[string]any{"kind": "remove", "device_id": device, "text": w.word("the step", owner)}).want(t, 201)
+	step := blue.c.do("POST", at1+"/steps", map[string]any{"kind": "remove", "device_id": device, "text": w.word("the step", owner)}).want(t, 201)
+	// Its words alone: by whoever has the order, and for the others it is not there.
+	words := fmt.Sprintf("%s/steps/%v/text", at1, step.body["id"])
+	stranger.c.do("PUT", words, map[string]any{"text": "taken over"}, "If-Match", step.header.Get("ETag")).want(t, 404)
+	blue.c.do("PUT", words, map[string]any{"text": w.word("the step, ticked", owner)}, "If-Match", step.header.Get("ETag")).want(t, 200)
 	// A rack of the far room that was cleared and is deleted then, with the order that cleared it, for somebody of the hall.
 	far := at{room: "far"}
 	w.id["to go"] = w.make("/racks", map[string]any{"room_id": w.id["far"], "name": w.word("a rack to go", far), "x_mm": 6000, "y_mm": 6000})

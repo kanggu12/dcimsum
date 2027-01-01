@@ -88,7 +88,7 @@ func TestGuideCommands(t *testing.T) {
 			args[i] = "admin"
 		}
 		// The first work order of a new installation is 1; here the example's were before it.
-		if strings.HasPrefix(line, "dcimsum work step 1 ") {
+		if strings.HasPrefix(line, "dcimsum work step 1 ") || strings.HasPrefix(line, "dcimsum work text 1 ") {
 			args[3] = order
 		}
 		// So is the first RMA.

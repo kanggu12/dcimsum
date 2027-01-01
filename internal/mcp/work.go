@@ -31,6 +31,9 @@ func workTools() []*tool {
 		define("add_work_step", "Add a step to a work order",
 			"Plans one more step at the end of a work order, or with count that many install steps. A cable may go to a device that an install step of the work order puts in. A move to another rack says which cables the device has (plugged); cables plans the steps that disconnect them before it and connect them again after it.",
 			0, operator, addWorkStep),
+		define("write_work_step", "Change the words of a step",
+			"Changes the words of a step that is not done, and nothing else of it. A box of a checklist in them is ticked with - [x] in the place of - [ ].",
+			repeats, operator, writeWorkStep),
 		define("do_work_step", "Mark a step done",
 			"Marks a step of a work order done, which makes its change in the records: moves or takes out the device, puts in the new one, connects or disconnects the cable. When the records changed since the step was planned, nothing is done and the answer says what changed; anyway does it all the same.",
 			destroys, operator, doWorkStep),
@@ -645,14 +648,10 @@ type doWorkStepInput struct {
 }
 
 func doWorkStep(ctx context.Context, c *call, in *doWorkStepInput) (any, error) {
-	var w workRow
-	if err := c.get(ctx, byID("/work-orders", in.WorkOrder), nil, &w); err != nil {
+	w, s, err := stepOf(ctx, c, in.WorkOrder, in.Step)
+	if err != nil {
 		return nil, err
 	}
-	if in.Step > int64(len(w.Steps)) {
-		return nil, wrong("step", "The work order has "+num(int64(len(w.Steps)))+" steps.")
-	}
-	s := w.Steps[in.Step-1]
 	var body any
 	if in.Anyway {
 		body = map[string]any{"anyway": true}
@@ -664,20 +663,46 @@ func doWorkStep(ctx context.Context, c *call, in *doWorkStepInput) (any, error) 
 	return map[string]any{"done": out}, nil
 }
 
+// stepOf is a step of a work order by its number.
+func stepOf(ctx context.Context, c *call, order, n int64) (*workRow, *stepRow, error) {
+	var w workRow
+	if err := c.get(ctx, byID("/work-orders", order), nil, &w); err != nil {
+		return nil, nil, err
+	}
+	if n > int64(len(w.Steps)) {
+		return nil, nil, wrong("step", "The work order has "+num(int64(len(w.Steps)))+" steps.")
+	}
+	return &w, &w.Steps[n-1], nil
+}
+
+type writeWorkStepInput struct {
+	WorkOrder int64  `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
+	Step      int64  `json:"step" minimum:"1" doc:"The step's number in the work order, from 1."`
+	Text      string `json:"text" maxLength:"10000" doc:"All of its words, in Markdown, in the place of those it has."`
+}
+
+func writeWorkStep(ctx context.Context, c *call, in *writeWorkStepInput) (any, error) {
+	w, s, err := stepOf(ctx, c, in.WorkOrder, in.Step)
+	if err != nil {
+		return nil, err
+	}
+	var out stepRow
+	if err := c.send(ctx, "PUT", byID("/work-orders", w.ID, "/steps/", num(s.ID), "/text"), nil, s.Version, map[string]any{"text": in.Text}, &out); err != nil {
+		return nil, err
+	}
+	return map[string]any{"step": out}, nil
+}
+
 type undoWorkStepInput struct {
 	WorkOrder int64 `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
 	Step      int64 `json:"step" minimum:"1" doc:"The step's number in the work order, from 1."`
 }
 
 func undoWorkStep(ctx context.Context, c *call, in *undoWorkStepInput) (any, error) {
-	var w workRow
-	if err := c.get(ctx, byID("/work-orders", in.WorkOrder), nil, &w); err != nil {
+	w, s, err := stepOf(ctx, c, in.WorkOrder, in.Step)
+	if err != nil {
 		return nil, err
 	}
-	if in.Step > int64(len(w.Steps)) {
-		return nil, wrong("step", "The work order has "+num(int64(len(w.Steps)))+" steps.")
-	}
-	s := w.Steps[in.Step-1]
 	// Said plainly, where the server would only say it is not done.
 	if s.DoneAt == "" {
 		return nil, wrong("step", "Step "+num(in.Step)+" is not done.")

@@ -239,6 +239,7 @@ var rolesNeeded = map[string]string{
 	"POST /work-orders/{id}/steps/batch":         operator,
 	"POST /work-orders/{id}/steps/order":         operator,
 	"PUT /work-orders/{id}/steps/{step}":         operator,
+	"PUT /work-orders/{id}/steps/{step}/text":    operator,
 	"DELETE /work-orders/{id}/steps/{step}":      operator,
 	"POST /work-orders/{id}/steps/{step}/cables": operator,
 	"POST /work-orders/{id}/steps/{step}/done":   operator,

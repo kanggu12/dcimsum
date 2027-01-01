@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/prose"
 )
 
 const workUsage = `Usage:
@@ -59,6 +61,8 @@ const workUsage = `Usage:
                                         a move puts its device back where it stood and a connect
                                         deletes the cable it made, while the records are as the
                                         step left them; other steps are changed back by hand
+  dcimsum work text ID N TEXT           change the words of step N, which is not done, and nothing else
+                                        of it: a box of a checklist is ticked with "- [x]"
   dcimsum work drop ID N                delete step N, which is not done
 
 STATE is draft, planned, under_way, done or called_off.
@@ -216,7 +220,7 @@ func (s workStep) what() string {
 	case "connect", "disconnect":
 		return s.Kind + " " + s.Subject
 	case "note":
-		return s.Text
+		return inWords(s.Text)
 	}
 	return s.Kind + " " + s.Subject
 }
@@ -322,9 +326,10 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(stdout, "%s (%s, %s)\n", visible(w.Title), strings.ReplaceAll(w.State, "_", " "), w.Kind)
-		for _, line := range [][2]string{{"When", workTime(w)}, {"Assignee", w.Assignee}, {"Ticket", w.ticket()}, {"Notes", w.Notes}} {
+		for _, line := range [][2]string{{"When", workTime(w)}, {"Assignee", w.Assignee}, {"Ticket", w.ticket()}, {"Notes", prose.Text(w.Notes)}} {
 			if line[1] != "" {
-				fmt.Fprintf(stdout, "%-9s %s\n", line[0]+":", visible(line[1]))
+				// Notes have lines of their own, each set under the first.
+				fmt.Fprintf(stdout, "%-9s %s\n", line[0]+":", strings.ReplaceAll(visibleLines(line[1]), "\n", "\n"+strings.Repeat(" ", 10)))
 			}
 		}
 		var rows [][]string
@@ -383,13 +388,16 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 		return nil
 	case "step":
 		return workStepAdd(l, rest)
-	case "done", "undo", "drop", "cables":
+	case "done", "undo", "drop", "cables", "text":
 		anyway := l.Bool("anyway", false, "do it although the records changed since it was planned")
 		words, err := parseFlags(l.FlagSet, rest)
 		if err != nil {
 			return err
 		}
-		if len(words) != 2 {
+		if what == "text" && len(words) != 3 {
+			return errors.New(`work text takes a work order's id, the number of its step and the words, as in: dcimsum work text 12 3 "- [x] Label both ends"`)
+		}
+		if what != "text" && len(words) != 2 {
 			return fmt.Errorf("work %s takes a work order's id and the number of its step, as in: dcimsum work %s 12 3", what, what)
 		}
 		n, err := strconv.Atoi(words[1])
@@ -415,6 +423,12 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 				return err
 			}
 			fmt.Fprintf(stdout, "Deleted step %d: %s\n", n, visible(s.what()))
+			return nil
+		case "text":
+			if _, err := c.ask(http.MethodPut, path+"/text", s.Version, map[string]any{"text": words[2]}, nil); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "Changed step %d\n", n)
 			return nil
 		case "cables":
 			var got workOrder

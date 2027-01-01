@@ -50,6 +50,7 @@ import { CheckFact, useStartCheck } from "./rack/Checked";
 import { RackFeeds } from "./chain/parts";
 import { CopyRack } from "./rack/CopyRack";
 import { Listed } from "./rack/Listed";
+import { RackNotes } from "./rack/Notes";
 import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMode } from "./rack/Place";
 import { ReservationSheet, useKeptSheets } from "./rack/Reservation";
 import { overIn, RackRow, standsOf, useRoomRacks, useRow } from "./rack/Row";
@@ -694,7 +695,7 @@ function RackView({ me }: { me: S["Me"] }) {
             </aside>
           </div>
           <div data-views="" className="flex min-w-0 flex-col gap-4 3xl:pt-[30px]">
-            {([["place.title", <TrendPanel key="t" rack={id} budget={rack.power_budget_w} />], ["rack.links", <Uplinks key="l" rack={id} />], ["custom.section", <CustomPane key="c" target="rack" values={rack.fields} />], ["photos.title", <PhotoPane key="p" album={album} />]] as const).map(([name, pane]) => (
+            {([["place.title", <TrendPanel key="t" rack={id} budget={rack.power_budget_w} />], ["rack.links", <Uplinks key="l" rack={id} />], ["plan.notes", <RackNotes key="n" rack={rack} may={operator} />], ["custom.section", <CustomPane key="c" target="rack" values={rack.fields} />], ["photos.title", <PhotoPane key="p" album={album} />]] as const).map(([name, pane]) => (
               <div key={name} data-view={t(name)} data-called={name.split(".")[0] === "place" ? "power" : name.split(".")[1] === "links" ? "links" : name.split(".")[0]} className="empty:hidden">
                 {pane}
               </div>

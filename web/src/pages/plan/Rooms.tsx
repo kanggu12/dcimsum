@@ -6,11 +6,13 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ask } from "../../api/ask";
-import type { S } from "../../api/client";
+import { api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
 import { Fact, OfWhole } from "../../components/Emphasis";
 import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
+import { Prose } from "../../components/Prose";
+import { useTicks } from "../../components/ticks";
 import { useT } from "../../i18n";
 import { RoomForm, SiteForm } from "./forms";
 import { rackTrouble } from "./paint";
@@ -19,6 +21,20 @@ import { FirstRoom, Floor } from "./FirstRoom";
 import { metres } from "../../lib/floor";
 import { everywhere, mayAt, noneFor } from "../../lib/where";
 import { firstLine, plain } from "../../lib/markdown";
+
+// What people wrote about a site, under its name.
+function SiteNotes({ site, may }: { site: S["Site"]; may: boolean }) {
+  type Sites = { items: S["Site"][] };
+  const one = (was: Sites, change: Partial<S["Site"]>) => ({ ...was, items: was.items.map((x) => (x.id === site.id ? { ...x, ...change } : x)) });
+  const tick = useTicks<Sites, { description: string }>(
+    ask.sites().queryKey,
+    async (now, { description }) => one(now, await call(api.PUT("/sites/{id}", { params: { path: { id: site.id } }, body: { name: site.name, description }, headers: ifMatch(now.items.find((x) => x.id === site.id)!.version) }))),
+    ["rooms"],
+    one,
+    (was, now) => one(was, { version: now.items.find((x) => x.id === site.id)!.version }),
+  );
+  return <Prose className="mb-4 max-w-[900px]" text={site.description!} onChange={may ? (description) => tick({ description }) : undefined} />;
+}
 
 export function Rooms({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -142,6 +158,7 @@ export function Rooms({ me }: { me: S["Me"] }) {
                   </div>
                 )}
               </div>
+              {site.description?.trim() && <SiteNotes site={site} may={mayAt(me, "operator", { site_id: site.id })} />}
               {list.length === 0 ? (
                 <p className="text-ink-3">{t("plan.site.no_rooms")}</p>
               ) : (

@@ -88,7 +88,7 @@ var placed = map[string]string{
 	"listSpares": "", "getSpare": "spares", "listSpareMoves": "", "createSpare": "", "updateSpare": "spares", "deleteSpare": "spares", "takeSpare": "spares", "putSpare": "spares",
 	"listQuietTimes": "", "getQuietTime": "quiet_times", "createQuietTime": "", "updateQuietTime": "quiet_times", "deleteQuietTime": "quiet_times", "endQuietTime": "quiet_times",
 	"listWorkOrders": "", "listWorkPeople": "", "getWorkOrder": "work_orders", "createWorkOrder": "", "updateWorkOrder": "work_orders", "deleteWorkOrder": "work_orders",
-	"addWorkStep": "work_orders", "addWorkSteps": "work_orders", "orderWorkSteps": "work_orders", "updateWorkStep": "work_orders", "deleteWorkStep": "work_orders",
+	"addWorkStep": "work_orders", "addWorkSteps": "work_orders", "orderWorkSteps": "work_orders", "updateWorkStep": "work_orders", "writeWorkStep": "work_orders", "deleteWorkStep": "work_orders",
 	"planMoveCables": "work_orders", "doWorkStep": "work_orders", "undoWorkStep": "work_orders",
 	"listRackChecks": "", "listRacksChecked": "", "getRackCheck": "rack_checks", "startRackCheck": "", "markRackCheck": "rack_checks", "addRackCheckFound": "rack_checks",
 	"deleteRackCheckItem": "rack_checks", "endRackCheck": "rack_checks", "deleteRackCheck": "rack_checks", "settleRackCheckItem": "rack_checks",

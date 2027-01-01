@@ -71,6 +71,21 @@ export function Gone() {
   );
 }
 
+// useStepTicks stores the words of a step that has a box ticked, and nothing else of it.
+export function useStepTicks(id: number) {
+  return useTicks<Order, { step: number; text: string }>(
+    ["work-order", id],
+    async (now, { step, text }) => {
+      const s = now.steps!.find((x) => x.id === step)!;
+      const then = await call(api.PUT("/work-orders/{id}/steps/{step}/text", { params: { path: { id, step } }, body: { text }, headers: ifMatch(s.version) }));
+      return { ...now, steps: now.steps!.map((x) => (x.id === step ? then : x)) };
+    },
+    ["work-orders"],
+    (was, { step, text }) => ({ ...was, steps: was.steps?.map((x) => (x.id === step ? { ...x, text } : x)) }),
+    (was, now) => ({ ...was, steps: was.steps?.map((x) => ({ ...x, version: now.steps?.find((y) => y.id === x.id)?.version ?? x.version })) }),
+  );
+}
+
 export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
   const ctx = useT();
   const by = useBy();
@@ -257,6 +272,7 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
     onError: (e) => toast(problem(e), "bad"),
     onSettled: refresh,
   });
+  const tick = useStepTicks(w.id);
   const noRack = t("device.no_rack");
   // The one that comes next stands out on the line of them.
   const next = over(w) ? 0 : (steps.find((s) => !s.done_at)?.id ?? 0);
@@ -308,7 +324,7 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
                     beside an empty column. A long name or place breaks rather than push the table
                     past the pane's edge. */}
                 <td colSpan={buttons ? 1 : 2} className={`py-2.5 align-top !whitespace-normal [overflow-wrap:anywhere]`}>
-                  <StepBody step={s} noRack={noRack} />
+                  <StepBody step={s} noRack={noRack} onTick={operator ? (text) => tick({ step: s.id, text }) : undefined} />
                 </td>
                 {buttons && (
                   <td className="w-[1%] pt-[7px] pb-1.5 align-top">
@@ -355,7 +371,8 @@ const looseOf = (s: Step) => s.plugged.filter((p) => !p.step_id);
 
 // StepBody is what a step does, in a line or two: the device or cable, where it stands and goes,
 // the words that go with it, what changed since it was planned, and who did it.
-export function StepBody({ step: s, noRack, large }: { step: Step; noRack: string; large?: boolean }) {
+// onTick is for whoever may tick the boxes of its words, which is while it is not done.
+export function StepBody({ step: s, noRack, large, onTick }: { step: Step; noRack: string; large?: boolean; onTick?: (text: string) => void }) {
   const ctx = useT();
   const by = useBy();
   const { t } = ctx;
@@ -371,7 +388,7 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
           {t(`work.step.short.${s.kind}`)}
         </span>
         {s.kind === "note" ? (
-          <Prose text={s.text ?? ""} className="w-full" />
+          <Prose text={s.text ?? ""} onChange={s.done_at ? undefined : onTick} className="w-full" />
         ) : s.device_id && (s.kind !== "install" || s.done_at) ? (
           <Link to={`/devices/${s.device_id}`} className="font-medium hover:underline">
             {s.subject}
@@ -393,7 +410,7 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
           )}
         </div>
       )}
-      {s.kind !== "note" && s.text && <Prose text={s.text} className="mt-1 text-ink-2" />}
+      {s.kind !== "note" && s.text && <Prose text={s.text} onChange={s.done_at ? undefined : onTick} className="mt-1 text-ink-2" />}
       {/* Planned so for a moved server where the new rack has no free outlet: whoever is at the rack
           picks one, and the step then says which. */}
       {s.kind === "connect" && !s.done_at && s.cable?.kind === "power" && !s.cable.b && <p className="mt-1 text-ink-2">{t("work.step.open_end")}</p>}

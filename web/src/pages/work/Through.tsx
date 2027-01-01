@@ -14,7 +14,7 @@ import { useMatch } from "../../lib/match";
 import { labelsPath, over } from "../../lib/work";
 import { useTitle } from "../../lib/title";
 import { useDoStep } from "./DoStep";
-import { Gone, StepBody, useOrder } from "./Order";
+import { Gone, StepBody, useOrder, useStepTicks } from "./Order";
 import { Preview } from "./Preview";
 
 // How long the button takes no press after the step under it changed, in ms: longer than the second
@@ -120,6 +120,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   // On a phone the buttons beside Done are their arrows alone, as icon buttons are elsewhere.
   const phone = useMatch("(max-width: 639.98px)");
 
+  const tick = useStepTicks(id);
   useTitle(q.data && `${q.data.title} - ${t("nav.work")}`);
 
   if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
@@ -161,7 +162,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
         <section className="panel px-4 py-4 text-ink-2 sm:px-5">{t(gone ? "work.through.gone" : "work.through.empty")}</section>
       ) : (
         <section className="panel px-4 py-4 max-sm:pb-[15px] sm:px-5">
-          <StepBody step={step} noRack={noRack} large />
+          <StepBody step={step} noRack={noRack} large onTick={operator ? (text) => tick({ step: step.id, text }) : undefined} />
         </section>
       )}
       {/* Where the device goes, drawn on its rack under the step when asked: on the page's ground,
