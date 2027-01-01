@@ -70,7 +70,7 @@ type RackCheckItem struct {
 type CheckMark struct {
 	Verdict string `json:"verdict" enum:"as_recorded,missing,different"`
 	Serial  string `json:"serial,omitempty" maxLength:"200" doc:"different: the serial as read from the label."`
-	Note    string `json:"note,omitempty" maxLength:"2000" doc:"different: what is not as recorded."`
+	Note    string `json:"note,omitempty" maxLength:"10000" doc:"different: what is not as recorded."`
 	PhotoID *int64 `json:"photo_id,omitempty" minimum:"1" doc:"different: a photo of it, added through /photos to the device first."`
 }
 
@@ -80,7 +80,7 @@ type CheckFound struct {
 	HeightU   int64  `json:"height_u,omitempty" minimum:"1" maximum:"100" default:"1"`
 	Model     string `json:"model,omitempty" maxLength:"200"`
 	Serial    string `json:"serial,omitempty" maxLength:"200"`
-	Note      string `json:"note,omitempty" maxLength:"2000"`
+	Note      string `json:"note,omitempty" maxLength:"10000"`
 	PhotoID   *int64 `json:"photo_id,omitempty" minimum:"1" doc:"A photo of it, added through /photos to the rack first."`
 }
 

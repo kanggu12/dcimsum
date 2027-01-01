@@ -166,6 +166,15 @@ func TestTools(t *testing.T) {
 	used["show_photo"] = viewer
 	l.fails(viewer, "show_photo", obj{"photo": 99}, "404")
 
+	// A picture of a text, by what the text says of it.
+	stands := l.api("POST", "/pictures", obj{"file": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=="})["src"].(string)
+	a = l.post(viewer, request(1, "tools/call", obj{"name": "show_picture", "arguments": obj{"picture": "![the label](" + stands + "#w50)"}}))
+	if !strings.Contains(a.raw, `"type":"image"`) {
+		t.Errorf("a picture of a text: %s", a.raw)
+	}
+	used["show_picture"] = viewer
+	l.fails(viewer, "show_picture", obj{"picture": "/pictures/1x1-aaaaaaaaaaaaaaaaaaaa"}, "404")
+
 	// The network.
 	do("list_cables", obj{"device": "cn001"}, `"leaf-a01 Ethernet1"`)
 	do("trace_cables", obj{"device": "cn001", "port": "eth0"}, `"leaf-a01 Ethernet1"`)

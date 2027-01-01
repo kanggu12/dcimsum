@@ -16,11 +16,14 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { Sign } from "../../components/Signs";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
+import { Write } from "../../components/Write";
+import { Prose } from "../../components/Prose";
+import { useTicks } from "../../components/ticks";
 import { formatTime, useT } from "../../i18n";
 import { dueText } from "../../lib/due";
 import { dayOf, endOf, modelOf, outcomes, partName, stageName, stepName, stepsOf, type Item, type Kind, type Rma, type StepName } from "../../lib/rma";
 import { mayAt } from "../../lib/where";
-import { RmaForm, touched } from "./Form";
+import { inputOf, RmaForm, touched } from "./Form";
 import { Statement } from "./Statement";
 
 export function Gone() {
@@ -47,6 +50,7 @@ export function RmaPage({ id, me }: { id: number; me: S["Me"] }) {
   const [open, setOpen] = useState<"" | "edit" | "sheet" | "delete">("");
   // A step was just written down: the keyboard goes on with the next one.
   const goesOn = useRef(false);
+  const tick = useTicks<Rma>(ask.rma(id).queryKey, (now) => call(api.PUT("/rmas/{id}", { params: { path: { id } }, body: inputOf(now), headers: ifMatch(now.version) })), touched);
   if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
   if (!q.data)
     return (
@@ -119,7 +123,7 @@ export function RmaPage({ id, me }: { id: number; me: S["Me"] }) {
               [t("rma.field.return_to"), r.return_to],
               [t("rma.field.received_tracking"), r.received_tracking && <Copyable text={r.received_tracking}>{carried(r.received_carrier, r.received_tracking)}</Copyable>],
               [t("rma.field.sent_tracking"), r.sent_tracking && <Copyable text={r.sent_tracking}>{carried(r.sent_carrier, r.sent_tracking)}</Copyable>],
-              [t("rma.field.note"), r.note],
+              [t("rma.field.note"), r.note && <Prose text={r.note} onChange={may ? (note) => tick({ note }) : undefined} />],
             ]}
           />
         </section>
@@ -192,7 +196,7 @@ function Thing({ it, closed }: { it: Item; closed: boolean }) {
             )}
             <span className="text-ink-3">{it.place}</span>
           </div>
-          {it.fault && <p className="mt-1 text-ink-2 [overflow-wrap:anywhere] whitespace-pre-line">{it.fault}</p>}
+          {it.fault && <Prose text={it.fault} className="mt-1 text-ink-2" />}
         </div>
         <dl className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-x-6 gap-y-3">
           {(
@@ -386,7 +390,7 @@ function Notes({ rma: r, may }: { rma: Rma; may: boolean }) {
             add.mutate();
           }}
         >
-          <textarea className="field" rows={2} aria-label={t("rma.note.new")} placeholder={t("rma.note.new")} value={text} onChange={(e) => setText(e.target.value)} />
+          <Write rows={2} label={t("rma.note.new")} placeholder={t("rma.note.new")} value={text} onChange={setText} />
           <button type="submit" className="btn btn-sm" disabled={!text.trim() || add.isPending}>
             {t("rma.note.add")}
           </button>
@@ -395,7 +399,7 @@ function Notes({ rma: r, may }: { rma: Rma; may: boolean }) {
       {[...notes].reverse().map((n) => (
         <div key={n.id} className="group flex items-start gap-3 border-t border-line-soft px-4 py-3 sm:px-5">
           <div className="min-w-0 flex-1">
-            <p className="[overflow-wrap:anywhere] whitespace-pre-line">{n.text}</p>
+            <Prose text={n.text} />
             <p className="mt-0.5 text-xs text-ink-3">
               <By of={n.actor} />, {formatTime(ctx, n.at)}
             </p>

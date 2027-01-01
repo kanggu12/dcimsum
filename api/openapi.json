@@ -23,7 +23,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "devices": {
@@ -84,7 +84,7 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "gateway_id": {
@@ -125,7 +125,7 @@
           },
           "note": {
             "description": "What is being done about it, for whoever looks next.",
-            "maxLength": 500,
+            "maxLength": 2000,
             "type": "string"
           }
         },
@@ -150,7 +150,7 @@
             "type": "array"
           },
           "note": {
-            "maxLength": 500,
+            "maxLength": 2000,
             "type": "string"
           },
           "told": {
@@ -319,7 +319,7 @@
             ]
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "names": {
@@ -425,7 +425,7 @@
             "type": "string"
           },
           "text": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "minLength": 1,
             "type": "string"
           }
@@ -2822,7 +2822,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "elsewhere": {
@@ -2943,7 +2943,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "kind": {
@@ -3320,7 +3320,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "photo_id": {
@@ -3377,7 +3377,7 @@
         "properties": {
           "note": {
             "description": "different: what is not as recorded.",
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "photo_id": {
@@ -3597,7 +3597,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "detail": {
@@ -3795,7 +3795,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_id": {
@@ -4035,7 +4035,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_id": {
@@ -4761,7 +4761,7 @@
           },
           "note": {
             "description": "What the statement for the vendor says besides.",
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "outcome": {
@@ -5037,7 +5037,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "kind": {
@@ -5657,7 +5657,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "drift_count": {
@@ -6309,7 +6309,7 @@
             ]
           },
           "description": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "face": {
@@ -7207,7 +7207,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "devices": {
@@ -7251,7 +7251,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "name": {
@@ -7365,7 +7365,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "place": {
@@ -7600,7 +7600,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "place": {
@@ -9006,7 +9006,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "part": {
@@ -9081,7 +9081,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "part": {
@@ -9302,7 +9302,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "devices": {
@@ -9501,7 +9501,7 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "keep_reading": {
@@ -10087,7 +10087,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_id": {
@@ -10136,7 +10136,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_id": {
@@ -14461,7 +14461,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "detail": {
@@ -14616,7 +14616,7 @@
             "type": "boolean"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "differences": {
@@ -15114,7 +15114,7 @@
             "type": "boolean"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "differences": {
@@ -15411,7 +15411,7 @@
         "additionalProperties": false,
         "properties": {
           "text": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "minLength": 1,
             "type": "string"
           }
@@ -15513,7 +15513,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "has_secret": {
@@ -15633,7 +15633,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "insecure_tls": {
@@ -15757,7 +15757,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "id": {
@@ -18658,7 +18658,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "planned_on": {
@@ -19176,7 +19176,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "id": {
@@ -19283,7 +19283,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "name": {
@@ -19784,7 +19784,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "id": {
@@ -19873,7 +19873,7 @@
             ]
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "name": {
@@ -20033,7 +20033,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_id": {
@@ -20110,7 +20110,7 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_id": {
@@ -20316,7 +20316,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "dhcp_end": {
@@ -20426,7 +20426,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "dhcp_end": {
@@ -21307,7 +21307,7 @@
             ]
           },
           "text": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "minLength": 1,
             "type": "string"
           },
@@ -21548,7 +21548,7 @@
             "type": "string"
           },
           "text": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "minLength": 1,
             "type": "string"
           },
@@ -22319,7 +22319,7 @@
             "type": "string"
           },
           "text": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "minLength": 1,
             "type": "string"
           },
@@ -22492,7 +22492,7 @@
           },
           "note": {
             "description": "What the statement for the vendor says besides.",
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "notes": {
@@ -22695,7 +22695,7 @@
           },
           "note": {
             "description": "What the statement for the vendor says besides.",
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "outcome": {
@@ -22872,7 +22872,7 @@
           },
           "fault": {
             "description": "What is wrong with it.",
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "firmware": {
@@ -23048,7 +23048,7 @@
           },
           "note": {
             "description": "Something to write down with it.",
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "on": {
@@ -23117,7 +23117,7 @@
             "type": "integer"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "devices": {
@@ -23774,7 +23774,7 @@
             "type": "integer"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "fields": {
@@ -24106,7 +24106,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "open_u": {
@@ -24288,7 +24288,7 @@
             "type": "string"
           },
           "note": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "position_u": {
@@ -25703,7 +25703,7 @@
             "type": "integer"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "id": {
@@ -25780,7 +25780,7 @@
             "type": "integer"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "name": {
@@ -26684,7 +26684,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_ids": {
@@ -26755,7 +26755,7 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_ids": {
@@ -27755,7 +27755,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "detail": {
@@ -27854,7 +27854,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "name": {
@@ -27908,7 +27908,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "name": {
@@ -28481,7 +28481,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "id": {
@@ -28520,7 +28520,7 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "name": {
@@ -29181,7 +29181,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "id": {
@@ -29265,7 +29265,7 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "location": {
@@ -29433,7 +29433,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "kind": {
@@ -29921,7 +29921,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "field": {
@@ -30630,7 +30630,7 @@
             "type": "integer"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "devices": {
@@ -30740,7 +30740,7 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "groups": {
@@ -30945,7 +30945,7 @@
             "type": "string"
           },
           "description": {
-            "maxLength": 2000,
+            "maxLength": 10000,
             "type": "string"
           },
           "device_id": {
@@ -31049,6 +31049,71 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "TextPicture": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "h_px": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "What it is asked for by: its size and what nobody guesses.",
+            "type": "string"
+          },
+          "src": {
+            "description": "How a text names it, on a line of its own: ![what it shows](src). With #w50 after it, it is shown half as wide as the text.",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "type": "string"
+          },
+          "w_px": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "src",
+          "type",
+          "w_px",
+          "h_px",
+          "bytes",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "TextPictureBody": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "contentEncoding": "base64",
+            "description": "The picture: PNG, JPEG or WebP, at most 8 MB and 64 megapixels. Only the picture in it is stored, as of a photo.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
         "type": "object"
       },
       "Ticket": {
@@ -31588,7 +31653,7 @@
             "type": "boolean"
           },
           "text": {
-            "maxLength": 4000,
+            "maxLength": 10000,
             "minLength": 1,
             "type": "string"
           }
@@ -32404,7 +32469,7 @@
           },
           "text": {
             "description": "What is to be done, in words: all of a note, and what goes with any other step.",
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           },
           "to": {
@@ -32530,7 +32595,7 @@
           },
           "text": {
             "description": "What is to be done, in words: all of a note, and what goes with any other step.",
-            "maxLength": 4000,
+            "maxLength": 10000,
             "type": "string"
           }
         },
@@ -49887,6 +49952,172 @@
           }
         ],
         "summary": "A small picture of a photo, for lists",
+        "tags": [
+          "Photos"
+        ]
+      }
+    },
+    "/pictures": {
+      "post": {
+        "description": "Needs the operator role. Notes, descriptions and reports are Markdown. The answer's src names the picture in one of them, as ![the rack from behind](src) on a line of its own. A picture that no text has named for 30 days is deleted.",
+        "operationId": "addTextPicture",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextPictureBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextPicture"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Add a picture to put into a text",
+        "tags": [
+          "Photos"
+        ]
+      }
+    },
+    "/pictures/{key}": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getTextPicture",
+        "parameters": [
+          {
+            "description": "The picture's key: what stands in the text after /pictures/.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "The picture's key: what stands in the text after /pictures/.",
+              "maxLength": 64,
+              "pattern": "^[0-9]{1,5}x[0-9]{1,5}-[a-z0-9]{16,40}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A JPEG with a long side of 480 pixels, or the picture itself when the server could make none of it.",
+            "explode": false,
+            "in": "query",
+            "name": "small",
+            "schema": {
+              "description": "A JPEG with a long side of 480 pixels, or the picture itself when the server could make none of it.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "description": "The ETag of the file that is there already: if it is still the one, the answer is 304 without it.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The file of the tag in If-None-Match is still the one."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The file of a picture in a text",
         "tags": [
           "Photos"
         ]

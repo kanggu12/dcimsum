@@ -123,12 +123,12 @@ type addRMAInput struct {
 	Device   string   `json:"device" minLength:"1" doc:"The device, by name, serial number, address or id."`
 	Serials  []string `json:"serials,omitempty" maxItems:"200" doc:"The serial numbers of its parts that go back, from list_parts. Left out, the whole device goes back."`
 	Kind     string   `json:"kind,omitempty" enum:"advance,repair,onsite,credit" default:"advance" doc:"advance: the new part comes first and the old one is sent back after; repair: it is sent in and comes back; onsite: somebody comes with the part; credit: it is sent in for its price."`
-	Fault    string   `json:"fault,omitempty" maxLength:"2000" doc:"What is wrong."`
+	Fault    string   `json:"fault,omitempty" maxLength:"10000" doc:"What is wrong."`
 	Evidence string   `json:"evidence,omitempty" maxLength:"20000" doc:"What shows it: the lines of a log, a reading."`
 	Contact  string   `json:"contact,omitempty" maxLength:"500" doc:"Who asks for it, with telephone and mail."`
 	ShipTo   string   `json:"ship_to,omitempty" maxLength:"1000" doc:"The address that the new part goes to."`
 	Spare    string   `json:"spare,omitempty" doc:"The spare part that was put in meanwhile, by its name or id: one for each item is taken out of its room."`
-	Note     string   `json:"note,omitempty" maxLength:"4000" doc:"What the statement for the vendor says besides."`
+	Note     string   `json:"note,omitempty" maxLength:"10000" doc:"What the statement for the vendor says besides."`
 }
 
 func addRMA(ctx context.Context, c *call, in *addRMAInput) (any, error) {
@@ -176,7 +176,7 @@ type stepRMAInput struct {
 	NewSerials []string `json:"new_serials,omitempty" maxItems:"200" doc:"The serial numbers of what came, in the order of the items."`
 	PutSpares  bool     `json:"put_spares,omitempty" doc:"With received: put back one of each spare part that was put in meanwhile."`
 	Outcome    string   `json:"outcome,omitempty" enum:"replaced,repaired,credited,refused,withdrawn" doc:"With closed: how it ended."`
-	Note       string   `json:"note,omitempty" maxLength:"4000" doc:"Something to write down with it."`
+	Note       string   `json:"note,omitempty" maxLength:"10000" doc:"Something to write down with it."`
 }
 
 func stepRMA(ctx context.Context, c *call, in *stepRMAInput) (any, error) {
@@ -239,7 +239,7 @@ type addDisposalsInput struct {
 	Way       string   `json:"way,omitempty" enum:"recycled,sold,donated,returned,destroyed,other" default:"recycled"`
 	PlannedOn string   `json:"planned_on,omitempty" doc:"The day they are to leave, as 2027-03-31."`
 	Receiver  string   `json:"receiver,omitempty" maxLength:"200" doc:"Who gets them."`
-	Note      string   `json:"note,omitempty" maxLength:"2000"`
+	Note      string   `json:"note,omitempty" maxLength:"10000"`
 }
 
 func addDisposals(ctx context.Context, c *call, in *addDisposalsInput) (any, error) {

@@ -79,7 +79,7 @@ export default async function (t) {
     await question(page).waitFor();
     await page.keyboard.press("Escape");
     await sleep(300);
-    const kept = (await sheetOf(page).isVisible()) && (await sheetOf(page).getByLabel("Notes").inputValue()) === "mine";
+    const kept = (await sheetOf(page).isVisible()) && (await sheetOf(page).getByLabel("Notes").innerText()) === "mine";
     await t.check("rack form: Escape on the conflict question keeps the form", kept);
     if (!kept) return;
     await sheetOf(page).getByRole("button", { name: "Save" }).click();
@@ -111,7 +111,7 @@ export default async function (t) {
     await sheet.waitFor({ state: "hidden" });
   }
   await t.step("device form: interval", () => refused("an interval under 5 minutes", (s) => s.getByLabel("Collection interval").fill("1")));
-  await t.step("device form: notes", () => refused("notes over 4000 characters", (s) => s.getByLabel("Notes").fill("x".repeat(4001))));
+  await t.step("device form: asset tag", () => refused("an asset tag over its length", (s) => s.getByLabel("Asset tag").fill("x".repeat(400))));
   await t.step("device form: rack gone", () =>
     refused("a rack deleted while the form was open", async (s) => {
       await s.getByLabel("Rack", { exact: true }).click();

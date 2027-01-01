@@ -27,7 +27,7 @@ type RackReservationInput struct {
 	PowerW   *int64   `db:"power_w" json:"power_w" required:"false" minimum:"1" maximum:"1000000" doc:"What is to come draws together, in watts; null when nobody has said."`
 	WeightKG *float64 `db:"weight_kg" json:"weight_kg" required:"false" exclusiveMinimum:"0" maximum:"100000" doc:"What is to come weighs together, in kilograms; null when nobody has said."`
 	Until    *string  `db:"kept_until" json:"until" required:"false" format:"date" doc:"The last day it is reserved for, as 2027-03-31; null for no end. Past it the units are still held, and the rack has the issue space.reservation_over."`
-	Note     string   `db:"note" json:"note,omitempty" maxLength:"2000"`
+	Note     string   `db:"note" json:"note,omitempty" maxLength:"10000"`
 	KeptBy   string   `db:"kept_by" json:"kept_by,omitempty" maxLength:"100" doc:"Whom it is reserved for, a person or a team; the user who reserves it when left out."`
 }
 

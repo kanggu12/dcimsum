@@ -25,6 +25,7 @@ import clusters from "./clusters";
 import photos from "./photos";
 import netbox from "./netbox";
 import work from "./work";
+import write from "./write";
 import checks from "./checks";
 import opendcim from "./opendcim";
 import ops from "./ops";
@@ -74,6 +75,7 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   photos,
   netbox,
   work,
+  write,
   checks,
   opendcim,
   ops,

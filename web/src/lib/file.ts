@@ -20,6 +20,9 @@ export function nameOf(r: Response, other: string): string {
 export const MOST_SHEET = (16 << 20) * 0.75;
 export const MOST_IMPORT = 32 << 20;
 
+// The pictures the server takes (internal/picture).
+export const pictureTypes = ["image/png", "image/jpeg", "image/webp"];
+
 // base64 is a file's bytes as the API takes them, read in pieces so that a large sheet does
 // not overflow the call stack.
 export async function base64(f: Blob): Promise<string> {

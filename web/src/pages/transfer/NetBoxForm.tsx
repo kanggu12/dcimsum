@@ -11,6 +11,7 @@ import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Toggle } from "../../components/Fields";
 import { SecretField } from "../../components/SecretField";
 import { Confirm, useToast } from "../../components/Layer";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { Previewed } from "./RunReport";
 import { Steps } from "./Steps";
@@ -196,7 +197,7 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
               <p className="text-[12px] text-ink-3">{t(f.trust ? "netbox.form.trust.on" : "netbox.form.trust.off")}</p>
             </div>
             <Field label={t("netbox.form.description")} optional className="col-span-2">
-              {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+              {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
             </Field>
           </FormSection>
         </>

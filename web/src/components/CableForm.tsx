@@ -15,6 +15,7 @@ import { EditSheet, FormSection, useSave } from "./EditSheet";
 import { Combo, Field } from "./Fields";
 import { Confirm, useToast } from "./Layer";
 import { PortField } from "./PortField";
+import { Write } from "./Write";
 
 export const cableKinds = ["copper", "fiber", "dac", "aoc", "infiniband", "power", "other"] as const;
 export type CableKind = (typeof cableKinds)[number];
@@ -311,7 +312,7 @@ export function CableForm({ cable, from, sees: first, show, onClose }: { cable?:
           {(id) => <input id={id} className="field mono" spellCheck={false} value={f.label ?? ""} onChange={(e) => set("label", e.target.value)} />}
         </Field>
         <Field label={t("device.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+          {(id) => <Write id={id} value={f.description ?? ""} onChange={(v) => set("description", v)} />}
         </Field>
       </FormSection>
       {deleting && cable && (

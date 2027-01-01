@@ -16,6 +16,8 @@ import { Confirm, Dialog, Sheet, useToast } from "../components/Layer";
 import { MoreMenu } from "../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../components/Skeleton";
 import { useUnsaved } from "../components/Unsaved";
+import { Write } from "../components/Write";
+import { Prose } from "../components/Prose";
 import { ago, formatTime, useT } from "../i18n";
 import { base64 } from "../lib/file";
 import { idOf } from "../lib/route";
@@ -23,6 +25,7 @@ import { shrink } from "../lib/shrink";
 import { ReadSerial, units, VerdictWord, Where } from "./rack/Checked";
 import { mayAt } from "../lib/where";
 import { slat } from "../lib/slat";
+import { plain } from "../lib/markdown";
 
 type Check = S["RackCheck"];
 type Item = S["RackCheckItem"];
@@ -237,7 +240,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
                 <dd className="flex flex-col gap-0.5">
                   <VerdictWord verdict={row.item.verdict} />
                   {row.item.serial && <span className="text-ink-2"><ReadSerial serial={row.item.serial} /></span>}
-                  {row.item.note && <span className="text-ink-2 [overflow-wrap:anywhere]">{row.item.note}</span>}
+                  {row.item.note && <Prose text={row.item.note} className="text-ink-2" />}
                 </dd>
               </>
             )}
@@ -307,7 +310,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
                   <span className="flex flex-col gap-0.5">
                     <VerdictWord verdict={r.item?.verdict} />
                     {r.item?.serial && <span className="text-xs leading-4 text-ink-2"><ReadSerial serial={r.item.serial} /></span>}
-                    {r.item?.note && <span className="text-xs leading-4 text-ink-2 [overflow-wrap:anywhere]">{r.item.note}</span>}
+                    {r.item?.note && <span className="text-xs leading-4 text-ink-2 [overflow-wrap:anywhere]">{plain(r.item.note)}</span>}
                   </span>
                 </td>
               </tr>
@@ -561,7 +564,7 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
           {(id) => <input id={id} className="field mono" autoFocus maxLength={200} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={serial} onChange={(e) => setSerial(e.target.value)} />}
         </Field>
         <Field label={t("check.different.note")} optional>
-          {(id) => <textarea id={id} className="field min-h-[88px]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}
+          {(id) => <Write id={id} rows={4} value={note} onChange={setNote} />}
         </Field>
         <Field label={t("check.different.photo")} optional>
           {() => (
@@ -655,7 +658,7 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
           {(id) => <input id={id} className="field mono" maxLength={200} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={serial} onChange={(e) => setSerial(e.target.value)} />}
         </Field>
         <Field label={t("check.found.note")} className="col-span-2" optional>
-          {(id) => <textarea id={id} className="field min-h-[72px]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}
+          {(id) => <Write id={id} value={note} onChange={setNote} />}
         </Field>
       </div>
       {question}

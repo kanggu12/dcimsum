@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -86,7 +87,10 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", StandSide: "auto", CollectEnabled: true, PDUPhases: 1}
 	plan, err := add(model.WorkOrderInput{Title: "Install gpu09 at A08", Kind: "install", State: "planned", AssigneeID: who,
 		StartsAt: at(from), EndsAt: at(from.Add(2 * time.Hour)), TicketURL: exampleTicketNext,
-		Notes: "gpu08 is through its burn-in. gpu09 goes in under it and stays staged until its own is done."}, []model.WorkStepInput{
+		Notes: fmt.Sprintf("[gpu08](/devices/%d) is through its burn-in. gpu09 goes in under it and stays **staged** until its own is done.\n\n"+
+			"- [x] Rails and cables are in the store room\n- [ ] Two people for the lift\n- [ ] Burn-in started, and its end in the ticket\n\n"+
+			"> [!WARNING]\n> With its GPUs it is too heavy for two people. Use the lift.\n\n"+
+			"```bash\ndcimsum check gpu09\n```", staged)}, []model.WorkStepInput{
 		{Kind: "note", Text: "Take the rails and a 2 m DAC cable from the store room."},
 		{Kind: "install", Device: &gpu},
 	})

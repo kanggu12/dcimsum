@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -120,6 +121,11 @@ func TestPlanCommands(t *testing.T) {
 	}
 	good("add-photos", file, "--device", "cn001")
 	bad("there is no rack", "add-photos", file, "--rack", "Z99")
+	// For a text: the line that puts it there, and nothing that would end its name.
+	if out := good("add-pictures", file); !regexp.MustCompile(`^!\[[^\]]*\]\(/pictures/40x20-[a-z0-9]{20}\)\n$`).MatchString(out) {
+		t.Errorf("the line of a picture: %q", out)
+	}
+	bad("give PNG, JPEG or WebP files", "add-pictures")
 	bad("give PNG, JPEG or WebP files", "add-photos", file)
 	bad("give PNG, JPEG or WebP files", "add-photos", file, "--rack", first, "--device", "cn001")
 	words := filepath.Join(dir, "words.txt")

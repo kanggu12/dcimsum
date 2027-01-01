@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { PaperDialog, Facts, type Say } from "../../components/Paper";
 import { api } from "../../api/client";
 import { useThisDay } from "../../components/Calendar";
+import { Prose } from "../../components/Prose";
 import { loadWords, useT, type Locale } from "../../i18n";
 import { nameOf, save } from "../../lib/file";
 import { deviceLine, faultOf, modelOf, partName, returnTo, shipTo, statementText, type Rma } from "../../lib/rma";
@@ -113,7 +114,7 @@ export function StatementPaper({ r, t, lang, today }: { r: Rma; t: Say; lang: Lo
               {(it.fault || it.evidence) && (
                 <tr>
                   <td colSpan={4} className="doc-said">
-                    {it.fault && <p>{faultOf(it, lang)}</p>}
+                    {it.fault && <Prose text={faultOf(it, lang)} />}
                     {it.evidence && <pre>{it.evidence}</pre>}
                   </td>
                 </tr>
@@ -122,7 +123,7 @@ export function StatementPaper({ r, t, lang, today }: { r: Rma; t: Say; lang: Lo
           ))}
         </tbody>
       </table>
-      {r.note && <p className="doc-note">{r.note}</p>}
+      {r.note && <Prose text={r.note} className="doc-note" />}
     </article>
   );
 }

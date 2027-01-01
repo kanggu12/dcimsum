@@ -36,7 +36,7 @@ type NetBoxFields struct {
 	// TrustAddresses is an admin's word for whoever may write to the NetBox: what they enter there is
 	// where credentials go.
 	TrustAddresses bool   `db:"trust_addresses" json:"trust_addresses,omitempty" doc:"Count the addresses that a run takes in as confirmed. Without it a device whose address came from this NetBox waits for an admin before collection sends it a credential, as one that an operator changed does."`
-	Description    string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description    string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // NetBoxInput is a NetBox as it is sent in. The token goes in and never comes back out.

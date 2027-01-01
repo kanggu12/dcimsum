@@ -14,12 +14,15 @@ import { useToast } from "../../components/Layer";
 import { MoreMenu, type Action } from "../../components/MoreMenu";
 import { MoreRow } from "../../components/Pager";
 import { Sign } from "../../components/Signs";
+import { Write } from "../../components/Write";
+import { Prose } from "../../components/Prose";
 import { formatTime, useT } from "../../i18n";
 import { dayOf } from "../../lib/bydays";
 import { useCatalog } from "../../lib/facts";
 import { readTime, wallOf } from "../../lib/quiet";
 import { isKey, lineOf, sayEntry, type Entry, type Rca } from "../../lib/rca";
 import { timeWriter } from "../../lib/writers";
+import { firstLine } from "../../lib/markdown";
 import { touched } from "./bits";
 
 // How many lines are there before more are asked for: about as many as the report beside them is high.
@@ -127,7 +130,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
           />
         )}
       </div>
-      {writing === "new" && <Write at={began} text="" busy={add.isPending} onClose={() => setWriting(null)} onSave={(at, text) => add.mutate({ at, text })} />}
+      {writing === "new" && <EntryForm at={began} text="" busy={add.isPending} onClose={() => setWriting(null)} onSave={(at, text) => add.mutate({ at, text })} />}
       <ul ref={box} className="@container flex flex-col" onPointerLeave={() => onAt(null)}>
         {shown.map((e, i) => {
           const day = dayOf(e.at, tz);
@@ -136,7 +139,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
             <li key={e.id} data-entry={e.id} className="scroll-my-20">
               {first && <h3 className="rca-day">{dayText(day)}</h3>}
               {writing === e.id ? (
-                <Write at={wallOf(new Date(e.at), tz)} text={e.text} busy={change.isPending} onClose={() => setWriting(null)} onSave={(at, text) => change.mutate({ id: e.id, body: { text, ...(at !== e.at && { at }) } })} />
+                <EntryForm at={wallOf(new Date(e.at), tz)} text={e.text} busy={change.isPending} onClose={() => setWriting(null)} onSave={(at, text) => change.mutate({ id: e.id, body: { text, ...(at !== e.at && { at }) } })} />
               ) : (
                 <Line
                   entry={e}
@@ -189,8 +192,9 @@ function Line({ entry: e, said, marked, actions, onAt }: { entry: Entry; said: R
       </time>
       <Sign of="entry" kind={e.kind} className={`mt-[3px] ${e.kind === "issue_opened" || e.kind === "log" ? (tone[e.level] ?? "") : ""}`} />
       <div className="min-w-0">
+        {e.kind === "note" ? <Prose text={e.text} /> : (
         <p className="[overflow-wrap:anywhere] whitespace-pre-line">
-          {e.kind !== "note" && <span className="mr-2 text-ink-3">{said.kind}</span>}
+          <span className="mr-2 text-ink-3">{said.kind}</span>
           {e.device_name &&
             (e.device_id ? (
               <Link to={`/devices/${e.device_id}`} className="mr-2 font-medium hover:underline">
@@ -202,6 +206,7 @@ function Line({ entry: e, said, marked, actions, onAt }: { entry: Entry; said: R
           {said.text}
           {said.more && <span className="ml-2 text-ink-2">{said.more}</span>}
         </p>
+        )}
         {e.actor && (
           <p className="text-xs text-ink-3">
             <By of={e.actor} />
@@ -209,13 +214,13 @@ function Line({ entry: e, said, marked, actions, onAt }: { entry: Entry; said: R
         )}
       </div>
       {e.pinned && <Pin size={14} aria-label={t("rca.timeline.key")} className="mt-[3px] text-[var(--accent)]" fill="currentColor" />}
-      {actions.length > 0 && <MoreMenu label={t("rca.entry.more", { what: `${formatTime(ctx, e.at, "minute")} ${lineOf(said)}` })} bare className="btn-sm btn-quiet btn-icon rca-line-more" actions={actions} />}
+      {actions.length > 0 && <MoreMenu label={t("rca.entry.more", { what: `${formatTime(ctx, e.at, "minute")} ${e.kind === "note" ? firstLine(e.text).slice(0, 80) : lineOf(said)}` })} bare className="btn-sm btn-quiet btn-icon rca-line-more" actions={actions} />}
     </div>
   );
 }
 
 // Write is the form of a line that somebody writes: when it was, and what.
-function Write({ at, text, busy, onClose, onSave }: { at: string; text: string; busy: boolean; onClose: () => void; onSave: (at: string, text: string) => void }) {
+function EntryForm({ at, text, busy, onClose, onSave }: { at: string; text: string; busy: boolean; onClose: () => void; onSave: (at: string, text: string) => void }) {
   const { t, tz } = useT();
   const [when, setWhen] = useState(at);
   const [what, setWhat] = useState(text);
@@ -229,15 +234,12 @@ function Write({ at, text, busy, onClose, onSave }: { at: string; text: string; 
         e.preventDefault();
         if (ready) onSave(moment.toISOString(), what.trim());
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ready) onSave(moment.toISOString(), what.trim());
-      }}
     >
       <Field label={t("rca.timeline.when")} error={wrong ? t("rca.field.when.bad") : undefined} className="w-[190px] max-sm:w-full">
         {(id) => <MomentField id={id} value={when} onChange={setWhen} invalid={wrong} placeholder={t("rca.field.when")} />}
       </Field>
       <Field label={t("rca.timeline.what")} className="w-full">
-        {(id) => <textarea id={id} className="field" rows={2} maxLength={4000} value={what} onChange={(e) => setWhat(e.target.value)} autoFocus />}
+        {(id) => <Write id={id} rows={2} autoFocus value={what} onChange={setWhat} />}
       </Field>
       <span className="ml-auto flex gap-2.5">
         <button type="button" className="btn btn-sm" onClick={onClose}>

@@ -35,7 +35,8 @@ export function Field({
   const { t } = useT();
   return (
     <div className={className}>
-      <label className="label" htmlFor={id}>
+      {/* A browser takes the press on a label to a field of its own kinds only: the editor of texts is asked for here. */}
+      <label id={`${id}-label`} className="label" htmlFor={id} onClick={() => document.querySelector<HTMLElement>(`[id="${id}"][contenteditable=true]`)?.focus()}>
         {label}
         {optional && <span className="ml-1.5 font-normal text-ink-3">{t("optional")}</span>}
       </label>

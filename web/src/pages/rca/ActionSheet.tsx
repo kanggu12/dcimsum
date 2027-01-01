@@ -7,6 +7,7 @@ import { DateField } from "../../components/Calendar";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented, withGone } from "../../components/Fields";
 import { Typed } from "../../components/ModelField";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { inputOf, remedies, type In, type Rca, type Remedy } from "../../lib/rca";
 import { touched } from "./bits";
@@ -55,7 +56,7 @@ export function ActionSheet({ rca: r, at, onClose }: { rca: Rca; at?: number; on
           {() => <Segmented<Remedy["kind"]> label={t("rca.kind")} value={a.kind} onChange={(kind) => set({ kind })} options={remedies.map((v) => ({ value: v, label: t(`rca.remedy.${v}`) }))} />}
         </Field>
         <Field label={t("rca.action.text")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} maxLength={2000} autoFocus value={a.text} onChange={(e) => set({ text: e.target.value })} />}
+          {(id) => <Write id={id} autoFocus value={a.text} onChange={(v) => set({ text: v })} />}
         </Field>
         <Field label={t("rca.action.owner")} optional className="col-span-2">
           {(id) => <Typed id={id} value={a.owner ?? ""} onChange={(owner) => set({ owner })} offers={named.map((n) => ({ key: n, label: n, take: () => set({ owner: n }) }))} />}

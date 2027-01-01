@@ -218,6 +218,8 @@ var rolesNeeded = map[string]string{
 	"DELETE /photos/{id}":                        operator,
 	"GET /photos/{id}/file":                      viewer,
 	"GET /photos/{id}/thumbnail":                 viewer,
+	"POST /pictures":                             operator,
+	"GET /pictures/{key}":                        viewer,
 	"POST /power":                                operator,
 	"GET /power/actions":                         viewer,
 	"POST /power/signed-in":                      operator,

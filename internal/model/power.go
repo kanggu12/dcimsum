@@ -19,7 +19,7 @@ type PowerSourceInput struct {
 	Side        string `db:"side" json:"side,omitempty" maxLength:"8" doc:"The word the room uses for the way power comes this way, such as A or B."`
 	RatedW      *int64 `db:"rated_w" json:"rated_w" required:"false" minimum:"1" maximum:"100000000" doc:"What it can give, in watts; null while nobody has said."`
 	DeviceID    *int64 `db:"device_id" json:"device_id" required:"false" minimum:"1" doc:"The UPS as a device that is read over SNMP, whose state is then shown with the source."`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // PowerSource is a stored source.
@@ -39,7 +39,7 @@ type PowerPanelInput struct {
 	Volts       *int64 `db:"volts" json:"volts" required:"false" minimum:"1" maximum:"1000" doc:"Its rated voltage, between two phases when it has three."`
 	Amps        *int64 `db:"amps" json:"amps" required:"false" minimum:"1" maximum:"10000" doc:"What its main breaker allows."`
 	Phases      int64  `db:"phases" json:"phases,omitempty" enum:"1,3" default:"3"`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // PowerPanel is a stored panel.
@@ -59,7 +59,7 @@ type PowerCircuitInput struct {
 	Volts       int64  `db:"volts" json:"volts" minimum:"1" maximum:"1000" doc:"Its rated voltage, between two phases when it has three."`
 	Amps        int64  `db:"amps" json:"amps" minimum:"1" maximum:"1000" doc:"What its breaker allows."`
 	Phases      int64  `db:"phases" json:"phases,omitempty" enum:"1,3" default:"1"`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // PowerCircuit is a stored circuit, with the PDUs plugged into it.

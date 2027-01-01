@@ -47,7 +47,7 @@ type SNMPEntry struct {
 // SNMPDefinitionInput is how to read a device that no list of a maker here fits.
 type SNMPDefinitionInput struct {
 	Name        string      `db:"name" json:"name" minLength:"1" maxLength:"100"`
-	Description string      `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string      `db:"description" json:"description,omitempty" maxLength:"10000"`
 	ObjectID    string      `db:"object_id" json:"object_id,omitempty" maxLength:"255" pattern:"^(\\.?[0-9]+(\\.[0-9]+)+)?$" doc:"What the sysObjectID of the devices it is for begins with. Empty when they are picked by hand alone. Of several that fit the longest is taken."`
 	DeviceIDs   []int64     `db:"-" json:"device_ids,omitempty" nullable:"false" maxItems:"1000" doc:"The devices it is for whatever their sysObjectID. A device is picked by one definition at most."`
 	Entries     []SNMPEntry `db:"-" json:"entries" nullable:"false" maxItems:"60"`

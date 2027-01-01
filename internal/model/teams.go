@@ -66,7 +66,7 @@ type PlaceGroup struct {
 type TeamFields struct {
 	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
 	Mark        string `db:"mark" json:"mark,omitempty" maxLength:"6" doc:"A few letters that stand for it where its name has no room, as in the lists and on the racks."`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // TeamInput is a team as it is sent in.

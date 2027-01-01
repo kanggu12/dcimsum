@@ -171,7 +171,7 @@ func getWorkOrder(ctx context.Context, c *call, in *getWorkOrderInput) (any, err
 // StepFields is a step as a tool takes it: things by their names.
 type StepFields struct {
 	Kind      string  `json:"kind" enum:"move,install,remove,connect,disconnect,note"`
-	Text      string  `json:"text,omitempty" maxLength:"4000" doc:"note: what is to be done. Any other: words that go with it."`
+	Text      string  `json:"text,omitempty" maxLength:"10000" doc:"note: what is to be done. Any other: words that go with it."`
 	Device    string  `json:"device,omitempty" doc:"move, remove, connect, disconnect: the device, by name or id. connect: also one that an install step of the same work order puts in, by its name."`
 	Rack      string  `json:"rack,omitempty" doc:"move, install: the rack it goes to, by name, ROOM/RACK or id."`
 	PositionU int64   `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"move, install: the lowest unit it takes there."`

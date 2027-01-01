@@ -116,6 +116,7 @@ var synopsis = map[string]string{
 	"dcimsum photos":               "[TEXT]",
 	"dcimsum add-photos":           "FILE... --rack NAME | --device NAME",
 	"dcimsum set-photo":            "ID --caption TEXT | --delete",
+	"dcimsum add-pictures":         "FILE...",
 	"dcimsum cables":               "[TEXT]",
 	"dcimsum cable-map":            "--room ROOM | --device NAME",
 	"dcimsum ports":                "NAME [PORT]",

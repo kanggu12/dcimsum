@@ -341,7 +341,7 @@ type reserveUnitsInput struct {
 	} `json:"items" minItems:"1" maxItems:"500"`
 	For          string `json:"for,omitempty" maxLength:"100" doc:"Whom for, a person or a team; the user of this token when left out."`
 	Until        string `json:"until,omitempty" doc:"The last day they are reserved for, as 2027-03-31; no end when left out."`
-	Note         string `json:"note,omitempty" maxLength:"2000"`
+	Note         string `json:"note,omitempty" maxLength:"10000"`
 	DeviceU      int64  `json:"device_u,omitempty" minimum:"0" maximum:"100" doc:"How many units high each device is."`
 	DeviceBays   int64  `json:"device_bays,omitempty" minimum:"1" maximum:"24" doc:"How many of them share their units side by side."`
 	Kind         string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
@@ -389,7 +389,7 @@ type updateReservationInput struct {
 	WeightKG    *float64 `json:"weight_kg,omitempty" minimum:"0" doc:"What is to come weighs together; 0 for not said."`
 	Until       *string  `json:"until,omitempty" doc:"The last day, as 2027-03-31; empty for no end."`
 	For         *string  `json:"for,omitempty" maxLength:"100" doc:"Whom for."`
-	Note        *string  `json:"note,omitempty" maxLength:"2000"`
+	Note        *string  `json:"note,omitempty" maxLength:"10000"`
 }
 
 func updateReservation(ctx context.Context, c *call, in *updateReservationInput) (any, error) {

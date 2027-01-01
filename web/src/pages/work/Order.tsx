@@ -25,6 +25,8 @@ import { OrderForm } from "./OrderForm";
 import { Preview } from "./Preview";
 import { StepForm } from "./StepForm";
 import { Sign } from "../../components/Signs";
+import { Prose } from "../../components/Prose";
+import { useTicks } from "../../components/ticks";
 
 // useOrder is one work order with its steps.
 export function useOrder(id: number) {
@@ -38,6 +40,20 @@ export function useTrackers(operator: boolean) {
   const list = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")), enabled: operator && everywhere(me, "operator") }).data?.items ?? [];
   return list.filter((c) => c.enabled && opensTickets(c.kind as Kind));
 }
+
+// inputOf is a work order as it is saved.
+const inputOf = (w: Order): S["WorkOrderInput"] => ({
+  title: w.title,
+  kind: w.kind,
+  state: w.state,
+  assignee_id: w.assignee_id,
+  quiet_time_id: w.quiet_time_id,
+  // The times of one that is done in a quiet time are that one's.
+  starts_at: w.quiet_time_id ? undefined : (w.starts_at ?? undefined),
+  ends_at: w.quiet_time_id ? undefined : (w.ends_at ?? undefined),
+  ticket_url: w.ticket_url,
+  notes: w.notes,
+});
 
 // Gone says the work order is not there, with the way back to the list.
 export function Gone() {
@@ -75,6 +91,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
     onError: (e) => toast(problem(e), "bad"),
     onSettled: () => Promise.all(["work-orders", "work-order"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   });
+  const tick = useTicks<Order>(["work-order", id], (now) => call(api.PUT("/work-orders/{id}", { params: { path: { id } }, body: inputOf(now), headers: ifMatch(now.version) })), ["work-orders"]);
   if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Skeleton />;
   const w = q.data;
@@ -143,7 +160,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
               <div className="pane-head">
                 <h2>{t("work.notes")}</h2>
               </div>
-              <p className="px-4 pb-4 max-sm:pb-[15px] whitespace-pre-wrap text-ink-2 sm:px-5">{w.notes}</p>
+              <Prose text={w.notes} onChange={operator ? (notes) => tick({ notes }) : undefined} className="px-4 pb-4 max-sm:pb-[15px] sm:px-5" />
             </section>
           )}
           <Steps order={w} operator={operator} onEdit={(s) => setStepping(s)} onAdd={() => setStepping("new")} />
@@ -172,17 +189,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
           onClose={() => setCallingOff(false)}
           onConfirm={async () => {
             // The work order as it is, with only its state changed.
-            const body: S["WorkOrderInput"] = {
-              title: w.title,
-              kind: w.kind,
-              state: "called_off",
-              assignee_id: w.assignee_id,
-              quiet_time_id: w.quiet_time_id,
-              starts_at: w.quiet_time_id ? undefined : (w.starts_at ?? undefined),
-              ends_at: w.quiet_time_id ? undefined : (w.ends_at ?? undefined),
-              ticket_url: w.ticket_url,
-              notes: w.notes,
-            };
+            const body = { ...inputOf(w), state: "called_off" as const };
             await call(api.PUT("/work-orders/{id}", { params: { path: { id: w.id } }, body, headers: ifMatch(w.version) }));
             toast(t("work.called_off"));
             await Promise.all(["work-orders", "work-order", "calendar"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
@@ -364,7 +371,7 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
           {t(`work.step.short.${s.kind}`)}
         </span>
         {s.kind === "note" ? (
-          <span className="whitespace-pre-wrap">{s.text}</span>
+          <Prose text={s.text ?? ""} className="w-full" />
         ) : s.device_id && (s.kind !== "install" || s.done_at) ? (
           <Link to={`/devices/${s.device_id}`} className="font-medium hover:underline">
             {s.subject}
@@ -386,7 +393,7 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
           )}
         </div>
       )}
-      {s.kind !== "note" && s.text && <p className="mt-1 whitespace-pre-wrap text-ink-2">{s.text}</p>}
+      {s.kind !== "note" && s.text && <Prose text={s.text} className="mt-1 text-ink-2" />}
       {/* Planned so for a moved server where the new rack has no free outlet: whoever is at the rack
           picks one, and the step then says which. */}
       {s.kind === "connect" && !s.done_at && s.cable?.kind === "power" && !s.cable.b && <p className="mt-1 text-ink-2">{t("work.step.open_end")}</p>}

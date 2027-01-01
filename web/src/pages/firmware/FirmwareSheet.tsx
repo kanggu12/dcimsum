@@ -9,6 +9,7 @@ import { MoreRows } from "../../components/Few";
 import { Sheet, useToast } from "../../components/Layer";
 import { SkeletonRows } from "../../components/Skeleton";
 import { VersionStrip } from "../../components/VersionStrip";
+import { Prose } from "../../components/Prose";
 import { useT } from "../../i18n";
 import { shortLink } from "../../lib/custom";
 import { newestOf, type FirmwareRow, type Opened } from "../../lib/firmware";
@@ -104,7 +105,7 @@ export function FirmwareSheet({ row, opened, operator, onOpen, onEdit, onClose }
           {want.note && (
             <>
               <dt className="text-ink-3">{t("firmware.form.note")}</dt>
-              <dd className="break-words whitespace-pre-line">{want.note}</dd>
+              <dd className="min-w-0"><Prose text={want.note} /></dd>
             </>
           )}
           {want.url && (

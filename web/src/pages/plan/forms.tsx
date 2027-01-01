@@ -19,6 +19,7 @@ import { NumberIn } from "../../components/NumberIn";
 import { useUnsaved } from "../../components/Unsaved";
 import { useT } from "../../i18n";
 import { TeamField } from "../../components/Teams";
+import { Write } from "../../components/Write";
 import type { CustomField } from "../../lib/custom";
 import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
@@ -267,7 +268,7 @@ export function SiteForm({ me, site, onClose, onSaved }: { me: S["Me"]; site?: S
           )}
         </Field>
         <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} aria-invalid={!!fe("description")} />}
+          {(id) => <Write id={id} value={f.description ?? ""} onChange={(v) => setF({ ...f, description: v })} invalid={!!fe("description")} />}
         </Field>
       </FormSheet>
       {deleting && site && (
@@ -431,7 +432,7 @@ export function RoomForm({
         </Field>
         <div />
         <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} aria-invalid={!!fe("description")} />}
+          {(id) => <Write id={id} value={f.description ?? ""} onChange={(v) => setF({ ...f, description: v })} invalid={!!fe("description")} />}
         </Field>
       </FormSheet>
       {out && (
@@ -640,7 +641,7 @@ export function RackForm({
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
         </Field>
         <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} aria-invalid={!!fe("description")} />}
+          {(id) => <Write id={id} value={f.description ?? ""} onChange={(v) => set("description", v)} invalid={!!fe("description")} />}
         </Field>
         {/* What the company keeps of its own, where it has said what that is. */}
         {custom.length > 0 && (

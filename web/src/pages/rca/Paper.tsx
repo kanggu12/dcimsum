@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { By } from "../../components/By";
 import { Facts, PaperDialog, type Say } from "../../components/Paper";
+import { Prose } from "../../components/Prose";
 import { formatTime, loadWords, useT, type Locale } from "../../i18n";
 import { duration, useCatalog } from "../../lib/facts";
 import { nameOf, save } from "../../lib/file";
@@ -79,7 +80,7 @@ export function ReportPaper({ rca: r, t, lang, time, said }: { rca: Rca; t: Say;
                     <div>{t(`rca.kind.${c.kind}`)}</div>
                   </td>
                   <td>
-                    <p>{c.text}</p>
+                    <Prose text={c.text} />
                     {(c.whys?.length ?? 0) > 0 && (
                       <ol className="mt-1">
                         {c.whys!.map((w, i) => (
@@ -114,7 +115,7 @@ export function ReportPaper({ rca: r, t, lang, time, said }: { rca: Rca; t: Say;
                 <tr key={i}>
                   <td>{t(`rca.remedy.${a.kind}`)}</td>
                   <td>
-                    <p>{a.text}</p>
+                    <Prose text={a.text} />
                     {(a.work || a.rma) && <div>{[a.work && `${t("rca.action.work")}: ${a.work.name}`, a.rma && `RMA: ${a.rma.name}`].filter(Boolean).join(", ")}</div>}
                   </td>
                   <td>{a.owner}</td>
@@ -147,7 +148,7 @@ export function ReportPaper({ rca: r, t, lang, time, said }: { rca: Rca; t: Say;
                     <td>{e.device_name}</td>
                     <td>
                       {e.kind === "note" ? (
-                        <p>{s.text}</p>
+                        <Prose text={s.text} />
                       ) : (
                         <Fragment>
                           {e.pinned ? <b>{s.kind}</b> : s.kind}: {[s.text, s.more].filter(Boolean).join(", ")}
@@ -170,7 +171,7 @@ function Words({ title, text }: { title: string; text: string }) {
   return (
     <section>
       <h2>{title}</h2>
-      <p>{text}</p>
+      <Prose text={text} />
     </section>
   );
 }

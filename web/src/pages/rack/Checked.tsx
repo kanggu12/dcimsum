@@ -10,6 +10,7 @@ import { Ago } from "../../components/Ago";
 import { useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
 import { ago, formatTime, useT } from "../../i18n";
+import { plain } from "../../lib/markdown";
 
 // Bays is which part of the width of its units a device takes, of how many.
 type Bays = { bays?: number; bay?: number };
@@ -75,7 +76,7 @@ export function CheckFinding({ device, alone }: { device: number; alone?: boolea
   const c = q.data?.items[0];
   const i = c?.findings.find((f) => f.device_id === device && !f.settled_at);
   if (!c || !i) return null;
-  const how = [i.serial && `${t("drift.checks.read")} ${i.serial}`, i.note].filter(Boolean).join(", ");
+  const how = [i.serial && `${t("drift.checks.read")} ${i.serial}`, plain(i.note ?? "")].filter(Boolean).join(", ");
   return (
     // A line of a panel, or a panel of its own where there is none to be a line of.
     <div className={`flex items-start gap-2.5 bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)] px-4 py-2.5 sm:px-5 ${alone ? "panel order-first" : "border-t border-line"}`}>

@@ -140,7 +140,7 @@ function useLeave(onClose: () => void, ms: number): [boolean, () => void] {
 }
 
 // What Tab stops on: what a person can press or type in, and nothing turned off or taken out.
-const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
 // Sheet is a card at the right edge of the window, 12 px from it and from the header bar over it, for a form or a
 // summary next to the list it came from; on a phone it comes up from the foot. It is read, so it
@@ -154,7 +154,7 @@ function enterGoes(e: React.KeyboardEvent, panel: HTMLElement | null) {
   const el = e.target;
   if (e.key !== "Enter" || e.defaultPrevented || composing(e) || !(el instanceof HTMLElement) || !panel?.contains(el)) return;
   const line = el instanceof HTMLInputElement && !["button", "checkbox", "file", "radio"].includes(el.type) && !el.form && !("find" in el.dataset);
-  if (!line && !(el instanceof HTMLTextAreaElement && (e.ctrlKey || e.metaKey))) return;
+  if (!line && !((el instanceof HTMLTextAreaElement || el.isContentEditable) && (e.ctrlKey || e.metaKey))) return;
   e.preventDefault();
   panel.querySelector<HTMLButtonElement>("[data-foot] .btn-primary:not(:disabled)")?.click();
 }
@@ -215,7 +215,7 @@ export function Sheet({
     // Said at the top of the form instead (a refusal of no one field), that is where to look.
     if (!field) return void body.current?.scrollTo({ top: 0 });
     field.scrollIntoView({ block: "center" });
-    field.querySelector<HTMLElement>("input, textarea, select, button")?.focus({ preventScroll: true });
+    (field.querySelector<HTMLElement>("[contenteditable=true]") ?? field.querySelector<HTMLElement>("input, textarea, select, button"))?.focus({ preventScroll: true });
   }, [problem]);
   useEffect(() => void body.current?.scrollTo({ top: 0 }), [step]);
   // The title names the sheet for a screen reader, as it does for the eye.

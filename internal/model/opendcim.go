@@ -20,7 +20,7 @@ type OpenDCIMFields struct {
 	InsecureTLS bool   `db:"insecure_tls" json:"insecure_tls,omitempty" doc:"Read an openDCIM whose TLS certificate cannot be verified, such as a self-signed one."`
 	Weights     string `db:"weights" json:"weights,omitempty" enum:"lb,kg" default:"lb" doc:"The unit openDCIM's weights are in, as its configuration sets it: its API does not say."`
 	Attributes  Tags   `db:"attributes" json:"attributes,omitempty" maxItems:"60" nullable:"false" doc:"The custom attributes to read of its devices, by their labels as openDCIM has them. Its API does not say which there are. Each goes into the custom field here (/fields) of that name or key, or into a new one of text."`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // OpenDCIMInput is an openDCIM as it is sent in. The key or password goes in and never comes back out.

@@ -10,7 +10,7 @@ import (
 // dcimsum, which then reaches the devices there from where it stands.
 type GatewayInput struct {
 	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 	KeepReading bool   `db:"keep_reading" json:"keep_reading" required:"false" doc:"Go on reading over SSH and Redfish too while the line to the gateway is cut. The gateway then holds the secrets of the devices behind it in its memory. SNMP and IPMI it goes on with in any case."`
 }
 

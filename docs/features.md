@@ -204,6 +204,19 @@ none are defined, nothing of them shows.
 Racks and devices have photos, added from a file, from the clipboard, or straight from the camera of a phone in front of
 the rack, with a caption. Where and with what a photo was taken is removed from it. One page has all of them, by room.
 
+### Texts
+
+Every note, description and report is written in one editor, as it will look: headings, lists, checklists, tables, code
+with its colours, quotes, callouts, links and pictures. The bar over the text has the common tools, `/` lists everything
+that can be put in, and the signs of Markdown work as they are typed (`## `, `- `, `[] `, `**bold**`, three backticks). `@`
+finds a device, a rack, a work order or another page and puts in a link that has its name. What is copied from a page, a
+sheet or another tool keeps its tables and lists, and a picture is pasted, dropped or taken with the camera of a phone. A
+text can be written in a window of its own, and goes back into the form with one key.
+
+Where a text is read, the boxes of its checklists are ticked with one press by whoever may change it, and a picture opens
+in its full size. A list and a search show the words without the signs. The text is stored as Markdown: the API, the
+command line, exports and tools for agents read and write the same words.
+
 ## Recorded and collected
 
 ### Drift

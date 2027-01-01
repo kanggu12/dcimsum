@@ -9,6 +9,7 @@ import { Combo, Field, Toggle } from "../../components/Fields";
 import { KindIcon } from "../../components/KindIcon";
 import { useToast } from "../../components/Layer";
 import { useNavigateHere } from "../../components/Leave";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { addressesFrom } from "../../lib/ip";
 import { wallOf, readTime } from "../../lib/quiet";
@@ -206,7 +207,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
             {!own && first}
             {kind}
             <Field label={t("take.note")} optional error={fe("note")} className="col-span-2">
-              {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.note} onChange={(e) => set({ note: e.target.value })} />}
+              {(id) => <Write id={id} rows={2} value={f.note} onChange={(v) => set({ note: v })} />}
             </Field>
           </>
         )}

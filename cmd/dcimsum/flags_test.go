@@ -180,6 +180,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"photos", "-h"}, "Usage: dcimsum photos [TEXT] [flags]"},
 		{[]string{"add-photos", "-h"}, "Usage: dcimsum add-photos FILE... --rack NAME | --device NAME [flags]"},
 		{[]string{"set-photo", "-h"}, "Usage: dcimsum set-photo ID --caption TEXT | --delete [flags]"},
+		{[]string{"add-pictures", "-h"}, "Usage: dcimsum add-pictures FILE... [flags]"},
 		{[]string{"cables", "-h"}, "Usage: dcimsum cables [TEXT] [flags]"},
 		{[]string{"cable-map", "-h"}, "Usage: dcimsum cable-map --room ROOM | --device NAME [flags]"},
 		{[]string{"collect", "-h"}, "Usage: dcimsum collect NAME... | --rack R | --all [flags]"},

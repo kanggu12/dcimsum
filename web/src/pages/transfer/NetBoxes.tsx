@@ -14,6 +14,7 @@ import { formatTime, useT } from "../../i18n";
 import { NetBoxForm } from "./NetBoxForm";
 import { PreviewSheet, RunSheet } from "./RunReport";
 import { useEvery, useNetBoxWhy } from "./words";
+import { plain } from "../../lib/markdown";
 
 type Open = { what: "form"; box?: S["NetBox"] } | { what: "results" | "preview"; box: S["NetBox"] } | null;
 
@@ -105,7 +106,7 @@ function Row({ box: b, onOpen }: { box: S["NetBox"]; onOpen: (what: "form" | "re
   return (
     <li className={line}>
       <div className="min-w-0">
-        <p className="truncate text-[15px] font-semibold" title={b.description || undefined}>
+        <p className="truncate text-[15px] font-semibold" title={plain(b.description ?? "") || undefined}>
           {b.name}
         </p>
         <p className="mono truncate text-[12px] text-ink-3" title={b.url}>

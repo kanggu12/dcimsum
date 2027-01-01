@@ -321,6 +321,8 @@ Rooms and racks:
                                         add PNG, JPEG or WebP files as photos of a rack or a device
   dcimsum set-photo ID --caption TEXT | --delete
                                         change the caption of a photo, or delete it
+  dcimsum add-pictures FILE...          send PNG, JPEG or WebP files to put into a note or a report,
+                                        and print the line of Markdown for each
 
 Cables and addresses:
   dcimsum cables [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--open] [--json]
@@ -552,6 +554,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = addPhotosCmd(args[1:], stdout, stderr)
 	case "set-photo":
 		err = setPhotoCmd(args[1:], stdout, stderr)
+	case "add-pictures":
+		err = addPicturesCmd(args[1:], stdout, stderr)
 	case "wall":
 		err = wallCmd(args[1:], stdout, stderr)
 	case "rack-metrics":

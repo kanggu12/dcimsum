@@ -77,7 +77,7 @@ type RCACause struct {
 	Of   int64  `db:"rca_id" json:"-"`
 	Role string `db:"role" json:"role,omitempty" enum:"root,trigger,factor" default:"root" doc:"trigger: what set it off; root: without which it would not have been; factor: what made it likelier, longer or worse."`
 	Kind string `db:"kind" json:"kind,omitempty" enum:"hardware,firmware,software,config,network,power,cooling,work,capacity,design,external,unknown" default:"unknown" doc:"What it is of. work: something that somebody did; design: how it was built, as with one feed where there should be two."`
-	Text string `db:"text" json:"text" minLength:"1" maxLength:"2000"`
+	Text string `db:"text" json:"text" minLength:"1" maxLength:"10000"`
 	Whys Lines  `db:"whys" json:"whys" required:"false" maxItems:"10" nullable:"false" doc:"The answers to one \"why\" after the other, the last of them the deepest."`
 }
 
@@ -85,7 +85,7 @@ type RCACause struct {
 type RCAAction struct {
 	Of          int64   `db:"rca_id" json:"-"`
 	Kind        string  `db:"kind" json:"kind,omitempty" enum:"fix,prevent,detect" default:"prevent" doc:"fix: what ended it; prevent: so that it does not come again; detect: so that it is noticed sooner."`
-	Text        string  `db:"text" json:"text" minLength:"1" maxLength:"2000"`
+	Text        string  `db:"text" json:"text" minLength:"1" maxLength:"10000"`
 	Owner       string  `db:"owner" json:"owner,omitempty" maxLength:"200" doc:"Who sees to it."`
 	DueOn       *string `db:"due_on" json:"due_on" required:"false" format:"date" doc:"The day it is to be done by, as 2027-03-31."`
 	DoneOn      *string `db:"done_on" json:"done_on" required:"false" format:"date" doc:"The day it was done; null while it is not. That of its work order once that is done."`

@@ -125,7 +125,7 @@ export default async function (t) {
     const ask = page.getByRole("alertdialog");
     await ask.waitFor();
     const before = (await api.get("/issues?acked=yes")).total;
-    await ask.locator("textarea").fill("On my way");
+    await ask.getByLabel("Note").fill("On my way");
     await ask.getByRole("button", { name: "Acknowledge" }).click();
     await waitFor(async () => (await api.get("/issues?acked=yes")).total > 0, 8000);
     const { items } = await api.get(`/issues?told=${key}`);

@@ -17,6 +17,7 @@ import { kindsFor } from "../../lib/creds";
 import { type ListQ } from "./Credentials";
 import { Devices, InUse } from "./Gateways";
 import { Logo } from "../../components/Logo";
+import { Write } from "../../components/Write";
 
 type Path = S["AccessPath"];
 const MAX_HOPS = 8;
@@ -294,7 +295,7 @@ function PathForm({ path, gateways, creds, onClose }: { path?: Path; gateways: S
       </section>
       <section className="pt-4">
         <Field label={t("device.description")} optional>
-          {(id) => <textarea id={id} className="field" rows={2} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} />}
+          {(id) => <Write id={id} rows={2} value={f.description ?? ""} onChange={(v) => setF({ ...f, description: v })} />}
         </Field>
       </section>
       {deleting && path && path.devices > 0 && <InUse title={t("access.path.used.title", { name: path.name })} body={t("access.path.delete.body")} n={path.devices} by={`access_path=${path.id}`} onClose={() => setDeleting(false)} />}

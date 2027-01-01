@@ -10,7 +10,9 @@ import { faultDetail, faultName, type Fault, type Health } from "../lib/health";
 import { StatusDot, useProblemText } from "./Bits";
 import { Field } from "./Fields";
 import { Dialog, useToast } from "./Layer";
+import { Write } from "./Write";
 import { breathes } from "../lib/breath";
+import { plain } from "../lib/markdown";
 
 // breathes is for what is critical and nobody has said they know of (lib/breath.ts).
 export function HealthDot({ state, title, breathes: does }: { state: Health | string; title?: string; breathes?: boolean }) {
@@ -123,7 +125,7 @@ export function AckDialog({ ids = [], told, what, onClose, onDone }: { ids?: num
     >
       <p className="mb-4 text-ink">{what}</p>
       <Field label={t("issues.ack.note")} hint={t("issues.ack.note.hint")} optional>
-        {(fid) => <textarea id={fid} className="field" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />}
+        {(fid) => <Write id={fid} max={2000} autoFocus value={note} onChange={setNote} />}
       </Field>
     </Dialog>
   );
@@ -161,7 +163,7 @@ export function AckedBy({ issue }: { issue: S["Issue"] }) {
   return (
     <span title={formatTime(ctx, issue.acked_at, "long")}>
       <By of={issue.acked_by} />
-      {issue.ack_note && <span className="ml-2 text-ink-3">{issue.ack_note}</span>}
+      {issue.ack_note && <span className="ml-2 text-ink-3">{plain(issue.ack_note)}</span>}
     </span>
   );
 }

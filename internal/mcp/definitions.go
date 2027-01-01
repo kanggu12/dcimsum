@@ -143,7 +143,7 @@ func tryDefinition(ctx context.Context, c *call, in *tryDefinitionInput) (any, e
 type saveDefinitionInput struct {
 	Name        string            `json:"name" minLength:"1" maxLength:"100" doc:"Of a new one, or of the one to change."`
 	Rename      string            `json:"rename,omitempty" maxLength:"100" doc:"Another name for it."`
-	Description *string           `json:"description,omitempty" maxLength:"2000"`
+	Description *string           `json:"description,omitempty" maxLength:"10000"`
 	ObjectID    *string           `json:"object_id,omitempty" doc:"What the sysObjectID of the devices it is for begins with; empty when they are picked by hand alone."`
 	Devices     *[]string         `json:"devices,omitempty" doc:"The devices it is for whatever their sysObjectID, by name or id: all of them, as those left out are let go."`
 	Entries     []model.SNMPEntry `json:"entries,omitempty" nullable:"false" maxItems:"60" doc:"All of its entries, in place of the ones it had."`

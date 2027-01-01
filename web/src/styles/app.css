@@ -1089,7 +1089,8 @@
   /* The parts of a command (lib/shell.ts): the program in the ice blue, what it is told in ink, its options in steel, and what
      they are set to in the pale gold. What one puts something of one's own in place of is underlined. */
   .code,
-  .code-block {
+  .code-block,
+  .prose-code {
     --tok-prog: var(--tok-name);
     --tok-flag: color-mix(in oklab, var(--accent) 42%, var(--ink-2));
     --tok-url: color-mix(in oklab, var(--accent) 70%, var(--ink));

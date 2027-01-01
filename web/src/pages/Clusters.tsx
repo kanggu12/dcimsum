@@ -27,6 +27,7 @@ import { NodeSheet } from "./clusters/NodeSheet";
 import { useWhy } from "./clusters/words";
 import { Since } from "./device/parts";
 import { everywhere, noneFor } from "../lib/where";
+import { plain } from "../lib/markdown";
 import { PageFoot, usePaged } from "../components/Paged";
 
 const PIECE = 50;
@@ -139,7 +140,7 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
     <li className={line}>
       <div className="min-w-0">
         <p className="flex items-center gap-2.5">
-          <span className={`truncate text-[15px] font-semibold ${c.enabled ? "" : "text-ink-2"}`} title={c.description || undefined}>
+          <span className={`truncate text-[15px] font-semibold ${c.enabled ? "" : "text-ink-2"}`} title={plain(c.description ?? "") || undefined}>
             {c.name}
           </span>
           {!c.enabled && <span className="tag">{t("clusters.off")}</span>}

@@ -151,7 +151,7 @@ var Statuses = []string{"active", "planned", "staged", "offline", "decommissioni
 // SiteInput is a site: a building or campus with server rooms.
 type SiteInput struct {
 	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // Site is a stored site.
@@ -169,7 +169,7 @@ type RoomInput struct {
 	WidthMM     int64  `db:"width_mm" json:"width_mm" minimum:"1000" maximum:"1000000" doc:"Width of the floor in millimetres, along x."`
 	DepthMM     int64  `db:"depth_mm" json:"depth_mm" minimum:"1000" maximum:"1000000" doc:"Depth of the floor in millimetres, along y."`
 	TileMM      int64  `db:"tile_mm" json:"tile_mm,omitempty" minimum:"100" maximum:"5000" default:"600" doc:"Size of a floor tile, the grid of the plan."`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // Room is a stored server room.
@@ -270,7 +270,7 @@ type RackInput struct {
 	Status       string   `db:"status" json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
 	PowerBudgetW *int64   `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"1" doc:"Power the rack may draw, in watts; null when nobody has said."`
 	MaxWeightKG  *float64 `db:"max_weight_kg" json:"max_weight_kg" required:"false" exclusiveMinimum:"0" maximum:"100000" doc:"What the devices in the rack may weigh together, in kilograms; null when nobody has said."`
-	Description  string   `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description  string   `db:"description" json:"description,omitempty" maxLength:"10000"`
 	Tags         Tags     `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
 	Locked       bool     `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 	// Whose it is (teams.go).
@@ -391,7 +391,7 @@ var WorstFirst = []string{"failed", "decommissioning", "offline", "staged", "pla
 type DeviceRoleInput struct {
 	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
 	Color       string `db:"color" json:"color,omitempty" pattern:"^(#[0-9a-fA-F]{6})?$" doc:"A color for the plan, as #rrggbb."`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // DeviceRole is a stored role.
@@ -447,7 +447,7 @@ type DeviceInput struct {
 	RecordedModel        string `db:"recorded_model" json:"recorded_model,omitempty" maxLength:"255"`
 	RecordedSerial       string `db:"recorded_serial" json:"recorded_serial,omitempty" maxLength:"255"`
 	AssetTag             string `db:"asset_tag" json:"asset_tag,omitempty" maxLength:"100"`
-	Description          string `db:"description" json:"description,omitempty" maxLength:"4000"`
+	Description          string `db:"description" json:"description,omitempty" maxLength:"10000"`
 	Tags                 Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
 
 	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" doc:"Collect from this device on the schedule. Left out, true."`
@@ -644,7 +644,7 @@ type PlaceLimits struct {
 // cannot reach straight. It may begin at a gateway, and then needs no host.
 type AccessPathInput struct {
 	Name        string `db:"name" json:"name" minLength:"1" maxLength:"100"`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 	GatewayID   *int64 `db:"gateway_id" json:"gateway_id" required:"false" minimum:"1" doc:"The gateway the path begins at; null to begin at this server. With one and no hosts, the devices are reached from the gateway, over UDP as well."`
 	Hops        []Hop  `db:"-" json:"hops" maxItems:"8" nullable:"false" doc:"The SSH hosts to go through, in order. A path has a gateway, hosts, or both. SSH hosts pass on TCP alone, so that IPMI and SNMP do not go through them."`
 }
@@ -685,7 +685,7 @@ type CredentialInput struct {
 	// How an SNMPv3 user's messages are signed and encrypted; left out, they are not.
 	AuthProtocol string `json:"auth_protocol,omitempty" enum:",md5,sha,sha224,sha256,sha384,sha512" doc:"For snmp_v3: how messages are signed, with secret as the password. Left out, they are not."`
 	PrivProtocol string `json:"priv_protocol,omitempty" enum:",des,aes,aes192,aes256,aes192c,aes256c" doc:"For snmp_v3: how messages are encrypted, with passphrase as the password. Left out, they are not. aes192c and aes256c are the key derivation Cisco and others use."`
-	Description  string `json:"description,omitempty" maxLength:"2000"`
+	Description  string `json:"description,omitempty" maxLength:"10000"`
 	// With a store the secret is there and none is sent.
 	SecretPlace
 }
@@ -776,7 +776,7 @@ type CableInput struct {
 	LengthM     *float64 `db:"length_m" json:"length_m" required:"false" exclusiveMinimum:"0"`
 	Color       string   `db:"color" json:"color,omitempty" maxLength:"30"`
 	Label       string   `db:"label" json:"label,omitempty" maxLength:"100"`
-	Description string   `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string   `db:"description" json:"description,omitempty" maxLength:"10000"`
 	A           CableEnd `db:"-" json:"a"`
 	// B is nil when the other end is not on record: a cable found plugged into a switch is worth
 	// writing down before anyone has followed it to the far end.
@@ -833,7 +833,7 @@ type PrefixInput struct {
 	DHCPEnd     string `db:"dhcp_end" json:"dhcp_end,omitempty" maxLength:"64" doc:"The last address a DHCP server hands out."`
 	DNS         Tags   `db:"dns" json:"dns,omitempty" maxItems:"8" doc:"The resolvers of the network, in the order they are asked."`
 	SiteID      *int64 `db:"site_id" json:"site_id" required:"false" minimum:"1"`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // Prefix is a stored network with what is known to be in use in it.
@@ -856,7 +856,7 @@ type Prefix struct {
 type IPReservationInput struct {
 	Address     string `db:"address" json:"address" format:"ip"`
 	Name        string `db:"name" json:"name,omitempty" maxLength:"100"`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 	DeviceID    *int64 `db:"device_id" json:"device_id" required:"false" minimum:"1"`
 }
 

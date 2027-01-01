@@ -7,6 +7,7 @@ import { api, call, ifMatch, type S } from "../../api/client";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Field, Segmented, Toggle } from "../../components/Fields";
 import { Confirm, useToast } from "../../components/Layer";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { newestOf, type FirmwareRow } from "../../lib/firmware";
 
@@ -80,7 +81,7 @@ export function Baseline({ row, version, still, onClose }: { row: FirmwareRow; v
           )}
         </Field>
         <Field label={t("firmware.form.note")} optional error={fe("note")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} maxLength={2000} value={f.note ?? ""} onChange={(e) => set("note", e.target.value)} aria-invalid={!!fe("note")} />}
+          {(id) => <Write id={id} value={f.note ?? ""} onChange={(v) => set("note", v)} invalid={!!fe("note")} />}
         </Field>
         <Field label={t("firmware.form.url")} optional hint={t("firmware.form.url.hint")} error={fe("url")} className="col-span-2">
           {(id) => <input id={id} className="field mono" type="url" inputMode="url" autoComplete="off" spellCheck={false} maxLength={2000} value={f.url ?? ""} onChange={(e) => set("url", e.target.value)} aria-invalid={!!fe("url")} />}

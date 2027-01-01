@@ -12,6 +12,7 @@ import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
 import { SecretField } from "../../components/SecretField";
 import { Confirm, useToast } from "../../components/Layer";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { copyText } from "../../lib/copy";
 import { readerCommands } from "./reader";
@@ -210,7 +211,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
           </div>
         )}
         <Field label={t("clusters.form.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+          {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
         </Field>
         {/* What the test found, at the end of the form over its button. */}
         <div role="status" className={r || test.error ? "col-span-2 border-t border-line pt-4" : "hidden"} ref={(el) => void (r && el?.scrollIntoView({ block: "nearest" }))}>

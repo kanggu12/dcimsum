@@ -12,6 +12,7 @@ import { Combo, Field, Segmented, Toggle, type Option } from "../../components/F
 import { useToast } from "../../components/Layer";
 import { Typed, type Offer } from "../../components/ModelField";
 import { Sign } from "../../components/Signs";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { faultLine } from "../../lib/health";
 import { endOf, modelOf, partName, parts as partKinds, guess, issueOf, itemOf, kinds, outcomes, stepName, stepsOf, type Item, type Kind, type Part, type Rma } from "../../lib/rma";
@@ -104,7 +105,9 @@ export function RmaForm({ me, rma, from = {}, onClose, onDone, onDeleting }: { m
   const line = (k: (typeof text)[number], label: string, more: { mono?: boolean; wide?: boolean; rows?: number; hint?: string } = {}) => (
     <Field label={label} optional error={fe(k)} hint={more.hint} className={more.wide ? "col-span-2" : "max-sm:col-span-2"}>
       {(id) =>
-        more.rows ? (
+        k === "note" ? (
+          <Write id={id} rows={more.rows} value={f[k] ?? ""} onChange={(v) => set(k, v)} invalid={!!fe(k)} />
+        ) : more.rows ? (
           <textarea id={id} className="field" rows={more.rows} value={f[k] ?? ""} onChange={(e) => set(k, e.target.value)} aria-invalid={!!fe(k)} />
         ) : (
           <input id={id} className={`field ${more.mono ? "mono" : ""}`} spellCheck={!more.mono} autoComplete="off" value={f[k] ?? ""} onChange={(e) => set(k, e.target.value)} aria-invalid={!!fe(k)} />
@@ -297,7 +300,7 @@ function ItemFields({ me, item: it, parts, fe, onChange, takes, onTakes, came }:
       )}
       {(came || !!it.new_serial) && field("new_serial", t("rma.field.new_serial"), true)}
       <Field label={t("rma.field.fault")} optional error={fe("fault")} className="col-span-2">
-        {(id) => <textarea id={id} className="field" rows={2} value={it.fault ?? ""} onChange={(e) => onChange({ fault: e.target.value })} aria-invalid={!!fe("fault")} />}
+        {(id) => <Write id={id} rows={2} value={it.fault ?? ""} onChange={(v) => onChange({ fault: v })} invalid={!!fe("fault")} />}
       </Field>
       <Field label={t("rma.field.evidence")} optional error={fe("evidence")} className="col-span-2">
         {(id) => <textarea id={id} className="field mono" rows={3} spellCheck={false} value={it.evidence ?? ""} onChange={(e) => onChange({ evidence: e.target.value })} aria-invalid={!!fe("evidence")} />}

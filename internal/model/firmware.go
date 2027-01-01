@@ -11,7 +11,7 @@ type FirmwareWantInput struct {
 	// Firmware and not version, which counts the changes of the row.
 	Firmware string `db:"firmware" json:"firmware" minLength:"1" maxLength:"191" doc:"The wanted version, as the parts tell theirs."`
 	Rule     string `db:"rule" json:"rule,omitempty" enum:"exact,least" default:"least" doc:"exact: this version alone. least: this version or a newer one. A version that cannot be compared with it differs in both."`
-	Note     string `db:"note" json:"note,omitempty" maxLength:"2000"`
+	Note     string `db:"note" json:"note,omitempty" maxLength:"10000"`
 	URL      string `db:"url" json:"url,omitempty" maxLength:"2000" doc:"Where the maker has it, from https:// or http://."`
 	Tell     bool   `db:"tell" json:"tell,omitempty" doc:"Every device with another version has an issue (life.firmware)."`
 }

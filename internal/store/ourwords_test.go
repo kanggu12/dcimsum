@@ -25,7 +25,7 @@ var notOurWords = map[string]string{
 	"alert_channels.name": "of dcimsum alone", "alert_channels.target_name": "of dcimsum alone",
 	// These are called as the product is, and a device may well run a Keycloak of its own.
 	"identity_providers.name": "of dcimsum alone", "secret_stores.name": "of dcimsum alone", "opendcims.name": "of dcimsum alone",
-	"sqlite_sequence.name": "of the database",
+	"text_pictures.name": "a key made of random letters", "sqlite_sequence.name": "of the database",
 }
 
 // Every column that holds a name, a host or a serial number is asked for its words, or is left out for a reason: one

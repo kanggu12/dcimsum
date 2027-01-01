@@ -14,11 +14,13 @@ import { useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
 import { PageFoot, useTurned } from "../../components/Paged";
 import { SkText, SkeletonRows, useArrive } from "../../components/Skeleton";
+import { Prose } from "../../components/Prose";
 import { useT } from "../../i18n";
 import { dueText } from "../../lib/due";
 import { useListQuery } from "../../lib/listquery";
 import { offsetOf } from "../../lib/route";
 import { noneFor } from "../../lib/where";
+import { firstLine } from "../../lib/markdown";
 import { ActionFacts } from "./ActionList";
 import { RcaTabs, RemedyKind, SeverityMark, useStep } from "./bits";
 
@@ -84,13 +86,13 @@ export function RcaActions({ me }: { me: S["Me"] }) {
                         className="check mt-[9px] flex-none"
                         checked={a.done}
                         disabled={!may || step.isPending}
-                        aria-label={t("rca.action.done", { what: a.text.slice(0, 80) })}
+                        aria-label={t("rca.action.done", { what: firstLine(a.text).slice(0, 80) })}
                         onChange={() => step.mutate({ id: a.rca.id, nr: a.nr, version: a.version, body: { done: !a.done } }, { onSuccess: () => toast(t(a.done ? "rca.action.was_opened" : "rca.action.was_done")) })}
                       />
                     </td>
                     <td className="!whitespace-normal">
                       <span className="flex min-w-[140px] flex-col py-[7px]">
-                        <span className={`[overflow-wrap:anywhere] whitespace-pre-line ${a.done ? "text-ink-2" : ""}`}>{a.text}</span>
+                        <Prose text={a.text} className={a.done ? "text-ink-2" : ""} />
                         <ActionFacts of={a} bare />
                         {/* What the columns have no room for. */}
                         <Link to={`/rca/${a.rca.id}`} className="mt-0.5 text-xs text-ink-3 hover:underline md:hidden">

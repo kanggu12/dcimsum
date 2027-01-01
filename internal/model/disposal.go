@@ -8,7 +8,7 @@ type DisposalFate struct {
 	PlannedOn *string `db:"planned_on" json:"planned_on" required:"false" format:"date" doc:"The day it is to leave, as 2027-03-31; null when nobody has said."`
 	Receiver  string  `db:"receiver" json:"receiver,omitempty" maxLength:"200" doc:"Who gets it: the recycler, the buyer, the lessor."`
 	Document  string  `db:"document" json:"document,omitempty" maxLength:"200" doc:"The number of the paper that whoever got it gave for it."`
-	Note      string  `db:"note" json:"note,omitempty" maxLength:"4000"`
+	Note      string  `db:"note" json:"note,omitempty" maxLength:"10000"`
 }
 
 // DisposalInput is what is written down of a device that leaves. What it was is taken from the device where the text is

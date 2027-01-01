@@ -20,6 +20,7 @@ import { offsetOf } from "../../lib/route";
 import { ReadSerial, units, VerdictWord, Where } from "../rack/Checked";
 import { DriftTabs } from "./Fleet";
 import { PageFoot, usePaged } from "../../components/Paged";
+import { Prose } from "../../components/Prose";
 
 type Check = S["RackCheck"];
 type Item = S["RackCheckItem"];
@@ -258,7 +259,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                                   <ReadSerial serial={i.serial} recorded={i.recorded_serial} />
                                 </span>
                               )}
-                              {i.note && <span className="text-ink-2 [overflow-wrap:anywhere]">{i.note}</span>}
+                              {i.note && <Prose text={i.note} className="text-ink-2" />}
                               {i.verdict === "missing" && !i.device_id && <span className="text-ink-3">{t("drift.checks.gone_device")}</span>}
                               {i.settled_at && (
                                 <span className="text-ink-3" title={formatTime(ctx, i.settled_at, "long")}>

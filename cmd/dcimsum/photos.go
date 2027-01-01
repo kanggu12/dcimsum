@@ -196,6 +196,50 @@ func addPhotosCmd(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
+// addPicturesCmd sends pictures to put into texts and prints the line of Markdown for each.
+func addPicturesCmd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum add-pictures", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	files, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return errors.New("give PNG, JPEG or WebP files: dcimsum add-pictures FILE... prints the line for each")
+	}
+	data := make([][]byte, len(files))
+	for i, name := range files {
+		if data[i], err = os.ReadFile(name); err != nil {
+			return err
+		}
+		if _, err := picture.Read(data[i]); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	for i, name := range files {
+		var p struct {
+			Src string `json:"src"`
+		}
+		if _, err := c.do(http.MethodPost, "/pictures", map[string]any{"file": data[i]}, &p); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		// A name as it stands in Markdown: what would end it there is left out.
+		base := filepath.Base(name)
+		alt := strings.Map(func(r rune) rune {
+			if strings.ContainsRune("[]\\\n\r", r) {
+				return -1
+			}
+			return r
+		}, strings.TrimSuffix(base, filepath.Ext(base)))
+		fmt.Fprintf(stdout, "![%s](%s)\n", visible(alt), p.Src)
+	}
+	return nil
+}
+
 // setPhotoCmd changes the caption of a photo, or deletes it.
 func setPhotoCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum set-photo", flag.ContinueOnError)

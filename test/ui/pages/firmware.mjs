@@ -89,7 +89,7 @@ export async function run({ page, base, width, ko, shot }) {
   // The baseline of a model, with a note and a link.
   await page.goto(`${base}/models/firmware?q=r760&kind=bios`);
   await page.locator("table tbody tr").getByRole("button", { name: L("Change the baseline of PowerEdge R760", "PowerEdge R760 기준 변경") }).locator("visible=true").click();
-  await sheet.locator("textarea").waitFor();
+  await sheet.locator(".write-page").waitFor();
   await page.mouse.move(1, 1);
   await shot("firmware-baseline");
   await page.keyboard.press("Escape");

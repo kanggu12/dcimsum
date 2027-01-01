@@ -145,7 +145,7 @@ func listIssues(ctx context.Context, c *call, in *listIssuesInput) (any, error) 
 type acknowledgeInput struct {
 	Issues []int64 `json:"issues,omitempty" maxItems:"200" nullable:"false" doc:"The issues' ids, from list_issues."`
 	Alert  string  `json:"alert,omitempty" maxLength:"64" doc:"Or all open issues that an alert told of: the key in the alert's link, after told=."`
-	Note   string  `json:"note,omitempty" maxLength:"500" doc:"What is being done about it."`
+	Note   string  `json:"note,omitempty" maxLength:"2000" doc:"What is being done about it."`
 	Undo   bool    `json:"undo,omitempty" doc:"Take it back: the issues count again."`
 }
 

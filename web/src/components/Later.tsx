@@ -10,8 +10,9 @@ import { SkeletonPage } from "./Skeleton";
 // load brings the code ahead of time; a second call waits for the first.
 export type LaterPage<P> = ComponentType<P> & { load: () => Promise<void> };
 
-// meanwhile stands in its place until then: the skeleton of a page, unless it is a part of one.
-export function later<P extends object>(from: () => Promise<{ default: ComponentType<P> }>, meanwhile: ReactNode = <SkeletonPage />): LaterPage<P> {
+// meanwhile stands in its place until then: the skeleton of a page, unless it is a part of one. One that shows what it is given
+// makes it of that.
+export function later<P extends object>(from: () => Promise<{ default: ComponentType<P> }>, meanwhile: ReactNode | ((props: P) => ReactNode) = <SkeletonPage />): LaterPage<P> {
   let Here: ComponentType<P> | undefined;
   let asked: Promise<void> | undefined;
   // That the code did not come, once a person has been told so.
@@ -61,7 +62,7 @@ export function later<P extends object>(from: () => Promise<{ default: Component
     }, []);
     // Thrown while drawing, so that the boundary around the page says it (Broken).
     if (failed) throw failed.error;
-    return Here ? <Here {...props} /> : <>{meanwhile}</>;
+    return Here ? <Here {...props} /> : <>{typeof meanwhile === "function" ? meanwhile(props) : meanwhile}</>;
   }
   return Object.assign(Later, { load });
 }

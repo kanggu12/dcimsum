@@ -24,7 +24,7 @@ var kindOfTable = map[string]string{
 	"issues":       "issues", "reliability_issues": "issues",
 	"alert_sends": "alerts", "tickets": "alerts", "ticket_issues": "alerts", "alert_told": "alerts", "quiet_times": "alerts", "quiet_targets": "alerts",
 	"audit": "audit", "power_actions": "audit", "power_steps": "audit",
-	"photos": "photos", "room_pictures": "photos",
+	"photos": "photos", "room_pictures": "photos", "text_pictures": "photos",
 	"serial_log": "serial", "device_events": "events",
 }
 

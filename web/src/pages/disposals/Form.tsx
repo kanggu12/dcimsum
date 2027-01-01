@@ -11,6 +11,7 @@ import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field } from "../../components/Fields";
 import { Confirm, useToast } from "../../components/Layer";
 import { Picked } from "../../components/Several";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { withUnit } from "../../lib/facts";
 import { modelOf } from "../../lib/rma";
@@ -106,7 +107,7 @@ function Fate({ f, set, fe, disabled }: { f: FateIn; set: (c: Partial<FateIn>) =
         {(id) => <input id={id} className="field mono" spellCheck={false} disabled={disabled} value={f.document ?? ""} onChange={(e) => set({ document: e.target.value })} />}
       </Field>
       <Field label={t("spares.field.note")} optional error={fe("note")} className="col-span-2">
-        {(id) => <textarea id={id} className="field" rows={2} disabled={disabled} value={f.note ?? ""} onChange={(e) => set({ note: e.target.value })} />}
+        {(id) => <Write id={id} rows={2} disabled={disabled} value={f.note ?? ""} onChange={(v) => set({ note: v })} />}
       </Field>
     </>
   );

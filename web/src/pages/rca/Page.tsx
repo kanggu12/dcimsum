@@ -15,9 +15,13 @@ import { Confirm, Dialog, useEscape, useToast } from "../../components/Layer";
 import { MoreMenu } from "../../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
 import { useUnsaved } from "../../components/Unsaved";
+import { Write } from "../../components/Write";
+import { Prose } from "../../components/Prose";
+import { useTicks } from "../../components/ticks";
 import { formatTime, useT } from "../../i18n";
 import { duration } from "../../lib/facts";
 import { byRole, counted, inputOf, isEmpty, nextPart, ofWhat, type In, type Part, type Rca, type State } from "../../lib/rca";
+import { firstLine } from "../../lib/markdown";
 import { Actions } from "./ActionList";
 import { CauseKind, mayWrite, SeverityMark, touched, useWrite } from "./bits";
 import { CauseSheet } from "./CauseSheet";
@@ -221,7 +225,7 @@ function Written({ rca: r, me, may }: { rca: Rca; me: S["Me"]; may: boolean }) {
                     <CauseKind of={c.kind} />
                   </span>
                 </div>
-                <p className="prose-width [overflow-wrap:anywhere] whitespace-pre-line">{c.text}</p>
+                <Prose text={c.text} className="prose-width" />
                 {/* Each answer one step further in than the one that it is the reason of. */}
                 {(c.whys?.length ?? 0) > 0 && (
                   <ol className="mt-1.5 flex flex-col gap-1">
@@ -235,7 +239,7 @@ function Written({ rca: r, me, may }: { rca: Rca; me: S["Me"]; may: boolean }) {
                 )}
               </div>
               {may && (
-                <button type="button" className="btn btn-quiet btn-sm btn-icon -my-1 -mr-1.5" aria-label={`${t("rca.cause.edit")}: ${c.text.slice(0, 80)}`} onClick={() => setCause(at)}>
+                <button type="button" className="btn btn-quiet btn-sm btn-icon -my-1 -mr-1.5" aria-label={`${t("rca.cause.edit")}: ${firstLine(c.text).slice(0, 80)}`} onClick={() => setCause(at)}>
                   <Pencil size={14} />
                 </button>
               )}
@@ -285,10 +289,11 @@ function TextPart({ rca: r, part, may, now }: { rca: Rca; part: "summary" | "imp
   const { t } = useT();
   const [writing, setWriting] = useState(false);
   const text = r[part] ?? "";
+  const tick = useTicks<Rca>(["rca", r.id], (now) => call(api.PUT("/rcas/{id}", { params: { path: { id: r.id } }, body: inputOf(now), headers: ifMatch(now.version) })), touched);
   if (writing) return <TextForm rca={r} part={part} onClose={() => setWriting(false)} />;
   return (
     <PartBox part={part} now={now} empty={isEmpty(r, part)} action={may && { label: t(text ? "rca.edit_what" : "rca.write", { what: t(`rca.${part}`) }), icon: Pencil, run: () => setWriting(true) }}>
-      <p className="prose-width [overflow-wrap:anywhere] whitespace-pre-line">{text}</p>
+      <Prose text={text} onChange={may ? (now) => tick({ [part]: now }) : undefined} className="prose-width" />
     </PartBox>
   );
 }
@@ -321,12 +326,9 @@ function TextForm({ rca: r, part, onClose }: { rca: Rca; part: "summary" | "impa
         e.preventDefault();
         void state.save();
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && dirty) void state.save();
-      }}
     >
       <h2 className="mb-1.5 flex min-h-7 items-center">{name}</h2>
-      <textarea className="field" rows={6} maxLength={10000} autoFocus aria-label={name} placeholder={t(`rca.${part}.ask`)} value={f[part] ?? ""} onChange={(e) => setF((x) => ({ ...x, [part]: e.target.value }))} onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} />
+      <Write rows={6} autoFocus label={name} placeholder={t(`rca.${part}.ask`)} value={f[part] ?? ""} onChange={(v) => setF((x) => ({ ...x, [part]: v }))} />
       {state.err && state.err.code !== "version_conflict" && (
         <div className="mt-2.5">
           <ErrorNote bare error={state.err} />

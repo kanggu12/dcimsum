@@ -148,7 +148,7 @@ func (s *Server) registerHealth(api huma.API) {
 		ID   int64 `path:"id" minimum:"1"`
 		Body struct {
 			Acked bool   `json:"acked" doc:"true says that someone knows of it, false takes that back."`
-			Note  string `json:"note,omitempty" maxLength:"500" doc:"What is being done about it, for whoever looks next."`
+			Note  string `json:"note,omitempty" maxLength:"2000" doc:"What is being done about it, for whoever looks next."`
 		}
 	}
 	huma.Register(api, op("ackIssue", http.MethodPost, "/issues/{id}/ack", operator, "Say that a fault is known, so that the device no longer counts as unwell for it", "Health"),
@@ -168,7 +168,7 @@ func (s *Server) registerHealth(api huma.API) {
 			IDs   []int64 `json:"ids,omitempty" maxItems:"1000" nullable:"false" doc:"The faults; those that are over are left as they are."`
 			Told  string  `json:"told,omitempty" maxLength:"64" pattern:"^[0-9a-f]*$" doc:"Or all that an alert told of and that are still open, by the alert's key."`
 			Acked bool    `json:"acked"`
-			Note  string  `json:"note,omitempty" maxLength:"500"`
+			Note  string  `json:"note,omitempty" maxLength:"2000"`
 		}
 	}
 	type AckManyOutput struct {

@@ -131,6 +131,9 @@ export function coloured(text: string): Token[] {
   return shell(text);
 }
 
+// colours is whether code of a language that somebody named has colours: what is not named, and a log, is what it is.
+export const colours = (lang: string): boolean => !!lang && lang !== "text" && lang !== "log";
+
 // known are the programs whose name in the middle of words is a command.
 const known = /^(dcimsum|docker|helm|kubectl|systemctl|journalctl|ssh|scp|curl|sudo|openssl|ipmitool|snmpwalk|nvidia-smi|smartctl)$/;
 

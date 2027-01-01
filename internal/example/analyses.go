@@ -90,8 +90,9 @@ func Analyses(issues []model.Issue, zone *time.Location) []Analysis {
 		},
 		RCAInput: model.RCAInput{Title: "Rack " + badRack + " was cut off when its switch failed", State: model.RCADone, Severity: "critical",
 			Summary: "The only switch of the rack turned itself off, and all of its servers were out of reach for a little under three hours. A spare switch took its place.",
-			Impact:  "The jobs on the nodes of the rack ended. The scheduler started them again once the nodes were back. Nothing outside the rack was touched.",
-			Lessons: "The configuration was in the backup and took minutes to load. Finding the spare took more than an hour: it was on no list.",
+			Impact:  "- The jobs on the nodes of the rack ended, and the scheduler started them again once the nodes were back.\n- Nothing outside the rack was touched.",
+			Lessons: "**What went well:** the configuration was in the backup and took minutes to load.\n\n**What did not:** finding the spare took more than an hour. It was on no list.\n\n" +
+				"| Part | Took |\n| --- | ---: |\n| To the rack | 12 min |\n| Finding the spare | 83 min |\n| Mounting and loading | 57 min |",
 			Causes: []model.RCACause{
 				{Role: "trigger", Kind: "hardware", Text: "The last fan of the switch stopped, and it turned itself off at its temperature limit."},
 				{Role: "root", Kind: "design", Text: "Everything in the rack hangs on one switch.", Whys: model.Lines{

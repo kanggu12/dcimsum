@@ -125,6 +125,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"raw_outputs":         "gzip'ed blobs, read by RawOutput",
 		"room_pictures":       "the file is read by RoomPictureFile alone, the rest of it through model.RoomPicture",
 		"photos":              "the files are read by PhotoFile alone, the rest of it through model.Photo",
+		"text_pictures":       "the files are read by TextPictureFile alone, the rest of it through model.TextPicture",
 		"settings":            "key and JSON value only",
 		"example_items":       "kind and id only, read by ExampleItems",
 		"auth_strikes":        "counts only, read by AuthPaused",

@@ -443,6 +443,11 @@ func maintain(ctx context.Context, st *store.Store, ev *events.Broker, sc *setti
 			if err == nil {
 				err = st.PruneReliability(ctx, days("retention.reliability_days", 1130))
 			}
+			if err == nil {
+				var n int64
+				n, err = st.PruneTextPictures(ctx, from)
+				gone += n
+			}
 			var back int64
 			if err == nil {
 				back, err = st.GiveBack(ctx)

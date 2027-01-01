@@ -76,7 +76,7 @@ var WorkStepKinds = []string{"move", "install", "remove", "connect", "disconnect
 //   - note: text.
 type WorkStepInput struct {
 	Kind         string       `db:"kind" json:"kind" enum:"move,install,remove,connect,disconnect,note"`
-	Text         string       `db:"text" json:"text,omitempty" maxLength:"4000" doc:"What is to be done, in words: all of a note, and what goes with any other step."`
+	Text         string       `db:"text" json:"text,omitempty" maxLength:"10000" doc:"What is to be done, in words: all of a note, and what goes with any other step."`
 	DeviceID     *int64       `db:"device_id" json:"device_id" required:"false" minimum:"1" doc:"move and remove: the device. Once an install is done, the device it put in."`
 	RackID       *int64       `db:"rack_id" json:"rack_id" required:"false" minimum:"1" doc:"move: the rack it goes to. install: taken from device."`
 	PositionU    *int64       `db:"position_u" json:"position_u" required:"false" minimum:"1" maximum:"100" doc:"move: the lowest unit it takes there."`

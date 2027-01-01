@@ -35,6 +35,13 @@ date when the release is tagged.
   passed. The analysis has the reports by month, severity and cause, and what came more than once. A report is printed in
   English or Korean, copied as text, and saved as XLSX or CSV.
 - The same on the command line (`dcimsum rca`), in the API (`/rcas`) and as nine MCP tools.
+- **An editor for every text.** Notes, descriptions, the steps of a work order and the parts of a report are written with
+  headings, lists, checklists, tables, code, quotes, callouts, links and pictures, as they will look. `/` lists what can be
+  put in, `@` finds a device, a rack or a page and links it, and a picture is pasted or dropped where it belongs. "Write
+  large" gives a text the whole window. The boxes of a checklist are ticked where the text is read, without the form.
+- The texts are stored as Markdown, so what was written before reads as it did, and the API, the command line, exports and
+  tools for agents get plain words. `dcimsum add-pictures` and `POST /pictures` send pictures for texts, and the MCP tool
+  `show_picture` shows one. A text can have 10,000 characters.
 
 ### Changed
 

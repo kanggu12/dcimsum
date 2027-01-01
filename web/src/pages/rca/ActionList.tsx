@@ -10,9 +10,11 @@ import { useThisDay } from "../../components/Calendar";
 import { can } from "../../components/Header";
 import { useToast } from "../../components/Layer";
 import { MoreMenu } from "../../components/MoreMenu";
+import { Prose } from "../../components/Prose";
 import { useT } from "../../i18n";
 import { dueText } from "../../lib/due";
 import { isEmpty, type Rca, type Remedy } from "../../lib/rca";
+import { firstLine } from "../../lib/markdown";
 import { ActionSheet } from "./ActionSheet";
 import { RemedyKind, touched, useStep, useWrite } from "./bits";
 import { PartBox } from "./Page";
@@ -25,7 +27,7 @@ export function useToWork() {
   const problem = useProblemText();
   return useMutation({
     mutationFn: async ({ id, nr, version, title, action }: { id: number; nr: number; version: number; title: string; action: Remedy }) => {
-      const order = await call(api.POST("/work-orders", { body: { title: action.text.split("\n")[0]!.slice(0, 200), kind: "other", state: "planned", notes: `${t("rca.title")}: ${title}${action.text.includes("\n") ? `\n\n${action.text}` : ""}` } }));
+      const order = await call(api.POST("/work-orders", { body: { title: firstLine(action.text).slice(0, 200), kind: "other", state: "planned", notes: `${t("rca.title")}: ${title}${firstLine(action.text) !== action.text.trim() ? `\n\n${action.text}` : ""}` } }));
       return await call(api.POST("/rcas/{id}/actions/{nr}", { params: { path: { id, nr } }, body: { work_order_id: order.id }, headers: ifMatch(version) }));
     },
     onSuccess: (now) => {
@@ -63,16 +65,16 @@ export function Actions({ rca: r, me, may, now }: { rca: Rca; me: S["Me"]; may: 
                 className="check mt-[3px] flex-none"
                 checked={!!a.done_on}
                 disabled={!may || step.isPending}
-                aria-label={t("rca.action.done", { what: a.text.slice(0, 80) })}
+                aria-label={t("rca.action.done", { what: firstLine(a.text).slice(0, 80) })}
                 onChange={() => step.mutate({ id: r.id, nr: i + 1, version: r.version, body: { done: !a.done_on } }, { onSuccess: () => toast(t(a.done_on ? "rca.action.was_opened" : "rca.action.was_done")) })}
               />
               <div className="min-w-0 flex-1">
-                <p className={`[overflow-wrap:anywhere] whitespace-pre-line ${a.done_on ? "text-ink-2" : ""}`}>{a.text}</p>
+                <Prose text={a.text} className={a.done_on ? "text-ink-2" : ""} />
                 <ActionFacts of={a} />
               </div>
               {may && (
                 <MoreMenu
-                  label={t("rca.entry.more", { what: a.text.slice(0, 80) })}
+                  label={t("rca.entry.more", { what: firstLine(a.text).slice(0, 80) })}
                   bare
                   className="btn-sm btn-quiet btn-icon -my-1 -mr-1.5"
                   disabled={write.isPending || toWork.isPending}

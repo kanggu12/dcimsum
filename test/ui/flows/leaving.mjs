@@ -43,7 +43,7 @@ export default async function (t) {
     await sheet.waitFor();
     const serial = sheet.getByLabel("Serial");
     await t.check("the form has the part of the issue with its serial number", await waitFor(async () => (await serial.count()) > 0 && (await serial.inputValue()) !== ""), `${one.name} ${issue.code} ${issue.subject}`);
-    await t.check("and what is wrong with it", (await sheet.getByLabel("Fault").inputValue()) !== "", await sheet.getByLabel("Fault").inputValue());
+    await t.check("and what is wrong with it", await waitFor(async () => (await sheet.getByLabel("Fault").innerText()).trim() !== ""), await sheet.getByLabel("Fault").innerText());
     await t.check("the address is that of the list again", await waitFor(() => new URL(page.url()).search === ""), page.url());
     const vendor = sheet.getByLabel("Vendor", { exact: true });
     await vendor.fill("Exam");

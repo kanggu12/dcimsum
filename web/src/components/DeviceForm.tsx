@@ -28,6 +28,7 @@ import { everywhere, racksFor } from "../lib/where";
 import { useUnsaved } from "./Unsaved";
 import { MakerField, ModelField } from "./ModelField";
 import { KindIcon } from "./KindIcon";
+import { Write } from "./Write";
 import { kinds } from "../lib/kinds";
 import { hasOwnAgent } from "../lib/ways";
 
@@ -809,7 +810,7 @@ export function DeviceForm({
           {(id) => <input id={id} className="field mono" value={f.asset_tag ?? ""} onChange={text("asset_tag")} aria-invalid={!!fe("asset_tag")} />}
         </Field>
         <Field label={t("device.description")} error={fe("description")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={text("description")} aria-invalid={!!fe("description")} />}
+          {(id) => <Write id={id} value={f.description ?? ""} onChange={(v) => set("description", v)} invalid={!!fe("description")} />}
         </Field>
       </Section>
 

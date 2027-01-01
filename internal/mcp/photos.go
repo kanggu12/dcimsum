@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 // photoTools look at the photos of racks and devices.
@@ -17,6 +19,9 @@ func photoTools() []*tool {
 		define("show_photo", "Show a photo",
 			"Shows one photo, small, as a picture: its long side has 480 pixels.",
 			reads, viewer, showPhoto),
+		define("show_picture", "Show a picture of a text",
+			"Shows a picture that stands in a note, a description or a report, small: its long side has 480 pixels. Such a text is Markdown, and names one as ![what it shows](/pictures/1280x720-...).",
+			reads, viewer, showPicture),
 	}
 }
 
@@ -119,4 +124,31 @@ func showPhoto(ctx context.Context, c *call, in *showPhotoInput) (any, error) {
 	}
 	kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	return &seen{about: map[string]any{"photo": p.row()}, kind: cmp.Or(kind, "image/jpeg"), data: resp.Body}, nil
+}
+
+type showPictureInput struct {
+	Picture string `json:"picture" minLength:"1" maxLength:"100" doc:"What stands in the text: /pictures/1280x720-..., or the part after /pictures/."`
+}
+
+func showPicture(ctx context.Context, c *call, in *showPictureInput) (any, error) {
+	// As it stands in the text, or its address alone: what is before the key and behind it is left.
+	key := strings.TrimSpace(in.Picture)
+	if _, after, ok := strings.Cut(key, "/pictures/"); ok {
+		key = after
+	}
+	if end := strings.IndexAny(key, "#) "); end >= 0 {
+		key = key[:end]
+	}
+	path := "/pictures/" + url.PathEscape(key)
+	resp, err := c.request(ctx, &Request{Method: http.MethodGet, Path: path, Query: query("small", "true")})
+	if err != nil {
+		return nil, err
+	}
+	about := map[string]any{"picture": key, "file": "GET /api/v1" + path}
+	if len(resp.Body) > maxShown {
+		about["note"] = "There is no small one of this picture. A request for its file, with a token, fetches it."
+		return about, nil
+	}
+	kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	return &seen{about: about, kind: cmp.Or(kind, "image/jpeg"), data: resp.Body}, nil
 }

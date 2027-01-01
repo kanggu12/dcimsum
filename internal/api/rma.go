@@ -226,7 +226,7 @@ func (s *Server) registerRMA(api huma.API) {
 	type NoteInput struct {
 		ID   int64 `path:"id" minimum:"1"`
 		Body struct {
-			Text string `json:"text" minLength:"1" maxLength:"4000"`
+			Text string `json:"text" minLength:"1" maxLength:"10000"`
 		}
 	}
 	// change of the notes gives the return as it is then.

@@ -58,7 +58,7 @@ type SpareInput struct {
 	Quantity    int64  `db:"quantity" json:"quantity" minimum:"0" maximum:"1000000" doc:"How many there are."`
 	Minimum     int64  `db:"minimum" json:"minimum,omitempty" minimum:"0" maximum:"1000000" doc:"The minimum to keep; 0 for none."`
 	Location    string `db:"location" json:"location,omitempty" maxLength:"200" doc:"Where in the room they are kept: a shelf, a cabinet, a box."`
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // Spare is a stored spare part.

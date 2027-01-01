@@ -14,6 +14,8 @@ import { useKept } from "../../components/kept";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { ModelField } from "../../components/ModelField";
 import type { Spot } from "../../components/Elevation";
+import { Write } from "../../components/Write";
+import { Prose } from "../../components/Prose";
 import { useT } from "../../i18n";
 import { kwText } from "../../lib/facts";
 import { blockers, freePlace, namesFrom, type Face, type Mount } from "../../lib/rackfit";
@@ -254,7 +256,7 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
               {number("weight_kg", { unit: "kg", max: 100_000, step: "any" })}
             </Field>
             <Field label={t("take.note")} optional error={fe("note")} className="col-span-2">
-              {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.note ?? ""} onChange={(e) => set({ note: e.target.value })} />}
+              {(id) => <Write id={id} rows={2} value={f.note ?? ""} onChange={(v) => set({ note: v })} />}
             </Field>
             <Field label={t("reserved.field.faces")}>{(id) => <Toggle id={id} checked={f.full_depth ?? true} onChange={(v) => set({ full_depth: v })} />}</Field>
             {!f.full_depth && <Field label={t("device.face")}>{() => <Segmented<Face> value={f.face ?? "front"} onChange={(v) => set({ face: v })} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`rack.${v}`) }))} />}</Field>}
@@ -329,7 +331,7 @@ export function ReservationFacts({ reservation: r, onClose }: { reservation: Kep
     [t("reserved.field.device_name"), r.device_name && <span className="mono">{r.device_name}</span>],
     [t("reserved.field.power"), r.power_w ? `${kwText(locale, r.power_w)} kW` : null],
     [t("reserved.field.weight"), r.weight_kg ? `${kgText(locale, r.weight_kg)} kg` : null],
-    [t("take.note"), r.note && <span className="whitespace-pre-line">{r.note}</span>],
+    [t("take.note"), r.note && <Prose key="note" text={r.note} />],
   ];
   return (
     <Sheet title={r.name} subtitle={t("reserved.edit.title")} onClose={onClose}>

@@ -15,6 +15,7 @@ import { ListBox } from "../../components/ListBox";
 import { useT } from "../../i18n";
 import { PlaceCheck, TryOn, Uses, useUses } from "./CredentialMore";
 import { Sign } from "../../components/Signs";
+import { Write } from "../../components/Write";
 
 export type ListQ<T> = { data?: { items: T[] }; error: Error | null; refetch: () => unknown };
 
@@ -368,7 +369,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           </Field>
         )}
         <Field label={t("device.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={2} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+          {(id) => <Write id={id} rows={2} value={f.description ?? ""} onChange={(v) => set("description", v)} />}
         </Field>
       </FormSection>
       <TryOn id={cred?.id} body={bodyOf(f)} ready={complete} first={uses.data?.devices[0]} />

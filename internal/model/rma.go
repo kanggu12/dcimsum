@@ -60,7 +60,7 @@ type RMAInput struct {
 	ReceivedCarrier  string    `db:"received_carrier" json:"received_carrier,omitempty" maxLength:"100" doc:"Who carries the new part."`
 	ReceivedTracking string    `db:"received_tracking" json:"received_tracking,omitempty" maxLength:"100" doc:"Its tracking number."`
 	Outcome          string    `db:"outcome" json:"outcome,omitempty" enum:",replaced,repaired,credited,refused,withdrawn" doc:"How it ended; empty while it has not. Left out of one that is closed, what its kind ends with: replaced, repaired or credited."`
-	Note             string    `db:"note" json:"note,omitempty" maxLength:"4000" doc:"What the statement for the vendor says besides."`
+	Note             string    `db:"note" json:"note,omitempty" maxLength:"10000" doc:"What the statement for the vendor says besides."`
 	Items            []RMAItem `db:"-" json:"items" minItems:"1" maxItems:"200" nullable:"false" doc:"What goes back, all of it each time."`
 }
 
@@ -81,7 +81,7 @@ type RMAItem struct {
 	PartNumber   string    `db:"part_number" json:"part_number,omitempty" maxLength:"255"`
 	Serial       string    `db:"serial" json:"serial,omitempty" maxLength:"255"`
 	Firmware     string    `db:"firmware" json:"firmware,omitempty" maxLength:"255"`
-	Fault        string    `db:"fault" json:"fault,omitempty" maxLength:"2000" doc:"What is wrong with it."`
+	Fault        string    `db:"fault" json:"fault,omitempty" maxLength:"10000" doc:"What is wrong with it."`
 	Evidence     string    `db:"evidence" json:"evidence,omitempty" maxLength:"20000" doc:"What shows it: the lines of a log, a reading."`
 	IssueID      *int64    `db:"issue_id" json:"issue_id" required:"false" minimum:"1" doc:"The issue it was written down from."`
 	Issue        *RMAIssue `db:"issue" json:"issue,omitempty" doc:"What the issue said when this was written down from it. Where fault is still its text as a page says it, the statement says it in the language that it is printed in."`
@@ -158,7 +158,7 @@ type RMAStep struct {
 	NewSerials []string `json:"new_serials,omitempty" maxItems:"200" doc:"The serial numbers of what came, in the order of the items; an empty one leaves that item as it is."`
 	PutSpares  bool     `json:"put_spares,omitempty" doc:"With received: put one back of each spare part that took the place of an item. It is done once: what was put back already is left."`
 	Outcome    string   `json:"outcome,omitempty" enum:",replaced,repaired,credited,refused,withdrawn" doc:"With closed: how it ended. Left out, what its kind ends with: replaced, repaired or credited."`
-	Note       string   `json:"note,omitempty" maxLength:"4000" doc:"Something to write down with it."`
+	Note       string   `json:"note,omitempty" maxLength:"10000" doc:"Something to write down with it."`
 }
 
 // day is the day of a step.

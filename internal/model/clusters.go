@@ -39,7 +39,7 @@ type ClusterFields struct {
 	DeviceID *int64 `db:"device_id" json:"device_id,omitempty" minimum:"1" doc:"For slurm: the device whose commands are used, reached over SSH as collection reaches it."`
 	Drain    bool   `db:"drain" json:"drain,omitempty" doc:"For kubernetes and slurm: before a device is switched off, dcimsum may take its node out of work, to drain it in Slurm or to cordon it and evict its pods in Kubernetes, and put it back after. Off unless it is turned on."`
 
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // ClusterInput is a cluster as it is sent in. The secret goes in and never comes back out.

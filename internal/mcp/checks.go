@@ -190,7 +190,7 @@ type markRackDeviceInput struct {
 	Device  string `json:"device" doc:"The device, by name or id."`
 	Verdict string `json:"verdict" enum:"as_recorded,missing,different"`
 	Serial  string `json:"serial,omitempty" maxLength:"200" doc:"different: the serial on its label."`
-	Note    string `json:"note,omitempty" maxLength:"2000" doc:"What is not as recorded."`
+	Note    string `json:"note,omitempty" maxLength:"10000" doc:"What is not as recorded."`
 }
 
 func markRackDevice(ctx context.Context, c *call, in *markRackDeviceInput) (any, error) {
@@ -223,7 +223,7 @@ type addRackCheckFoundInput struct {
 	HeightU   int64  `json:"height_u,omitempty" minimum:"1" maximum:"100" doc:"How many units it takes; 1 when left out."`
 	Model     string `json:"model,omitempty" maxLength:"200"`
 	Serial    string `json:"serial,omitempty" maxLength:"200"`
-	Note      string `json:"note,omitempty" maxLength:"2000"`
+	Note      string `json:"note,omitempty" maxLength:"10000"`
 }
 
 func addRackCheckFound(ctx context.Context, c *call, in *addRackCheckFoundInput) (any, error) {

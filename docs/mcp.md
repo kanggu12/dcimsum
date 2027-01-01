@@ -205,6 +205,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | **Photos** | | part `photos` |
 | `list_photos` | viewer | the photos of racks and devices, the last one added first |
 | `show_photo` | viewer | one of them as a picture, with a long side of 480 pixels |
+| `show_picture` | viewer | a picture that stands in a text, by its address in the Markdown (`/pictures/...`) |
 | **Cables and addresses** | | part `network` |
 | `list_cables` | viewer | the cables on record |
 | `trace_cables` | viewer | what is at a device's ports, or the way to another device |

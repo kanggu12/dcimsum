@@ -13,7 +13,7 @@ type SecretStoreFields struct {
 	AuthMount string `db:"auth_mount" json:"auth_mount,omitempty" maxLength:"200" doc:"For approle: where the method is mounted; empty is approle."`
 	RoleID    string `db:"role_id" json:"role_id,omitempty" maxLength:"500" doc:"For approle: the role's id. Its secret id is the secret."`
 
-	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Description string `db:"description" json:"description,omitempty" maxLength:"10000"`
 }
 
 // SameDoor is whether what signs in to a store does so with other settings too. It goes only where it was

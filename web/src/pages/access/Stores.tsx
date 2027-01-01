@@ -13,9 +13,11 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ListBox } from "../../components/ListBox";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { useErrorText } from "../device/parts";
 import type { ListQ } from "./Credentials";
+import { plain } from "../../lib/markdown";
 
 type Store = S["SecretStore"];
 
@@ -99,7 +101,7 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
               {items.map((s) => (
                 <tr key={s.id} onClick={admin ? () => setEditing(s) : undefined} tabIndex={admin ? 0 : undefined} onKeyDown={admin ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(s) : undefined}>
                   <td>
-                    <Name title={[s.name, s.description].filter(Boolean).join("\n")} className="font-medium">
+                    <Name title={[s.name, plain(s.description ?? "")].filter(Boolean).join("\n")} className="font-medium">
                       {s.name}
                     </Name>
                   </td>
@@ -302,7 +304,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
           {(id) => <textarea id={id} className="field mono text-[12px] pointer-coarse:text-[16px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
         </Field>
         <Field label={t("device.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+          {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
         </Field>
         <div role="status" className={r || (test.error && !refused?.problem.fields?.length) ? "col-span-2 border-t border-line pt-4" : "hidden"} ref={said}>
           {r?.ok && (

@@ -137,12 +137,12 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await take("rca-form");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: L(/^Edit cause/, /^원인 수정/) }).first().click();
-  await page.locator("[role=dialog] textarea").first().waitFor();
+  await page.locator("[role=dialog] .write-page").first().waitFor();
   await page.waitForTimeout(400);
   await take("rca-cause");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: L("Add an action", "조치 추가") }).first().click();
-  await page.locator("[role=dialog] textarea").first().waitFor();
+  await page.locator("[role=dialog] .write-page").first().waitFor();
   await page.waitForTimeout(400);
   await take("rca-action");
   await page.keyboard.press("Escape");

@@ -10,6 +10,7 @@ import { useT } from "../../i18n";
 import { causeKinds, inputOf, roles, type Cause, type In, type Rca } from "../../lib/rca";
 import { touched, useWrite } from "./bits";
 import { Sign } from "../../components/Signs";
+import { Write } from "../../components/Write";
 
 // How many answers the server takes.
 const MOST = 10;
@@ -70,7 +71,7 @@ export function CauseSheet({ rca: r, at, onClose }: { rca: Rca; at?: number; onC
           {(id) => <Combo<Cause["kind"]> id={id} value={c.kind} onChange={(kind) => set({ kind })} options={causeKinds.map((v) => ({ value: v, label: t(`rca.kind.${v}`), text: t(`rca.kind.${v}`), icon: <Sign of="cause" kind={v} /> }))} />}
         </Field>
         <Field label={t("rca.cause.text")} className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} maxLength={2000} autoFocus value={c.text} onChange={(e) => set({ text: e.target.value })} />}
+          {(id) => <Write id={id} autoFocus value={c.text} onChange={(v) => set({ text: v })} />}
         </Field>
       </FormSection>
       <FormSection title={t("rca.cause.whys")}>

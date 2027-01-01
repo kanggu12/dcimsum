@@ -17,6 +17,7 @@ import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
 import { useKept } from "../../components/kept";
 import { useToast } from "../../components/Layer";
 import { PortField } from "../../components/PortField";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { ownKind } from "../../lib/cablekind";
 import { blockers, namesFrom, roomFor, type Face, type Mount } from "../../lib/rackfit";
@@ -379,7 +380,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   );
   const textField = (
     <Field label={t("work.step.field.text")} optional className="col-span-2" error={fe("text")}>
-      {(id) => <textarea id={id} className="field" rows={2} maxLength={4000} value={f.text} onChange={(e) => set({ text: e.target.value })} />}
+      {(id) => <Write id={id} rows={2} value={f.text} onChange={(v) => set({ text: v })} />}
     </Field>
   );
   // What is in the way where the device is drawn, said before Save: the server takes the plan,
@@ -455,7 +456,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
         <FormSection>
           {f.kind === "note" && (
             <Field label={t("work.step.field.note")} className="col-span-2" error={fe("text")}>
-              {(id) => <textarea id={id} className="field" rows={4} maxLength={4000} autoFocus value={f.text} onChange={(e) => set({ text: e.target.value })} aria-invalid={!!fe("text")} />}
+              {(id) => <Write id={id} rows={4} autoFocus value={f.text} onChange={(v) => set({ text: v })} invalid={!!fe("text")} />}
             </Field>
           )}
           {(f.kind === "remove" || f.kind === "connect" || f.kind === "disconnect") && deviceField}

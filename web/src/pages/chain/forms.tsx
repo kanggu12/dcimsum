@@ -12,6 +12,7 @@ import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field } from "../../components/Fields";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { SkField, SkText } from "../../components/Skeleton";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { breakersFrom, nextCircuit } from "../../lib/circuits";
 import { namesFrom } from "../../lib/rackfit";
@@ -165,7 +166,7 @@ function SourceSheet({ source, still, onClose }: { source?: S["PowerSource"]; st
           </Field>
         )}
         <Field label={t("chain.form.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+          {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
         </Field>
       </FormSection>
       {deleting && source && (
@@ -288,7 +289,7 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
           {(id) => <Combo<number> id={id} value={f.phases} onChange={(phases) => set({ phases })} options={phases(t)} />}
         </Field>
         <Field label={t("chain.form.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+          {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
         </Field>
       </FormSection>
       {deleting && panel && (
@@ -437,7 +438,7 @@ function NewCircuits({ panel, onAdded, onPlug, onClose }: { panel?: number; onAd
           {(id) => <Combo<number> id={id} value={v.phases} onChange={(phases) => set({ phases })} options={phases(t)} />}
         </Field>
         <Field label={t("chain.form.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+          {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
         </Field>
       </FormSection>
     </EditSheet>
@@ -496,7 +497,7 @@ function CircuitSheet({ circuit, still, onClose }: { circuit: S["PowerCircuit"];
           {(id) => <Combo<number> id={id} value={f.phases} onChange={(phases) => set({ phases })} options={phases(t)} />}
         </Field>
         <Field label={t("chain.form.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+          {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
         </Field>
       </FormSection>
       {deleting && (

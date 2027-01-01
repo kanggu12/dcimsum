@@ -752,6 +752,8 @@ var tableRules = map[string]rule{
 	"disposal_disks": {needs: []string{"disposals"}, sql: "SELECT * FROM @disposal_disks WHERE disposal_id IN (SELECT id FROM disposals)"},
 	// What fields of its own an installation has is the same for everybody; a value is of who sees the whole of its device or rack.
 	"custom_fields": everyones,
+	// Each is asked for by what nobody guesses, which stands in the text it is in.
+	"text_pictures": everyones,
 	"field_values":  {needs: []string{"my_racks", "my_devices"}, sql: "SELECT * FROM @field_values t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) OR rack_id IN (SELECT id FROM my_racks)"},
 	"photos":        {needs: []string{"my_racks", "my_devices"}, sql: "SELECT * FROM @photos t WHERE rack_id IN (SELECT id FROM my_racks) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
 	"place_limits":  {needs: []string{"my_rooms", "my_devices"}, sql: "SELECT * FROM @place_limits t WHERE room_id IN (SELECT id FROM my_rooms) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},

@@ -231,12 +231,12 @@ type RCAText struct {
 	Causes    []struct {
 		Role string   `json:"role,omitempty" enum:"root,trigger,factor" default:"root" doc:"trigger: what set it off; root: without which it would not have been; factor: what made it likelier, longer or worse."`
 		Kind string   `json:"kind,omitempty" enum:"hardware,firmware,software,config,network,power,cooling,work,capacity,design,external,unknown" default:"unknown"`
-		Text string   `json:"text" minLength:"1" maxLength:"2000"`
+		Text string   `json:"text" minLength:"1" maxLength:"10000"`
 		Whys []string `json:"whys,omitempty" maxItems:"10" doc:"The answers to one \"why\" after the other, the last of them the deepest."`
 	} `json:"causes,omitempty" maxItems:"50"`
 	Actions []struct {
 		Kind        string `json:"kind,omitempty" enum:"fix,prevent,detect" default:"prevent" doc:"fix: what ended it; prevent: so that it does not come again; detect: so that it is noticed sooner."`
-		Text        string `json:"text" minLength:"1" maxLength:"2000"`
+		Text        string `json:"text" minLength:"1" maxLength:"10000"`
 		Owner       string `json:"owner,omitempty" maxLength:"200"`
 		DueOn       string `json:"due_on,omitempty" doc:"The day it is to be done by, as 2027-03-31."`
 		DoneOn      string `json:"done_on,omitempty" doc:"The day it was done."`
@@ -362,7 +362,7 @@ func updateRCA(ctx context.Context, c *call, in *updateRCAInput) (any, error) {
 
 type editRCATimelineInput struct {
 	RCA  string  `json:"rca" minLength:"1" doc:"The analysis, by its title or its id."`
-	Note string  `json:"note,omitempty" maxLength:"4000" doc:"A line to write into it."`
+	Note string  `json:"note,omitempty" maxLength:"10000" doc:"A line to write into it."`
 	At   string  `json:"at,omitempty" doc:"When that was, as 2027-03-31T18:00:00Z; now when left out."`
 	Mark []int64 `json:"mark,omitempty" maxItems:"100" doc:"The ids of lines that matter, from get_rca."`
 	Hide []int64 `json:"hide,omitempty" maxItems:"100" doc:"The ids of lines that have nothing to do with it."`

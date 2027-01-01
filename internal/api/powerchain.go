@@ -148,7 +148,7 @@ func (s *Server) registerAddCircuits(api huma.API) {
 			Volts       int64    `json:"volts,omitempty" minimum:"1" maximum:"1000" doc:"As the panel's last circuit when left out, and for its first ones as the panel."`
 			Amps        int64    `json:"amps,omitempty" minimum:"1" maximum:"1000" doc:"As the panel's last circuit when left out."`
 			Phases      int64    `json:"phases,omitempty" enum:"1,3" doc:"As the panel's last circuit when left out, and 1 for its first ones."`
-			Description string   `json:"description,omitempty" maxLength:"2000"`
+			Description string   `json:"description,omitempty" maxLength:"10000"`
 		}
 	}
 	add := op("addPowerCircuits", http.MethodPost, "/power/panels/{id}/circuits", operator, "Add circuits to a panel, all of them or none", "Power chain")

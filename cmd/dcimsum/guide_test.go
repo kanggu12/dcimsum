@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"image"
+	"image/jpeg"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,6 +50,13 @@ func TestGuideCommands(t *testing.T) {
 	}
 	t.Chdir(t.TempDir())
 	if err := os.WriteFile("servers.csv", []byte(list[0]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var photo bytes.Buffer
+	if err := jpeg.Encode(&photo, image.NewGray(image.Rect(0, 0, 40, 20)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("rack-a04.jpg", photo.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ran, order, back, report := 0, "", "", ""

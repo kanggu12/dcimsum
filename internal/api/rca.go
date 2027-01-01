@@ -248,7 +248,7 @@ func (s *Server) registerRCA(api huma.API) {
 		ID   int64 `path:"id" minimum:"1"`
 		Body struct {
 			At   model.Millis `json:"at" doc:"When it was."`
-			Text string       `json:"text" minLength:"1" maxLength:"4000"`
+			Text string       `json:"text" minLength:"1" maxLength:"10000"`
 		}
 	}) (*One[model.RCA], error) {
 		return written(ctx, in.ID, "entry", func(_, _ *model.RCA) (any, any) { return nil, in.Body },
@@ -263,7 +263,7 @@ func (s *Server) registerRCA(api huma.API) {
 		Body struct {
 			Pinned *bool         `json:"pinned,omitempty" doc:"Whether it matters. One that does is not hidden."`
 			Hidden *bool         `json:"hidden,omitempty" doc:"Whether it has nothing to do with it."`
-			Text   *string       `json:"text,omitempty" minLength:"1" maxLength:"4000"`
+			Text   *string       `json:"text,omitempty" minLength:"1" maxLength:"10000"`
 			At     *model.Millis `json:"at,omitempty"`
 		}
 	}) (*One[model.RCA], error) {

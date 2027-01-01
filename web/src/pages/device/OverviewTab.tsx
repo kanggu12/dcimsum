@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { api, call, type S } from "../../api/client";
+import { api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { useThisDay } from "../../components/Calendar";
 import { LeavingRows } from "../../components/Returns";
@@ -32,6 +32,9 @@ import { Outlets } from "./Outlets";
 import { Seat } from "./Seat";
 import { CollectState, collectState, Dash, Outcome, Since, useDevice, useErrorText, useFacts, useRuns, lastRun, noWay, useFixLink, Why } from "./parts";
 import { Differs } from "../../components/Differs";
+import { Prose } from "../../components/Prose";
+import { useTicks } from "../../components/ticks";
+import { inputOf } from "../../components/DeviceForm";
 import { reveal } from "../../lib/parts";
 
 // Addresses a machine always has, which say nothing about where it is reached.
@@ -523,7 +526,8 @@ function LifeRows() {
 function About({ wide = false }: { wide?: boolean }) {
   const ctx = useT();
   const { t } = ctx;
-  const { device: d } = useDevice();
+  const { device: d, operator } = useDevice();
+  const tick = useTicks<S["Device"]>(["device", d.id], (now) => call(api.PUT("/devices/{id}", { params: { path: { id: d.id } }, body: inputOf(now), headers: ifMatch(now.version) })), ["devices"]);
   // One that stands along the rack is in no unit and on no face.
   const place = d.height_u === 0 ? [t("detail.mounting.side"), d.stand_side !== "auto" && t(`detail.mounting.side.${d.stand_side}`)].filter(Boolean).join(", ") : [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
@@ -587,7 +591,7 @@ function About({ wide = false }: { wide?: boolean }) {
         </dd>
         {/* On a line of its own: after an odd number of facts its text came under its name. */}
         <dt className={`text-ink-3 ${wide ? "@min-[640px]:col-start-1" : ""}`}>{t("device.description")}</dt>
-        <dd className={`break-words whitespace-pre-wrap ${wide ? "@min-[640px]:col-span-3 @min-[1100px]:col-span-5" : ""}`}>{d.description || <Dash />}</dd>
+        <dd className={wide ? "@min-[640px]:col-span-3 @min-[1100px]:col-span-5" : ""}>{d.description ? <Prose text={d.description} onChange={operator ? (description) => tick({ description }) : undefined} /> : <Dash />}</dd>
       </dl>
       <CustomMore target="device" values={d.fields} className={pairs(wide)} />
     </section>

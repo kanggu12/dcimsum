@@ -18,6 +18,7 @@ import { useNavigateHere } from "../../components/Leave";
 import { FirstRoom, Floor } from "./FirstRoom";
 import { metres } from "../../lib/floor";
 import { everywhere, mayAt, noneFor } from "../../lib/where";
+import { firstLine, plain } from "../../lib/markdown";
 
 export function Rooms({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -221,7 +222,7 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
           </div>
           {/* What the room is for, in one line; the rest of it is in its settings. Every card of a
               site keeps the line when one of them has it, so that their numbers stand level. */}
-          {told && <div className="-mt-1.5 h-5 truncate text-ink-2" title={room.description}>{(room.description ?? "").split("\n", 1)[0]}</div>}
+          {told && <div className="-mt-1.5 h-5 truncate text-ink-2" title={plain(room.description ?? "")}>{firstLine(room.description ?? "")}</div>}
           <div className="flex items-center gap-3 text-ink-2">
             <span>{t("plan.racks.count", { n: racks.length })}</span>
             {/* How many of them have something wrong in them, by how bad it is. */}

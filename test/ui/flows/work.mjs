@@ -85,7 +85,7 @@ export default async function (t) {
 
     await page.getByRole("button", { name: "Add a step" }).click();
     const s = sheet(page);
-    await s.getByLabel("Device").click();
+    await s.getByLabel("Device", { exact: true }).click();
     await page.keyboard.type("cn002");
     await page.getByRole("option", { name: /cn002/ }).first().click();
     await s.getByLabel("Rack", { exact: true }).click();

@@ -6,9 +6,12 @@ import { Fragment, useRef, type ReactNode } from "react";
 import { ask } from "../api/ask";
 import { useT } from "../i18n";
 import { isLink, ofTarget, sayValue, shortLink, type CustomField, type Target, type Values } from "../lib/custom";
+import { plain } from "../lib/markdown";
 import { DateField } from "./Calendar";
 import { Combo, Field } from "./Fields";
 import { NumberIn } from "./NumberIn";
+import { Write } from "./Write";
+import { Prose } from "./Prose";
 
 // useCustomFields are the fields that devices, or racks, have, in their order. known is whether that was read yet.
 export function useCustomFields(target: Target): { fields: CustomField[]; known: boolean } {
@@ -46,7 +49,10 @@ export function CustomValue({ f, v, short }: { f: CustomField; v: unknown; short
     );
   if (f.kind === "date" || f.kind === "number") return <span className={f.kind === "date" ? "mono" : "tabular-nums"}>{text}</span>;
   // Its lines as they were typed, where there is room for them.
-  return <span className={short ? "" : "break-words whitespace-pre-line"} title={short && text.length > 24 ? text : undefined}>{text}</span>;
+  const rich = f.kind === "text" && (text.length > 60 || text.includes("\n"));
+  if (rich && !short) return <Prose text={text} />;
+  const line = rich ? plain(text) : text;
+  return <span className={short ? "" : "break-words whitespace-pre-line"} title={short && line.length > 24 ? line : undefined}>{line}</span>;
 }
 
 // CustomControl is what a value is typed or picked in, by the kind of its field. lines is for a text of several.
@@ -64,7 +70,7 @@ export function CustomControl({ id, f, value, onChange, invalid, lines }: { id?:
       return <Combo id={id} value={typeof value === "boolean" ? String(value) : ""} onChange={(v) => onChange(v === "" ? null : v === "true")} options={[none, { value: "true", label: t("yes") }, { value: "false", label: t("no") }]} invalid={invalid} />;
   }
   const text = typeof value === "string" ? value : "";
-  if (lines) return <textarea id={id} className="field" rows={3} maxLength={2000} value={text} onChange={(e) => onChange(e.target.value || null)} aria-invalid={invalid} />;
+  if (lines) return <Write id={id} max={2000} value={text} onChange={(v) => onChange(v || null)} invalid={invalid} />;
   return <input id={id} className={`field ${f.kind === "link" ? "mono" : ""}`} maxLength={2000} spellCheck={f.kind === "link" ? false : undefined} placeholder={f.kind === "link" ? "https://" : undefined} value={text} onChange={(e) => onChange(e.target.value || null)} aria-invalid={invalid} />;
 }
 

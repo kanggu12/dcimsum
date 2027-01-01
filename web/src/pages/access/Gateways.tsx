@@ -16,9 +16,12 @@ import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ListBox } from "../../components/ListBox";
+import { Write } from "../../components/Write";
+import { Prose } from "../../components/Prose";
 import { ago, formatTime, useT } from "../../i18n";
 import { base } from "../../lib/base";
 import { gatewayLog, hows, namedOf, networksOf, onlyHere, serverOf, startGateway, type How } from "../../lib/gateway";
+import { plain } from "../../lib/markdown";
 import type { ListQ } from "./Credentials";
 
 type Gateway = S["Gateway"];
@@ -88,7 +91,7 @@ export function Gateways({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; li
               {items.map((g) => (
                 <tr key={g.id} {...opens(g)}>
                   <td>
-                    <Name title={[g.name, g.description].filter(Boolean).join("\n")} className="font-medium">
+                    <Name title={[g.name, plain(g.description ?? "")].filter(Boolean).join("\n")} className="font-medium">
                       {g.name}
                     </Name>
                   </td>
@@ -199,7 +202,7 @@ function GatewayFields({ f, set, fe, fresh }: { f: Form; set: (v: Partial<Form>)
         {(id) => <input id={id} className="field" autoFocus={fresh} autoComplete="off" maxLength={100} placeholder={t("gateways.placeholder")} value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />}
       </Field>
       <Field label={t("device.description")} optional className="col-span-2">
-        {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+        {(id) => <Write id={id} rows={2} value={f.description} onChange={(v) => set({ description: v })} />}
       </Field>
       <Field label={t("gateways.keep")} hint={t("gateways.keep.hint")} className="col-span-2">
         {(id) => <Toggle id={id} checked={f.keep_reading} onChange={(keep_reading) => set({ keep_reading })} />}
@@ -400,7 +403,7 @@ function Facts({ g }: { g: Gateway }) {
 // GatewaySheet is a gateway for whoever may not change it.
 function GatewaySheet({ gateway: g, onClose }: { gateway: Gateway; onClose: () => void }) {
   return (
-    <Sheet title={g.name} subtitle={g.description || undefined} onClose={onClose} width={560}>
+    <Sheet title={g.name} subtitle={g.description ? <Prose text={g.description} /> : undefined} onClose={onClose} width={560}>
       <FormSection>
         <Facts g={g} />
       </FormSection>

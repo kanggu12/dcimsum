@@ -30,6 +30,7 @@ import { useNavigateHere } from "../components/Leave";
 import { everywhere, mayAt, noneFor } from "../lib/where";
 import { Tabs } from "../components/Tabs";
 import { PageFoot, usePaged } from "../components/Paged";
+import { Write } from "../components/Write";
 
 export default function Addresses({ me, outside }: { me: S["Me"]; outside?: boolean }) {
   const { prefix } = useParams();
@@ -722,7 +723,7 @@ function PrefixForm({ prefix, onClose, onSaved, onDeleted }: { prefix?: S["Prefi
           {(id) => <Combo id={id} value={f.site_id ?? null} onChange={(v) => set("site_id", v)} options={siteOptions} />}
         </Field>
         <Field label={t("device.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+          {(id) => <Write id={id} value={f.description ?? ""} onChange={(v) => set("description", v)} />}
         </Field>
       </FormSection>
       <FormSection title={t("ip.wiring")}>
@@ -831,7 +832,7 @@ function ReserveForm({ reservation, suggest = "", first, prefix, onClose }: { re
           {(id) => <DevicePicker id={id} value={f.device_id ?? null} onChange={(v) => set("device_id", v)} placeholder={t("ip.reserve.no_device")} clearable />}
         </Field>
         <Field label={t("device.description")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
+          {(id) => <Write id={id} value={f.description ?? ""} onChange={(v) => set("description", v)} />}
         </Field>
       </FormSection>
     </EditSheet>

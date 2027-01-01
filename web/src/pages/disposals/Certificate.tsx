@@ -1,5 +1,6 @@
 // The paper of a device that has left: what it was, where it went, and what was done with each of its disks.
 import { Facts, PaperDialog, type Say } from "../../components/Paper";
+import { Prose } from "../../components/Prose";
 import { useT, type Locale } from "../../i18n";
 import { withUnit } from "../../lib/facts";
 import { modelOf } from "../../lib/rma";
@@ -81,7 +82,7 @@ function Sheet({ d, t, lang }: { d: Disposal; t: Say; lang: Locale }) {
           </tbody>
         </table>
       )}
-      {d.note && <p className="doc-note">{d.note}</p>}
+      {d.note && <Prose text={d.note} className="doc-note" />}
       {/* Whoever hands it over and whoever takes it put their names here. */}
       <div className="doc-signs">
         <span>{t("disposal.sign.gave")}</span>

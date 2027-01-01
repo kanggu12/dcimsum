@@ -84,7 +84,7 @@ export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
       return `/power?at=${h.entity.replace("power_", "")}:${h.id}`;
   }
 };
-const hitIcon: Record<string, LucideIcon> = { room: MapIcon, team: UsersRound, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package, rma: PackageOpen, rca: SearchCheck, disposal: Recycle, rack_reservation: CalendarClock };
+export const hitIcon: Record<string, LucideIcon> = { device: Server, rack: Columns3, room: MapIcon, team: UsersRound, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package, rma: PackageOpen, rca: SearchCheck, disposal: Recycle, rack_reservation: CalendarClock };
 // The lists that take the same words, for the kinds of which there are more than are shown.
 const listOf: Partial<Record<string, (q: string) => string>> = {
   cable: (q) => `/cables?q=${encodeURIComponent(q)}`,

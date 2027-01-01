@@ -423,6 +423,21 @@ dcimsum rca action 7 "Give the rack a second switch" --kind prevent --owner "Net
 dcimsum rca sheet 7 --out rca-7.xlsx
 ```
 
+## Write a note that helps the next person
+
+1. Open the form of a device, a rack, a work order or a report and write in **Notes**. Press `/` for a table, a
+   checklist, code or a callout, and `@` with the first letters of a device to link it.
+2. Copy a screenshot and paste it where it belongs. On a phone, **Picture** opens the camera.
+3. Press **Write in a large window** for a longer text, and **Done** to go back to the form.
+4. Save. Whoever works through a checklist ticks its boxes on the page itself.
+
+A text from a script is Markdown:
+
+```sh
+dcimsum add-pictures rack-a04.jpg
+dcimsum rca set 7 --lessons "$(cat lessons.md)"
+```
+
 ## Share a room among teams
 
 1. **Teams**, **Add team**: a name, a few letters for the lists, and its people, as accounts or as a group of the

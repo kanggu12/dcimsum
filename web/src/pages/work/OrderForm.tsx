@@ -11,6 +11,7 @@ import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented } from "../../components/Fields";
 import { Confirm, useToast } from "../../components/Layer";
 import { useQuiet } from "../../components/Quiet";
+import { Write } from "../../components/Write";
 import { useT } from "../../i18n";
 import { readTime, spanOf, wallOf } from "../../lib/quiet";
 import { orderKinds, orderStates, type Order } from "../../lib/work";
@@ -177,7 +178,7 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
           {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} maxLength={2000} placeholder={trackers.length ? undefined : "https://"} value={f.ticket} onChange={(e) => set({ ticket: e.target.value })} aria-invalid={!!state.fe("ticket_url")} />}
         </Field>
         <Field label={t("work.field.notes")} optional className="col-span-2">
-          {(id) => <textarea id={id} className="field" rows={4} maxLength={10000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />}
+          {(id) => <Write id={id} rows={4} value={f.notes} onChange={(v) => set({ notes: v })} />}
         </Field>
       </FormSection>
     </EditSheet>
