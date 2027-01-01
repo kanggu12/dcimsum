@@ -69,9 +69,9 @@ func TestDeviceLife(t *testing.T) {
 		d := d.(map[string]any)
 		items = append(items, map[string]any{"id": d["id"], "version": d["version"]})
 	}
-	a.do("POST", "/devices/bulk", map[string]any{"items": items, "set": map[string]any{"warranty_ends": today, "support_contract": "Parts and labour"}}).want(t, 200)
+	a.do("POST", "/devices/bulk", map[string]any{"items": items, "set": map[string]any{"warranty_ends": today, "support_contract": "Parts and labor"}}).want(t, 200)
 	within := v.do("GET", "/devices?warranty_within=1&sort=warranty", nil).want(t, 200)
-	if within.body["total"] != float64(2) || strings.Count(string(within.raw), "Parts and labour") != 2 {
+	if within.body["total"] != float64(2) || strings.Count(string(within.raw), "Parts and labor") != 2 {
 		t.Errorf("after the bulk change: %s", within.raw)
 	}
 	// The devices of a month of the chart, as its column leads to them, and the file made of them:

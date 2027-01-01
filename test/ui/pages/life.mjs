@@ -16,7 +16,7 @@ export async function seed({ api, ids }) {
   const device = (name, model, life) =>
     api("POST", "/devices", { name, kind: "storage", status: "active", height_u: 4, face: "front", full_depth: true, ssh_port: 22, bmc_protocol: "none", bmc_tls: "pin", collect_enabled: false, tags: [],
       recorded_manufacturer: "Example Storage", recorded_model: model, ...life });
-  const parts = { support_contract: "Example Storage parts and labour", support_number: "ESS-22-0131" };
+  const parts = { support_contract: "Example Storage parts and labor", support_number: "ESS-22-0131" };
   const st = [];
   for (let i = 1; i <= 3; i++) st.push(await device(`st0${i}`, "EX-S60", { bought_on: "2022-01-31", warranty_ends: after(today, 41), ...parts }));
   await device("st04", "EX-S60", { bought_on: "2021-03-15", warranty_ends: after(today, -30), ...parts });

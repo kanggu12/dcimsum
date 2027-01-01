@@ -31,7 +31,7 @@ func TestLifeCommands(t *testing.T) {
 
 	// The example's storage servers' warranties end within the 90 days, and its bastion's model
 	// is out of support.
-	if out := ok("warranty", "--warranty-within", "90"); !strings.Contains(out, "st01") || !strings.Contains(out, "Example Storage parts and labour") || strings.Contains(out, "cn001") {
+	if out := ok("warranty", "--warranty-within", "90"); !strings.Contains(out, "st01") || !strings.Contains(out, "Example Storage parts and labor") || strings.Contains(out, "cn001") {
 		t.Errorf("%s", out)
 	}
 	// Days below 0 are no filter, and did not say so: the answer was every device.
