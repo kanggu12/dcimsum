@@ -59,7 +59,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
             <tbody className={arrive}>
               {!list.data && <SkeletonRows rows={3} cols={["", "hidden sm:table-cell", "hidden xl:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
               {items.map((c) => (
-                <tr key={c.id} className="cursor-default" onClick={() => setEditing(c)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c)}>
+                <tr key={c.id} data-call={c.enabled && c.last_error ? "bad" : undefined} className="cursor-default" onClick={() => setEditing(c)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c)}>
                   <td className="max-sm:py-2">
                     <span className="flex items-center gap-2">
                       <span className={`font-medium ${c.enabled ? "" : "text-ink-2"}`}>{c.name}</span>

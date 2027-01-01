@@ -11,6 +11,7 @@ import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { useConsoles } from "../components/console/Dock";
 import { kindIcon } from "../components/console/Pane";
+import { Fact } from "../components/Emphasis";
 import { Confirm } from "../components/Layer";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
@@ -44,7 +45,7 @@ export default function Consoles({ me }: { me: S["Me"] }) {
   const state = (o: Open) => (o.waiting ? t("consoles.waiting") : o.typing ? o.typing : "");
   return (
     <>
-      <PageHead title={t("consoles.title")} facts={!come ? !error && <SkText w={100} /> : items.length > 0 && <span>{t("consoles.count", { n: items.length })}</span>} />
+      <PageHead title={t("consoles.title")} facts={!come ? !error && <SkText w={100} /> : items.length > 0 && <Fact of="consoles.count" with={{ n: items.length }} />} />
       {error ? (
         <ErrorNote error={error} retry={() => (void texts.refetch(), void screens.refetch())} />
       ) : (

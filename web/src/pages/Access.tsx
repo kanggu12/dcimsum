@@ -4,10 +4,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { PageHead } from "../components/Bits";
+import { Flag } from "../components/Emphasis";
 import { SkButton } from "../components/Skeleton";
 import { can } from "../components/Header";
 import { Tabs } from "../components/Tabs";
@@ -83,16 +84,10 @@ export default function Access({ me }: { me: S["Me"] }) {
         facts={
           (changed > 0 || (pausedOn > 0 && part !== "credentials")) && <>
             {changed > 0 && (
-              <Link to="/access/keys" className="inline-flex items-start gap-2 text-bad hover:underline">
-                <span className="dot dot-bad mt-1.5" />
-                {t("access.keys_changed", { n: changed })}
-              </Link>
+              <Flag level="bad" of="access.keys_changed" with={{ n: changed }} to="/access/keys" />
             )}
             {pausedOn > 0 && part !== "credentials" && (
-              <Link to="/access/credentials" className="inline-flex items-start gap-2 text-warn hover:underline">
-                <span className="dot dot-warn mt-1.5" />
-                {t("access.paused.head", { n: pausedOn })}
-              </Link>
+              <Flag level="warn" of="access.paused.head" with={{ n: pausedOn }} to="/access/credentials" />
             )}
           </>
         }

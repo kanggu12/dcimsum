@@ -23,12 +23,12 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
   racks: (me, id) => (id ? [get(ask.rack(id)), get(ask.devicesOf(id)), get(ask.roles())] : [get(ask.racksCounted()), get(ask.racksChecked()), get(ask.teams()), get(ask.fields()), get(ask.settings()), can(me, "operator") ? get(ask.rooms()) : undefined]),
   power: (_, _id, part) => (part === "energy" ? [get(ask.chain()), get(ask.energy())] : part ? [] : [get(ask.chain()), get(ask.rooms())]),
   // The first pane of a device's hardware is there or not by the answer about its power cords.
-  devices: (_, id, _part, tab) => (id ? [get(ask.device(id)), get(ask.rooms()), ...(tab === "hardware" ? [get(ask.feeds(id)), get(ask.firmwareOff(id))] : tab === "bmc" ? [get(ask.firmwareOff(id))] : [])] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
+  devices: (_, id, _part, tab) => (id ? [get(ask.device(id)), get(ask.rooms()), ...(tab === "hardware" ? [get(ask.feeds(id)), get(ask.firmwareOff(id))] : tab === "bmc" ? [get(ask.firmwareOff(id))] : [])] : [get(ask.fields()), get(ask.devices({ sort: "name", limit: sizes.devices, offset: 0 })), get(ask.devices({ health: "critical", limit: 1 })), get(ask.devices({ health: "warning", limit: 1 })), get(ask.rooms()), get(ask.clusters()), get(ask.warranties()), get(ask.teams())]),
   monitor: (_, _id, side) => {
     const what = { source: "os" as const, bad: true };
     return [get(ask.rooms()), get(ask.settings()), get(ask.reads()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), ...(side === "log" ? [get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", 50))] : [])];
   },
-  issues: () => [get(ask.issues({ state: "open", limit: sizes.issues, offset: 0 })), get(ask.rooms()), get(ask.teams())],
+  issues: () => [get(ask.issues({ state: "open", limit: sizes.issues, offset: 0 })), get(ask.issues({ state: "open", level: "critical", limit: 1 })), get(ask.issues({ state: "open", level: "warning", limit: 1 })), get(ask.rooms()), get(ask.teams())],
   reliability: () => [get(ask.reliability({ days: 30 })), get(ask.rooms()), get(ask.teams())],
   cables: (_, _id, view) => (view ? [] : [get(ask.cables({ limit: sizes.cables, offset: 0 })), get(ask.drift({ kind: "cable" }))]),
   ip: (_, _id, network) => (network ? [] : [get(ask.networks()), get(ask.outside())]),

@@ -1,7 +1,7 @@
 // The device list: a dense table with its filters in the address bar (a filtered list can be
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, CircleQuestionMark, Diff, Download, MapPinned, Plus, Radar, Recycle, RefreshCw, Search, ShieldCheck, Tag, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -16,6 +16,7 @@ import { DevicesFile } from "../components/DevicesFile";
 import { ChangeMany } from "../components/ChangeMany";
 import { CompareButton } from "../components/CompareButton";
 import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
+import { Fact, LevelFlags } from "../components/Emphasis";
 import { Combo, Field } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
@@ -164,6 +165,10 @@ export function Devices({ me }: { me: S["Me"] }) {
     sort,
   };
   const list = usePaged((at) => ask.devices({ ...query, ...at }), offset, { piece: PIECE, enabled: custom.known });
+  // How many of the same list are critical and how many have a warning, whichever of them is picked.
+  const counted = (level: "critical" | "warning") => ask.devices({ ...query, sort: undefined, health: level, limit: 1 });
+  const critical = useQuery({ ...counted("critical"), placeholderData: keepPreviousData, enabled: custom.known }).data?.total;
+  const warning = useQuery({ ...counted("warning"), placeholderData: keepPreviousData, enabled: custom.known }).data?.total;
   // The column and the filter for what clusters say are there once there is a cluster to say it.
   const clusters = useQuery(ask.clusters()).data?.items ?? [];
   const clustered = clusters.length > 0;
@@ -459,7 +464,8 @@ export function Devices({ me }: { me: S["Me"] }) {
         facts={
           list.data ? (
             <>
-              <span>{t("devices.count", { n: total })}</span>
+              <Fact of="devices.count" with={{ n: total }} />
+              <LevelFlags of={{ critical: "rack.critical", warning: "rack.warning" }} critical={critical} warning={warning} at={health} onPick={(v) => update({ health: v, issue: null })} />
               <ViewActions page="devices" me={me} />
               <CustomPress list={custom} />
               {/* Up here in a wide window, where the filters fill their row: beside them it went to
@@ -668,7 +674,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {items.map((d) => {
                   const seen = lastSeen(d);
                   return (
-                    <tr key={d.id} data-row={d.id} aria-selected={selected.has(d.id)} onClick={() => setPeek(d)} className="cursor-default">
+                    <tr key={d.id} data-row={d.id} data-call={d.health === "critical" ? "bad" : undefined} aria-selected={selected.has(d.id)} onClick={() => setPeek(d)} className="cursor-default">
                       <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={selected.has(d.id)} onChange={() => setSelected((s) => toggled(s, d))} aria-label={t("devices.select", { name: d.name })} />
                       </td>

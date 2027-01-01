@@ -8,6 +8,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { FileList, fileHref } from "../components/DevicesFile";
+import { Fact, Flag } from "../components/Emphasis";
 import { Combo, Toggle } from "../components/Fields";
 import { ListBox } from "../components/ListBox";
 import { ModelTabs } from "../components/ModelTabs";
@@ -98,12 +99,9 @@ export default function Firmware({ me }: { me: S["Me"] }) {
         facts={
           all ? (
             <>
-              <span>{t("models.count", { n: rows.length })}</span>
+              <Fact of="models.count" with={{ n: rows.length }} />
               {off > 0 && (
-                <button type="button" aria-pressed={differ} className="inline-flex items-center gap-2 hover:text-ink" onClick={() => update({ differ: differ ? null : "1" })}>
-                  <span className="dot dot-warn" />
-                  {t("firmware.off", { n: off })}
-                </button>
+                <Flag level="warn" of="firmware.off" with={{ n: off }} on={differ} onClick={() => update({ differ: differ ? null : "1" })} />
               )}
             </>
           ) : (

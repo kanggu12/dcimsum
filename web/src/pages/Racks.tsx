@@ -12,6 +12,7 @@ import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
 import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
 import { CustomMany } from "../components/CustomMany";
 import { hatched } from "../components/Elevation";
+import { Fact, Flag, Flags, OfWhole } from "../components/Emphasis";
 import { useToast } from "../components/Layer";
 import { HealthDot, RackDot } from "../components/Health";
 import { Combo, withGone } from "../components/Fields";
@@ -259,6 +260,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
     );
   };
   // A count that is worth a look in its tone; none is a quiet dash.
+  // The devices that the flags count are those of the racks listed: of the room and the team that are picked.
+  const within = `${room ? `&room=${room}` : ""}${team ? `&team=${team}` : ""}`;
   const count = (n: number, tone: string) => (n > 0 ? <span className={tone}>{n}</span> : <span className="text-ink-3">-</span>);
 
   return (
@@ -268,15 +271,17 @@ export default function Racks({ me }: { me: S["Me"] }) {
         facts={
           all ? (
             <>
-              <span>{t("racks.count", { n: rows.length })}</span>
-              {units > 0 && <span>{t("racks.sum.units", { used, total: units })}</span>}
-              {reserved > 0 && <span>{t("racks.reserved_u", { n: reserved })}</span>}
-              {held > 0 && <span>{t("plan.racks.devices", { n: held })}</span>}
-              {watts > 0 && <span>{t("rack.power", { now: kw(watts) })}</span>}
-              {critical > 0 && <span className="text-bad">{t("rack.critical", { n: critical })}</span>}
-              {warning > 0 && <span className="text-warn">{t("rack.warning", { n: warning })}</span>}
-              {drifted > 0 && <span className="text-warn">{t("rack.drift", { n: drifted })}</span>}
-              {due > 0 && <span className="text-warn">{t("racks.check_due", { n: due })}</span>}
+              <Fact of="racks.count" with={{ n: rows.length }} />
+              {units > 0 && <Fact of="racks.sum.units" with={{ used, total: units }} />}
+              {reserved > 0 && <Fact of="racks.reserved_u" with={{ n: reserved }} />}
+              {held > 0 && <Fact of="plan.racks.devices" with={{ n: held }} />}
+              {watts > 0 && <Fact of="rack.power" with={{ now: kw(watts) }} />}
+              <Flags>
+                {critical > 0 && <Flag level="bad" of="rack.critical" with={{ n: critical }} to={`/devices?health=critical${within}`} />}
+                {warning > 0 && <Flag level="warn" of="rack.warning" with={{ n: warning }} to={`/devices?health=warning${within}`} />}
+                {drifted > 0 && <Flag level="warn" of="rack.drift" with={{ n: drifted }} to={room ? `/drift?room=${room}` : "/drift"} />}
+                {due > 0 && <Flag level="warn" of="racks.check_due" with={{ n: due }} />}
+              </Flags>
               <ViewActions page="racks" me={me} />
               <CustomPress list={custom} />
             </>
@@ -403,7 +408,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   const tone = s?.inlet_max_c != null ? toneOf(s.inlet_max_c, heat) : undefined;
                   const trouble = rackTrouble(r);
                   return (
-                    <tr key={r.id} data-row={r.id} aria-selected={picked.has(r.id)} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
+                    <tr key={r.id} data-row={r.id} data-call={trouble === "critical" ? "bad" : undefined} aria-selected={picked.has(r.id)} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
                       <td className="!pr-2.5 max-sm:hidden" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={picked.has(r.id)} onChange={() => pick(r.id)} aria-label={t("rack.beside.select", { name: r.name })} />
                       </td>
@@ -465,13 +470,13 @@ export default function Racks({ me }: { me: S["Me"] }) {
                           </span>
                           {/* To the right, as all figures: "9 / 42" ended before the "21 / 42" over it. */}
                           <span className="min-w-[46px] text-right whitespace-nowrap tabular-nums max-sm:flex-1">
-                            {r.used_u} / {r.height_u}
+                            <OfWhole text={`${r.used_u} / ${r.height_u}`} />
                           </span>
                         </span>
                       </td>
                       <td className="num hidden lg:table-cell">{r.devices}</td>
                       {/* Where its bar leads it begins as far from the numbers before it as its heading does. */}
-                      <td className={`num xl:pl-6 ${over ? "text-bad" : ""}`}>
+                      <td className={`num xl:pl-6 ${over ? "font-semibold text-bad" : ""}`}>
                        <span className="flex items-center justify-end gap-2.5 xl:justify-start">
                         {/* What it draws of what it is allowed; with no limit there is no share to draw. Under 1280 px
                             the numbers say it alone: with the bar the list went past its pane in English. */}
@@ -485,7 +490,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         )}
                         <span className="xl:min-w-[92px]">
                         {watts != null && r.power_budget_w ? (
-                          t("racks.power_of", { now: kw(watts), budget: kw(r.power_budget_w) })
+                          <OfWhole text={t("racks.power_of", { now: kw(watts), budget: kw(r.power_budget_w) })} />
                         ) : s?.power_w != null ? (
                           t("racks.kw", { now: kw(s.power_w) })
                         ) : (
@@ -494,8 +499,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         </span>
                        </span>
                       </td>
-                      <td className={`num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"} ${tooHeavy(r.weight_kg, r.max_weight_kg) ? "text-bad" : ""}`} title={r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>
-                        {r.weight_kg != null || r.max_weight_kg ? weightText(locale, { kg: weighs(r) ?? 0, unweighed: r.unweighed }, r.max_weight_kg) : <span className="text-ink-3">-</span>}
+                      <td className={`num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"} ${tooHeavy(r.weight_kg, r.max_weight_kg) ? "font-semibold text-bad" : ""}`} title={r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>
+                        {r.weight_kg != null || r.max_weight_kg ? <OfWhole text={weightText(locale, { kg: weighs(r) ?? 0, unweighed: r.unweighed }, r.max_weight_kg)} /> : <span className="text-ink-3">-</span>}
                       </td>
                       <td className={`num hidden sm:table-cell ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : ""}`}>
                         {s?.inlet_max_c != null ? (

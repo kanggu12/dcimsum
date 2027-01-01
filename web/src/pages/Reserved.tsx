@@ -9,6 +9,7 @@ import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { FileList, fileHref } from "../components/DevicesFile";
 import { DateField } from "../components/Calendar";
+import { Fact, Flag } from "../components/Emphasis";
 import { Combo, Field, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
@@ -99,13 +100,10 @@ export default function Reserved({ me }: { me: S["Me"] }) {
         facts={
           all ? (
             <>
-              <span>{t("reserved.count", { n: rows.length })}</span>
-              {units > 0 && <span>{t("reserved.units", { n: units })}</span>}
+              <Fact of="reserved.count" with={{ n: rows.length }} />
+              {units > 0 && <Fact of="reserved.units" with={{ n: units }} />}
               {over > 0 && (
-                <button type="button" className="inline-flex items-center gap-2 hover:text-ink" onClick={() => update({ show: show === "over" ? null : "over" })}>
-                  <span className="dot dot-warn" />
-                  {t("reserved.over", { n: over })}
-                </button>
+                <Flag level="warn" of="reserved.over" with={{ n: over }} on={show === "over"} onClick={() => update({ show: show === "over" ? null : "over" })} />
               )}
             </>
           ) : (
@@ -188,7 +186,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
               <tbody className={arrive}>
                 {!all && <SkeletonRows rows={6} cols={cols} />}
                 {rows.map((r) => (
-                  <tr key={r.id} aria-selected={operator && picked.has(r.id)} className="cursor-pointer" onClick={() => sheets.open(r)}>
+                  <tr key={r.id} data-call={r.over ? "warn" : undefined} aria-selected={operator && picked.has(r.id)} className="cursor-pointer" onClick={() => sheets.open(r)}>
                     {operator && (
                       <td className="!pr-2.5 max-sm:hidden" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={picked.has(r.id)} onChange={() => pick(r.id)} aria-label={t("reserved.select", { name: r.name })} />

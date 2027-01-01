@@ -67,7 +67,7 @@ export function PageHead({ title, facts, actions, live }: { title: ReactNode; fa
         <h1 ref={head} className="min-h-[30px] min-w-0 flex-[1_1_240px] content-center">{title}</h1>
         {live && <div className="hidden flex-none md:block">{live}</div>}
         {actions && <div data-actions className={`order-3 mt-3 flex basis-full flex-wrap items-center gap-3 ${under ? "" : "md:order-none md:mt-0 md:basis-auto"}`}>{actions}</div>}
-        {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-ink-2">{facts}</div>}
+        {facts && <div className="order-2 mt-1 flex basis-full flex-wrap items-center gap-x-4 gap-y-1.5 text-ink-2">{facts}</div>}
       </div>
     </div>
   );

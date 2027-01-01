@@ -9,6 +9,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { ErrorNote, PageHead } from "../components/Bits";
 import { fileHref } from "../components/DevicesFile";
+import { Fact } from "../components/Emphasis";
 import { Combo, Segmented, Toggle, type Option } from "../components/Fields";
 import { can } from "../components/Header";
 import { MoreMenu } from "../components/MoreMenu";
@@ -24,7 +25,7 @@ import { Paper } from "./reliability/Paper";
 import { Places, StripNames } from "./reliability/Places";
 import { RulesSheet } from "./reliability/Rules";
 import { Worst, views, type View } from "./reliability/Worst";
-import { keyOfScope, lastShown, shownPlaces, type Scope } from "./reliability/words";
+import { kept, keyOfScope, lastShown, shownPlaces, type Scope } from "./reliability/words";
 import { stepMonth, thisMonth } from "./teams/months";
 
 type Span = "30" | "90" | "year" | "month";
@@ -113,8 +114,8 @@ export default function Reliability({ me }: { me: S["Me"] }) {
             !nothing && (
               <>
                 <span>{spanText}</span>
-                <span>{t("reliability.n_devices", { n: formatNumber(locale, report.all.devices) })}</span>
-                {report.unread > 0 && !chosen && <span>{t("reliability.unread", { n: formatNumber(locale, report.unread) })}</span>}
+                <Fact of="reliability.n_devices" with={{ n: formatNumber(locale, report.all.devices) }} />
+                {report.unread > 0 && !chosen && <Fact of="reliability.unread" with={{ n: formatNumber(locale, report.unread) }} />}
                 {report.filling && <span>{t("reliability.filling")}</span>}
               </>
             )
@@ -170,7 +171,7 @@ export default function Reliability({ me }: { me: S["Me"] }) {
             </span>
           </div>
           <div className="grid gap-4">
-            <section className={`panel px-4 pt-[15px] pb-4 sm:px-5 xl:pb-5 ${fades}`} aria-label={t("reliability.figures")}>
+            <section className={`panel px-4 pt-[15px] pb-4 sm:px-5 xl:pb-5 ${fades}`} data-lit={report && kept(report.all) === false ? "bad" : undefined} aria-label={t("reliability.figures")}>
               <Figures report={report} waits={<SkText w={90} className="my-[11px]" />} />
             </section>
             <div className="grid gap-4 xl:grid-cols-2">

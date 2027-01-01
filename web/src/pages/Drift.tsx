@@ -12,6 +12,7 @@ import { ApiError, api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, StatusDot, useProblemText } from "../components/Bits";
 import { LinksButton, PortCable } from "../components/CableLinks";
+import { Fact } from "../components/Emphasis";
 import { FootBar } from "../components/FootBar";
 import { NothingYet } from "../components/NothingYet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -188,7 +189,7 @@ function Records({ me }: { me: S["Me"] }) {
         title={t("drift.title")}
         // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
         // not when the list could not be read, which is said under it and waits for nothing.
-        facts={drift.data ? <span>{t("drift.count", { n: drift.data.all.items, devices: drift.data.all.devices })}</span> : !drift.error && <SkText w={160} />}
+        facts={drift.data ? <Fact of="drift.count" with={{ n: drift.data.all.items, devices: drift.data.all.devices }} /> : !drift.error && <SkText w={160} />}
         // Neighbors without a cable are often a whole room of them: recorded together.
         actions={operator && <LinksButton />}
       />

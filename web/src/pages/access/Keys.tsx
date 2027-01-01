@@ -174,7 +174,7 @@ function KeyTable({
                 {items.map((k) => {
                   const changed = k.state === "changed";
                   return (
-                    <tr key={k.id}>
+                    <tr key={k.id} data-call={changed ? "bad" : undefined}>
                       <td className={`mono max-lg:py-2 ${k.via ? "py-1.5" : ""} ${changed ? "text-bad" : ""}`}>
                         <Name title={`${k.address}:${k.port}`}>
                           {k.address}

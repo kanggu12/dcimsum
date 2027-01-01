@@ -9,6 +9,7 @@ import { ask } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Dash, Empty, ErrorNote, PageHead } from "../components/Bits";
 import { useThisDay } from "../components/Calendar";
+import { Fact } from "../components/Emphasis";
 import { Combo, Segmented } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
@@ -113,8 +114,8 @@ export default function Disposals({ me }: { me: S["Me"] }) {
         facts={
           list.data ? (
             <>
-              <span>{t("disposal.count", { n: list.data.total })}</span>
-              {open.length > 0 && show !== "open" && <span>{t("disposal.count.open", { n: open.length })}</span>}
+              <Fact of="disposal.count" with={{ n: list.data.total }} />
+              {open.length > 0 && show !== "open" && <Fact of="disposal.count.open" with={{ n: open.length }} />}
             </>
           ) : (
             !list.error && <SkText w={110} />
@@ -175,7 +176,7 @@ export default function Disposals({ me }: { me: S["Me"] }) {
               <tbody ref={page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!list.data && <SkeletonRows rows={6} cols={[...(operator ? [""] : []), "", "hidden xl:table-cell", "hidden 2xl:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
                 {items.map((d) => (
-                  <tr key={d.id} aria-selected={picked.has(d.id)}>
+                  <tr key={d.id} data-call={d.late ? "bad" : undefined} aria-selected={picked.has(d.id)}>
                     {operator && (
                       <td>
                         <input type="checkbox" className="check" checked={picked.has(d.id)} onChange={() => toggle(d.id)} aria-label={t("devices.select", { name: d.name ?? "" })} />

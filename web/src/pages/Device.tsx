@@ -14,6 +14,7 @@ import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from 
 import { ConsoleMenu } from "../components/console/Open";
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm, inputOf } from "../components/DeviceForm";
+import { Flag } from "../components/Emphasis";
 import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
@@ -197,6 +198,8 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
   const tried = ways.some((w) => lastTry(d.observed, w).at);
   const top = d.position_u != null && d.height_u > 1 ? d.position_u + d.height_u - 1 : null;
   // Alerts are quiet for it with its rack, its room or everything, too.
+  // What nobody has said they know of.
+  const wrong = d.issues.filter((i) => !i.acked);
   const place = { device: d.id, rack: d.rack_id, room: d.room_id };
   const units = d.position_u != null ? (top ? `U${d.position_u}-${top}` : `U${d.position_u}`) : "";
 
@@ -280,6 +283,8 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
                 </span>
               )}
               <PowerWord glance={d.observed} />
+              {/* On each of its parts: what is wrong is written out on the first one only. */}
+              {wrong.length > 0 && <Flag level={wrong.some((i) => i.level === "critical") ? "bad" : "warn"} of="issues.here" with={{ n: wrong.length }} to={`/devices/${d.id}`} />}
               {d.nodes.length > 0 && <OrderWaits id={d.id} />}
               <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
               <PhotoFact album={album} />

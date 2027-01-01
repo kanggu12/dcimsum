@@ -39,7 +39,7 @@ export function FoundRack({ found: r, wish, uh, tall, first, spread, children }:
   const ghosts = useMemo((): (Mount & { name: string })[] => r.places.map((p, i) => ({ id: -1 - i, name: p.name ?? "", position_u: p.position_u, height_u: p.height_u, face, full_depth: wish.full_depth, bays: p.bays, bay: p.bay })), [r.places, face, wish.full_depth]);
   const holds = r.one_feed ? "one_feed" : r.holds === true ? "holds" : r.holds === false ? "over" : wish.power_w ? "holds.unknown" : null;
   return (
-    <section data-found={r.rack_name} className="flex min-w-0 flex-col p-4 sm:p-5" aria-label={r.rack_name}>
+    <section data-found={r.rack_name} data-lit={first && !spread ? "now" : undefined} className="flex min-w-0 flex-col p-4 sm:p-5" aria-label={r.rack_name}>
       <div className="flex min-w-0 items-baseline gap-2.5">
         <h2 className="min-w-0 truncate">
           <Link to={`/racks/${r.rack_id}`} className="mono hover:underline">

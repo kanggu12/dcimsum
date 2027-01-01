@@ -71,17 +71,31 @@ export type Vars = Record<string, string | number>;
 // translate looks a key up; {name} in the text is replaced from vars. English keys ending in
 // _one are used when n is 1. A missing key shows itself, so that it is seen and fixed.
 export function translate(locale: Locale, key: string, vars?: Vars): string {
+  const text = sentence(locale, key, vars);
+  return vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => filled(locale, vars[k]) ?? m) : text;
+}
+
+// The sentence of a key with the places for its values still open.
+function sentence(locale: Locale, key: string, vars?: Vars): string {
   const d = dicts[locale];
-  let text = d[key];
-  if (vars && vars.n === 1 && d[key + "_one"] !== undefined) text = d[key + "_one"];
-  if (text === undefined) text = dicts.en[key] ?? key;
-  if (vars) {
-    text = text.replace(/\{(\w+)\}/g, (m, k: string) => {
-      const v = vars[k];
-      return v === undefined ? m : typeof v === "number" ? formatNumber(locale, v) : v.replaceAll("`", ownSign);
+  return (vars?.n === 1 ? d[key + "_one"] : undefined) ?? d[key] ?? dicts.en[key] ?? key;
+}
+
+const filled = (locale: Locale, v: string | number | undefined) => (v === undefined ? undefined : typeof v === "number" ? formatNumber(locale, v) : v.replaceAll("`", ownSign));
+
+// pieces is translate with the values still apart from the words around them, each with the name of its place: for a number
+// that is to stand out. The 1 that is written in a sentence of one is the value of n.
+export function pieces(locale: Locale, key: string, vars: Vars = {}): { text: string; of?: string }[] {
+  const text = sentence(locale, key, vars);
+  const open = vars.n === 1 && !text.includes("{n}") ? text.replace(/\b1\b/, "{n}") : text;
+  return open
+    .split(/(\{\w+\})/)
+    .filter(Boolean)
+    .map((part) => {
+      const of = /^\{(\w+)\}$/.exec(part)?.[1];
+      const value = of && filled(locale, vars[of]);
+      return value === undefined || value === "" ? { text: part } : { text: value, of };
     });
-  }
-  return text;
 }
 
 export function formatNumber(locale: Locale, n: number) {

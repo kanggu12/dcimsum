@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import type { S } from "../../api/client";
 import { hatched } from "../../components/Elevation";
+import { OfWhole } from "../../components/Emphasis";
 import { Parts } from "../../components/Mini";
 import { useT } from "../../i18n";
 import { kwText, kwTenths } from "../../lib/facts";
@@ -72,7 +73,7 @@ export function Levels({ found: r }: { found: Found }) {
             <>
               {/* The plus stands with the number that is not all of it, and not with the limit. */}
               {r.power.limit != null
-                ? t("racks.power_of", { now: `${kwText(locale, r.power.after)}${plus(r.power.unknown)}`, budget: kwText(locale, r.power.limit) })
+                ? <OfWhole text={t("racks.power_of", { now: `${kwText(locale, r.power.after)}${plus(r.power.unknown)}`, budget: kwText(locale, r.power.limit) })} />
                 : t("racks.kw", { now: `${kwText(locale, r.power.after)}${plus(r.power.unknown)}` })}
             </>
           }
@@ -86,7 +87,7 @@ export function Levels({ found: r }: { found: Found }) {
           title={r.weight.unknown > 0 ? t("space.unknown.weight", { n: r.weight.unknown }) : undefined}
           value={
             <>
-              {[`${kgText(locale, r.weight.after, 0)}${plus(r.weight.unknown)}`, r.weight.limit != null && kgText(locale, r.weight.limit, 0)].filter(Boolean).join(" / ")} kg
+              <OfWhole text={`${[`${kgText(locale, r.weight.after, 0)}${plus(r.weight.unknown)}`, r.weight.limit != null && kgText(locale, r.weight.limit, 0)].filter(Boolean).join(" / ")} kg`} />
             </>
           }
         >
@@ -116,7 +117,7 @@ function Feed({ f }: { f: S["SpaceFeed"] }) {
       }
       title={f.if_fails ? `${t("space.key.fails")}: ${partName(t, f.if_fails)}` : undefined}
       tone={f.holds ? "" : "text-bad"}
-      value={`${kwTenths(locale, f.fails_w)} / ${kwTenths(locale, f.rated_w)} kW`}
+      value={<OfWhole text={`${kwTenths(locale, f.fails_w)} / ${kwTenths(locale, f.rated_w)} kW`} />}
     >
       <span data-drawing data-holds={f.holds} className="track relative block h-2.5 overflow-hidden" aria-hidden="true">
         <span className="in-grow absolute inset-y-0 left-0" style={{ width: slat(now), background: "var(--watt)" }} />

@@ -29,6 +29,11 @@ date when the release is tagged.
 
 ### Changed
 
+- What matters stands out on every page, in the same few ways. The head of a list says in flags how many are critical and
+  how many have a warning, and each narrows the list to them or leads to them; the numbers beside them stand out from their
+  words. The pane to be seen first has a light in its corner: red for what is wrong, blue for what is to be done now. A
+  row that needs somebody has one where it begins, the next step of a work order and of a return is filled, and of "22 /
+  42 U" the part stands out and the whole steps back.
 - The racks of all rooms are a view of the display mode of their own (`show=racks`). The view of each room in turn
   (`show=rooms`) is part of the first one.
 

@@ -7,6 +7,7 @@ import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../../api/ask";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead } from "../../components/Bits";
+import { Fact } from "../../components/Emphasis";
 import { Segmented, Toggle } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { ListBox } from "../../components/ListBox";
@@ -107,7 +108,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={t("work.title")}
-        facts={list.data ? <span>{t(show === "open" ? "work.count" : "work.count.all", { n: total })}</span> : !list.error && <SkText w={90} />}
+        facts={list.data ? <Fact of={show === "open" ? "work.count" : "work.count.all"} with={{ n: total }} /> : !list.error && <SkText w={90} />}
         actions={operator && !none && add}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">

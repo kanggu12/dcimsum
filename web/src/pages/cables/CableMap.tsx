@@ -12,6 +12,7 @@ import { Empty, ErrorNote, PageHead, StatusDot } from "../../components/Bits";
 import { CableForm, CableStatus, WireKind, cableKinds, wireOf, type CableKind } from "../../components/CableForm";
 import { LinksButton } from "../../components/CableLinks";
 import { DevicePicker } from "../../components/DevicePicker";
+import { Fact, Flag } from "../../components/Emphasis";
 import { Combo } from "../../components/Fields";
 import { FootBar } from "../../components/FootBar";
 import { can } from "../../components/Header";
@@ -112,14 +113,11 @@ export function CableMap({ me }: { me: S["Me"] }) {
             waiting && <SkText w={180} />
           ) : (
             <>
-              <span>{t("cables.map.count", { n: cables.length, devices: devices.length })}</span>
-              {away > 0 && <span>{t("teams.elsewhere.n", { n: away })}</span>}
-              {loose > 0 && <span>{t("cables.map.loose", { n: loose })}</span>}
+              <Fact of="cables.map.count" with={{ n: cables.length, devices: devices.length }} />
+              {away > 0 && <Fact of="teams.elsewhere.n" with={{ n: away }} />}
+              {loose > 0 && <Fact of="cables.map.loose" with={{ n: loose }} />}
               {differ > 0 && (
-                <span className="inline-flex items-center gap-2 text-warn">
-                  <span className="dot dot-warn" />
-                  {t("cables.differ_count", { n: differ })}
-                </span>
+                <Flag level="warn" of="cables.differ_count" with={{ n: differ }} />
               )}
               {planned > 0 && (
                 <span className="inline-flex items-center gap-2">

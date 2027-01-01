@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
+import { Fact, OfWhole } from "../components/Emphasis";
 import { can } from "../components/Header";
 import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -46,8 +47,8 @@ function List({ me }: { me: S["Me"] }) {
         facts={
           list.data ? (
             <>
-              <span>{t("teams.count", { n: items.length })}</span>
-              {!!things.data?.total && <span>{t("teams.racks_of_none", { n: things.data.total })}</span>}
+              <Fact of="teams.count" with={{ n: items.length }} />
+              {!!things.data?.total && <Fact of="teams.racks_of_none" with={{ n: things.data.total }} />}
             </>
           ) : (
             !list.error && <SkText w={120} />
@@ -137,8 +138,8 @@ export function Units({ team: x }: { team: Pick<S["Team"], "units_used" | "units
       <span data-drawing className="track h-2.5 min-w-[60px] flex-1" aria-hidden="true">
         <Level pct={Math.min(100, (100 * x.units_used) / x.units_own)} />
       </span>
-      <span className="w-[86px] flex-none text-right text-ink-2">
-        {x.units_used} / {x.units_own} U
+      <span className="w-[86px] flex-none text-right">
+        <OfWhole text={`${x.units_used} / ${x.units_own} U`} />
       </span>
     </span>
   );

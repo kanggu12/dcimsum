@@ -7,6 +7,7 @@ import { Navigate, useParams, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Fact, Flag } from "../components/Emphasis";
 import { EventLog } from "../components/EventLog";
 import { Combo, Segmented } from "../components/Fields";
 import { NothingYet } from "../components/NothingYet";
@@ -51,7 +52,12 @@ export default function Monitor({ me }: { me: S["Me"] }) {
       <PageHead
         title={t("nav.monitor")}
         live={!!items?.length && <Pulse />}
-        facts={items ? items.length > 0 && <span>{t("monitor.answering", { n: answering, all: items.length })}</span> : !q.error && <SkText w={140} />}
+        facts={items ? items.length > 0 && (
+              <>
+                <Fact of="monitor.answering" with={{ n: answering, all: items.length }} />
+                {answering < items.length && <Flag level="warn" of={side === "bmc" ? "monitor.silent.bmc" : "monitor.silent.os"} with={{ n: items.length - answering }} />}
+              </>
+            ) : !q.error && <SkText w={140} />}
         actions={
           (rooms.data?.items.length ?? 0) > 1 && (
             <div className="w-full sm:w-[200px]">

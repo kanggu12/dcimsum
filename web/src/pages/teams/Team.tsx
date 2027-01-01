@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Empty, ErrorNote, Level, lost, PageHead, Under } from "../../components/Bits";
+import { Fact, Flag, Flags } from "../../components/Emphasis";
 import { useFew } from "../../components/Few";
 import { can } from "../../components/Header";
 import { RackDot } from "../../components/Health";
@@ -57,24 +58,18 @@ export function TeamPage({ me }: { me: S["Me"] }) {
           x && theirs ? (
             <>
               {x.description && <span className="min-w-0 [overflow-wrap:anywhere]">{x.description}</span>}
-              <Link to={`/racks?team=${id}`} className="hover:text-ink hover:underline">
-                {t("racks.count", { n: x.racks })}
-              </Link>
-              <Link to={`/devices?team=${id}`} className="hover:text-ink hover:underline">
-                {t("plan.racks.devices", { n: x.devices })}
-              </Link>
-              <span>{t("teams.units", { n: x.units_used })}</span>
-              {x.power_w != null && <span>{t("rack.power", { now: kwText(locale, x.power_w) })}</span>}
-              {x.critical > 0 && (
-                <Link to={`/issues?team=${id}&level=critical`} className="text-bad hover:underline">
-                  {t("rack.critical", { n: x.critical })}
-                </Link>
-              )}
-              {x.warning > 0 && (
-                <Link to={`/issues?team=${id}`} className="text-warn hover:underline">
-                  {t("rack.warning", { n: x.warning })}
-                </Link>
-              )}
+              <Fact of="racks.count" with={{ n: x.racks }} to={`/racks?team=${id}`} />
+              <Fact of="plan.racks.devices" with={{ n: x.devices }} to={`/devices?team=${id}`} />
+              <Fact of="teams.units" with={{ n: x.units_used }} />
+              {x.power_w != null && <Fact of="rack.power" with={{ now: kwText(locale, x.power_w) }} />}
+              <Flags>
+                {x.critical > 0 && (
+                  <Flag level="bad" of="rack.critical" with={{ n: x.critical }} to={`/issues?team=${id}&level=critical`} />
+                )}
+                {x.warning > 0 && (
+                  <Flag level="warn" of="rack.warning" with={{ n: x.warning }} to={`/issues?team=${id}`} />
+                )}
+              </Flags>
             </>
           ) : (
             !x && <SkText w={280} />

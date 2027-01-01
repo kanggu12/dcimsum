@@ -8,6 +8,7 @@ import { Link } from "react-router";
 import { ask } from "../../api/ask";
 import type { S } from "../../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../../components/Bits";
+import { Fact, OfWhole } from "../../components/Emphasis";
 import { HealthDot } from "../../components/Health";
 import { SkButton, SkText, SkeletonRooms, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
@@ -93,9 +94,9 @@ export function Rooms({ me }: { me: S["Me"] }) {
         title={t("nav.plan")}
         facts={
           <>
-            <span>{t("plan.rooms.count", { n: allRooms.length })}</span>
-            <span>{t("plan.racks.count", { n: racks.data.items.length })}</span>
-            {total > 0 && <span>{t("plan.units.share", { pct: Math.round((100 * used) / total) })}</span>}
+            <Fact of="plan.rooms.count" with={{ n: allRooms.length }} />
+            <Fact of="plan.racks.count" with={{ n: racks.data.items.length }} />
+            {total > 0 && <Fact of="plan.units.share" with={{ pct: Math.round((100 * used) / total) }} />}
           </>
         }
         actions={
@@ -237,7 +238,7 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
                 );
               })}
             </span>
-            <span>{total ? `${used} / ${total} U` : ""}</span>
+            <span className="text-ink tabular-nums">{total ? <OfWhole text={`${used} / ${total} U`} /> : ""}</span>
           </div>
           <div className="track flex h-1.5 w-full" role="img" aria-label={t("plan.units.share", { pct })}>
             <Level pct={pct} />

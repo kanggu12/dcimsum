@@ -446,7 +446,7 @@ export function Now() {
   const row = inOne[one];
   if (cells.length === 0 && d.issues.length === 0 && d.nodes.length === 0 && !silent && !unlisted) return null;
   return (
-    <section className="panel @container mb-4 overflow-hidden">
+    <section className="panel @container mb-4 overflow-hidden" data-lit={d.issues.some((i) => i.level === "critical" && !i.acked) ? "bad" : undefined}>
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
         <h2>{t("now.title")}</h2>
         <span className="flex flex-wrap gap-x-4 text-ink-3">

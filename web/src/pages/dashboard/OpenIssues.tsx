@@ -36,7 +36,7 @@ export function OpenIssues({ me, failed, high }: { me: S["Me"]; failed: number; 
   const rest = (q.data?.total ?? 0) - items.length;
   const ticketed = items.some((i) => i.tickets.length > 0);
   return (
-    <section className="panel @container flex min-w-0 flex-col" style={{ minHeight: high }}>
+    <section className="panel @container flex min-w-0 flex-col" data-lit={items[0]?.level === "critical" ? "bad" : undefined} style={{ minHeight: high }}>
       <div className="pane-head">
         <Link to="/issues?acked=no" className="group flex items-center gap-1 hover:text-ink">
           <h2>{t("overview.issues")}</h2>

@@ -14,6 +14,9 @@ function Sign({ of: key }: { of: string }) {
   return <span className="grid w-2.5 flex-none place-items-center">{key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}</span>;
 }
 
+// inkOf is how loud a number of them is: red for what failed, and quiet for what waits for nobody.
+const inkOf = (key: string) => (key === "overview.warning" || tone(key) === "dot-warn" ? "" : tone(key) === "dot-bad" ? "text-bad" : "text-ink-2");
+
 // strip is all of it in one line across the page, for a window that has no room for a pane.
 export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["Me"]; high?: number; strip?: boolean }) {
   const { t } = useT();
@@ -45,7 +48,7 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
                 <Link to={to} aria-label={`${n} ${t(`${key}.tile`)}`} title={t(`${key}.tile`)} className="flex h-12 items-center gap-2 px-2.5 whitespace-nowrap group-first/tile:pl-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
                   <Sign of={key} />
                   <span className="min-w-0 truncate text-ink-2 group-hover/tile:text-ink">{t(`${key}.short`)}</span>
-                  <Figure value={n} className="text-[16px]" />
+                  <Figure value={n} className={`text-[16px] ${inkOf(key)}`} />
                 </Link>
               </li>
             ))}
@@ -85,7 +88,7 @@ export function Attention({ o: d, me, high, strip }: { o: S["Overview"]; me: S["
                 <span className="ml-2.5 min-w-0 flex-1 truncate text-ink-2 group-hover/tile:text-ink" title={t(`${key}.tile`)}>
                   {t(`${key}.short`)}
                 </span>
-                <Figure value={n} className={`ml-3 text-[16px] ${key === "overview.collect_off" ? "text-ink-2" : ""}`} />
+                <Figure value={n} className={`ml-3 text-[16px] ${inkOf(key)}`} />
               </Link>
             </li>
           ))}

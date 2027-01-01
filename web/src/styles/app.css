@@ -903,6 +903,38 @@
       backdrop-filter: none;
     }
   }
+  /* The one pane of a page that is to be seen first: a light in its colour comes in over its corner. What is wrong is red,
+     what is to be done now is the accent. No page has more than one of a colour. */
+  .panel[data-lit],
+  .panel[data-lit]:has(> .list-rows)::before {
+    --lit-by: var(--data);
+    background:
+      radial-gradient(520px 170px at 0 0, color-mix(in oklab, var(--lit-by) 20%, transparent), transparent),
+      var(--grain) var(--glass-panel);
+  }
+  .panel[data-lit]:has(> .list-rows) {
+    background: none;
+  }
+  .panel[data-lit] {
+    border-image: linear-gradient(135deg, color-mix(in oklab, var(--lit-by), transparent 5%), color-mix(in oklab, var(--lit-by) 35%, var(--panel-edge)) 26%, var(--panel-edge) 55%) 1;
+  }
+  .panel[data-lit="bad"],
+  .panel[data-lit="bad"]::before {
+    --lit-by: var(--bad-dot);
+  }
+  .panel[data-lit="warn"],
+  .panel[data-lit="warn"]::before {
+    --lit-by: var(--warn-dot);
+  }
+  /* The one of the cells of a pane that is the answer. */
+  section[data-lit]:not(.panel) {
+    background: radial-gradient(420px 190px at 0 0, color-mix(in oklab, var(--data) 16%, transparent), transparent);
+  }
+  /* What is wrong with a device, in the sheet about it. */
+  ul[data-lit] {
+    border-color: color-mix(in oklab, var(--bad-dot), transparent 60%);
+    background: color-mix(in oklab, var(--bad-dot) 9%, transparent);
+  }
   /* A panel that is a link or opens something rises a little under the pointer. */
   .panel-link {
     transition:
@@ -2159,6 +2191,21 @@
     letter-spacing: -0.02em;
     font-feature-settings: "tnum" 1;
   }
+  /* The one of a row of them that the page is about: larger, on the line that the others stand on. */
+  .readout-lead::before {
+    content: "\200b";
+    width: 0;
+  }
+  .readout-lead > span {
+    font-size: 30px;
+    /* Its own line would be lower than that of the smaller ones. */
+    line-height: 0;
+  }
+  @media (max-width: 399px) {
+    .readout-lead > span {
+      font-size: 24px;
+    }
+  }
   /* A track a measure runs in: a row of slats, filled up to what is taken. The slats are cut out
      of the track and of what fills it together, so the fill always ends between two of them. */
   /* A list with more of it under its foot (lib/more.ts). */
@@ -3259,9 +3306,12 @@
     font-size: 12px;
     line-height: 1;
   }
+  /* The one to be done now: filled, as the main button is that it is done with. */
   .step-next {
-    border-color: var(--ink);
-    color: var(--ink);
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
   }
   .step-done {
     border-color: var(--ok-dot);
@@ -3283,8 +3333,17 @@
   .table[data-rolling] tbody tr {
     transition: none;
   }
+  /* A row that needs somebody: the light of its sign lies on where it begins. Where all of them do, none does. */
+  .table :where(tbody:has(> tr:not([data-call]))) > tr[data-call] {
+    --call: var(--bad-dot);
+    --lit: linear-gradient(90deg, color-mix(in oklab, var(--call) 12%, transparent), transparent min(420px, 46%));
+    background: var(--lit);
+  }
+  .table :where(tbody:has(> tr:not([data-call]))) > tr[data-call="warn"] {
+    --call: var(--warn-dot);
+  }
   .table tbody tr:hover {
-    background: var(--hover);
+    background: var(--lit, linear-gradient(transparent, transparent)), var(--hover);
   }
   .table tbody tr[aria-selected="true"] {
     background: var(--accent-soft);
@@ -3552,6 +3611,63 @@
   }
 
   /* A toast: a lit stretch of the header bar, as tall as the bar so that its edges meet the
+  /* What is seen first (components/Emphasis.tsx). The number in a fact stands out from the words around it. */
+  .fact b,
+  .flag b {
+    font-weight: 600;
+    font-feature-settings: "tnum" 1;
+  }
+  .fact b {
+    color: var(--ink);
+  }
+  /* What a value is out of, which is the same down a whole column. */
+  .whole {
+    color: var(--ink-3);
+    font-weight: 400;
+  }
+  /* What has to be looked at: its sign and its words on a ground of their own colour, as a light behind the glass. The
+     line that it stands in is no higher for it. */
+  .flag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 22px;
+    margin-block: -2px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in oklab, var(--flag-dot), transparent 62%);
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--flag-dot), transparent 88%);
+    color: var(--flag);
+    line-height: 20px;
+    text-align: left;
+    transition:
+      background-color 150ms,
+      border-color 150ms;
+  }
+  .flag-bad {
+    --flag: var(--bad);
+    --flag-dot: var(--bad-dot);
+  }
+  .flag-warn {
+    --flag: var(--warn);
+    --flag-dot: var(--warn-dot);
+  }
+  /* Several of them keep together, closer than the facts beside them. Each stands 2 px out of its line at the top and at the
+     foot, which the lines have between them as well. */
+  .flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 10px;
+  }
+  .flags:empty {
+    display: none;
+  }
+  :is(a, button).flag:hover,
+  .flag[aria-pressed="true"] {
+    border-color: color-mix(in oklab, var(--flag-dot), transparent 25%);
+    background: color-mix(in oklab, var(--flag-dot), transparent 80%);
+  }
+
      bar's own, with the bar's line under it. */
   .toast-row {
     display: flex;

@@ -13,6 +13,7 @@ import { ApiError, api, call, collectsNothing, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, PowerMark, lost, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { Elevation, HATCH, KEPT_LINE, Light, type Spot } from "../components/Elevation";
+import { Fact, Flag, Flags } from "../components/Emphasis";
 import { Segmented } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { RackDot } from "../components/Health";
@@ -387,10 +388,10 @@ function RackView({ me }: { me: S["Me"] }) {
               <span data-drawing className="track inline-block h-1.5 w-16" aria-hidden="true">
                 <Level pct={pct} />
               </span>
-              <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
+              <Fact of="rack.units" with={{ used: rack.used_u, total: rack.height_u }} />
             </span>
-            {rack.reserved_u > 0 && <span>{t("rack.reserved_u", { n: rack.reserved_u })}</span>}
-            <span>{t("plan.racks.devices", { n: rack.devices })}</span>
+            {rack.reserved_u > 0 && <Fact of="rack.reserved_u" with={{ n: rack.reserved_u }} />}
+            <Fact of="plan.racks.devices" with={{ n: rack.devices }} />
             {(sum.watts != null || rack.power_budget_w) && (
               <span className={over ? "text-bad" : ""}>
                 {sum.watts != null && rack.power_budget_w
@@ -406,21 +407,17 @@ function RackView({ me }: { me: S["Me"] }) {
             {(sum.kg != null || rack.max_weight_kg) && <span className={tooHeavy(sum.kg, rack.max_weight_kg) ? "text-bad" : ""} title={sum.unweighed > 0 ? t("rack.unweighed", { n: sum.unweighed }) : undefined}>{sum.kg != null ? weightText(locale, sum, rack.max_weight_kg) : t("rack.weight_limit", { kg: kgText(locale, rack.max_weight_kg!) })}</span>}
             {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: numberText(locale, sum.inlet, 1) })}</span>}
             {/* What needs a look, and only when something does. */}
-            {sum.critical > 0 && (
-              <button type="button" className="text-bad hover:underline" onClick={() => show("issues")}>
-                {t("rack.critical", { n: sum.critical })}
-              </button>
-            )}
-            {sum.warning > 0 && (
-              <button type="button" className="text-warn hover:underline" onClick={() => show("issues")}>
-                {t("rack.warning", { n: sum.warning })}
-              </button>
-            )}
-            {sum.drift > 0 && (
-              <button type="button" className="text-warn hover:underline" onClick={() => show("drift")}>
-                {t("rack.drift", { n: sum.drift })}
-              </button>
-            )}
+            <Flags>
+              {sum.critical > 0 && (
+                <Flag level="bad" of="rack.critical" with={{ n: sum.critical }} onClick={() => show("issues")} />
+              )}
+              {sum.warning > 0 && (
+                <Flag level="warn" of="rack.warning" with={{ n: sum.warning }} onClick={() => show("issues")} />
+              )}
+              {sum.drift > 0 && (
+                <Flag level="warn" of="rack.drift" with={{ n: sum.drift }} onClick={() => show("drift")} />
+              )}
+            </Flags>
             <PhotoFact album={album} />
             <CheckFact rack={rack.id} />
             <QuietMark place={{ rack: rack.id, room: rack.room_id }} onOpen={() => setOpen("quiet")} />

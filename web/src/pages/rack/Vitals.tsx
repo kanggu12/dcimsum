@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { S } from "../../api/client";
 import { hatched } from "../../components/Elevation";
+import { OfWhole } from "../../components/Emphasis";
 import { Meter } from "../../components/Front";
 import { Parts, Warm } from "../../components/Mini";
 import { useT } from "../../i18n";
@@ -88,7 +89,7 @@ function Row({ label, hint, value, tone = "", children }: { label: string; hint?
           {label}
           {hint && <span className="ml-2 text-ink-3">{hint}</span>}
         </span>
-        <span className={`font-semibold whitespace-nowrap tabular-nums ${tone}`}>{value}</span>
+        <span className={`font-semibold whitespace-nowrap tabular-nums ${tone}`}><OfWhole text={value} /></span>
       </div>
       {children && <div className="mt-2">{children}</div>}
     </div>

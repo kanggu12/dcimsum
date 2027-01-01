@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Fact } from "../components/Emphasis";
 import { Combo, SearchField } from "../components/Fields";
 import { can } from "../components/Header";
 import { PhotoRows, PhotoTile, PhotoWait } from "../components/photos/Tiles";
@@ -67,7 +68,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
 
   return (
     <>
-      <PageHead title={t("photos.title")} facts={list.data ? <span>{t("photos.count", { n: total })}</span> : !list.error && <SkText w={80} />} />
+      <PageHead title={t("photos.title")} facts={list.data ? <Fact of="photos.count" with={{ n: total }} /> : !list.error && <SkText w={80} />} />
       {/* With no photo at all there is nothing to look through. */}
       {!(nothing && !filtered) && (
         <div className="mb-3 flex flex-wrap items-center gap-2.5">

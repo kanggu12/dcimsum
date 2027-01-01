@@ -9,6 +9,7 @@ import { By, useBy } from "../components/By";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, lost, useProblemText, Under } from "../components/Bits";
+import { Fact } from "../components/Emphasis";
 import { Pager } from "../components/Pager";
 import { SkText, SkeletonRows, SkeletonSections, useArrive } from "../components/Skeleton";
 import { Toggle } from "../components/Fields";
@@ -115,8 +116,8 @@ function JobList({ me }: { me: S["Me"] }) {
           ) : (
             items.length > 0 && (
               <>
-                <span>{jobs.hasNextPage ? t("jobs.newest", { n: items.length }) : t("jobs.count", { n: items.length })}</span>
-                {running > 0 && <span>{t("jobs.running", { n: running })}</span>}
+                <Fact of={jobs.hasNextPage ? "jobs.newest" : "jobs.count"} with={{ n: items.length }} />
+                {running > 0 && <Fact of="jobs.running" with={{ n: running }} />}
               </>
             )
           )

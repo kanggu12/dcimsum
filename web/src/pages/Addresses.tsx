@@ -10,6 +10,7 @@ import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { AddressMap, AddressStrip } from "../components/AddressMap";
 import { Empty, ErrorNote, PageHead, lost, Under } from "../components/Bits";
+import { Fact, Flag, OfWhole } from "../components/Emphasis";
 import { useFew } from "../components/Few";
 import { SkButton, SkText, Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { DevicePicker } from "../components/DevicePicker";
@@ -64,7 +65,7 @@ function UseText({ used, size }: { used: number; size: number }) {
   const { t } = useT();
   const huge = size >= HUGE;
   const full = !huge && used / Math.max(1, size) >= 0.9;
-  return <span className={`whitespace-nowrap ${full ? "text-warn" : "text-ink-2"}`}>{huge ? t("ip.used_of_many", { used }) : `${used} / ${size.toLocaleString("en-US")}`}</span>;
+  return <span className={`whitespace-nowrap tabular-nums ${full ? "font-semibold text-warn" : "text-ink"}`}>{huge ? t("ip.used_of_many", { used }) : <OfWhole text={`${used} / ${size.toLocaleString("en-US")}`} />}</span>;
 }
 
 function PrefixList({ me, outside: onOutside }: { me: S["Me"]; outside?: boolean }) {
@@ -99,9 +100,9 @@ function PrefixList({ me, outside: onOutside }: { me: S["Me"]; outside?: boolean
             !list.error && <SkText w={120} />
           ) : (
             <>
-              <span>{t("ip.count", { n: items.length })}</span>
-              {items.length > 0 && <span>{t("ip.used_total", { n: used })}</span>}
-              {clashes > 0 && <Clashes n={clashes} />}
+              <Fact of="ip.count" with={{ n: items.length }} />
+              {items.length > 0 && <Fact of="ip.used_total" with={{ n: used }} />}
+              {clashes > 0 && <Flag level="bad" of="ip.conflicts" with={{ n: clashes }} />}
             </>
           )
         }
@@ -154,7 +155,7 @@ function PrefixList({ me, outside: onOutside }: { me: S["Me"]; outside?: boolean
               <tbody className={arrive}>
                 {!list.data && <SkeletonRows rows={6} cols={["", "hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden md:table-cell", { w: 70 }]} />}
                 {shown.map((p) => (
-                  <tr key={p.id} className="cursor-default" onClick={() => nav(`/ip/${p.id}`)}>
+                  <tr key={p.id} data-call={p.conflicts > 0 ? "bad" : undefined} className="cursor-default" onClick={() => nav(`/ip/${p.id}`)}>
                     <td>
                       <Link to={`/ip/${p.id}`} className="mono font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                         {p.cidr}
@@ -422,7 +423,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
             )}
             {p.site_name && <span>{p.site_name}</span>}
             <Use used={p.used} size={p.size} wide />
-            {d.conflicts > 0 && <Clashes n={d.conflicts} />}
+            {d.conflicts > 0 && <Flag level="bad" of="ip.conflicts" with={{ n: d.conflicts }} />}
             <Wiring prefix={p} />
           </>
         }

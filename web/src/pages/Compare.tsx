@@ -10,6 +10,7 @@ import { api, call, type S } from "../api/client";
 import { useFieldNames, useFieldOf } from "../components/Custom";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DevicePicker } from "../components/DevicePicker";
+import { Fact } from "../components/Emphasis";
 import { Toggle } from "../components/Fields";
 import { HealthDot } from "../components/Health";
 import { ListBox } from "../components/ListBox";
@@ -61,8 +62,8 @@ export default function Compare() {
           ) : (
             data && (
               <>
-                <span>{t("compare.facts", { n: data.different })}</span>
-                <span>{t("compare.same", { n: data.same })}</span>
+                <Fact of="compare.facts" with={{ n: data.different }} />
+                <Fact of="compare.same" with={{ n: data.same }} />
                 {data.gone.length > 0 && <span className="text-ink-3">{t("compare.gone", { n: data.gone.length })}</span>}
               </>
             )

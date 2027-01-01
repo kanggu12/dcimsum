@@ -254,7 +254,7 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
   // The one that comes next stands out on the line of them.
   const next = over(w) ? 0 : (steps.find((s) => !s.done_at)?.id ?? 0);
   return (
-    <section className="panel">
+    <section className="panel" data-lit={next ? "now" : undefined}>
       <div className="pane-head">
         <h2 ref={heading} tabIndex={-1} className="outline-none">
           {t("work.steps")}

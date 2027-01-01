@@ -84,6 +84,10 @@ describe("the words the pages ask for", () => {
   it("are all there when asked for by name", () => {
     const named = asked(/\bt\(\s*"([a-z0-9_]+(?:\.[a-z0-9_]+)*)"/g);
     expect(named.length).toBeGreaterThan(1000);
+    // By the parts that set its number apart (components/Emphasis.tsx), one name or one of two.
+    const apart = [/"([a-z0-9_.]+)"/, /\{[^}`]*\? "([a-z0-9_.]+)"/, /\{[^}`]*: "([a-z0-9_.]+)"\}/].flatMap((of) => asked(new RegExp(`<(?:Fact|Flag|Told) [^>]*?\\bof=${of.source}`, "g")));
+    expect(apart.length).toBeGreaterThan(60);
+    named.push(...apart);
     expect(named.filter(({ key }) => !keys.has(key))).toEqual([]);
   });
   // `status.${s}`: which one it is comes out only on the page, but some must be of that form.

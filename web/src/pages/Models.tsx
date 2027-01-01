@@ -10,6 +10,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { FileList, fileHref } from "../components/DevicesFile";
+import { Fact } from "../components/Emphasis";
 import { Combo } from "../components/Fields";
 import { KindIcon } from "../components/KindIcon";
 import { ListBox } from "../components/ListBox";
@@ -120,9 +121,9 @@ export default function Models({ me }: { me: S["Me"] }) {
         facts={
           all ? (
             <>
-              <span>{t("models.count", { n: rows.length })}</span>
-              {devices > 0 && <span>{t("models.devices", { n: devices })}</span>}
-              {unweighed > 0 && <span>{t("models.unweighed", { n: unweighed })}</span>}
+              <Fact of="models.count" with={{ n: rows.length }} />
+              {devices > 0 && <Fact of="models.devices" with={{ n: devices }} />}
+              {unweighed > 0 && <Fact of="models.unweighed" with={{ n: unweighed }} />}
             </>
           ) : (
             !list.error && <SkText w={160} />

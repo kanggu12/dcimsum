@@ -11,6 +11,7 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DevicePicker } from "../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
+import { Fact, Flag } from "../components/Emphasis";
 import { Combo, Field, Toggle, withGone } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Dialog, useToast } from "../components/Layer";
@@ -90,12 +91,9 @@ export default function Spares({ me }: { me: S["Me"] }) {
         facts={
           list.data ? (
             <>
-              <span>{t("spares.count", { n: list.data.total })}</span>
+              <Fact of="spares.count" with={{ n: list.data.total }} />
               {(short.data?.total ?? 0) > 0 && (
-                <button type="button" className="inline-flex items-center gap-2 hover:text-ink" onClick={() => update({ low: low ? null : "1" })}>
-                  <span className="dot dot-warn" />
-                  {t("spares.short", { n: short.data!.total })}
-                </button>
+                <Flag level="warn" of="spares.short" with={{ n: short.data!.total }} on={low} onClick={() => update({ low: low ? null : "1" })} />
               )}
             </>
           ) : (
@@ -163,6 +161,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
                       return (
                       <tr
                         key={p.id}
+                        data-call={p.low ? "warn" : undefined}
                         className={may ? "cursor-default" : ""}
                         onClick={may ? () => setEditing(p) : undefined}
                         tabIndex={may ? 0 : undefined}
@@ -187,7 +186,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
                         <td className="mono hidden text-ink-2 md:table-cell">{p.part_number}</td>
                         <td className="num max-sm:py-2">
                           {/* Fewer than the fewest to keep: amber, with its word. */}
-                          <span className={`inline-flex items-center gap-2 ${p.low ? "text-warn" : ""}`}>
+                          <span className={`inline-flex items-center gap-2 font-semibold ${p.low ? "text-warn" : ""}`}>
                             {p.low && <span className="dot dot-warn" />}
                             {p.quantity}
                           </span>

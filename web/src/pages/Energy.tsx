@@ -10,6 +10,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { ErrorNote, PageHead } from "../components/Bits";
 import { fileHref } from "../components/DevicesFile";
+import { Fact } from "../components/Emphasis";
 import { Segmented } from "../components/Fields";
 import { MoreMenu } from "../components/MoreMenu";
 import { NothingYet } from "../components/NothingYet";
@@ -100,10 +101,10 @@ export default function Energy({ me }: { me: S["Me"] }) {
             !nothing && (
               <>
                 <span>{t("energy.span", { from: monthYear(report.from, locale), to: monthYear(report.to, locale) })}</span>
-                {all.total_kwh > 0 && <span>{t("energy.total", { kwh: kwhText(locale, all.total_kwh) })}</span>}
+                {all.total_kwh > 0 && <Fact of="energy.total" with={{ kwh: kwhText(locale, all.total_kwh) }} />}
                 {/* Of all the months that the energy is of, or of none: one hour of them said it of a year. */}
-                {all.pue != null && all.months.every((m) => m.pue != null || !anyKnown(m)) && <span>{t("energy.total.pue", { pue: pueText(locale, all.pue) })}</span>}
-                {all.cost != null && <span>{moneyText(locale, all.cost, report.currency)}</span>}
+                {all.pue != null && all.months.every((m) => m.pue != null || !anyKnown(m)) && <Fact of="energy.total.pue" with={{ pue: pueText(locale, all.pue) }} />}
+                {all.cost != null && <span className="fact"><b>{moneyText(locale, all.cost, report.currency)}</b></span>}
               </>
             )
           ) : (

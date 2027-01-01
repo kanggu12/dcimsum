@@ -11,6 +11,7 @@ import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { CableForm, CableStatus, Run, WireKind, cableKinds, type CableKind } from "../components/CableForm";
 import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
+import { Fact, Flag } from "../components/Emphasis";
 import { Combo, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -98,12 +99,9 @@ function CableList({ me }: { me: S["Me"] }) {
             !list.error && <SkText w={120} />
           ) : (
             <>
-              <span>{t(filtered ? "cables.count_match" : "cables.count", { n: total })}</span>
+              <Fact of={filtered ? "cables.count_match" : "cables.count"} with={{ n: total }} />
               {driftCount > 0 && (
-                <span className="inline-flex items-center gap-2 text-warn">
-                  <span className="dot dot-warn" />
-                  {t("cables.differ_count", { n: driftCount })}
-                </span>
+                <Flag level="warn" of="cables.differ_count" with={{ n: driftCount }} to="/drift?kind=cable" />
               )}
             </>
           )

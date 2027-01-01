@@ -8,6 +8,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router";
 import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { PageHead } from "../components/Bits";
+import { Flag } from "../components/Emphasis";
 import { can } from "../components/Header";
 import { SkButton } from "../components/Skeleton";
 import { Tabs } from "../components/Tabs";
@@ -30,10 +31,7 @@ export default function Alerts({ me }: { me: S["Me"] }) {
         title={t("alerts.title")}
         facts={
           failing > 0 && (
-            <span className="inline-flex items-center gap-2 text-bad">
-              <span className="dot dot-bad" />
-              {t("alerts.failing", { n: failing })}
-            </span>
+            <Flag level="bad" of="alerts.failing" with={{ n: failing }} />
           )
         }
         actions={

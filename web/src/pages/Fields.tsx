@@ -8,6 +8,7 @@ import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
+import { Fact } from "../components/Emphasis";
 import { Combo, Field } from "../components/Fields";
 import { Confirm, useToast } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
@@ -55,7 +56,7 @@ export default function Fields() {
     <>
       <PageHead
         title={t("fields.title")}
-        facts={list.data ? <span>{t("fields.count", { n: items.length })}</span> : !list.error && <SkText w={60} />}
+        facts={list.data ? <Fact of="fields.count" with={{ n: items.length }} /> : !list.error && <SkText w={60} />}
         actions={
           // One primary button on a screen: with no field yet, the empty list's own is the one.
           list.data &&

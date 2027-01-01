@@ -242,7 +242,7 @@ function Steps({ rma: r, may, goesOn }: { rma: Rma; may: boolean; goesOn: RefObj
     return steps.indexOf(s) < at ? <Dash /> : null;
   };
   return (
-    <section className="panel mb-4" aria-label={t("rma.col.stage")}>
+    <section className="panel mb-4" data-lit={step ? "now" : undefined} aria-label={t("rma.col.stage")}>
       <ol className="rma-steps px-4 pt-4 pb-4 sm:px-5 sm:pt-[26px]" style={{ "--n": steps.length } as React.CSSProperties}>
         {steps.map((s, i) => {
           const done = i <= at;
@@ -251,7 +251,7 @@ function Steps({ rma: r, may, goesOn }: { rma: Rma; may: boolean; goesOn: RefObj
             <>
               <span className={`step-stop ${done ? "step-done" : s === step ? "step-next" : ""}`}>{done ? <Check size={12} strokeWidth={2.5} aria-label={String(i + 1)} /> : i + 1}</span>
               <span className="min-w-0">
-                <span className={`block ${done || s === step ? "" : "text-ink-3"}`}>{stepName(t, kind, s)}</span>
+                <span className={`block ${s === step ? "font-semibold" : done ? "" : "text-ink-3"}`}>{stepName(t, kind, s)}</span>
                 <span className="block min-h-[18px] text-xs">{under(s)}</span>
               </span>
             </>

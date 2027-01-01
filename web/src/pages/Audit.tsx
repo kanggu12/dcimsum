@@ -10,6 +10,7 @@ import { ask, periods, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { useFieldNames } from "../components/Custom";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
+import { Fact } from "../components/Emphasis";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { Combo, SearchField, Toggle, withGone } from "../components/Fields";
@@ -161,7 +162,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
       <PageHead title={t("audit.title")} facts={
           log.data ? (
             <>
-              <span>{t(log.hasNextPage ? "audit.shown_more" : "audit.shown", { n: items.length })}</span>
+              <Fact of={log.hasNextPage ? "audit.shown_more" : "audit.shown"} with={{ n: items.length }} />
               <ViewActions page="audit" me={me} />
             </>
           ) : (

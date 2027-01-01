@@ -9,6 +9,7 @@ import { ask } from "../api/ask";
 import { ApiError, api, call, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
+import { Fact, Flag } from "../components/Emphasis";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { useToast } from "../components/Layer";
@@ -40,6 +41,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
   const items = list.data?.items ?? [];
   const arrive = useArrive(!!list.data);
   const total = items.reduce((a, c) => a + c.nodes.total, 0);
+  const down = items.reduce((a, c) => a + (c.enabled ? c.nodes.down : 0), 0);
   const add = (
     <button className="btn btn-primary" onClick={() => setAdding(true)}>
       <Plus size={14} /> {t("clusters.add")}
@@ -60,7 +62,12 @@ export default function Clusters({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={t("clusters.title")}
-        facts={list.data ? total > 0 && <span>{t("clusters.count", { n: total })}</span> : !list.error && <SkText w={80} />}
+        facts={list.data ? total > 0 && (
+              <>
+                <Fact of="clusters.count" with={{ n: total }} />
+                {down > 0 && <Flag level="bad" of="clusters.down" with={{ n: down }} on={params.get("state") === "down"} onClick={() => update({ state: params.get("state") === "down" ? null : "down" })} />}
+              </>
+            ) : !list.error && <SkText w={80} />}
         // With none yet the empty page has the button itself.
         actions={admin && (!list.data ? !list.error && <SkButton w={126} /> : items.length > 0 && add)}
       />
@@ -151,7 +158,7 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
                   <button className="flex items-center gap-2 text-ink-2 hover:text-ink" onClick={() => onShow(s)}>
                     <Slat state={s} />
                     {t(`node.state.${s}`)}
-                    <span className="font-medium text-ink tabular-nums">{c.nodes[s]}</span>
+                    <span className={`font-semibold tabular-nums ${s === "down" ? "text-bad" : s === "firing" ? "text-warn" : "text-ink"}`}>{c.nodes[s]}</span>
                   </button>
                 </li>
               ))}
@@ -326,7 +333,7 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
                     // A cluster that does not answer keeps what it said last, paler; its line says since when.
                     const tone = n.stale || n.state === "ready" ? "text-ink-2" : n.state === "down" ? "text-bad" : n.state === "firing" ? "text-warn" : "";
                     return (
-                      <tr key={n.id} className="cursor-default" tabIndex={0} onClick={() => setOpen({ node: n, pick: false })} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpen({ node: n, pick: false })}>
+                      <tr key={n.id} data-call={n.state === "down" && !n.stale ? "bad" : undefined} className="cursor-default" tabIndex={0} onClick={() => setOpen({ node: n, pick: false })} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpen({ node: n, pick: false })}>
                         <td className="max-md:py-2">
                           <span className="flex items-baseline gap-2">
                             <span className="self-center sm:hidden">

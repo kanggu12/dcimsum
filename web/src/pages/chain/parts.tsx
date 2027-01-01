@@ -7,6 +7,7 @@ import { Link, useLocation } from "react-router";
 import { ask } from "../../api/ask";
 import type { S } from "../../api/client";
 import { ErrorNote, ProblemLine } from "../../components/Bits";
+import { OfWhole } from "../../components/Emphasis";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { kwTenths } from "../../lib/facts";
@@ -105,7 +106,7 @@ export function LoadCells({ load, rated, worst, className, title, note, none, wi
         <span className={wide ? "block" : "block w-[120px] max-lg:w-[108px] max-md:w-[44px] xl:w-[clamp(120px,11vw,320px)]"}>{rated ? <Carry load={load ?? 0} rated={rated} worst={worst} /> : <span className="text-xs text-ink-3">{none ?? t("chain.rated.none")}</span>}</span>
       </td>
       <td className={`${className} w-[1%] text-right tabular-nums ${note ? "py-1.5" : ""}`} title={title}>
-        {text(load, rated)}
+        <OfWhole text={text(load, rated)} />
         {note && <span className="block text-xs text-ink-3">{note}</span>}
       </td>
       <td className={`${className} w-[1%] text-right`}>{load != null && <Share load={load} rated={rated} />}</td>

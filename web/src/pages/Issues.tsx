@@ -11,6 +11,7 @@ import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
+import { Fact, LevelFlags } from "../components/Emphasis";
 import { Combo, Segmented, Toggle } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
@@ -87,6 +88,11 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const from = range ? Math.round(ends(range, minute)[0]) : undefined;
   const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, group: (group || undefined) as S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never, told: told || undefined, id: ids.length ? ids : undefined, room: room || undefined, team: team || undefined, acked: unseen ? ("no" as const) : undefined, };
   const list = usePaged((at) => ask.issues({ ...query, ...at }), offset, { piece: sizes.issues });
+  // How many of the same list are critical and how many have a warning, whichever of them is picked. One that is over needs
+  // nobody.
+  const counted = (of: "critical" | "warning") => ask.issues({ ...query, level: of, limit: 1 });
+  const critical = useQuery({ ...counted("critical"), placeholderData: keepPreviousData, enabled: state === "open" }).data?.total;
+  const warning = useQuery({ ...counted("warning"), placeholderData: keepPreviousData, enabled: state === "open" }).data?.total;
   const place = usePlaceFilter(room, team, update, false);
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
@@ -134,7 +140,8 @@ export default function Issues({ me }: { me: S["Me"] }) {
         title={t("issues.title")}
         facts={
           <>
-            {list.data ? <span>{t(state === "open" && !byLink ? "issues.count" : "issues.count.all", { n: total })}</span> : !list.error && <SkText w={120} />}
+            {list.data ? <Fact of={state === "open" && !byLink ? "issues.count" : "issues.count.all"} with={{ n: total }} /> : !list.error && <SkText w={120} />}
+            {list.data && state === "open" && <LevelFlags of={{ critical: "issues.critical", warning: "issues.warning" }} critical={critical} warning={warning} at={level} onPick={(v) => update({ level: v })} />}
             {list.data && <ViewActions page="issues" me={me} />}
             {/* Only a quiet time for everything covers this whole list. */}
             <QuietMark place={{}} onOpen={() => setQuiet(true)} />

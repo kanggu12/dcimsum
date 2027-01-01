@@ -9,6 +9,7 @@ import { ask } from "../api/ask";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useMe } from "../api/queries";
 import { Backups, BackupState } from "../components/Backups";
+import { Fact } from "../components/Emphasis";
 import { SecondState } from "../components/Second";
 import { Storage, StorageState } from "../components/Storage";
 import { ErrorNote, PageHead } from "../components/Bits";
@@ -150,7 +151,7 @@ function Tiles({ me }: { me: S["Me"] }) {
             <div key={s.key} className="contents">
               {/* A phone has nothing to show a cut name whole with: it takes a second line there. */}
               <dt className="min-w-0 text-ink-2 sm:truncate">{word(`settings.key.${s.key}`, s.key)}</dt>
-              <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-medium"}`}>{show(s)}</dd>
+              <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-semibold text-accent"}`}>{show(s)}</dd>
             </div>
           ))}
           {g === "backup" && <BackupState />}
@@ -168,7 +169,7 @@ function Tiles({ me }: { me: S["Me"] }) {
         title={t("settings.title")}
         facts={
           <>
-            <span>{t("settings.changed", { n: changed.length, total: d.items.length })}</span>
+            <Fact of="settings.changed" with={{ n: changed.length, total: d.items.length }} />
             {last && <span>{t("settings.last_changed", { when: formatTime(ctx, last) })}</span>}
           </>
         }

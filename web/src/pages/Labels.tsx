@@ -10,6 +10,7 @@ import { useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Fact } from "../components/Emphasis";
 import { Combo, Field, Segmented, Toggle } from "../components/Fields";
 import { ListBox } from "../components/ListBox";
 import { Sk, SkeletonRows, useArrive } from "../components/Skeleton";
@@ -183,8 +184,8 @@ export default function Labels() {
         title={t("labels.title")}
         facts={
           <>
-            <span>{count ? t("labels.chosen", { n: count, labels: drawn.length || "-" }) : t("labels.chosen_none")}</span>
-            {setup.sheet && drawn.length > 0 && <span>{t("labels.sheets", { n: sheetsFor(drawn.length, setup.w, setup.h) })}</span>}
+            <Fact of={count ? "labels.chosen" : "labels.chosen_none"} with={{ n: count, labels: drawn.length || "-" }} />
+            {setup.sheet && drawn.length > 0 && <Fact of="labels.sheets" with={{ n: sheetsFor(drawn.length, setup.w, setup.h) }} />}
           </>
         }
         actions={

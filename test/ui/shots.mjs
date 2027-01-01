@@ -33,6 +33,7 @@ const ALLOW = [
   // A list goes on to the foot of its pane, whose edge is the line under the last row.
   { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|7|12|14|16)(, left \d+, right \d+)? \(bottom set by/ },
   { check: "pad", shot: /^teams-one/, what: /section\.panel.*padding top 2[01], bottom 2[456]/ },
+  { check: "pad", shot: /^fitted-dashboard/, what: /section\.panel\.@container\.flex.*bottom 14 \(bottom set by span\.dot/ },
   { check: "near", shot: /overview/, what: /grid-cols-subgrid.*\(foot\).*section\.panel.*\(foot\)/ },
   // A pane that is a table has the table's own room at its sides, as below.
   { check: "pad", what: /left (6|(10|20), right 10) \((left|right) set by th\)/ },
@@ -96,6 +97,8 @@ const ALLOW = [
   { check: "pad", shot: /^(overview|fitted-dashboard)/, what: /left 15, right 16 \(left set by span\.dot\.hp-critical/ },
   // The head of a log has its choices in it, which are in the middle of the pane's head, as in every head.
   { check: "pad", shot: /^(monitor|(fitted-)?device|status|console|power|ops)-/, what: /section\.panel\.flex\.min-w-0\.scroll-mt-16.*\(top set by button\.field/ },
+  // So has that of the halls where they do not go beside each other, on the line of the name of the pane beside it.
+  { check: "pad", shot: /overview-1024/, what: /section\.panel\.min-w-0 padding top 12.*\(top set by button\.field/ },
   // Where the bar has no room for a notice it hangs from the bar's foot for some seconds, over the page and the head of
   // what is open on it, as the bar's menus do.
   { check: "layer", what: /div\[role=status\] > div\.toast/ },

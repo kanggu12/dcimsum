@@ -12,6 +12,7 @@ import { ask } from "../api/ask";
 import type { S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
+import { Fact, Flag, Flags } from "../components/Emphasis";
 import { MoreRows, STEP } from "../components/Few";
 import { Combo, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
@@ -111,27 +112,23 @@ export default function Chain({ me, racks: onRacks }: { me: S["Me"]; racks?: boo
   const search = room ? `?room=${room}` : "";
   const facts = data ? (
     <>
-      {levels.map((l) => count(l) > 0 && <span key={l}>{t(`chain.${l}s`, { n: count(l) })}</span>)}
-      {data.one_source > 0 && (
-        <Link to="/issues?code=power.single_source" className="text-warn hover:underline">
-          {t("chain.one_source", { n: data.one_source })}
-        </Link>
-      )}
-      {/* Where they are, however many parts there are to look through. */}
-      {(["over", "would"] as const).map(
-        (k) =>
-          trouble[k] > 0 && (
-            <button key={k} className={`${k === "over" ? "text-bad" : "text-warn"} hover:underline`} onClick={() => update({ over: "1", at: null })}>
-              {t(`chain.trouble.${k}`, { n: trouble[k] })}
-            </button>
-          ),
-      )}
-      {overBudget > 0 && !onRacks && (
-        <Link to={`/power/racks${search}`} className="text-bad hover:underline">
-          {t("chain.racks.over_budget", { n: overBudget })}
-        </Link>
-      )}
-      {data.unplugged > 0 && <span>{t("chain.unplugged", { n: data.unplugged })}</span>}
+      {levels.map((l) => count(l) > 0 && <Fact key={l} of={`chain.${l}s`} with={{ n: count(l) }} />)}
+      <Flags>
+        {data.one_source > 0 && (
+          <Flag level="warn" of="chain.one_source" with={{ n: data.one_source }} to="/issues?code=power.single_source" />
+        )}
+        {/* Where they are, however many parts there are to look through. */}
+        {(["over", "would"] as const).map(
+          (k) =>
+            trouble[k] > 0 && (
+              <Flag key={k} level={k === "over" ? "bad" : "warn"} of={`chain.trouble.${k}`} with={{ n: trouble[k] }} onClick={() => update({ over: "1", at: null })} />
+            ),
+        )}
+        {overBudget > 0 && !onRacks && (
+          <Flag level="bad" of="chain.racks.over_budget" with={{ n: overBudget }} to={`/power/racks${search}`} />
+        )}
+      </Flags>
+      {data.unplugged > 0 && <Fact of="chain.unplugged" with={{ n: data.unplugged }} />}
     </>
   ) : (
     !q.error && <SkText w={260} />
@@ -586,7 +583,7 @@ function Racks({ data, many, bare }: { data?: S["PowerChain"]; many: boolean; ba
             <tbody ref={page.body}>
               {!data && <SkeletonRows rows={bare ? page.size : 4} cols={["", ...(many ? ["hidden md:table-cell"] : []), "hidden sm:table-cell", "hidden sm:table-cell", "hidden sm:table-cell", "num"]} />}
               {shown.map((r) => (
-                <tr key={r.rack_id}>
+                <tr key={r.rack_id} data-call={r.left_w != null && r.left_w < 0 ? "bad" : undefined}>
                   <td>
                     <Link to={`/racks/${r.rack_id}`} className="mono hover:underline">
                       {r.rack_name}
@@ -595,7 +592,7 @@ function Racks({ data, many, bare }: { data?: S["PowerChain"]; many: boolean; ba
                   {many && <td className="hidden whitespace-nowrap text-ink-2 md:table-cell">{r.room_name}</td>}
                   <LoadCells wide load={r.load_w ?? null} rated={r.budget_w} className="hidden sm:table-cell" title={t("chain.racks.read", { n: r.read })} none={t("chain.racks.no_budget")} note={r.load_w == null ? t("chain.racks.unread") : undefined} />
                   {/* As wide as it is, as the load's figures are: they stand together at the right. */}
-                  <td className={`w-[1%] text-right tabular-nums ${r.left_w != null && r.left_w < 0 ? "text-bad" : ""}`}>
+                  <td className={`w-[1%] text-right tabular-nums ${r.left_w != null && r.left_w < 0 ? "font-semibold text-bad" : ""}`}>
                     {r.left_w == null ? (
                       <span className="text-ink-3">{r.budget_w == null ? t("chain.racks.no_budget") : "-"}</span>
                     ) : r.left_w < 0 ? (

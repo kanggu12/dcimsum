@@ -10,6 +10,7 @@ import { ask } from "../api/ask";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Ago } from "../components/Ago";
 import { Empty, ErrorNote, Name, PageHead, ProblemLine } from "../components/Bits";
+import { Fact } from "../components/Emphasis";
 import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, PasswordField, SearchField, Segmented, Toggle } from "../components/Fields";
@@ -136,8 +137,8 @@ export default function Users({ me }: { me: S["Me"] }) {
             !list.error && <SkText w={120} />
           ) : (
             <>
-              <span>{t("users.count", { n: all.length })}</span>
-              <span>{t("users.admins", { n: admins })}</span>
+              <Fact of="users.count" with={{ n: all.length }} />
+              <Fact of="users.admins" with={{ n: admins }} />
             </>
           )
         }

@@ -9,6 +9,7 @@ import { ask } from "../../api/ask";
 import { api, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead } from "../../components/Bits";
 import { useThisDay } from "../../components/Calendar";
+import { Fact, Flag } from "../../components/Emphasis";
 import { Segmented } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { useToast } from "../../components/Layer";
@@ -87,12 +88,9 @@ export function RmaList({ me }: { me: S["Me"] }) {
         facts={
           list.data ? (
             <>
-              <span>{t(show === "open" ? "rma.count" : "rma.count.all", { n: list.data.total })}</span>
+              <Fact of={show === "open" ? "rma.count" : "rma.count.all"} with={{ n: list.data.total }} />
               {(late.data?.total ?? 0) > 0 && (
-                <button type="button" className="inline-flex items-center gap-2 hover:text-ink" onClick={() => update({ show: show === "late" ? null : "late" })}>
-                  <span className="dot dot-bad" />
-                  {t("rma.late", { n: late.data!.total })}
-                </button>
+                <Flag level="bad" of="rma.late" with={{ n: late.data!.total }} on={show === "late"} onClick={() => update({ show: show === "late" ? null : "late" })} />
               )}
             </>
           ) : (
@@ -149,7 +147,7 @@ export function RmaList({ me }: { me: S["Me"] }) {
                   const it = r.items[0]!;
                   const number = r.rma_number || r.case_number;
                   return (
-                    <tr key={r.id}>
+                    <tr key={r.id} data-call={r.late ? "bad" : undefined}>
                       <td className="!whitespace-normal">
                         <Link to={`/rma/${r.id}`} className="signed min-w-[150px] py-[7px] hover:underline">
                           <Sign of="part" kind={it.part ?? "other"} size={16} />
@@ -218,7 +216,7 @@ function Next({ r, today }: { r: Rma; today: string }) {
   const last = r.steps.map((s) => dayOf(r, s as StepName)).filter(Boolean).at(-1);
   return (
     <span className="flex flex-col">
-      <span className="whitespace-nowrap">{nextName(t, r.kind as Kind, r.next as StepName)}</span>
+      <span className="font-medium whitespace-nowrap">{nextName(t, r.kind as Kind, r.next as StepName)}</span>
       {owes ? (
         <span className={`text-xs whitespace-nowrap ${r.late ? "text-bad" : "text-ink-3"}`}>{t("rma.back_by", { day: r.return_due!.slice(5), left: dueText(t, today, r.return_due!) })}</span>
       ) : (
