@@ -3155,7 +3155,8 @@
     }
   }
   /* The last row has the pane's own edge under it, and no line of its own beside that. */
-  .panel > .list-rows:last-child tbody:last-child > tr:last-child > td {
+  .panel > .list-rows:last-child tbody:last-child > tr:last-child > td,
+  .panel > .table:last-child > tbody:last-child > tr:last-child > td {
     border-bottom-color: transparent;
   }
   /* A table that is the pane, or a part of it from side to side, has its words as far from the
