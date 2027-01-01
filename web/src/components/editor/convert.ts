@@ -85,7 +85,7 @@ function treeOf(n: Doc | Fragment): Block[] {
       case nodes.para:
         return void out.push({ is: "text", runs: runsOf(c) });
       case nodes.heading:
-        return void out.push({ is: "heading", level: c.attrs.level as 1 | 2 | 3, runs: runsOf(c) });
+        return void out.push({ is: "heading", level: c.attrs.level as 1 | 2 | 3 | 4 | 5 | 6, runs: runsOf(c) });
       case nodes.quote:
         return void out.push({ is: "quote", blocks: treeOf(c) });
       case nodes.callout:

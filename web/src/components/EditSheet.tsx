@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type S } from "../api/client";
 import { useT } from "../i18n";
 import { clash, mergeMine } from "../lib/merge";
+import { useSending } from "../lib/sending";
 import { ProblemLine } from "./Bits";
 import { withCode } from "./Code";
 import { Typing, useTyping } from "./Fields";
@@ -219,7 +220,9 @@ export function EditSheet({
   // The question before leaving with changes.
   // What is typed and not among the tags yet counts as a change too.
   const [typing, told] = useTyping();
-  const changed = dirty || typing;
+  // So does a picture that is on its way into a text of it, and until it is there nothing is saved.
+  const sending = useSending();
+  const changed = dirty || typing || sending;
   const { hold, close, swap, question } = useUnsaved(changed, state.busy, onClose, () => state.ended.current);
   // A conflict has its own question; every other problem is said once. One of fields the form
   // shows is said under them only, and the first of them is brought into sight: said at the top
@@ -228,7 +231,7 @@ export function EditSheet({
   const stray = general ? state.stray() : [];
   const atFields = !!general && (general.problem.fields?.length ?? 0) > 0 && stray.length === 0;
   const body = useRef<HTMLDivElement>(null);
-  const ready = canSave && (creating !== false || changed);
+  const ready = canSave && !sending && (creating !== false || changed);
   useEffect(() => {
     if (!atFields) return;
     const first = body.current?.parentElement?.querySelector<HTMLElement>("[aria-invalid=true]");
@@ -270,25 +273,31 @@ export function EditSheet({
       {head?.(swap)}
       <Typing value={told}>{children}</Typing>
       {question}
-      {state.conflict && (
-        <Dialog
-          title={t("conflict.title")}
-          onClose={state.dropConflict}
-          actions={
-            <>
-              <button className="btn" onClick={onClose}>
-                {t("action.take_theirs")}
-              </button>
-              <button className="btn btn-primary" onClick={() => state.keepMine()}>
-                {t("action.keep_mine")}
-              </button>
-            </>
-          }
-        >
-          {t("conflict.body")}
-        </Dialog>
-      )}
+      {state.conflict && <Conflict onClose={state.dropConflict} onTheirs={onClose} onMine={() => void state.keepMine()} />}
     </Sheet>
+  );
+}
+
+// Conflict asks whose change stays where two people made one of the same thing.
+export function Conflict({ onClose, onTheirs, onMine }: { onClose: () => void; onTheirs: () => void; onMine: () => void }) {
+  const { t } = useT();
+  return (
+    <Dialog
+      title={t("conflict.title")}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="btn" onClick={onTheirs}>
+            {t("action.take_theirs")}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onMine}>
+            {t("action.keep_mine")}
+          </button>
+        </>
+      }
+    >
+      {t("conflict.body")}
+    </Dialog>
   );
 }
 

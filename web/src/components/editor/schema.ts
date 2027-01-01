@@ -15,15 +15,25 @@ const cellAttrs = { colspan: { default: 1 }, rowspan: { default: 1 }, colwidth: 
 export const schema = new Schema({
   nodes: {
     doc: { content: "block+" },
-    para: { content: "inline*", group: "block", parseDOM: [{ tag: "p" }, { tag: "div", priority: 10 }], toDOM: () => ["p", 0] },
+    para: {
+      content: "inline*",
+      group: "block",
+      parseDOM: [
+        { tag: "p" },
+        // What a text that is read has around its blocks (components/Prose.tsx).
+        { tag: ".prose-item, .prose-table, .code-block", skip: true, priority: 60 },
+        { tag: "div", priority: 10, getAttrs: (el) => (el.querySelector("p, div, ul, ol, table, pre, blockquote, h1, h2, h3, h4, h5, h6, figure") ? false : null) },
+      ],
+      toDOM: () => ["p", 0],
+    },
     heading: {
       attrs: { level: { default: 1 } },
       content: "inline*",
       group: "block",
       defining: true,
       // The page has h1 and h2 of its own; those of a text begin under them.
-      parseDOM: [1, 2, 3, 4, 5, 6].map((n) => ({ tag: `h${n}`, getAttrs: (el: HTMLElement) => ({ level: el.closest(".prose") ? Math.max(1, n - 2) : Math.min(3, n) }) })),
-      toDOM: (n) => [`h${(n.attrs.level as number) + 2}`, 0],
+      parseDOM: [1, 2, 3, 4, 5, 6].map((n) => ({ tag: `h${n}`, getAttrs: (el: HTMLElement) => ({ level: Number(el.dataset.level) || (el.closest(".prose") ? Math.max(1, n - 2) : Math.min(3, n)) }) })),
+      toDOM: (n) => [`h${Math.min(3, n.attrs.level as number) + 2}`, { "data-level": String(n.attrs.level) }, 0],
     },
     quote: { content: "block+", group: "block", defining: true, parseDOM: [{ tag: "blockquote" }], toDOM: () => ["blockquote", 0] },
     callout: {
@@ -108,6 +118,8 @@ export const schema = new Schema({
           tag: "img[data-src]",
           getAttrs: (el) => (pictureOf(el.dataset.src ?? "") ? { src: el.dataset.src, alt: el.getAttribute("alt") ?? "", width: Number(el.dataset.width) || null } : false),
         },
+        // What a picture is called stands under it where it is read, and is in its alt already.
+        { tag: ".prose-picture figcaption", ignore: true, priority: 60 },
       ],
       toDOM: (n) => ["img", { src: at(`/api/v1${n.attrs.src as string}`), alt: n.attrs.alt as string, "data-src": n.attrs.src as string, ...(n.attrs.width ? { "data-width": String(n.attrs.width) } : {}) }],
     },

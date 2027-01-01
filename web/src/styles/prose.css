@@ -188,6 +188,8 @@
   border: 1px solid var(--line-2);
   text-align: left;
   vertical-align: top;
+  /* A name or a serial stays whole: the table is moved to its side before that is broken. */
+  overflow-wrap: break-word;
 }
 .prose-table th {
   background: var(--panel-2);

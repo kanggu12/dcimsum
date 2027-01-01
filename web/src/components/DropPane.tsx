@@ -34,9 +34,11 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, "role"> & {
   // none; a list that has one is given its rows alone.
   filter?: ReactNode;
   lit?: number;
+  // words is the text that a list is opened from while one goes on typing in it: it keeps the keyboard.
+  words?: HTMLElement | null;
 };
 
-export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by, filter, lit, role, className = "", style, children, ...rest }: Props) {
+export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by, filter, lit, words, role, className = "", style, children, ...rest }: Props) {
   const id = useId();
   const listing = role === "listbox";
   // The keyboard is in the filter, or in the field the list is of, or else in the list itself: there
@@ -44,20 +46,21 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
   useLayoutEffect(() => {
     if (!listing) return;
     const pane = ref.current;
-    const field = by.current instanceof HTMLInputElement ? by.current : pane?.querySelector("input");
+    const field = words ?? (by.current instanceof HTMLInputElement ? by.current : pane?.querySelector("input"));
     const opener = by.current;
     opener?.setAttribute("aria-controls", id);
     field?.setAttribute("aria-controls", id);
     if (!field) pane?.focus({ preventScroll: true });
     return () => {
       opener?.removeAttribute("aria-controls");
+      words?.removeAttribute("aria-controls");
       if (opener !== field && pane?.contains(document.activeElement)) opener?.focus({ preventScroll: true });
     };
-  }, [listing, by, ref, id]);
+  }, [listing, by, ref, id, words]);
   // At every render, as the rows may be others under the same number.
   useLayoutEffect(() => {
     const row = listing ? ref.current?.querySelector("[data-active]") : null;
-    const holds = by.current instanceof HTMLInputElement ? by.current : (ref.current?.querySelector("input") ?? ref.current);
+    const holds = words ?? (by.current instanceof HTMLInputElement ? by.current : (ref.current?.querySelector("input") ?? ref.current));
     if (!row || !holds) return;
     row.id = `${id}${lit}`;
     holds.setAttribute("aria-activedescendant", row.id);

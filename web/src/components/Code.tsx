@@ -52,8 +52,8 @@ export function withCode(text: ReactNode): ReactNode {
 // line of its own, and the box scrolls to its side; else a long one goes on below, at any letter where there are
 // several, as a line with an indent would start with an empty one. off is one that is not to be run as it stands, as
 // something that goes into it is still wrong: it is there to be seen and not copied.
-// plain is one whose words are not coloured, as nobody said what they are.
-export function CodeBlock({ text, lines, off, plain, className = "" }: { text: string; lines?: boolean; off?: boolean; plain?: boolean; className?: string }) {
+// plain is one whose words are not coloured, as nobody said what they are; lang is what somebody said they are.
+export function CodeBlock({ text, lines, off, plain, lang, className = "" }: { text: string; lines?: boolean; off?: boolean; plain?: boolean; lang?: string; className?: string }) {
   const { t } = useT();
   const [done, setDone] = useState(false);
   const timer = useRef(0);
@@ -81,6 +81,7 @@ export function CodeBlock({ text, lines, off, plain, className = "" }: { text: s
       <pre
         ref={box}
         aria-disabled={off || undefined}
+        data-lang={lang}
         className={`${off ? "opacity-40 select-none" : ""} ${lines ? "overflow-x-auto whitespace-pre" : `whitespace-pre-wrap ${text.includes("\n") ? "break-all" : "wrap-anywhere"}`}`}
         {...(more && { tabIndex: 0, role: "group", "aria-label": t("code.block") })}
       >

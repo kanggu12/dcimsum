@@ -27,7 +27,7 @@ export default async function (t) {
   const notes = sheet.getByLabel("Notes");
   const bar = sheet.getByRole("toolbar", { name: "Text tools" });
   const keys = page.keyboard;
-  const list = page.getByRole("menu", { name: "Insert" });
+  const list = page.getByRole("listbox", { name: "Insert" });
   const device = (await api.get("/devices?q=cn017")).items.find((d) => d.name === "cn017");
   const question = () => page.getByRole("alertdialog");
   const begin = async (title) => {
@@ -50,7 +50,7 @@ export default async function (t) {
     await begin(title);
     await does();
     await save();
-    const got = (await order(title)).notes;
+    const got = (await order(title)).notes ?? "";
     await t.check(`${what}: it is stored as it is meant`, got === want, JSON.stringify(got));
   };
 
@@ -116,9 +116,13 @@ export default async function (t) {
     await begin("Insert");
     await keys.type("/");
     await list.waitFor();
-    const all = await list.getByRole("menuitem").count();
+    const all = await list.getByRole("option").count();
+    const lit = () => notes.evaluate((e) => document.getElementById(e.getAttribute("aria-activedescendant") ?? "")?.textContent ?? "");
+    const begun = await lit();
+    await keys.press("ArrowDown");
+    await t.check("insert: who cannot see the list is told of the row that is lit", begun.startsWith("Heading 1") && (await waitFor(async () => (await lit()).startsWith("Heading 2"))) && (await notes.evaluate((e) => !!document.getElementById(e.getAttribute("aria-controls") ?? ""))), `${begun}, ${await lit()}`);
     await keys.type("warn");
-    await t.check("insert: it narrows as one types", all > 10 && (await waitFor(async () => (await list.getByRole("menuitem").count()) === 1)), `${all} ${await list.getByRole("menuitem").count()}`);
+    await t.check("insert: it narrows as one types", all > 10 && (await waitFor(async () => (await list.getByRole("option").count()) === 1)), `${all} ${await list.getByRole("option").count()}`);
     await keys.press("Escape");
     await t.check("insert: Escape closes the list and nothing else", (await waitFor(async () => (await list.count()) === 0)) && (await sheet.isVisible()) && (await notes.innerText()).includes("/warn"));
     for (let i = 0; i < 5; i++) await keys.press("Backspace");
@@ -136,7 +140,7 @@ export default async function (t) {
       "mention",
       async () => {
         await keys.type("See @cn017");
-        const found = page.getByRole("menu", { name: "Mention a device or a page" }).getByRole("menuitem").filter({ hasText: "cn017" });
+        const found = page.getByRole("listbox", { name: "Mention a device or a page" }).getByRole("option").filter({ hasText: "cn017" });
         await found.first().waitFor();
         await found.first().click();
         await keys.type(" first.");
@@ -185,6 +189,41 @@ export default async function (t) {
       },
       "| Part | Watts |\n| --- | ---: |\n| PSU 1 | 1100 |\n| PSU 2 | 800 |\n| All | 1900 |",
     );
+    // Tab is a key of the table there: to its tools by the keys alone.
+    await written(
+      "table by the keys",
+      async () => {
+        await keys.type("/table");
+        await keys.press("Enter");
+        await keys.type("A");
+        await keys.press("Alt+F10");
+        const at = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+        const first = await at();
+        await keys.press("ArrowRight");
+        const second = await at();
+        await keys.press("ArrowLeft");
+        await keys.press("Escape");
+        await t.check("table: Alt+F10 goes to its tools, the arrows along them, and Escape back", first === "Add a row below" && second === "Add a column to the right" && (await sheet.isVisible()) && (await notes.evaluate((e) => e === document.activeElement)), `${first}, ${second}, ${await at()}`);
+        // The last of them, from the first one back: it takes the table away.
+        await keys.press("Alt+F10");
+        await keys.press("ArrowLeft");
+        await keys.press("Enter");
+      },
+      "",
+    );
+    // What was put in and taken back again is no change, also of a text that is written otherwise from here.
+    const w = await api.post("/work-orders", { title: "Undone", kind: "other", state: "planned", notes: "* a\n* b" });
+    await page.goto(`${t.base}/work/${w.id}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await notes.click();
+    await keys.press("Control+End");
+    await bar.getByRole("button", { name: "Insert" }).click();
+    await page.getByRole("menuitem", { name: "Table" }).click();
+    await t.check("table: it is put in", (await notes.locator("table").count()) === 1);
+    await keys.press("Control+z");
+    await t.check("table: and taken back", await waitFor(async () => (await notes.locator("table").count()) === 0));
+    await keys.press("Escape");
+    await t.check("table: that is no change to ask about", (await waitFor(async () => (await sheet.count()) === 0)) && !(await question().isVisible()));
   });
 
   await t.step("code", async () => {
@@ -245,10 +284,68 @@ export default async function (t) {
       "| Name | W |\n| --- | --- |\n| a | 1 |",
     );
     await written(
+      "a pasted table with joined cells",
+      () =>
+        paste({
+          "text/html": "<table><thead><tr><th>Rack</th><th>Device</th><th>Port</th></tr></thead><tbody><tr><td rowspan=2>A01</td><td><p>cn001</p><p>spare</p></td><td>1</td></tr><tr><td>cn002</td><td>2</td></tr><tr><td colspan=2><ul><li>all</li><li>others</li></ul></td><td>3</td></tr></tbody></table><p>after</p>",
+          "text/plain": "x",
+        }),
+      "| Rack | Device | Port |\n| --- | --- | --- |\n| A01 | cn001<br>spare | 1 |\n|  | cn002 | 2 |\n| all<br>others |  | 3 |\n\nafter",
+    );
+    await written(
+      "a pasted mail that is laid out with tables",
+      () => paste({ "text/html": "<table><tr><td><p>Hello,</p></td></tr><tr><td><table><tr><th>Part</th><th>W</th></tr><tr><td>PSU</td><td>800</td></tr></table></td></tr><tr><td>Regards</td></tr></table>", "text/plain": "x" }),
+      "Hello,\n\n| Part | W |\n| --- | --- |\n| PSU | 800 |\n\nRegards",
+    );
+    await written(
       "a pasted page",
       () => paste({ "text/html": '<h1 style="color:red">Title</h1><p onclick="x()">Some <b>bold</b> <a href="javascript:alert(1)">words</a><script>alert(1)</script></p><img src="https://example.com/x.png" onerror="alert(1)">', "text/plain": "Title" }),
       "# Title\n\nSome **bold** words",
     );
+  });
+
+  await t.step("copied from where it is read", async () => {
+    if ((process.env.BROWSER || "chromium") !== "chromium") return;
+    const file = (await order("Picture")).notes.match(/\/pictures\/[^)]+/)[0];
+    const text = [
+      "#### Before",
+      "",
+      `Look at [cn017](/devices/${device.id}) and [the log](https://example.com/log).`,
+      "",
+      "- [x] spare",
+      "- [ ] picture",
+      "  1. front",
+      "",
+      "> [!WARNING]",
+      "> Two people.",
+      "",
+      "```bash",
+      "ipmitool sdr",
+      "```",
+      "",
+      "| Part | Watts |",
+      "| --- | ---: |",
+      "| PSU 1 | 1100 |",
+      "",
+      `![The rack](${file}#w50)`,
+    ].join("\n");
+    const w = await api.post("/work-orders", { title: "Copied", kind: "other", state: "planned", notes: text });
+    await page.goto(`${t.base}/work/${w.id}`);
+    const read = page.locator("main .prose");
+    await read.locator("img").waitFor();
+    await t.check("copy: a box is called what it stands before", (await read.locator("input[type=checkbox]").first().getAttribute("aria-label")) === "spare");
+    // As a browser puts it on the clipboard: with the whole address of each link and picture.
+    const html = await read.evaluate((el) => {
+      const c = el.cloneNode(true);
+      c.querySelectorAll("a").forEach((a) => a.setAttribute("href", a.href));
+      c.querySelectorAll("img").forEach((i) => i.setAttribute("src", i.src));
+      return c.innerHTML;
+    });
+    await written("copied", () => notes.evaluate((el, d) => {
+      const c = new DataTransfer();
+      c.setData("text/html", d);
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: c, bubbles: true, cancelable: true }));
+    }, html), text);
   });
 
   await t.step("the most that goes in", async () => {
@@ -258,6 +355,16 @@ export default async function (t) {
     await keys.type("0123456789abc");
     await t.check("full: what does not fit stays out, and it is said", await waitFor(async () => /10,?000/.test(await sheet.locator(".write-foot").innerText())), await sheet.locator(".write-foot").innerText());
     await save();
+    // One that is longer as it is written from here than as it was stored: letters can be taken away.
+    const w = await api.post("/work-orders", { title: "Longer", kind: "other", state: "planned", notes: "|a|b|\n|-|-|\n" + "|1|2|\n".repeat(1500) + "\nend" });
+    await page.goto(`${t.base}/work/${w.id}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await notes.getByText("end", { exact: true }).click();
+    await keys.press("End");
+    await keys.press("Backspace");
+    await t.check("full: a text that is too long can be made shorter", await waitFor(async () => (await notes.locator("p").last().innerText()) === "en"), await notes.locator("p").last().innerText());
+    await keys.press("Escape");
+    await question().getByRole("button", { name: "Leave" }).click();
     await t.check("full: what was there is stored", (await order("Full")).notes.length === 10_000, String((await order("Full")).notes.length));
   });
 

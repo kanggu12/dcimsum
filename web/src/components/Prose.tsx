@@ -1,5 +1,6 @@
 // A text that somebody wrote, as it is read: headings, lists, tables, boxes, code and pictures out of its Markdown
-// (lib/markdown.ts). The editor draws the same elements with the same style (styles/prose.css).
+// (lib/markdown.ts). The editor draws the same elements with the same style (styles/prose.css), and reads these when they are
+// copied from a page and pasted into a text: what an element does not say by itself is in its data (components/editor/schema.ts).
 import { Fragment, memo, useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import "../styles/prose.css";
@@ -18,7 +19,7 @@ function looks(r: Run): ReactNode {
 function To({ href, mention, children }: { href: string; mention?: boolean; children: ReactNode }) {
   if (href.startsWith("/"))
     return (
-      <Link to={href} className={mention ? "mention" : undefined} data-kind={mention ? href.split(/[/?]/)[1] : undefined}>
+      <Link to={href} data-href={href} className={mention ? "mention" : undefined} data-kind={mention ? href.split(/[/?]/)[1] : undefined}>
         {children}
       </Link>
     );
@@ -61,12 +62,15 @@ export function Picture({ src, alt, width }: { src: string; alt: string; width: 
   return (
     <figure className="prose-picture" style={{ width: `${width ?? 100}%`, maxWidth: mostWide(of) }}>
       <a href={file} target="_blank" rel="noreferrer" className="block" aria-label={t("write.picture.open", { name: alt || t("write.picture") })}>
-        <img src={file} alt={alt} width={of.w} height={of.h} loading="lazy" />
+        <img src={file} alt={alt} width={of.w} height={of.h} loading="lazy" data-src={src} data-width={width ?? undefined} />
       </a>
       {alt && <figcaption>{alt}</figcaption>}
     </figure>
   );
 }
+
+// wordsOf is what an item says, which is what its box is called.
+const wordsOf = ([first]: Block[]): string => (first?.is === "text" ? first.runs.map((r) => r.text).join("").trim() : "");
 
 // next counts the boxes of a text as they are drawn, so that each knows which one it is.
 type Count = { next: number };
@@ -79,9 +83,9 @@ function Blocks({ blocks, count, onTick }: { blocks: Block[]; count: Count; onTi
         return <p key={i}>{b.runs.length ? <Words runs={b.runs} /> : <br />}</p>;
       case "heading": {
         // The page has h1 and h2 of its own.
-        const H = `h${b.level + 2}` as "h3" | "h4" | "h5";
+        const H = `h${Math.min(3, b.level) + 2}` as "h3" | "h4" | "h5";
         return (
-          <H key={i}>
+          <H key={i} data-level={b.level}>
             <Words runs={b.runs} />
           </H>
         );
@@ -101,7 +105,7 @@ function Blocks({ blocks, count, onTick }: { blocks: Block[]; count: Count; onTi
           </div>
         );
       case "code":
-        return <CodeBlock key={i} text={b.text} lines plain={!colours(b.lang)} />;
+        return <CodeBlock key={i} text={b.text} lines lang={b.lang} plain={!colours(b.lang)} />;
       case "list": {
         const items = b.items.map((it, k) => {
           const inner = (n: Count) => <Blocks blocks={it.blocks} count={n} onTick={onTick} />;
@@ -109,7 +113,7 @@ function Blocks({ blocks, count, onTick }: { blocks: Block[]; count: Count; onTi
           const n = count.next++;
           return (
             <li key={k} data-checked={it.checked}>
-              <input type="checkbox" className="check" checked={it.checked} disabled={!onTick} onChange={() => onTick?.(n)} aria-label={t("write.tick", { n: n + 1 })} />
+              <input type="checkbox" className="check" checked={it.checked} disabled={!onTick} onChange={() => onTick?.(n)} aria-label={wordsOf(it.blocks) || t("write.tick", { n: n + 1 })} />
               <div className="prose-item">{inner(count)}</div>
             </li>
           );

@@ -16,7 +16,13 @@ export class ItemView implements NodeView {
   contentDOM: HTMLElement;
   box: HTMLInputElement | null = null;
 
-  constructor(node: Doc, view: EditorView, pos: () => number | undefined, tick: string) {
+  // tick is what the box of an item that says nothing yet is called.
+  constructor(
+    node: Doc,
+    view: EditorView,
+    pos: () => number | undefined,
+    private tick: string,
+  ) {
     this.dom = make("li");
     this.contentDOM = this.dom;
     if (node.attrs.checked === null) return;
@@ -24,7 +30,6 @@ export class ItemView implements NodeView {
     box.type = "checkbox";
     box.tabIndex = -1;
     box.contentEditable = "false";
-    box.setAttribute("aria-label", tick);
     // The words keep the keyboard.
     box.addEventListener("mousedown", (e) => e.preventDefault());
     box.addEventListener("click", (e) => {
@@ -44,6 +49,7 @@ export class ItemView implements NodeView {
     this.dom.dataset.checked = String(node.attrs.checked);
     // After the press that led here, which would set it back.
     const box = this.box!;
+    box.setAttribute("aria-label", node.firstChild?.textContent.trim() || this.tick);
     box.checked = node.attrs.checked as boolean;
     window.setTimeout(() => (box.checked = this.dom.dataset.checked === "true"));
   }

@@ -23,6 +23,7 @@ import { Write } from "../../components/Write";
 import type { CustomField } from "../../lib/custom";
 import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
+import { useSending } from "../../lib/sending";
 import { footprint, freeSpot, leftOut, metres, overlaps, sizeOf, type Box } from "../../lib/floor";
 import { clash, mergeMine } from "../../lib/merge";
 import { mayAt } from "../../lib/where";
@@ -83,7 +84,7 @@ function useFieldError(err: ApiError | null, form: "site" | "room" | "rack", cus
       case "row_label":
         return t("field.chars", { n: 50 });
       case "description":
-        return t("field.chars", { n: 2000 });
+        return t("field.chars", { n: 10000 });
       case "tags":
         return t("field.tags", { n: 50 });
       case "width_mm":
@@ -150,7 +151,9 @@ function FormSheet({
 }) {
   const { t } = useT();
   // The question before leaving with changes.
-  const { hold, close, question } = useUnsaved(dirty, busy, onClose);
+  // A picture that is on its way into the notes is a change, and nothing is saved without it.
+  const sending = useSending();
+  const { hold, close, question } = useUnsaved(dirty || sending, busy, onClose);
   // A problem of no field is said at the top; so are the fields the form has no place for.
   const general = err && !err.problem.fields?.length && err.code !== "version_conflict" ? err : null;
   const others = err && err.problem.fields?.length ? stray() : [];
@@ -173,7 +176,7 @@ function FormSheet({
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={busy || !canSave || (!creating && !dirty)} onClick={onSave}>
+          <button className="btn btn-primary" disabled={busy || sending || !canSave || (!creating && !dirty)} onClick={onSave}>
             {busy ? t("action.saving") : (saveText ?? (creating ? t("action.create") : t("action.save")))}
           </button>
         </>

@@ -6,8 +6,13 @@
 // It is the Markdown of GitHub, with a few things its own way, each for notes that were written before without it in mind:
 //   - a new line is a new line, and room at the beginning of one stays
 //   - lines are code between ``` only, and not by standing four letters to the right
-//   - a backslash is one, as in \\server\share, unless a sign that means something follows it
-//   - a year is no number of a list: "2027. 1. 3" stays as it is
+//   - a backslash is one, as in \\server\share, unless a sign that means something follows it, and so is one in C:\data\*.log
+//   - one star begins nothing in a word or a path: "SSD*4, RAM*8" and "*.log, *.tmp" stay as they are
+//   - a list is made of - and *, as a line with a + is a sum, and at the top one that stands right below words and to the right
+//     of them is a part of these
+//   - a year is no number of a list, and neither is one with a zero before it: "2027. 1. 3" and "01. Rack" stay as they are
+//   - a line of ~~~ with more than one word after it is a line, as people draw one around a title
+//   - a line of a table may have more cells than its head, which are then a column without a name
 
 export type Mark = "strong" | "em" | "strike" | "code";
 // Some words that look one way; "\n" is a new line in them.
@@ -18,7 +23,8 @@ export type Align = "left" | "center" | "right" | null;
 export type Item = { checked: boolean | null; blocks: Block[] };
 export type Block =
   | { is: "text"; runs: Run[] }
-  | { is: "heading"; level: 1 | 2 | 3; runs: Run[] }
+  // Level 3 is the smallest drawn: those below it, from elsewhere, look like it and stay what they are.
+  | { is: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; runs: Run[] }
   | { is: "quote"; blocks: Block[] }
   | { is: "callout"; kind: Callout; blocks: Block[] }
   | { is: "code"; lang: string; text: string }
@@ -49,11 +55,22 @@ export const mostWide = ({ w, h }: { w: number; h: number }): number => Math.rou
 function means(text: string, at: number, before: number, inLink = false): boolean {
   const c = text[at];
   if (c === undefined) return false;
-  if ("*_~`[]<".includes(c)) return true;
+  if (c === "*" || c === "_") return !inName(text, at, before);
+  if ("~`[]<".includes(c)) return true;
   if (c === "!") return text[at + 1] === "[";
-  if (inLink || !"#>+-|.)".includes(c)) return false;
+  if (inLink || !"#>-|.)".includes(c)) return false;
   const line = text.slice(text.lastIndexOf("\n", before - 1) + 1, before);
   return c === "." || c === ")" ? /^ *\d{1,3}$/.test(line) : !line.trim();
+}
+// inName is whether a star or a line under the letters at a place is a part of a name there, as in rack\_a and in a path of
+// Windows, with a letter before the backslashes: a backslash is then one. More than one of them are a sign in any place.
+function inName(text: string, at: number, before: number): boolean {
+  const c = text[at]!;
+  if (!isLetter(text[before - 1]) || text[at + 1] === c || (text[at + 1] === "\\" && text[at + 2] === c)) return false;
+  if (c === "_" && isLetter(text[at + 1])) return true;
+  let from = before;
+  while (from > 0 && from > before - 260 && !/[\s"'(]/.test(text[from - 1]!)) from--;
+  return /^(?:[A-Za-z]:\\|\\\\[^\\])/.test(text.slice(from, before));
 }
 const isLetter = (c: string | undefined): boolean => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 const isRoom = (c: string | undefined): boolean => c === undefined || /\s/.test(c);
@@ -138,6 +155,8 @@ function target(text: string, from: number): { href: string; to: number } | null
 function pieces(text: string, inLink: boolean): Piece[] {
   const out: Piece[] = [];
   let words = "";
+  // Where backslashes end that were written twice, for a sign behind them to have its meaning.
+  let free = -1;
   const flush = () => {
     if (words) out.push({ kind: "text", text: words });
     words = "";
@@ -155,6 +174,7 @@ function pieces(text: string, inLink: boolean): Piece[] {
       words += "\\".repeat(Math.floor(n / 2));
       i += n;
       if (n % 2) words += text[i++];
+      else free = i;
       continue;
     }
     if (c === "`") {
@@ -207,6 +227,9 @@ function pieces(text: string, inLink: boolean): Piece[] {
       let closes = !isRoom(before);
       // Inside a name, as in rack_a_2, a line under the letters is a part of it.
       if (c === "_") [opens, closes] = [opens && !isLetter(before), closes && !isLetter(after)];
+      // A single star in a word is one of a sum or a name, and so is one before or behind a part of a path.
+      if (c === "*" && n === 1) opens = opens && !isLetter(before) && !"/.".includes(before ?? " ") && !"/.,".includes(after ?? " ");
+      if (n === 1 && before === "\\" && free !== i) opens = false;
       if ((c === "~" && n !== 2) || (!opens && !closes)) {
         words += text.slice(i, i + n);
       } else {
@@ -284,12 +307,13 @@ export const readWords = (text: string): Run[] => words_(text, false);
 
 // ---------------------------------------------------------------- blocks
 
-const fence = /^ {0,3}(`{3,}|~{3,}) *([\w+#.-]*)[^`]*$/;
+// What else stands after the language, as the name of a file, stays with it.
+const fence = /^ {0,3}(?:(`{3,}) *([^`]*?)|(~{3,}) *([\w+#.-]*)) *$/;
 const heading = /^ {0,3}(#{1,6}) +(\S.*)$/;
 const rule = /^ {0,3}(?:-{3,}|\*{3,}|_{3,}) *$/;
 const quote = /^ {0,3}>/;
 // A number of up to three digits: a year before a date is none of a list.
-const item = /^( *)([-*+]|(\d{1,3})[.)])( +)(?=\S)/;
+const item = /^( *)([-*]|(\d|[1-9]\d{1,2})[.)])( +)(?=\S)/;
 const between = /^ {0,3}\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$/;
 const alone = /^ {0,3}!\[([^\]\n]*)\]\((\/pictures\/\d{1,5}x\d{1,5}-[a-z0-9]{16,40}(?:#w\d{1,2})?)\) *$/;
 const callout = /^ *\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\] *$/i;
@@ -316,12 +340,13 @@ const isTable = (lines: string[], i: number): boolean => {
 // A new line in a cell is written <br>, as GitHub reads it. One with a backslash before it is these letters.
 const cellWords = (text: string): Run[] => readWords(text.replace(/(\\*)<br ?\/?>/gi, (all, s: string) => (s.length % 2 ? all : s.slice(s.length / 2) + "\n")));
 
-// Whether a line begins something else, and so ends the words before it.
-const begins = (lines: string[], i: number): boolean => {
+// Whether a line begins something else, and so ends the words before it. At the top of a text a list does only from the edge:
+// what people put to the right below a line of theirs is a part of it.
+const begins = (lines: string[], i: number, top: boolean): boolean => {
   const line = lines[i]!;
   if (fence.test(line) || heading.test(line) || rule.test(line) || quote.test(line) || alone.test(line) || isTable(lines, i)) return true;
   const m = item.exec(line);
-  return !!m && m[1]!.length < 4 && (m[3] === undefined || m[3] === "1");
+  return !!m && m[1]!.length < (top ? 1 : 4) && (m[3] === undefined || m[3] === "1");
 };
 
 const roomOf = (line: string): number => /^ */.exec(line)![0].length;
@@ -349,18 +374,19 @@ function blocksOf(lines: string[], deep: number): Block[] {
     }
     let m = fence.exec(line);
     if (m) {
-      const [, ticks, lang] = m;
+      const ticks = m[1] ?? m[3]!;
+      const lang = m[2] ?? m[4]!;
       const room = roomOf(line);
-      const end = new RegExp(`^ {0,3}\\${ticks![0]}{${ticks!.length},} *$`);
+      const end = new RegExp(`^ {0,3}\\${ticks[0]}{${ticks.length},} *$`);
       const text: string[] = [];
       for (i++; i < lines.length && !end.test(lines[i]!); i++) text.push(lines[i]!.slice(Math.min(room, roomOf(lines[i]!))));
       i++;
-      put({ is: "code", lang: lang!.toLowerCase(), text: text.join("\n") });
+      put({ is: "code", lang: lang.includes(" ") ? lang : lang.toLowerCase(), text: text.join("\n") });
       continue;
     }
     m = heading.exec(line);
     if (m) {
-      put({ is: "heading", level: Math.min(3, m[1]!.length) as 1 | 2 | 3, runs: readWords(m[2]!.trim()) });
+      put({ is: "heading", level: m[1]!.length as 1 | 2 | 3 | 4 | 5 | 6, runs: readWords(m[2]!.trim()) });
       i++;
       continue;
     }
@@ -389,10 +415,11 @@ function blocksOf(lines: string[], deep: number): Block[] {
       const align = cells(lines[i + 1]!).map((c): Align => (c.startsWith(":") ? (c.endsWith(":") ? "center" : "left") : c.endsWith(":") ? "right" : null));
       const rows: Run[][][] = [];
       for (i += 2; i < lines.length && lines[i]!.trim() && lines[i]!.includes("|"); i++) {
-        const row = cells(lines[i]!).slice(0, head.length).map(cellWords);
-        while (row.length < head.length) row.push([]);
-        rows.push(row);
+        rows.push(cells(lines[i]!).map(cellWords));
       }
+      const wide = Math.max(head.length, ...rows.map((r) => r.length));
+      for (const row of [head, ...rows]) while (row.length < wide) row.push([]);
+      while (align.length < wide) align.push(null);
       put({ is: "table", align, head, rows });
       continue;
     }
@@ -438,7 +465,7 @@ function blocksOf(lines: string[], deep: number): Block[] {
       continue;
     }
     const text = [line.trimEnd()];
-    for (i++; i < lines.length && lines[i]!.trim() && !begins(lines, i); i++) text.push(lines[i]!.trimEnd());
+    for (i++; i < lines.length && lines[i]!.trim() && !begins(lines, i, top); i++) text.push(lines[i]!.trimEnd());
     put({ is: "text", runs: readWords(text.join("\n")) });
   }
   return out;
@@ -446,12 +473,24 @@ function blocksOf(lines: string[], deep: number): Block[] {
 
 // read makes the tree of a text.
 export function read(text: string): Block[] {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  // A tab at the beginning of a line is as wide as four letters.
-  return blocksOf(
-    lines.map((l) => l.replace(/^[ \t]+/, (room) => room.replaceAll("\t", "    "))),
-    0,
-  );
+  return blocksOf(spaced(text.replace(/\r\n?/g, "\n").split("\n")), 0);
+}
+
+// spaced has each tab at the beginning of a line as the four letters that it is as wide as. Those of code are its own, but for
+// what puts a whole piece of code to the right.
+function spaced(lines: string[]): string[] {
+  let code: { end: RegExp; room: number } | null = null;
+  return lines.map((l) => {
+    const line = l.replace(/^[ \t]+/, (room) => room.replaceAll("\t", "    "));
+    if (code && !code.end.test(line) && !(code.room > 0 && line.trim() && roomOf(line) === 0 && !line.startsWith(">"))) {
+      let out = l;
+      for (let r = roomOf(out); r < code.room && out[r] === "\t"; r = roomOf(out)) out = " ".repeat(r + 4) + out.slice(r + 1);
+      return out;
+    }
+    const begun = code ? null : /^((?:[ >]|[-*] |\d{1,3}[.)] )*)(`{3,}|~{3,}) *[^`]*$/.exec(line);
+    code = begun && fence.test(line.slice(begun[1]!.length)) ? { end: new RegExp(`^[ >]*\\${begun[2]![0]}{${begun[2]!.length},} *$`), room: begun[1]!.length } : null;
+    return line;
+  });
 }
 
 // ---------------------------------------------------------------- writing
@@ -472,8 +511,13 @@ function literal(out: string, text: string, which: RegExp): string {
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
     // What follows counts only as it will be written: a [ that gets its own backslash makes no picture of a ! before it.
-    if (c !== "\\") out = doubled(out, which.test(text[i + 1] ?? "") ? c : text.slice(i, i + 2));
-    out += which.test(c) ? "\\" + c : c;
+    const next = text[i + 1] ?? "";
+    const then = which.test(next) ? "\\" + next : text.slice(i + 1, i + 3);
+    // A star in a name needs no backslash, and would show it.
+    const back = /\\*$/.exec(out)![0].length;
+    const sign = which.test(c) && ((c !== "*" && c !== "_") || !inName(out + c + then, out.length, out.length - back));
+    if (c !== "\\") out = doubled(out, c + then);
+    out += sign ? "\\" + c : c;
   }
   return out;
 }
@@ -579,12 +623,28 @@ const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
 // word beside another. The words themselves are never changed.
 const plainer = (runs: Run[], without: Mark[]): Run[] => joined(runs.map((r) => ({ ...r, marks: r.marks.filter((m) => !without.includes(m)) })));
 
+// whole has what leans from the middle of a word on lean from the beginning of it: a star in a word begins nothing.
+function whole(runs: Run[]): Run[] {
+  const out: Run[] = [];
+  for (const r of runs) {
+    const last = out.at(-1);
+    const tail = last && r.marks.includes("em") && !last.marks.includes("em") && !last.marks.includes("code") && isLetter(r.text[0]) ? /[\p{L}\p{N}]+$/u.exec(last.text)?.[0] : undefined;
+    if (last && tail) {
+      last.text = last.text.slice(0, -tail.length);
+      out.push({ ...last, text: tail, marks: [...last.marks, "em"] });
+    }
+    out.push({ ...r });
+  }
+  return joined(out);
+}
+
 // writeWords writes runs with as few signs as say the same: first as they are, then with a backslash before each that would
 // mean something. reads tells what a text would be read as, which is not the same in a cell and in a paragraph.
 function writeWords(runs: Run[], reads: (text: string) => Run[] | null = readWords): string {
   const tidy = tidied(joined(runs));
-  for (const without of [[], ["em"], ["em", "strike"], ["em", "strike", "strong"], ["em", "strike", "strong", "code"]] as Mark[][]) {
-    const want = tidied(plainer(tidy, without));
+  const fewer = ([["em"], ["em", "strike"], ["em", "strike", "strong"], ["em", "strike", "strong", "code"]] as Mark[][]).map((without) => plainer(tidy, without));
+  for (const runs of [tidy, whole(tidy), ...fewer]) {
+    const want = tidied(runs);
     for (const which of [none, all])
       for (const under of [false, true]) {
         const text = inline(want, which, under);
@@ -598,7 +658,7 @@ function writeWords(runs: Run[], reads: (text: string) => Run[] | null = readWor
 // The sign at the beginning of a line that would make it something else, with a backslash before it.
 const guarded = (line: string): string => {
   const m = /^( *)(\d{1,3}(?=[.)])|)(.*)$/s.exec(line)!;
-  return m[3] && /^[*_~`[#>+\-|.)!]/.test(m[3]) ? m[1]! + m[2]! + "\\" + m[3] : line;
+  return m[3] && /^[*_~`[#>\-|.)!]/.test(m[3]) ? m[1]! + m[2]! + "\\" + m[3] : line;
 };
 
 // trimmed takes the room away from both ends, or only the empty lines before the first words. Code keeps its own.
@@ -618,14 +678,15 @@ function trimmed(runs: Run[], start = /^\s+/): Run[] {
 }
 
 // Words as a paragraph: read back they are one again, and not a list or a heading. first is at the beginning of an item or a
-// quote; flush is where room before the first words would make them a part of the list above.
-function paragraph(runs: Run[], first: boolean, flush: boolean): string {
+// quote; flush is where room before the first words would make them a part of the list above; top is for one that stands in
+// nothing else.
+function paragraph(runs: Run[], first: boolean, flush: boolean, top: boolean): string {
   const lines_ = joined(runs).map((r) => ({ ...r, text: r.text.replace(/[ \t]+(?=\n)/g, "").replace(/\n(?=\n)/g, "") }));
   const clean = trimmed(tidied(lines_), first || flush ? /^\s+/ : /^\n+/);
   if (clean.length === 0) return "";
   const text = writeWords(clean);
   const fine = (s: string) => {
-    const [one, more] = blocksOf(s.split("\n"), 1);
+    const [one, more] = blocksOf(s.split("\n"), top ? 0 : 1);
     const line = s.split("\n")[0]!;
     // At the beginning of an item or a quote a box or a name in brackets would be read as one.
     return !more && one?.is === "text" && equal(one.runs, readWords(text)) && !(first && (box.test(line) || callout.test(line)));
@@ -634,6 +695,7 @@ function paragraph(runs: Run[], first: boolean, flush: boolean): string {
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
+    if (top && i > 0 && roomOf(line) > 0 && item.test(line)) continue;
     const one = blocksOf([line], 1)[0];
     if ((one && one.is !== "text") || (i === 0 && first && (box.test(line) || callout.test(line))) || (i > 0 && isTable(lines, i - 1))) lines[i] = guarded(line);
   }
@@ -652,10 +714,10 @@ function cell(runs: Run[]): string {
   return say(writeWords(trimmed(runs), (s) => back(say(s))));
 }
 
-function blockText(b: Block, first: boolean, flush: boolean): string {
+function blockText(b: Block, first: boolean, flush: boolean, top: boolean): string {
   switch (b.is) {
     case "text":
-      return paragraph(b.runs, first, flush);
+      return paragraph(b.runs, first, flush, top);
     case "heading": {
       const runs = joined(b.runs.map((r) => ({ ...r, text: r.text.replace(/\s*\n\s*/g, " ") })));
       const text = writeWords(runs).trim();
@@ -701,7 +763,7 @@ function write_(blocks: Block[], top: boolean, boxed = true): string {
   let gap = 0;
   let last: Block | undefined;
   blocks.forEach((b) => {
-    const text = blockText(b, !top && !last && boxed, !top || last?.is === "list");
+    const text = blockText(b, !top && !last && boxed, !top || last?.is === "list", top);
     if (!text) {
       // Room that somebody left between two blocks is kept at the top, and nowhere else.
       if (b.is === "text" && last) gap++;
@@ -756,20 +818,17 @@ export const firstLine = (text: string): string => text.split("\n").reduce((firs
 // ticked is a text with the box of this number, in the order they stand in, ticked or not as it was not before. Nothing else of
 // the text is written anew: whoever ticks a box changes one letter of it.
 export function ticked(text: string, n: number): string {
-  const all = boxes(read(text)).length;
-  const lines = text.split("\n");
-  let at = -1;
-  for (let i = 0; i < lines.length; i++) {
-    // Every mark of a box that could be one: whether it is, in code or in words, is seen by what the text has without it.
-    const m = /^((?:\s|>|[-*+] |\d{1,3}[.)] )*(?:[-*+]|\d{1,3}[.)]) +)\[([ xX])\](?= |$)/.exec(lines[i]!);
-    if (!m) continue;
-    const without = [...lines.slice(0, i), m[1]! + "(" + lines[i]!.slice(m[1]!.length + 1), ...lines.slice(i + 1)].join("\n");
-    if (boxes(read(without)).length !== all - 1) continue;
-    if (++at !== n) continue;
-    lines[i] = `${m[1]}[${m[2] === " " ? "x" : " "}]${lines[i]!.slice(m[0].length)}`;
-    return lines.join("\n");
+  // All that could be a box, as some are words or code. Each has a number, and the text is read once for each digit of these,
+  // with a tick in those that have the digit: so the box says itself which one it is.
+  const spots = [...text.matchAll(/\[[ xX]\](?=\s|$)/g)].map((m) => m.index + 1);
+  const letters = text.split("");
+  let nr = 0;
+  for (let digit = 1; digit <= spots.length; digit *= 2) {
+    spots.forEach((at, k) => (letters[at] = (k + 1) & digit ? "x" : " "));
+    if (boxes(read(letters.join("")))[n]) nr += digit;
   }
-  return text;
+  const at = spots[nr - 1];
+  return at === undefined ? text : text.slice(0, at) + (text[at] === " " ? "x" : " ") + text.slice(at + 1);
 }
 
 // The boxes of a text in their order, for a list that is ticked where it is read: how many, and how many are done.

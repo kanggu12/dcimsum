@@ -16,11 +16,21 @@ describe("words", () => {
     expect(readWords('**"전원"**은 `cn017`에서')).toEqual([text('"전원"', "strong"), text("은 "), text("cn017", "code"), text("에서")]);
   });
   it("leaves what means nothing", () => {
-    for (const s of ["rack_a_2 and node_b_3", "2 * 3 * 4", "a * b", "~5 min", "~/data and ~root", "50% ~ 60%", "**", "a ** b", "`", "x[3]", "[a]", "[](/devices/1)", "!", "C:\\temp\\logs", "\\\\server\\share", "5 < 6 > 4", "<b>no</b>", "&amp;"]) expect(readWords(s), s).toEqual([text(s)]);
+    for (const s of ["rack_a_2 and node_b_3", "2 * 3 * 4", "a * b", "~5 min", "~/data and ~root", "SSD*4, RAM*8 and 5*3*2", "*.log and *.tmp", "/var/log/*/*.gz", "10.0.*.*", "D:\\data\\_old\\*.log", "\\\\nas\\iso\\*", "CORP\\svc\\_backup", "장비*3, 케이블*2", "50% ~ 60%", "**", "a ** b", "`", "x[3]", "[a]", "[](/devices/1)", "!", "C:\\temp\\logs", "\\\\server\\share", "5 < 6 > 4", "<b>no</b>", "&amp;"]) expect(readWords(s), s).toEqual([text(s)]);
   });
   it("takes the meaning from a sign with a backslash", () => {
     expect(readWords("\\*a\\* \\[b\\]")).toEqual([text("*a* [b]")]);
     expect(readWords("\\\\*a*")).toEqual([text("\\"), text("a", "em")]);
+  });
+  it("leans a whole word where it cannot lean a part of one", () => {
+    const some = [text("a rack"), text("mount", "em"), text("ed one")];
+    expect(readWords(write([para(...some)]))).toEqual([text("a "), text("rackmount", "em"), text("ed one")]);
+    // The other marks stay where they are, in a word too.
+    for (const m of ["strong", "strike", "code"] as Mark[]) {
+      const in_ = [text("rack"), text("mount", m), text("ed")];
+      expect(readWords(write([para(...in_)])), m).toEqual(in_);
+    }
+    expect(readWords("(*a*) *b*는 *c*")).toEqual([text("("), text("a", "em"), text(") "), text("b", "em"), text("는 "), text("c", "em")]);
   });
   it("links what is an address", () => {
     expect(readWords("see https://example.net/a_b_c?x=1.")).toEqual([text("see "), link("https://example.net/a_b_c?x=1", "https://example.net/a_b_c?x=1"), text(".")]);
@@ -78,6 +88,8 @@ df -h
     expect(list.items.map((i) => i.checked)).toEqual([null, null, false, true]);
     expect(list.items[1]!.blocks).toEqual([para(text("b")), { is: "list", ordered: true, start: 1, items: [{ checked: null, blocks: [para(text("c"))] }, { checked: null, blocks: [para(text("d"))] }] }]);
     expect(tree[5]).toMatchObject({ kind: "warning", blocks: [para(text("careful")), { is: "list" }] });
+    // The name of a file after the language, and a cell past those of the head.
+    expect(read("```yaml title=a.yml\nx: 1\n```\n\n| a |\n| --- |\n| 1 | 2 |")).toMatchObject([{ is: "code", text: "x: 1" }, { is: "table", head: [[text("a")], []], rows: [[[text("1")], [text("2")]]] }]);
     expect(tree[6]).toEqual({ is: "code", lang: "sh", text: "df -h\n  # room" });
     expect(tree[7]).toMatchObject({ align: [null, "right"], rows: [[[text("1")], [text("2", "strong")]], [[text("x | y")], [text("l\nm")]]] });
     expect(tree[9]).toEqual({ is: "picture", src: "/pictures/1280x720-abcdefgh12345678", alt: "The back", width: 50 });
@@ -100,6 +112,10 @@ df -h
       "*.log",
       "cost: 5 * 3",
       "한 줄\n두 줄",
+      "Feed A\n+ Feed B\n+ UPS",
+      "PSU 1\n - swapped\n - tested\nPSU 2",
+      "교체 내역\n   1. 전원\n   2. 팬",
+      "D:\\data\\_old\\*.log\nSSD*4, RAM*8",
     ]) {
       const tree = read(s);
       expect(write(tree), s).toBe(s === "1) not\nthis" ? "1. not\n\nthis" : s);
@@ -147,6 +163,14 @@ df -h
     expect(ticked(s, 2)).toBe(s.replace("[ ] c\n", "[x] c\n"));
     expect(ticked(s, 3)).toBe(s.replace("[ ] d", "[x] d"));
     expect(ticked(s, 4)).toBe(s);
+    // Two on one line, and many of them at once.
+    expect(ticked("- [ ] - [ ] u\n- [ ] v", 1)).toBe("- [ ] - [x] u\n- [ ] v");
+    const many = "- [ ] a\n".repeat(1200);
+    const from = performance.now();
+    expect(ticked(many, 1199)).toBe(many.slice(0, -5) + "x] a\n");
+    expect(performance.now() - from).toBeLessThan(1000);
+    // As a tool on Windows writes it.
+    expect(ticked("- [ ] a\r\n- [ ]\r\n- [x] c\r\n", 1)).toBe("- [ ] a\r\n- [x]\r\n- [x] c\r\n");
   });
 
   it("is quick with a text that means to keep it busy", () => {
@@ -197,7 +221,8 @@ describe("there and back", () => {
         const r: Run = { text: word + (wild ? "" : " "), marks: marks.filter(() => d(4) === 0) };
         if (d(7) === 0) r.href = ["https://e.net/a", "/devices/7", "https://e.net/a_(b)"][d(3)]!;
         out.push(r);
-        if (lines && d(6) === 0) out.push({ text: "\nz", marks: [] });
+        // Where words are words, what leans begins one: from the middle of a word it would be widened to all of it.
+        if (lines && d(6) === 0) out.push({ text: wild ? "\nz" : "\nz ", marks: [] });
       }
       return out;
     };

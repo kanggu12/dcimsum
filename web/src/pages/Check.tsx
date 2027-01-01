@@ -21,6 +21,7 @@ import { Prose } from "../components/Prose";
 import { ago, formatTime, useT } from "../i18n";
 import { base64 } from "../lib/file";
 import { idOf } from "../lib/route";
+import { useSending } from "../lib/sending";
 import { shrink } from "../lib/shrink";
 import { ReadSerial, units, VerdictWord, Where } from "./rack/Checked";
 import { mayAt } from "../lib/where";
@@ -510,7 +511,9 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
     if (taken && !saved.current) void api.DELETE("/photos/{id}", { params: { path: { id: taken.id } }, headers: ifMatch(taken.version) });
     onClose();
   };
-  const { hold, close, question } = useUnsaved(dirty, busy || sending, leave, () => saved.current);
+  // A picture that is on its way into the note, beside the photo of the device.
+  const noting = useSending();
+  const { hold, close, question } = useUnsaved(dirty || noting, busy || sending, leave, () => saved.current);
   const take = async (f?: File) => {
     if (!f || !row.device) return;
     setSending(true);
@@ -553,7 +556,7 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
           <button className="btn" onClick={close}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={!ok || busy || sending} onClick={() => void save()}>
+          <button className="btn btn-primary" disabled={!ok || busy || sending || noting} onClick={() => void save()}>
             {busy ? t("action.saving") : t("check.verdict.different")}
           </button>
         </>
@@ -604,7 +607,8 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
   const saved = useRef(false);
   // What was typed is asked about before the sheet is left without adding it.
   const dirty = !!(unit || height !== "1" || model || serial || note);
-  const { hold, close, question } = useUnsaved(dirty, busy, onClose, () => saved.current);
+  const noting = useSending();
+  const { hold, close, question } = useUnsaved(dirty || noting, busy, onClose, () => saved.current);
   const pos = unit.trim() ? Number(unit) : null;
   const tall = Number(height) || 1;
   const save = async () => {
@@ -638,7 +642,7 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
           <button className="btn" onClick={close}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={busy || (pos != null && !(pos >= 1))} onClick={() => void save()}>
+          <button className="btn btn-primary" disabled={busy || noting || (pos != null && !(pos >= 1))} onClick={() => void save()}>
             {busy ? t("action.saving") : t("action.add")}
           </button>
         </>

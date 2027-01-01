@@ -41,7 +41,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { setBlockType } from "prosemirror-commands";
-import { Slice, type Node as Doc } from "prosemirror-model";
+import { Slice } from "prosemirror-model";
 import { EditorState, NodeSelection, TextSelection, type Command } from "prosemirror-state";
 import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, isInTable, setCellAttr, CellSelection } from "prosemirror-tables";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
@@ -61,6 +61,7 @@ import { MoreMenu, type Action } from "../MoreMenu";
 import type { WriteProps } from "../Write";
 import { docOf, textOf, textOfSlice } from "./convert";
 import { Names } from "./Names";
+import { pastedHTML } from "./pasted";
 import { schema } from "./schema";
 import { addBlock, around, asked, chord, linkAt, listAt, marked, outOfBox, plugins, tableOf, toBlock, toCallout, toLink, toList, toMark, toQuote, withEnd } from "./setup";
 import { useSend } from "./send";
@@ -72,6 +73,17 @@ const { nodes, marks } = schema;
 type Tool = { key: string; icon: LucideIcon; first: number; keys?: string; on?: boolean; run: () => void };
 // What is put in with "/" or from the menu of the plus: find are more words it is looked for by, sign is what one types for it.
 type Insert = { key: string; icon: LucideIcon; label: string; find?: string; sign?: string; rule?: boolean; run: () => void };
+
+// along goes from tool to tool of a bar with the arrows.
+const along = (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
+  const at = stops.indexOf(e.target as HTMLElement);
+  // In a field they are the cursor's.
+  if (!step || at < 0 || e.target instanceof HTMLInputElement) return;
+  e.preventDefault();
+  stops[(at + step + stops.length) % stops.length]?.focus();
+};
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const day = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -86,17 +98,21 @@ const calloutIcons: [Callout, LucideIcon][] = [
 
 const begin = (text: string) => EditorState.create({ doc: withEnd(docOf(text)), plugins });
 
-// plainOf is a document as the one it began as: whoever undoes what they wrote has changed nothing.
-type First = { text: string; doc: Doc };
+// First is the text that it began with, and the same as it is written from here: whoever undoes what they wrote has changed
+// nothing, also where the two differ.
+type First = { text: string; written: string };
+const firstOf = (text: string, s: EditorState): First => ({ text, written: textOf(s.doc) });
 
 export default function Editor({ id, value, onChange, max = 10_000, label, placeholder, disabled, invalid, autoFocus, rows = 3, describedBy }: WriteProps) {
   const { t } = useT();
   const [state, setState] = useState(() => begin(value));
   const view = useRef<EditorView | null>(null);
-  const first = useRef<First>({ text: value, doc: state.doc });
+  const [opening] = useState(() => firstOf(value, state));
+  const first = useRef(opening);
   // The text as it was given on last: another one that comes from outside takes the place of what is here.
   const sent = useRef(value);
-  const length = useRef(value.length);
+  // As it is written from here, which can be longer than what was stored: whoever takes a letter away is let.
+  const length = useRef(opening.written.length);
   const [full, setFull] = useState<number | null>(null);
   const [large, setLarge] = useState(false);
   const [within, setWithin] = useState(false);
@@ -125,13 +141,14 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
       dispatchTransaction(tr) {
         const next = v.state.apply(tr);
         if (tr.docChanged) {
-          const text = first.current.doc.eq(next.doc) ? first.current.text : textOf(next.doc);
+          const written = textOf(next.doc);
+          const text = written === first.current.written ? first.current.text : written;
           // Like a field that is full: what does not go in any more stays out, and it is said.
           if (text.length > now.current.max && text.length > length.current) {
             setFull(text.length);
             return v.updateState(v.state);
           }
-          length.current = text.length;
+          length.current = written.length;
           setFull(null);
           v.updateState(next);
           setState(next);
@@ -164,7 +181,12 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
           e.stopPropagation();
           return true;
         }
-        void vw;
+        // To the tools: those of what the cursor is in, or the others. Tab is a key of the text in a table and in code.
+        if (e.key === "F10" && e.altKey) {
+          const all = vw.dom.closest(".write");
+          (all?.querySelector(".write-around") ?? all?.querySelector(".write-bar"))?.querySelector<HTMLElement>("button:not(:disabled), input")?.focus();
+          return true;
+        }
         return false;
       },
       // What was copied from elsewhere as words alone is read as Markdown, as the texts of most tools are.
@@ -174,6 +196,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
         return new Slice(doc.content, doc.firstChild?.type === nodes.para ? 1 : 0, doc.lastChild?.type === nodes.para ? 1 : 0);
       },
       clipboardTextSerializer: (s) => textOfSlice(s),
+      transformPastedHTML: pastedHTML,
       handlePaste(vw, e) {
         const files = [...(e.clipboardData?.files ?? [])].filter((f) => pictureTypes.includes(f.type));
         const words = e.clipboardData?.getData("text/plain").trim() ?? "";
@@ -220,6 +243,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
         class: `prose write-page${empty ? " write-empty" : ""}`,
         role: "textbox",
         "aria-multiline": "true",
+        "aria-keyshortcuts": "Alt+F10",
         "data-words": placeholder ?? t("write.hint"),
         ...(id ? { id } : {}),
         ...(label ? { "aria-label": label } : id ? { "aria-labelledby": `${id}-label` } : {}),
@@ -236,9 +260,9 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
   useLayoutEffect(() => {
     if (value === sent.current) return;
     sent.current = value;
-    length.current = value.length;
     const next = begin(value);
-    first.current = { text: value, doc: next.doc };
+    first.current = firstOf(value, next);
+    length.current = first.current.written.length;
     view.current?.updateState(next);
     setState(next);
   }, [value]);
@@ -288,7 +312,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
     { level: 2, icon: Heading2 },
     { level: 3, icon: Heading3 },
   ];
-  const level = state.selection.$from.parent.type === nodes.heading ? (state.selection.$from.parent.attrs.level as 1 | 2 | 3) : 0;
+  const level = state.selection.$from.parent.type === nodes.heading ? (Math.min(3, state.selection.$from.parent.attrs.level as number) as 1 | 2 | 3) : 0;
   const toLevel = (n: 0 | 1 | 2 | 3) => run(n === 0 ? setBlockType(nodes.para) : setBlockType(nodes.heading, { level: n }));
 
   const inserts: Insert[] = [
@@ -362,17 +386,6 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
       </button>
     );
   };
-  // One stop of the Tab key, and the arrows go from tool to tool.
-  const along = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!step || !(e.target as HTMLElement).closest(".write-bar")) return;
-    const stops = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-    const at = stops.indexOf(document.activeElement as HTMLButtonElement);
-    if (at < 0) return;
-    e.preventDefault();
-    stops[(at + step + stops.length) % stops.length]?.focus();
-  };
-
   const count = length.current;
   const near = count > max * 0.8 || full !== null;
   const home = () => view.current?.focus();
@@ -433,6 +446,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
         <Choices
           by={spot}
           label={t("write.more")}
+          words={view.current?.dom}
           keys={now}
           onClose={shut}
           rows={found.map((i) => ({
@@ -456,6 +470,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
               <Choices
                 by={spot}
                 label={t("write.tool.mention")}
+                words={view.current?.dom}
                 keys={now}
                 onClose={shut}
                 waiting={waiting}
@@ -521,7 +536,7 @@ type Row = { key: string; icon: LucideIcon; label: string; hint?: ReactNode; run
 type Keys = React.RefObject<{ menu: (e: KeyboardEvent) => boolean }>;
 
 // Choices is the list under "/" or "@". The words keep the keyboard, as one goes on typing; the arrows and Enter are the list's.
-function Choices({ by, label, rows, keys, onClose, waiting }: { by: React.RefObject<HTMLElement | null>; label: string; rows: Row[]; keys: Keys; onClose: () => void; waiting?: boolean }) {
+function Choices({ by, words, label, rows, keys, onClose, waiting }: { by: React.RefObject<HTMLElement | null>; words?: HTMLElement; label: string; rows: Row[]; keys: Keys; onClose: () => void; waiting?: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   const pos = useListPlace(true, onClose, by, list, undefined, true);
   const [lit, setLit] = useState(0);
@@ -546,22 +561,16 @@ function Choices({ by, label, rows, keys, onClose, waiting }: { by: React.RefObj
     };
     return () => void (k.menu = () => false);
   });
-  // In braces: newer browsers give a promise back for a scroll, which is no clean-up of an effect.
-  useEffect(() => {
-    list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
-  }, [lit]);
   return (
-    <DropPane ref={list} at={pos} by={by} role="menu" aria-label={label} min={280} fixed className="write-choices" onMouseDown={(e) => e.preventDefault()}>
-      <div className="drop-rows">
-        {rows.map((r, i) => (
-          <button key={r.key} type="button" role="menuitem" tabIndex={-1} className="drop-row" data-active={i === lit || undefined} onMouseMove={() => setLit(i)} onClick={r.run}>
-            <r.icon size={14} />
-            <span className="min-w-0 flex-1 truncate">{r.label}</span>
-            {r.hint && <span className="drop-hint mono">{r.hint}</span>}
-          </button>
-        ))}
-        {waiting && !rows.length && <div className="skeleton m-2 h-4" />}
-      </div>
+    <DropPane ref={list} at={pos} by={by} words={words} role="listbox" lit={lit} aria-label={label} min={280} fixed className="write-choices" onMouseDown={(e) => e.preventDefault()}>
+      {rows.map((r, i) => (
+        <button key={r.key} type="button" role="option" aria-selected={i === lit} tabIndex={-1} className="drop-row" data-active={i === lit || undefined} onMouseMove={() => setLit(i)} onClick={r.run}>
+          <r.icon size={14} />
+          <span className="min-w-0 flex-1 truncate">{r.label}</span>
+          {r.hint && <span className="drop-hint mono">{r.hint}</span>}
+        </button>
+      ))}
+      {waiting && !rows.length && <div className="skeleton m-2 h-4" />}
     </DropPane>
   );
 }
@@ -638,6 +647,9 @@ function Around({ view, state, box, run, onLink, home }: { view: EditorView; sta
   const kind = link ? "link" : block?.node.type.name;
   const pos = link ? link.from : (block?.pos ?? -1);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  // Escape goes back to the text from here, and does not close what this is in.
+  const [inside, setInside] = useState(false);
+  useEscape(home, inside);
   useLayoutEffect(() => {
     const place = () => {
       const b = box.current?.getBoundingClientRect();
@@ -748,7 +760,7 @@ function Around({ view, state, box, run, onLink, home }: { view: EditorView; sta
     ),
   };
   return (
-    <div ref={pane} className="write-around" role="toolbar" aria-label={t(`write.around.${kind}`)} style={at ? { left: at.left, top: at.top } : { visibility: "hidden", left: 0, top: 0 }}>
+    <div ref={pane} className="write-around" role="toolbar" aria-label={t(`write.around.${kind}`)} onKeyDown={along} onFocus={() => setInside(true)} onBlur={(e) => setInside(e.currentTarget.contains(e.relatedTarget))} style={at ? { left: at.left, top: at.top } : { visibility: "hidden", left: 0, top: 0 }}>
       <Fragment key={kind}>{inner[kind]?.()}</Fragment>
     </div>
   );

@@ -12,6 +12,7 @@ import { Field } from "./Fields";
 import { Dialog, useToast } from "./Layer";
 import { Write } from "./Write";
 import { breathes } from "../lib/breath";
+import { useSending } from "../lib/sending";
 import { plain } from "../lib/markdown";
 
 // breathes is for what is critical and nobody has said they know of (lib/breath.ts).
@@ -107,6 +108,7 @@ export function AckDialog({ ids = [], told, what, onClose, onDone }: { ids?: num
   const [note, setNote] = useState("");
   // With told, all that an alert told of and that is still open.
   const save = useAck(told ? { told } : { ids }, () => (onDone?.(), onClose()));
+  const sending = useSending();
   return (
     <Dialog
       title={t("issues.ack")}
@@ -117,7 +119,7 @@ export function AckDialog({ ids = [], told, what, onClose, onDone }: { ids?: num
           <button className="btn" onClick={onClose} disabled={save.isPending}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate({ acked: true, note: note.trim() })}>
+          <button className="btn btn-primary" disabled={save.isPending || sending} onClick={() => save.mutate({ acked: true, note: note.trim() })}>
             {t("issues.ack")}
           </button>
         </>

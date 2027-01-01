@@ -22,6 +22,7 @@ import { useTicks } from "../../components/ticks";
 import { formatTime, useT } from "../../i18n";
 import { dueText } from "../../lib/due";
 import { dayOf, endOf, modelOf, outcomes, partName, stageName, stepName, stepsOf, type Item, type Kind, type Rma, type StepName } from "../../lib/rma";
+import { useSending } from "../../lib/sending";
 import { mayAt } from "../../lib/where";
 import { inputOf, RmaForm, touched } from "./Form";
 import { Statement } from "./Statement";
@@ -369,6 +370,7 @@ function Notes({ rma: r, may }: { rma: Rma; may: boolean }) {
   const toast = useToast();
   const problem = useProblemText();
   const [text, setText] = useState("");
+  const sending = useSending();
   const settled = {
     onError: (e: unknown) => toast(problem(e), "bad"),
     onSettled: () => qc.invalidateQueries({ queryKey: ["rma", r.id] }),
@@ -384,14 +386,14 @@ function Notes({ rma: r, may }: { rma: Rma; may: boolean }) {
       </div>
       {may && (
         <form
-          className="flex flex-col items-end gap-2.5 px-4 pb-4 sm:px-5"
+          className="flex flex-col gap-2.5 px-4 pb-4 sm:px-5"
           onSubmit={(e) => {
             e.preventDefault();
             add.mutate();
           }}
         >
           <Write rows={2} label={t("rma.note.new")} placeholder={t("rma.note.new")} value={text} onChange={setText} />
-          <button type="submit" className="btn btn-sm" disabled={!text.trim() || add.isPending}>
+          <button type="submit" className="btn btn-sm self-end" disabled={!text.trim() || add.isPending || sending}>
             {t("rma.note.add")}
           </button>
         </form>
