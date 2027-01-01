@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// isTime tells whether a column holds times, in milliseconds since 1970: each that does is called at, since or
-// something_at.
+// isTime tells whether a column holds times, in milliseconds since 1970: each that does is called at, since,
+// something_at or something_since.
 func isTime(column string) bool {
-	return column == "at" || column == "since" || strings.HasSuffix(column, "_at")
+	return column == "at" || column == "since" || strings.HasSuffix(column, "_at") || strings.HasSuffix(column, "_since")
 }
 
 // timeInText finds the times in a text, and the days that are the whole of it or of a value in JSON: another day in a
