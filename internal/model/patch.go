@@ -56,16 +56,3 @@ type TracedCable struct {
 	// Elsewhere is as in Cable.
 	Elsewhere bool `json:"elsewhere,omitempty" doc:"Its other end is at a device that you do not see."`
 }
-
-// Label is one label to print: a cable's end, a rack or a device, drawn to size.
-type Label struct {
-	Entity string `json:"entity" enum:"cable,rack,device"`
-	ID     int64  `json:"id"`
-	// Side is the end of a cable the label goes on, a or b; empty for a rack or a device.
-	Side string `json:"side,omitempty" enum:"a,b" doc:"The end of the cable the label goes on; left out for a rack or a device."`
-	// Name is what the label says first: the cable's label or number, the rack's or the device's
-	// name.
-	Name string `json:"name"`
-	// SVG is the label drawn in millimeters, its width and height those asked for.
-	SVG string `json:"svg" doc:"The label as an SVG image, sized in millimeters."`
-}

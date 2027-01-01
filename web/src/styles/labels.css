@@ -1,0 +1,257 @@
+/* The page of labels (pages/Labels.tsx, pages/labels/): the cards of templates, and the sheet that one is made in. */
+
+/* The cards stand in one line that is pushed on a phone, and in rows where there is room. */
+.label-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+}
+.label-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--field), transparent 30%);
+  transition:
+    border-color 160ms,
+    background 160ms;
+}
+.label-card:hover {
+  border-color: var(--line-2);
+}
+.label-card[data-on] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent), transparent 90%);
+}
+.label-card-face {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.label-card-face:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A label of each, in one room for all of them, whatever their shape. */
+.label-card-drawn {
+  display: grid;
+  height: 84px;
+  padding: 12px 12px 4px;
+  place-items: center;
+}
+.label-card-drawn img {
+  display: block;
+  max-width: 100%;
+  max-height: 68px;
+  min-width: 0;
+  min-height: 0;
+}
+.label-card-words {
+  display: block;
+  min-width: 0;
+  padding: 6px 40px 10px 12px;
+}
+.label-card-name,
+.label-card-size {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.label-card-name {
+  font-weight: 600;
+}
+.label-card-size {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+.label-card-more {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+}
+.label-card-new {
+  display: flex;
+  min-height: 130px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-style: dashed;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.label-card-new:hover {
+  color: var(--ink);
+}
+@media (max-width: 639px) {
+  .label-cards {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 158px;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+}
+
+/* The sheet: what is typed on one side, and the label on the other, which stays in sight. */
+.label-design {
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 900px) {
+  .label-design {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 32px;
+  }
+  .label-seen {
+    position: sticky;
+    top: 0;
+    align-self: start;
+  }
+}
+@media (max-width: 899px) {
+  .label-seen {
+    order: -1;
+  }
+}
+.label-seen {
+  display: grid;
+  gap: 20px;
+}
+.label-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px auto auto;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .label-line {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .label-line > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.label-logo {
+  display: block;
+  max-width: 110px;
+  height: 30px;
+  object-fit: contain;
+}
+
+/* A line with its fields coloured: the words lie under the ones that are typed, letter on letter, and the typed ones are
+   clear but for the cursor. */
+.label-words {
+  position: relative;
+}
+.label-words > .field {
+  padding-right: 34px;
+}
+.label-words > input.field {
+  position: relative;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+}
+.label-words > input.field::placeholder {
+  color: var(--ink-3);
+}
+.label-words > input.field::selection {
+  background: color-mix(in oklab, var(--accent), transparent 65%);
+  color: transparent;
+}
+.label-words-shown {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-color: transparent;
+  line-height: 27px;
+  white-space: pre;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .label-words-shown {
+    line-height: 37px;
+  }
+}
+/* Its box is drawn in what is around the letters, so that they stay where they are typed. */
+.label-token {
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--accent), transparent 84%);
+  color: var(--tok-name);
+}
+.label-token[data-wrong] {
+  background: color-mix(in oklab, var(--bad), transparent 82%);
+  color: var(--bad);
+}
+.label-words-add {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  display: grid;
+  width: 30px;
+  place-items: center;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.label-words-add:hover {
+  color: var(--ink);
+}
+
+/* The label as it will be, with its sides measured as a drawing has them. */
+.label-drawn {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-rows: auto 22px;
+  gap: 8px;
+}
+.label-drawn > img,
+.label-drawn > .label-blank {
+  display: block;
+  width: min(100%, calc(260px * var(--ratio)));
+  height: auto;
+  aspect-ratio: var(--ratio);
+  border: 1px solid var(--line-2);
+  background: #fff;
+  transition: opacity 120ms;
+}
+.label-drawn > img[data-waiting] {
+  opacity: 0.75;
+}
+.label-dim {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.label-dim > span {
+  z-index: 1;
+  padding: 0 6px;
+}
+.label-dim-w {
+  grid-column: 2;
+  width: min(100%, calc(260px * var(--ratio)));
+  border-inline: 1px solid var(--line-2);
+  background: linear-gradient(var(--line-2), var(--line-2)) left / calc(50% - 30px) 1px no-repeat, linear-gradient(var(--line-2), var(--line-2)) right / calc(50% - 30px) 1px no-repeat;
+}
+.label-dim-h {
+  border-block: 1px solid var(--line-2);
+  background: linear-gradient(var(--line-2), var(--line-2)) top / 1px calc(50% - 26px) no-repeat, linear-gradient(var(--line-2), var(--line-2)) bottom / 1px calc(50% - 26px) no-repeat;
+}
+.label-dim-h > span {
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  padding: 6px 0;
+}

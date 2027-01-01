@@ -147,10 +147,33 @@ and `dcimsum firmware want EX-2200 1.21.4 --part bmc` sets one; both lists are e
 A patch panel's front port N is wired to its rear port N, written F3 and R3, and a cable plugs into either. A cable is
 followed from a device's port through the panels to the port at its far end, on the device's network tab, the cables
 page and the cable map, and a way that stops at a panel or comes back on itself says where. LLDP is held against the
-device at the far end, so a cable through a panel is not drift. Labels for cables, one for each end with both ends'
-rack, unit, device and port, and for racks and devices are printed from a list, in the usual sizes or any size in
-millimeters, one to a page or on A4 sheets, with a QR code of the page if wanted. A work order prints those of the
-devices it puts in.
+device at the far end, so a cable through a panel is not drift.
+
+Labels for devices, for racks and for cables, one for each end with both ends' rack, unit, device and port, are made on
+one page: pick what they look like from cards, tick what they are for, and see them at their size on paper. A work order
+makes those of the devices and cables it put in.
+
+What a label looks like is a template. Nine come with dcimsum: a name with its QR code, an asset label with a barcode, one
+with the addresses, a full one of 100 x 50 mm, a small one, two for racks, and two for cables, one of which repeats its
+text so that it is read from every side of the cable. An operator copies one of them or makes a new one, and sees the label
+change with every letter:
+
+- **Lines** of words with fields in braces, such as `S/N {serial}`, each small, normal, large or huge. Typing `{` lists the
+  fields, the custom ones of the installation too. A line whose fields are empty for a device is left out of its label.
+- A **QR code** of the page of the thing, of its asset tag, of its serial or of any text, a **barcode** (Code 128) and a
+  **logo**. What there is no room for at a size is said, and never pressed into it.
+- A size of 10 to 300 mm a side, left or centered, in a sans or a monospace typeface, with a border or without.
+
+Labels print from the browser, one to a page for a label printer that the computer has, or side by side on A4. A label
+printer on the network that reads **ZPL**, as those of Zebra and many others do, is added with its address, and labels are
+sent to it from the page, the command line and the API; for any other way to it they are saved as a ZPL file. From the page
+they are drawn in the printer's own dots at 203, 300 or 600 dpi, so that every script and the logo print.
+
+```sh
+dcimsum labels --device cn001 --device cn002 --template device-asset --out labels.html
+dcimsum labels --rack A01 --printer "Hall A desk" --copies 2
+dcimsum label-templates
+```
 
 ### Warranties and spare parts
 

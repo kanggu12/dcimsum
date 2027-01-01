@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapPinned } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { nextDevice, unfilled } from "../lib/another";
@@ -207,6 +208,7 @@ export function DeviceForm({
 }) {
   const { t, locale } = useT();
   const toast = useToast();
+  const nav = useNavigate();
   const qc = useQueryClient();
   // What the form starts from, so that a new device with fields filled in is not "changed"
   // until the person changes something.
@@ -388,7 +390,9 @@ export function DeviceForm({
         id = d.id;
         // One that cannot be plugged in is there all the same, and its own page picks a circuit.
         const plugged = body.kind !== "pdu" || !circuit || (await call(api.PUT("/devices/{id}/circuit", { params: { path: { id } }, body: { circuit_id: circuit } })).then(() => true, () => false));
-        toast(plugged ? t("device.created") : t("chain.plug.failed", { name: body.name }), plugged ? "ok" : "bad");
+        // A new device wants a label. Whoever goes on with the next one has the form in front of them still.
+        const label = { action: { label: t("labels.make"), run: () => void nav(`/labels?tab=device&device=${id}`) } };
+        toast(plugged ? t("device.created") : t("chain.plug.failed", { name: body.name }), plugged ? "ok" : "bad", plugged && !another ? label : undefined);
       }
       // The next one's place is looked for among the devices there are now, so that is waited for.
       const fresh = Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));

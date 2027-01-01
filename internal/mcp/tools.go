@@ -25,7 +25,7 @@ var parts = []part{
 	{"racks", func() []*tool { return slices.Concat(placeTools(), teamTools(), spaceTools()) }},
 	{"power", func() []*tool { return slices.Concat(chainTools(), energyTools(), powerTools()) }},
 	{"photos", photoTools},
-	{"network", func() []*tool { return slices.Concat(networkTools(), patchTools()) }},
+	{"network", func() []*tool { return slices.Concat(networkTools(), patchTools(), labelTools()) }},
 	{"issues", func() []*tool { return slices.Concat(faultTools(), rcaTools(), reliabilityTools()) }},
 	{"work", func() []*tool { return slices.Concat(workTools(), checkTools()) }},
 	{"clusters", clusterTools},

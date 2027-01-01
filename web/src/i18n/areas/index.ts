@@ -32,6 +32,7 @@ import ops from "./ops";
 import screen from "./screen";
 import life from "./life";
 import patch from "./patch";
+import labels from "./labels";
 import chain from "./chain";
 import notes from "./notes";
 import monitor from "./monitor";
@@ -82,6 +83,7 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   screen,
   life,
   patch,
+  labels,
   chain,
   notes,
   monitor,

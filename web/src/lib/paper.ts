@@ -4,8 +4,15 @@ export const MARGIN = 10;
 export const APART = 2;
 const [WIDE, HIGH] = [210 - 2 * MARGIN, 297 - 2 * MARGIN];
 
-// sheetsFor is how many sheets n labels of w by h millimetres take. One larger than the sheet has it alone.
-export function sheetsFor(n: number, w: number, h: number): number {
-  const along = (room: number, size: number) => Math.max(1, Math.floor((room + APART) / (size + APART)));
-  return Math.ceil(n / (along(WIDE, w) * along(HIGH, h)));
+// sheetsFor is how many sheets labels of these sizes, in millimetres, take in this order, as the page lays them: in rows as
+// wide as the sheet, each as high as the highest in it. One larger than the sheet has it alone.
+export function sheetsFor(labels: [number, number][]): number {
+  let [sheets, foot, along, high] = [labels.length ? 1 : 0, 0, 0, 0];
+  for (const [w, h] of labels) {
+    if (along > 0 && along + APART + w > WIDE) [foot, along, high] = [foot + high + APART, 0, 0];
+    if (foot > 0 && foot + Math.max(high, h) > HIGH) [sheets, foot, along, high] = [sheets + 1, 0, 0, 0];
+    along += (along > 0 ? APART : 0) + w;
+    high = Math.max(high, h);
+  }
+  return sheets;
 }

@@ -111,7 +111,7 @@ clients use to decide when to ask the person at them.
 
 ## Only some of the tools
 
-There are 147 tools, and their descriptions take about 40,000 tokens. Clients that look tools up as they need them do
+There are 150 tools, and their descriptions take about 40,000 tokens. Clients that look tools up as they need them do
 well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
 parts it is to have:
 
@@ -215,6 +215,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `reserve_address` | operator | reserves an address, or the first free one |
 | `release_address` | operator | gives a reserved one back |
 | `follow_cable` | viewer | the way of a cable through the patch panels, from end to end |
+| `list_label_templates` | viewer | what labels can look like, what their texts can name, and the label printers |
+| `save_label_template` | operator | makes a template, changes one, or takes it away |
+| `print_labels` | operator | labels for devices, racks and both ends of cables: on a label printer, or to print from the page |
 | **Faults and alerts** | | part `issues` |
 | `list_issues` | viewer | what is wrong, worst first, with the tickets that were opened for it |
 | `count_issues` | viewer | how many issues began and ended over time, to see when things went wrong |

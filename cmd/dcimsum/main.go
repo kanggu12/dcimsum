@@ -339,9 +339,16 @@ Cables and addresses:
   dcimsum trace NAME PORT | --cable CABLE [--json]
                                         follow a cable from a port through the patch panels to the
                                         port at its far end
-  dcimsum labels [--cable C]... [--rack R]... [--device D]... [--size 50x25] [--qr] [--sheet]
-                 [--lang en|ko] --out FILE.html
-                                        labels to print for both ends of cables, racks and devices
+  dcimsum labels [--cable C]... [--rack R]... [--device D]... [--template T]... [--size 50x25] [--qr]
+                 [--copies N] [--lang en|ko]
+                 --out FILE.html [--sheet] | --out FILE.zpl [--dpi N] [--font F] | --printer P
+                                        labels to print for both ends of cables, racks and devices: on
+                                        a page for a browser, in ZPL for a label printer, or on a
+                                        printer of the server
+  dcimsum label-templates [list|show|fields|save|delete] ...
+                                        what stands on the labels (label-templates --help)
+  dcimsum label-printers [list|save|delete] ...
+                                        the label printers on the network (label-printers --help)
   dcimsum links [TEXT] [--device NAME] [--by lldp|mac] [--record [--kind K]] [--json]
                                         the links seen that have no cable on record, by LLDP or by
                                         the MAC tables of switches; --record records a cable for
@@ -548,6 +555,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = traceCmd(args[1:], stdout, stderr)
 	case "labels":
 		err = labelsCmd(args[1:], stdout, stderr)
+	case "label-templates":
+		err = labelTemplatesCmd(args[1:], stdout, stderr)
+	case "label-printers":
+		err = labelPrintersCmd(args[1:], stdout, stderr)
 	case "photos":
 		err = photosCmd(args[1:], stdout, stderr)
 	case "add-photos":

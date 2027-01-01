@@ -277,6 +277,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerNetwork(api)
 	s.registerLinks(api)
 	s.registerPatch(api)
+	s.registerLabels(api)
 	s.registerAccess(api)
 	s.registerSecretStores(api)
 	s.registerGateways(api)

@@ -155,12 +155,15 @@ export const affects: Record<string, string[]> = {
   site: ["sites", "rooms", "prefixes", "energy", "energy-bills", "energy-meters", "reliability", "reliability-targets"],
   role: ["roles", "devices", "fleet", "compare"],
   // What a custom field is stands on every device and rack that has a value in it, and a channel may pick by it.
-  custom_field: ["fields", "devices", "device", "racks", "rack", "compare", "alert-channels"],
+  custom_field: ["label-fields", "fields", "devices", "device", "racks", "rack", "compare", "alert-channels"],
   cable: ["cables", "device", "drift", "links", "uplinks", "pdu", "work-order", "labels", "power-chain", "power-failure", "feeds"],
   // The chain of power: a change of a part changes what each part below and above it carries.
   power_source: ["power-chain", "power-failure", "power-sources", "power-panels", "feeds"],
   power_panel: ["power-chain", "power-failure", "power-panels", "power-circuits", "feeds"],
   power_circuit: ["power-chain", "power-failure", "power-circuits", "feeds"],
+  // The labels on the page are drawn with the templates.
+  label_template: ["label-templates", "labels"],
+  label_printer: ["label-printers"],
   prefix: ["prefixes", "addresses"],
   reservation: ["reservations", "addresses", "prefixes"],
   credential: ["credentials", "credential-uses", "device-credentials", "access-paths", "paused", "secret-stores"],

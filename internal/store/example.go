@@ -45,6 +45,8 @@ var exampleTables = map[string]string{
 	"custom_field": "custom_fields",
 	// The parts that go back to their makers, and the devices that leave.
 	"rma": "rmas", "disposal": "disposals", "rca": "rcas",
+	// The templates of labels that its people made.
+	"label_template": "label_templates",
 }
 
 // anyExample is the SQL that says whether anything the example created is still there: the record of

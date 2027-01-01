@@ -30,7 +30,7 @@ var written = map[string][]string{
 	"field_values": {"value"}, "issues": {"ack_note"}, "quiet_times": {"reason"}, "rack_reservations": {"note"}, "rack_check_items": {"note"},
 	"work_orders": {"notes"}, "work_steps": {"text"}, "firmware_wants": {"note"}, "energy_months": {"note"}, "disposals": {"note"},
 	"rmas": {"note"}, "rma_items": {"fault"}, "rma_notes": {"text"},
-	"rcas": {"summary", "impact", "lessons"}, "rca_causes": {"text", "whys"}, "rca_actions": {"text"}, "rca_entries": {"text"},
+	"label_templates": {"logo"}, "rcas": {"summary", "impact", "lessons"}, "rca_causes": {"text", "whys"}, "rca_actions": {"text"}, "rca_entries": {"text"},
 }
 
 // PicturePath is what stands in a text before the key of a picture.

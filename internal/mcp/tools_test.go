@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -478,6 +480,29 @@ func TestTools(t *testing.T) {
 	do("save_firmware_baseline", obj{"part": "bios", "model": "EX-2200", "forget": true}, `"forgotten":`)
 	do("list_issues", obj{"code": "life.firmware"}, `"total":0`)
 	l.fails(operator, "save_firmware_baseline", obj{"part": "bios", "model": "EX-2200", "forget": true}, "has no baseline")
+	// What labels look like, one more, and labels for some things.
+	do("list_label_templates", obj{"for": "rack"}, `"key":"rack-sign"`, `"{height}"`)
+	l.fails(operator, "save_label_template", obj{"name": "Short", "lines": []obj{{"text": "{nmae}"}}}, "has no field {nmae}")
+	do("save_label_template", obj{"name": "Short", "like": "device-asset", "lines": []obj{{"text": "{name}", "size": "large", "bold": true}}}, `"barcode":"{asset_tag}"`, `"width_mm":62`)
+	do("save_label_template", obj{"name": "short", "barcode": "", "qr": "{page}", "standard": true}, `"qr":"{page}"`, `"standard":true`, `"size":"large"`)
+	do("print_labels", obj{"devices": []string{"cn001"}, "racks": []string{"A01"}}, `"lines":["cn001"]`, `"codes":["/devices/`, `"open":"/labels?rack=`)
+	l.fails(operator, "print_labels", obj{}, "Say what the labels are for")
+	l.fails(operator, "print_labels", obj{"devices": []string{"cn001"}, "printer": "Hall A"}, "Hall A")
+	printer, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = printer.Close() }()
+	go func() {
+		if c, err := printer.Accept(); err == nil {
+			_, _ = io.Copy(io.Discard, c)
+			_ = c.Close()
+		}
+	}()
+	l.api("POST", "/label-printers", obj{"name": "Hall A", "address": printer.Addr().String()})
+	do("list_label_templates", nil, `"printers":["Hall A"]`, `"{there_port}"`)
+	do("print_labels", obj{"devices": []string{"cn001", "cn002"}, "template": []string{"device-small"}, "printer": "hall a", "copies": 2}, `"printed":4`, `"printer":"Hall A"`)
+	do("save_label_template", obj{"name": "Short", "delete": true}, `"deleted":"Short"`)
 	// The custom fields of the example, one more, and the devices and racks by them.
 	do("list_fields", nil, `"key":"cost_center"`, `"Public","Internal","Confidential"`)
 	l.fails(operator, "save_field", obj{"key": "owner"}, "admin")

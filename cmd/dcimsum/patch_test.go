@@ -68,6 +68,6 @@ func TestTraceAndLabelCommands(t *testing.T) {
 	}
 	refused("give the cables, racks or devices to label", "labels", "--out", file)
 	refused("--size is width x height", "labels", "--rack", "A01", "--size", "5x5", "--out", file)
-	refused("--out takes a file that ends in .html", "labels", "--rack", "A01", "--out", "labels.pdf")
+	refused("--out takes a file that ends in .html or .zpl", "labels", "--rack", "A01", "--out", "labels.pdf")
 	refused("say what each name is", "labels", "A01", "--out", file)
 }

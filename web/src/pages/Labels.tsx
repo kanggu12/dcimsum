@@ -1,51 +1,56 @@
-// Labels to print and stick on cables, racks and devices: chosen from their lists, drawn by the
-// server at the size of the labels in the printer, and printed from the browser, one label a page
-// for a label printer or side by side on A4 sheets. What is chosen is in the address bar, so that
-// the way of a cable can link here with its cables chosen; the size and the paper are remembered
-// by this browser, as they are those of its printer.
+// Labels to print and stick on cables, racks and devices: what they look like, chosen from cards; what they are for, chosen
+// from the lists; and the labels as they will be, drawn by the server at their size. They are printed from the browser, one
+// label a page for a label printer or side by side on A4 sheets, sent to a label printer on the network, or saved for one.
+// What is chosen is in the address bar, so that the way of a cable can link here with its cables chosen; the templates, the
+// size and the paper are remembered by this browser, as they are those of its printer.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Printer, Search, X } from "lucide-react";
+import { Download, Pencil, Printer, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
 import { api, call, type S } from "../api/client";
-import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { useMe } from "../api/queries";
+import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { Fact } from "../components/Emphasis";
-import { Combo, Field, Segmented, Toggle } from "../components/Fields";
+import { Combo, Field, Segmented } from "../components/Fields";
+import { useToast } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
 import { Sk, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { at } from "../lib/base";
-import { beside } from "../lib/beside";
+import { within } from "../lib/beside";
+import { save } from "../lib/file";
 import { keep, recall } from "../lib/keep";
 import { useSought } from "../lib/listquery";
 import { APART, MARGIN, sheetsFor } from "../lib/paper";
+import { everywhere } from "../lib/where";
+import { drawDots, inText, picture, zplOf } from "../lib/zpl";
 import { PageFoot, usePaged } from "../components/Paged";
+import type { Entity, Template } from "./labels/Design";
+import { PrinterForm } from "./labels/PrinterForm";
+import { fits, presets, SizeFields } from "./labels/Size";
+import { idOf, Templates } from "./labels/Templates";
+import "../styles/labels.css";
 
-type Entity = "cable" | "rack" | "device";
-const entities: Entity[] = ["cable", "rack", "device"];
+const entities: Entity[] = ["device", "rack", "cable"];
 // As many as one press takes of a list.
 const MOST = 500;
 
-// The sizes of the labels most printers and sheets take, in millimeters.
-const presets: [number, number][] = [
-  [25, 12],
-  [38, 25],
-  [50, 25],
-  [62, 29],
-  [63.5, 38.1],
-  [70, 37],
-  [100, 50],
-];
-
-type Setup = { w: number; h: number; other: boolean; qr: boolean; sheet: boolean };
-const plain: Setup = { w: 50, h: 25, other: false, qr: true, sheet: false };
+// size is the labels' in the printer, where that is not as the template says: "50x25", or "other" with w and h. out is where
+// they go: roll and sheet are paper of the browser's printer, file is for a label printer, and a number is one of the server's.
+type Setup = { size: string; w: number; h: number; out: string; dpi: number; copies: number; templates: Partial<Record<Entity, string>> };
+const plain: Setup = { size: "", w: 50, h: 25, out: "roll", dpi: 203, copies: 1, templates: {} };
 
 // setupOf is what this browser kept, or the plain setup where it kept nothing it can read.
 function setupOf(): Setup {
   try {
     const v = JSON.parse(recall("labels") ?? "null");
-    if (v && typeof v.w === "number" && typeof v.h === "number") return { ...plain, ...v };
+    if (v && typeof v.w === "number" && typeof v.h === "number") {
+      if (typeof v.out === "string") return { ...plain, ...v };
+      // Kept before there were templates, when every label had the one size.
+      const size = v.w === plain.w && v.h === plain.h ? "" : presets.some(([w, h]) => w === v.w && h === v.h) ? `${v.w}x${v.h}` : "other";
+      return { ...plain, size, w: v.w, h: v.h, out: v.sheet ? "sheet" : "roll" };
+    }
   } catch {
     // Not kept in a form this page reads: the plain setup.
   }
@@ -55,17 +60,17 @@ function setupOf(): Setup {
 // How many things one request draws: the server takes 500 of a kind and 1000 labels at a time, and a
 // cable has two. More than that is asked for in parts.
 const PART = 400;
-
-const fits = (v: number) => Number.isFinite(v) && v >= 10 && v <= 300;
-
-// The SVG of a label as an image's address: drawn as a picture, the label's words are never read
-// as part of the page.
-const picture = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+// How many bytes of dots go to the server at once.
+const LOAD = 4 << 20;
 
 export default function Labels() {
   const { t, locale } = useT();
+  const toast = useToast();
+  const problem = useProblemText();
+  const me = useMe().data;
+  const write = everywhere(me, "operator");
   const [params, setParams] = useSearchParams();
-  const tab = (entities.includes(params.get("tab") as Entity) ? params.get("tab") : "cable") as Entity;
+  const tab = (entities.includes(params.get("tab") as Entity) ? params.get("tab") : (entities.find((e) => params.get(e)) ?? "device")) as Entity;
   const chosen = (e: Entity) => (params.get(e) ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
   const fromAddress = () => ({ cable: chosen("cable"), rack: chosen("rack"), device: chosen("device") });
   // What is chosen is the page's own, so that a box ticked is ticked at once; the address follows it,
@@ -101,31 +106,39 @@ export default function Labels() {
       keep("labels", JSON.stringify(next));
       return next;
     });
-  const sized = fits(setup.w) && fits(setup.h);
-  const look = {
-    width_mm: setup.w,
-    height_mm: setup.h,
-    qr: setup.qr || undefined,
-    // The codes lead to the pages where this one is opened.
-    base: setup.qr ? window.location.origin + at("") : undefined,
-    lang: locale,
-    // What was chosen and is gone since is left out and named, not the reason for no label at all.
-    skip_missing: true,
+  const custom = setup.size === "other";
+  const sized = !custom || (fits(setup.w) && fits(setup.h));
+  const [w, h] = custom ? [setup.w, setup.h] : setup.size ? (setup.size.split("x").map(Number) as [number, number]) : [undefined, undefined];
+
+  // What they look like: as the address says, then as it was here last, then the standard, then the first there is.
+  const templates = useQuery({ queryKey: ["label-templates", locale], queryFn: () => call(api.GET("/label-templates", { params: { query: { drawn: true, lang: locale } } })), placeholderData: keepPreviousData });
+  const list = templates.data?.items;
+  const named = (params.get("template") ?? "").split(",").filter(Boolean);
+  const templateOf = (e: Entity): Template | undefined => {
+    const of = list?.filter((x) => x.entity === e);
+    return of?.find((x) => named.includes(idOf(x))) ?? of?.find((x) => idOf(x) === setup.templates[e]) ?? of?.find((x) => x.standard) ?? of?.find((x) => x.key);
   };
+  const pick = (id: string) => {
+    change({ templates: { ...setup.templates, [tab]: id } });
+    // The address names the templates only where a link did, and then the one chosen here in its place.
+    if (named.length) update({ template: [...entities.filter((e) => e !== tab).flatMap((e) => list?.find((x) => x.entity === e && named.includes(idOf(x))) ?? []).map(idOf), id].join(",") });
+  };
+  const look = { width_mm: w, height_mm: h, lang: locale, base: window.location.origin + at(""), skip_missing: true };
+  const as = Object.fromEntries(entities.map((e) => [e, templateOf(e)])) as Record<Entity, Template | undefined>;
   const sheet = useQuery({
-    queryKey: ["labels", ids, look],
+    queryKey: ["labels", ids, look, entities.map((e) => as[e] && `${idOf(as[e])} ${as[e].version}`)],
     queryFn: async () => {
       const out = { items: [] as S["Label"][], missing: [] as S["LabelMissing"][] };
       for (const e of entities) {
         for (let i = 0; i < ids[e].length; i += PART) {
-          const part = await call(api.GET("/labels", { params: { query: { [e]: ids[e].slice(i, i + PART), ...look } } }));
+          const part = await call(api.GET("/labels", { params: { query: { [e]: ids[e].slice(i, i + PART), template: [idOf(as[e]!)], ...look } } }));
           out.items.push(...part.items);
           out.missing.push(...(part.missing ?? []));
         }
       }
       return out;
     },
-    enabled: count > 0 && sized,
+    enabled: count > 0 && sized && !!list,
     placeholderData: keepPreviousData,
   });
   // Something gone is in no list, where it could be unticked: it is taken out of the choice, and how
@@ -147,21 +160,28 @@ export default function Labels() {
   // printing puts the labels alone on paper: one a page of its own size, or side by side on A4.
   // They are kept until the printing is over, as the browser draws the pages while its window is
   // open.
-  const print = async () => {
-    if (!drawn.length) return;
+  const onPaper = async () => {
     document.querySelector("[data-print]")?.remove();
     const box = document.createElement("div");
     box.dataset.print = "";
     const style = document.createElement("style");
-    const { w, h } = setup;
-    style.textContent = setup.sheet
+    const a4 = setup.out === "sheet";
+    // The labels of racks may have another size than those of devices: each size is a page of its own name.
+    const called = (l: S["Label"]) => `l${l.width_mm}x${l.height_mm}`.replaceAll(".", "_");
+    const all = [...new Map(drawn.map((l) => [called(l), l])).values()];
+    style.textContent = a4
       ? `@page { size: A4; margin: ${MARGIN}mm; } [data-print] .print-labels { display: flex; flex-wrap: wrap; gap: ${APART}mm; } [data-print] .print-labels > div { break-inside: avoid; }`
-      : `@page { size: ${w}mm ${h}mm; margin: 0; } [data-print] .print-labels > div { break-after: page; } [data-print] .print-labels > div:last-child { break-after: auto; }`;
-    style.textContent += ` [data-print] .print-labels > div { width: ${w}mm; height: ${h}mm; overflow: hidden; } [data-print] .print-labels img { display: block; width: ${w}mm; height: ${h}mm; }`;
+      : `@page { size: ${all[0]!.width_mm}mm ${all[0]!.height_mm}mm; margin: 0; } [data-print] .print-labels > div { break-after: page; } [data-print] .print-labels > div:last-child { break-after: auto; }`;
+    style.textContent += ` [data-print] .print-labels > div { overflow: hidden; } [data-print] .print-labels img { display: block; width: 100%; height: 100%; }`;
+    for (const l of all) {
+      style.textContent += ` [data-print] .${called(l)} { width: ${l.width_mm}mm; height: ${l.height_mm}mm; }`;
+      if (!a4 && all.length > 1) style.textContent += ` @page ${called(l)} { size: ${l.width_mm}mm ${l.height_mm}mm; margin: 0; } [data-print] .${called(l)} { page: ${called(l)}; }`;
+    }
     const list = document.createElement("div");
     list.className = "print-labels";
     const pictures = drawn.map((l) => {
       const cell = document.createElement("div");
+      cell.className = called(l);
       const img = new Image();
       img.alt = l.name;
       img.src = picture(l.svg);
@@ -177,7 +197,44 @@ export default function Labels() {
     window.print();
   };
 
-  const size = setup.other ? "other" : `${setup.w}x${setup.h}`;
+  // The label printers of the server. One that is gone since is paper again.
+  const printers = useQuery({ queryKey: ["label-printers"], queryFn: () => call(api.GET("/label-printers")), enabled: write }).data?.items ?? [];
+  const printer = printers.find((p) => String(p.id) === setup.out);
+  const out = printer || ["roll", "sheet", "file"].includes(setup.out) ? setup.out : "roll";
+  const [form, setForm] = useState<S["LabelPrinter"] | "new" | null>(null);
+  const copies = Number.isInteger(setup.copies) && setup.copies >= 1 && setup.copies <= 100;
+  // They are drawn here in the printer's dots, as the browser has the letters that a printer has not.
+  const send = useMutation({
+    mutationFn: async () => {
+      const dpi = printer?.dpi ?? setup.dpi;
+      let zpl = "";
+      let batch: S["LabelDots"][] = [];
+      let bytes = 0;
+      const give = async () => {
+        if (printer && batch.length) await call(api.POST("/label-printers/{id}/print", { params: { path: { id: printer.id } }, body: { dots: batch, copies: setup.copies, lang: locale } }));
+        batch = [];
+        bytes = 0;
+      };
+      for (const l of drawn) {
+        const d = await drawDots(l.svg, l.width_mm, l.height_mm, dpi);
+        if (!printer) zpl += zplOf(d, setup.copies);
+        else {
+          batch.push({ width: d.width, height: d.height, data: inText(d.data) });
+          bytes += d.data.length;
+          if (bytes > LOAD || batch.length === 200) await give();
+        }
+      }
+      await give();
+      if (!printer) save(new Blob([zpl], { type: "application/zpl" }), `labels-${new Date().toLocaleDateString("sv")}.zpl`);
+      return drawn.length * setup.copies;
+    },
+    onSuccess: (n) => printer && toast(t("labels.sent", { n, name: printer.name })),
+    onError: (e) => toast(problem(e), "bad"),
+  });
+  const print = () => (out === "roll" || out === "sheet" ? void onPaper() : send.mutate());
+
+  const things = ids[tab].map((id) => ({ id, name: drawn.find((l) => l.entity === tab && l.id === id)?.name ?? `#${id}` }));
+  const left = drawn.filter((l) => l.left_out?.length);
   return (
     <>
       <PageHead
@@ -185,7 +242,7 @@ export default function Labels() {
         facts={
           <>
             <Fact of={count ? "labels.chosen" : "labels.chosen_none"} with={{ n: count, labels: drawn.length || "-" }} />
-            {setup.sheet && drawn.length > 0 && <Fact of="labels.sheets" with={{ n: sheetsFor(drawn.length, setup.w, setup.h) }} />}
+            {out === "sheet" && drawn.length > 0 && <Fact of="labels.sheets" with={{ n: sheetsFor(drawn.map((l) => [l.width_mm, l.height_mm])) }} />}
           </>
         }
         actions={
@@ -195,99 +252,110 @@ export default function Labels() {
                 <X size={14} /> {t("labels.clear")}
               </button>
             )}
-            <button className="btn btn-primary" onClick={print} disabled={!drawn.length || sheet.isPlaceholderData}>
-              <Printer size={14} /> {t("labels.print")}
+            <button className="btn btn-primary" onClick={print} disabled={!drawn.length || sheet.isPlaceholderData || send.isPending || (out !== "roll" && out !== "sheet" && !copies)}>
+              {out === "file" ? <Download size={14} /> : <Printer size={14} />} {t(out === "file" ? "labels.save" : "labels.print")}
             </button>
           </>
         }
       />
-      {/* What to print and how, in one pane; the labels as they will be, in the other. */}
+      {/* What they look like, over what they are for and the labels as they will be. */}
+      <section className="panel mb-4 px-4 pt-3 pb-5 sm:px-5" aria-label={t("labels.templates")}>
+        <div className="mb-4 flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <Segmented value={tab} onChange={(e) => update({ tab: e, q: null })} label={t("labels.title")} options={entities.map((e) => ({ value: e, label: ids[e].length ? `${t(`labels.tab.${e}`)} ${ids[e].length}` : t(`labels.tab.${e}`) }))} />
+        </div>
+        {templates.error && !list ? <ErrorNote error={templates.error} retry={() => templates.refetch()} bare /> : <Templates entity={tab} list={list} value={as[tab]} onPick={pick} things={things} write={write} />}
+      </section>
       <div className="grid gap-4 lg:grid-cols-2 min-[1100px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <section className="panel min-w-0 overflow-clip">
-          {/* Its words' capitals stand 20 px under the pane's edge, as the boxes stand from its sides. */}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-line px-4 pt-[15px] pb-5 sm:px-5">
-            <Field label={t("labels.size")} className="col-span-2 sm:col-span-1">
-              {(id) => (
-                <Combo
-                  id={id}
-                  value={presets.some(([w, h]) => `${w}x${h}` === size) ? size : "other"}
-                  onChange={(v) => {
-                    if (v === "other") return change({ other: true });
-                    const [w, h] = v.split("x").map(Number);
-                    change({ w, h, other: false });
-                  }}
-                  options={[...presets.map(([w, h]) => ({ value: `${w}x${h}`, label: `${w} x ${h} mm` })), { value: "other", label: t("labels.size.other") }]}
-                />
-              )}
-            </Field>
-            <Field label={t("labels.paper")} className="col-span-2 sm:col-span-1">
-              {() => (
-                <Segmented
-                  value={setup.sheet ? "sheet" : "roll"}
-                  onChange={(v) => change({ sheet: v === "sheet" })}
-                  options={[
-                    { value: "roll", label: t("labels.paper.roll") },
-                    { value: "sheet", label: t("labels.paper.sheet") },
-                  ]}
-                />
-              )}
-            </Field>
-            {(setup.other || !presets.some(([w, h]) => `${w}x${h}` === size)) && (
-              <>
-                <Field label={t("labels.width")} error={fits(setup.w) ? undefined : t("labels.error.size")}>
-                  {(id) => (
-                    <div className="with-unit">
-                      <input id={id} className="field mono" type="number" min={10} max={300} step="any" value={Number.isNaN(setup.w) ? "" : setup.w} onChange={(e) => change({ w: e.target.valueAsNumber })} aria-invalid={!fits(setup.w)} />
-                      <span className="unit">mm</span>
-                    </div>
-                  )}
-                </Field>
-                <Field label={t("labels.height")} error={fits(setup.h) ? undefined : t("labels.error.size")}>
-                  {(id) => (
-                    <div className="with-unit">
-                      <input id={id} className="field mono" type="number" min={10} max={300} step="any" value={Number.isNaN(setup.h) ? "" : setup.h} onChange={(e) => change({ h: e.target.valueAsNumber })} aria-invalid={!fits(setup.h)} />
-                      <span className="unit">mm</span>
-                    </div>
-                  )}
-                </Field>
-              </>
-            )}
-            <Field label={t("labels.qr")} className="col-span-2">
-              {(id) => <Toggle id={id} checked={setup.qr} onChange={(v) => change({ qr: v })} />}
-            </Field>
-          </div>
+        <section className="panel min-w-0 overflow-clip lg:self-start">
           {/* Another list starts from all of it, with its own words in the search. */}
-          <Chooser key={tab} tab={tab} onTab={(e) => update({ tab: e, q: null })} ids={ids} onChoose={choose} q={params.get("q") ?? ""} onQ={(q) => update({ q })} />
+          <Chooser key={tab} tab={tab} ids={ids} onChoose={choose} q={params.get("q") ?? ""} onQ={(q) => update({ q })} />
         </section>
-        {/* In sight beside a long list, where a box ticked is seen at once. */}
-        <section ref={beside} className="panel min-w-0 p-5 lg:sticky lg:self-start" aria-label={t("labels.preview")}>
-          {gone > 0 && (
-            <p className="mb-4 text-ink-2" role="status">
-              {t("labels.gone", { n: gone })}
-            </p>
-          )}
-          {count === 0 ? (
-            <Empty of="labels" title={t("labels.empty")} />
-          ) : sheet.error && !sheet.data ? (
-            <ErrorNote error={sheet.error} retry={() => sheet.refetch()} />
-          ) : !sheet.data && sized ? (
-            <div className="flex flex-wrap gap-3" aria-hidden="true">
-              {Array.from({ length: Math.min(count * 2, 6) }, (_, i) => (
-                <Sk key={i} w={`${setup.w}mm`} h={`${setup.h}mm`} className="max-w-full" />
-              ))}
+        <section className="panel min-w-0" aria-label={t("labels.preview")}>
+          {/* In sight beside a long list, where a box ticked is seen at once. */}
+          <div ref={within} className="lg:sticky">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-line px-4 pt-[15px] pb-5 sm:px-5">
+              <Field label={t("labels.size")} className="max-sm:col-span-2">
+                {(id) => (
+                  <Combo
+                    id={id}
+                    value={setup.size}
+                    onChange={(size) => change({ size })}
+                    options={[{ value: "", label: as[tab] ? t("labels.size.template", { size: `${as[tab].width_mm} x ${as[tab].height_mm} mm` }) : "" }, ...presets.map(([w, h]) => ({ value: `${w}x${h}`, label: `${w} x ${h} mm` })), { value: "other", label: t("labels.size.other") }]}
+                  />
+                )}
+              </Field>
+              <Field label={t("labels.out")} className="max-sm:col-span-2">
+                {(id) => (
+                  <div className="flex gap-2.5">
+                    <Combo
+                      id={id}
+                      className="min-w-0 flex-1"
+                      value={out}
+                      onChange={(v) => (v === "add" ? setForm("new") : change({ out: v }))}
+                      options={[
+                        { value: "roll", label: t("labels.out.roll") },
+                        { value: "sheet", label: t("labels.out.sheet") },
+                        ...printers.map((p, i) => ({ value: String(p.id), label: p.name, hint: `${p.dpi} dpi`, rule: i === 0 })),
+                        { value: "file", label: t("labels.out.file"), rule: true },
+                        ...(me?.role === "admin" ? [{ value: "add", label: t("labels.printer.add") }] : []),
+                      ]}
+                    />
+                    {printer && me?.role === "admin" && (
+                      <button type="button" className="btn btn-icon" aria-label={t("labels.printer.edit", { name: printer.name })} title={t("labels.printer.edit", { name: printer.name })} onClick={() => setForm(printer)}>
+                        <Pencil size={14} />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </Field>
+              {custom && <SizeFields w={setup.w} h={setup.h} onChange={change} />}
+              {out === "file" && (
+                <Field label={t("labels.printer.dpi")} className="max-sm:col-span-2">
+                  {() => <Segmented value={String(setup.dpi)} onChange={(v) => change({ dpi: Number(v) })} label={t("labels.printer.dpi")} options={["203", "300", "600"].map((v) => ({ value: v, label: v }))} />}
+                </Field>
+              )}
+              {out !== "roll" && out !== "sheet" && (
+                <Field label={t("labels.copies")} error={copies ? undefined : t("labels.error.copies")} className="max-sm:col-span-2">
+                  {(id) => <input id={id} className="field mono" type="number" min={1} max={100} value={Number.isNaN(setup.copies) ? "" : setup.copies} onChange={(e) => change({ copies: e.target.valueAsNumber })} aria-invalid={!copies} />}
+                </Field>
+              )}
             </div>
-          ) : (
-            <ul className={`flex flex-wrap gap-3 ${arrive} ${sheet.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`} aria-label={t("labels.preview")}>
-              {drawn.map((l) => (
-                <li key={`${l.entity} ${l.id} ${l.side ?? ""}`} className="max-w-full" data-label={`${l.entity} ${l.id}${l.side ? ` ${l.side}` : ""}`}>
-                  {/* The label at its size on paper; a phone narrower than it shows it smaller. */}
-                  <img src={picture(l.svg)} alt={l.name} className="block h-auto max-w-full border border-line-2" style={{ width: `${setup.w}mm` }} />
-                </li>
-              ))}
-            </ul>
-          )}
+            <div className="p-5">
+              {gone > 0 && (
+                <p className="mb-4 text-ink-2" role="status">
+                  {t("labels.gone", { n: gone })}
+                </p>
+              )}
+              {left.length > 0 && (
+                <p className="error-text mt-0! mb-4" role="status">
+                  {t("labels.left_out", { n: left.length, what: [...new Set(left.flatMap((l) => l.left_out!))].map((x) => t(`labels.part.${x}`)).join(", ") })}
+                </p>
+              )}
+              {count === 0 ? (
+                <Empty of="labels" title={t("labels.empty")} />
+              ) : sheet.error && !sheet.data ? (
+                <ErrorNote error={sheet.error} retry={() => sheet.refetch()} bare />
+              ) : !sheet.data && sized ? (
+                <div className="flex flex-wrap gap-3" aria-hidden="true">
+                  {Array.from({ length: Math.min(count * 2, 6) }, (_, i) => (
+                    <Sk key={i} w={`${w ?? 50}mm`} h={`${h ?? 25}mm`} className="max-w-full" />
+                  ))}
+                </div>
+              ) : (
+                <ul className={`flex flex-wrap gap-3 ${arrive} ${sheet.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`} aria-label={t("labels.preview")}>
+                  {drawn.map((l) => (
+                    <li key={`${l.entity} ${l.id} ${l.side ?? ""}`} className="max-w-full" data-label={`${l.entity} ${l.id}${l.side ? ` ${l.side}` : ""}`}>
+                      {/* The label at its size on paper; a phone narrower than it shows it smaller. */}
+                      <img src={picture(l.svg)} alt={l.name} className="block h-auto max-w-full border border-line-2" style={{ width: `${l.width_mm}mm` }} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
         </section>
       </div>
+      {form && <PrinterForm key={form === "new" ? 0 : form.id} of={form === "new" ? undefined : form} onClose={() => setForm(null)} onSaved={(p) => change({ out: String(p.id) })} onDeleted={() => change({ out: "roll" })} />}
     </>
   );
 }
@@ -296,7 +364,7 @@ type Row = { id: number; name: string; a: string; b: string };
 
 // Chooser is the lists to choose from, one at a time: the cables by their ends, the racks by their
 // rooms, the devices by their places.
-function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e: Entity) => void; ids: Record<Entity, number[]>; onChoose: (e: Entity, list: number[]) => void; q: string; onQ: (q: string) => void }) {
+function Chooser({ tab, ids, onChoose, q, onQ }: { tab: Entity; ids: Record<Entity, number[]>; onChoose: (e: Entity, list: number[]) => void; q: string; onQ: (q: string) => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const [text, setText] = useSought(q, onQ);
@@ -330,19 +398,22 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
   const arrive = useArrive(!!list.data);
   return (
     <>
-      <div className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:px-5">
-        <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <Segmented value={tab} onChange={onTab} label={t("labels.title")} options={entities.map((e) => ({ value: e, label: ids[e].length ? `${t(`labels.tab.${e}`)} ${ids[e].length}` : t(`labels.tab.${e}`) }))} />
-        {/* The box at the head is of the page: here all that the search leaves. */}
-        {list.page.total > list.page.size && (
-          <button className="btn btn-quiet btn-sm" disabled={everyOne.isPending} onClick={() => everyOne.mutate()}>
-            {t("labels.all_found", { n: Math.min(MOST, list.page.total) })}
-          </button>
-        )}
-        </div>
-        <div className="relative">
-          <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-          <input className="field pl-8" placeholder={t(`labels.search.${tab}`)} value={text} onChange={(e) => setText(e.target.value)} aria-label={t(`labels.search.${tab}`)} />
+      {/* As high as the head of the labels beside it, with the fields of both on one line. */}
+      <div className="border-b border-line px-4 pt-[15px] pb-5 sm:px-5">
+        <label className="label" htmlFor="label-search">
+          {t(`labels.tab.${tab}`)}
+        </label>
+        <div className="flex items-center gap-3">
+          <div className="relative min-w-0 flex-1">
+            <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+            <input id="label-search" className="field pl-8" placeholder={t(`labels.search.${tab}`)} value={text} onChange={(e) => setText(e.target.value)} aria-label={t(`labels.search.${tab}`)} />
+          </div>
+          {/* The box at the head is of the page: here all that the search leaves. */}
+          {list.page.total > list.page.size && (
+            <button className="btn btn-quiet" disabled={everyOne.isPending} onClick={() => everyOne.mutate()}>
+              {t("labels.all_found", { n: Math.min(MOST, list.page.total) })}
+            </button>
+          )}
         </div>
       </div>
       {list.error && !list.data ? (

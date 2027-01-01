@@ -42,6 +42,14 @@ date when the release is tagged.
 - The texts are stored as Markdown, so what was written before reads as it did, and the API, the command line, exports and
   tools for agents get plain words. `dcimsum add-pictures` and `POST /pictures` send pictures for texts, and the MCP tool
   `show_picture` shows one. A text can have 10,000 characters.
+- **Templates for labels.** What stands on a label is designed beside a picture of it that is drawn with every letter:
+  lines with fields in them, such as `{serial}`, `{place}` or a field of one's own, each in its size; a QR code of the
+  page or of the asset tag, a barcode (Code 128), a logo, and a text that repeats around a cable. Nine templates come with
+  dcimsum, shown as cards with their labels, and can be copied. One of each kind can be the standard.
+- **Label printers.** Labels go straight to a label printer on the network that reads ZPL, such as those of Zebra, or into
+  a ZPL file for one. They are drawn in the printer's own dots, so Hangul and logos print as they look.
+- The same on the command line (`dcimsum labels`, `label-templates`, `label-printers`), in the API (`/labels`,
+  `/labels/export`, `/label-templates`, `/label-printers`) and as three MCP tools.
 
 ### Changed
 
@@ -50,6 +58,7 @@ date when the release is tagged.
   words. The pane to be seen first has a light in its corner: red for what is wrong, blue for what is to be done now. A
   row that needs somebody has one where it begins, the next step of a work order and of a return is filled, and of "22 /
   42 U" the part stands out and the whole steps back.
+- Labels of racks and of devices that are printed together can have a size each, and each is a page of its own size.
 - The racks of all rooms are a view of the display mode of their own (`show=racks`). The view of each room in turn
   (`show=rooms`) is part of the first one.
 

@@ -881,7 +881,7 @@ var tableRules = map[string]rule{
 
 	// What is the same for every place: the settings, the roles and the models of devices, how the makers' devices are
 	// read, and what the servers of dcimsum tell each other.
-	"meta": everyones, "settings": everyones, "device_roles": everyones, "device_models": everyones, "firmware_wants": everyones, "snmp_definitions": everyones, "sample_series": everyones,
+	"meta": everyones, "settings": everyones, "device_roles": everyones, "device_models": everyones, "firmware_wants": everyones, "label_templates": everyones, "label_printers": everyones, "snmp_definitions": everyones, "sample_series": everyones,
 	"servers": everyones, "leader": everyones, "events": everyones, "storage_days": everyones,
 }
 

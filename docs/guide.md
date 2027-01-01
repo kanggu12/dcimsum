@@ -300,6 +300,18 @@ type the switch and the port: `leaf-a02 Ethernet5` finds the cable in it, and `d
 dcimsum trace cn001 eth0
 ```
 
+## Make labels
+
+1. **Manage**, **Labels**. Pick devices, racks or cables above the cards, and a card with the label you want. The **...** of
+   a card copies or edits it; **New template** starts from an empty one. Type `{` in a line to put in a field, such as the
+   serial or the rack and unit, and the label beside it changes as you type.
+2. Tick what the labels are for. From a device, a rack, a cable path or a work order, **Make labels** opens the page with
+   them ticked.
+3. Under **Print to** pick the paper: labels one to a page, A4 sheets, a label printer on the network, or a ZPL file. An
+   administrator adds a printer there, with its address and its resolution.
+
+**Use as the standard** makes a template the one that everybody starts with.
+
 ## Check a rack
 
 Print the rack's label with its QR code and put it on the door. Scanning it opens the rack on a phone. **More**,

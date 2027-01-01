@@ -102,6 +102,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"opendcims":          typeFor[model.OpenDCIM](),
 		"device_models":      typeFor[model.StoredModel](),
 		"firmware_wants":     typeFor[model.FirmwareWant](),
+		"label_templates":    typeFor[model.LabelTemplate](),
+		"label_printers":     typeFor[model.LabelPrinter](),
 		"spares":             typeFor[model.Spare](),
 		"disposals":          typeFor[model.Disposal](),
 		"rmas":               typeFor[model.RMA](),

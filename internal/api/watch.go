@@ -28,7 +28,7 @@ var watchedTables = map[string]string{
 
 // anywhere are the entities whose events say nothing of a place: what is the same for all, and lists that are asked for
 // anew as a whole.
-var anywhere = map[string]bool{"settings": true, "role": true, "device_model": true, "firmware_want": true, "audit": true, "console": true, "ticket": true}
+var anywhere = map[string]bool{"settings": true, "role": true, "device_model": true, "firmware_want": true, "label_template": true, "label_printer": true, "audit": true, "console": true, "ticket": true}
 
 // newWatch looks up what is there for the person now. It is nil for one who sees everything.
 func (s *Server) newWatch(ctx context.Context) (*watch, error) {

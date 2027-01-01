@@ -161,7 +161,8 @@ The energy, PUE, cost and CO2 of each site and room, on one sheet to hand in.
 - **Learns from yours.** What a device answered comes as [one file](docs/collection.md#when-a-device-is-read-wrong) with
   its names, addresses and secrets replaced, for a report about one that is read wrong.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
-  panels, labels to print, warranties and spare parts.
+  panels, [labels](docs/features.md#patch-panels-and-labels) designed and sent to a label printer, warranties and spare
+  parts.
 - **Keeps track of what leaves.** A disposal certificate for each device, with what was done to each of its disks.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by

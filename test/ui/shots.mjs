@@ -87,6 +87,18 @@ const ALLOW = [
   { check: "pad", what: /> div\.write padding top/ },
   // The sign of what is minor is a ring, with nothing in it.
   { check: "start", shot: /^rca-form/, what: /"(Minor|경미)" begins 16\.0 px in/ },
+  // What is typed in a line of a label is drawn over its field, with the fields of data marked: the letters of the field
+  // itself are clear.
+  { check: "read", shot: /^patch-labels-(design|fields)/, what: /div\.label-words > input.* has 1\.00:1/ },
+  // The picture of a card fills its top, and its button stands at the bottom; there are as many cards as there are
+  // templates.
+  { check: "pad", shot: /^patch-labels-\d/, what: /> div\.label-card padding/ },
+  { check: "pad", shot: /^patch-labels-\d/, what: /section\.panel.*right \d{3,}.*\(bottom set by div\.label-card\)/ },
+  { check: "hole", shot: /^patch-labels-\d/, what: /label-cards/ },
+  { check: "column", shot: /^patch-labels-\d/, what: /label-cards/ },
+  // What stays in sight is measured as a bar with the page going by under it. This one has a pane to itself, and nothing
+  // goes by.
+  { check: "read", shot: /^patch-labels-\d/, what: /label#_r_\S+\.label "(Label size|Print to|라벨 크기|출력)"/ },
   // A table in a pane of a report ends with its last row.
   { check: "pad", shot: /^rca-report-2560/, what: /\(bottom set by td\)/ },
   // On a phone what is longer than its field is read by moving in it, as in any form: the names of a device stand two

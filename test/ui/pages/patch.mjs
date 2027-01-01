@@ -1,5 +1,6 @@
 // Patch panels and labels: a server's port whose cable runs through two panels to a switch, the way
-// of it in its sheet, the pairs of a panel, and the page of labels with cables and a rack chosen.
+// of it in its sheet, the pairs of a panel, and the page of labels with cables and a rack chosen, a template of them and
+// the form of a label printer.
 // The panels are in no rack, so that the racks of the other pictures stay as they are; the server
 // and the switch at the ends are of the first two racks, at ports the other pictures do not use.
 const at = {};
@@ -52,4 +53,24 @@ export async function run({ page, base, width, ko, shot }) {
   await page.waitForFunction(() => [...document.querySelectorAll("[data-label] img")].every((i) => i.complete));
   await page.mouse.move(1, 1);
   await shot("patch-labels", true);
+
+  // A template with something of everything in it.
+  await page.goto(`${base}/labels?tab=device&device=${at.server}`);
+  await page.locator("[data-label] img").first().waitFor();
+  const card = page.locator('.label-card[data-template="device-full"]');
+  await card.getByRole("button").last().click();
+  await page.getByRole("menuitem").first().click();
+  const sheet = page.getByRole("dialog").last();
+  await sheet.locator(".label-drawn img").waitFor();
+  await page.mouse.move(1, 1);
+  await shot("patch-labels-design");
+  await sheet.getByRole("combobox", { name: L("Line 2", "2번째 줄"), exact: true }).fill("{model} {");
+  await page.getByRole("option").first().waitFor();
+  await shot("patch-labels-fields");
+  await page.goto(`${base}/labels?tab=device&device=${at.server}`);
+  await page.getByLabel(L("Print to", "출력"), { exact: true }).click();
+  await page.getByRole("option", { name: L("Add a label printer", "라벨 프린터 추가") }).click();
+  await sheet.getByLabel(L("Printer name", "프린터 이름")).waitFor();
+  await page.mouse.move(1, 1);
+  await shot("patch-labels-printer");
 }

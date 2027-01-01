@@ -36,6 +36,8 @@ const (
 	typeXLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	typeText = "text/plain; charset=utf-8"
 	typeYAML = "application/yaml"
+	typeHTML = "text/html; charset=utf-8"
+	typeZPL  = "application/zpl"
 )
 
 // registerDeviceFiles declares the files made of a list of devices: the list itself as a
