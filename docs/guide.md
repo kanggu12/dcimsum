@@ -196,8 +196,8 @@ to choose what it shows, how often it goes on to the next view, how large the le
 issue makes a sound; the arrow keys go through the views, `F` turns the full screen on and off, and `Esc` leads back.
 
 How much is on the screen goes by its size: a small one has the room and the worst issues, a large one also the last day
-of each figure and what has just happened, and a very wide one two or three rooms beside each other. Larger letters, for a
-screen that is read from farther away, leave room for less.
+of each figure and what has just happened, and a very wide one two or three rooms beside each other. Larger letters, for
+a screen that is read from farther away, leave room for less.
 
 What you choose is in the address, so a machine that hangs behind a screen can start with it. Make an account for it
 with the role Viewer, sign in once, and have the machine start this at login:
@@ -400,10 +400,10 @@ over it, or press a month in the graph or a row of the table.
 1. **Targets** has the availability that is agreed on, such as 99.9%, and says how long a device may be down by it. A room
    or a team with an agreement of its own gets its own number under it.
 2. The same sheet has what counts: whether a device is down when it cannot be reached or with any critical issue, and
-   whether all hours count or those of work.
+   whether all hours count or those of work. With those of work, an issue that came and went in a night is not counted.
 3. Enter maintenance as a quiet time before you begin. It is left out then, as neither up nor down.
 
-**Print** puts a month on one sheet, and **Export** has the places, the months, the devices and the outages in a workbook.
+**Print** puts a month on one sheet, and **Export** has the places, the months and every device and outage in a workbook.
 
 ```sh
 dcimsum reliability --month 2026-12
@@ -441,13 +441,18 @@ dcimsum rca sheet 7 --out rca-7.xlsx
    checklist, code or a callout, and `@` with the first letters of a device to link it.
 2. Copy a screenshot and paste it where it belongs. On a phone, **Picture** opens the camera.
 3. Press **Write in a large window** for a longer text, and **Done** to go back to the form.
-4. Save. Whoever works through a checklist ticks its boxes on the page itself.
+4. Save. Whoever works through a checklist ticks its boxes on the page itself, in the steps of a work order and in the
+   causes and actions of a report as well.
+
+With the keyboard alone, `Alt+F10` goes from the text to the tools of the table, the code or the picture that the cursor
+is in, the arrows go along them, and `Escape` goes back.
 
 A text from a script is Markdown:
 
 ```sh
 dcimsum add-pictures rack-a04.jpg
 dcimsum rca set 7 --lessons "$(cat lessons.md)"
+dcimsum work text 1 2 "- [x] Label both ends"
 ```
 
 ## Share a room among teams

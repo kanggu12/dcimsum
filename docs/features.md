@@ -153,10 +153,10 @@ Labels for devices, for racks and for cables, one for each end with both ends' r
 one page: pick what they look like from cards, tick what they are for, and see them at their size on paper. A work order
 makes those of the devices and cables it put in.
 
-What a label looks like is a template. Nine come with dcimsum: a name with its QR code, an asset label with a barcode, one
-with the addresses, a full one of 100 x 50 mm, a small one, two for racks, and two for cables, one of which repeats its
-text so that it is read from every side of the cable. An operator copies one of them or makes a new one, and sees the label
-change with every letter:
+What a label looks like is a template. Nine come with dcimsum: a name with its QR code, an asset label with a barcode,
+one with the addresses, a full one of 100 x 50 mm, a small one, two for racks, and two for cables, one of which repeats
+its text so that it is read from every side of the cable. An operator copies one of them or makes a new one, and sees
+the label change with every letter:
 
 - **Lines** of words with fields in braces, such as `S/N {serial}`, each small, normal, large or huge. Typing `{` lists the
   fields, the custom ones of the installation too. A line whose fields are empty for a device is left out of its label.
@@ -164,10 +164,14 @@ change with every letter:
   **logo**. What there is no room for at a size is said, and never pressed into it.
 - A size of 10 to 300 mm a side, left or centered, in a sans or a monospace typeface, with a border or without.
 
+<p>
+  <img alt="A template of a label being designed: its lines at the left with the fields name, model, serial and place marked in them, and the sizes of their letters, a QR code of the page and a logo under them. At the right the label as it prints, with its sides of 62 and 29 millimeters measured as in a drawing." src="assets/screen-labels-dark.webp" width="100%">
+</p>
+
 Labels print from the browser, one to a page for a label printer that the computer has, or side by side on A4. A label
-printer on the network that reads **ZPL**, as those of Zebra and many others do, is added with its address, and labels are
-sent to it from the page, the command line and the API; for any other way to it they are saved as a ZPL file. From the page
-they are drawn in the printer's own dots at 203, 300 or 600 dpi, so that every script and the logo print.
+printer on the network that reads **ZPL**, as those of Zebra and many others do, is added with its address, and labels
+are sent to it from the page, the command line and the API; for any other way to it they are saved as a ZPL file. From
+the page they are drawn in the printer's own dots at 203, 300 or 600 dpi, so that every script and the logo print.
 
 ```sh
 dcimsum labels --device cn001 --device cn002 --template device-asset --out labels.html
@@ -200,8 +204,8 @@ There are four types: the new part comes first and the old one goes back, a repa
 has its own steps, and the page asks for what the next one brings: the RMA number, a tracking number, the day the old
 part has to be back, the serial number of the new one. Three days before that day the device has an issue, since a part
 that is not sent back is charged. The page says which of the two parts collection sees in the device now, and a spare
-that filled in is taken out of the stock and put back. Where a whole device came back as another one, the device on record
-gets the new serial number.
+that filled in is taken out of the stock and put back. Where a whole device came back as another one, the device on
+record gets the new serial number.
 
 ### Disposals
 
@@ -230,15 +234,15 @@ the rack, with a caption. Where and with what a photo was taken is removed from 
 ### Texts
 
 Every note, description and report is written in one editor, as it will look: headings, lists, checklists, tables, code
-with its colours, quotes, callouts, links and pictures. The bar over the text has the common tools, `/` lists everything
-that can be put in, and the signs of Markdown work as they are typed (`## `, `- `, `[] `, `**bold**`, three backticks). `@`
-finds a device, a rack, a work order or another page and puts in a link that has its name. What is copied from a page, a
-sheet or another tool keeps its tables and lists, and a picture is pasted, dropped or taken with the camera of a phone. A
-text can be written in a window of its own, and goes back into the form with one key.
+with its colors, quotes, callouts, links and pictures. The bar over the text has the common tools, `/` lists everything
+that can be put in, and the signs of Markdown work as they are typed (`## `, `- `, `[] `, `**bold**`, three backticks).
+`@` finds a device, a rack, a work order or another page and puts in a link that has its name. What is copied from a
+page, a sheet or another tool keeps its tables and lists, and a picture is pasted, dropped or taken with the camera of a
+phone. A text can be written in a window of its own, and goes back into the form with one key.
 
-Where a text is read, the boxes of its checklists are ticked with one press by whoever may change it, and a picture opens
-in its full size. A list and a search show the words without the signs. The text is stored as Markdown: the API, the
-command line, exports and tools for agents read and write the same words.
+Where a text is read, the boxes of its checklists are ticked with one press by whoever may change it, and a picture
+opens in its full size. A list, a search, a message and a ticket have the words without the signs. The text is stored as
+Markdown: the API, the command line, exports and tools for agents read and write the same words.
 
 ## Recorded and collected
 
@@ -363,7 +367,7 @@ A machine is watched from two sides, and each has a page of its own under **Moni
 where the work is: processors, memory, the fullest disk, GPUs, and how long work waited for a processor, for memory or
 for a disk. The page shows how all machines are spread over each of these, every machine in its rack in the shade of it,
 the ten with the most or the least, and what the kernels wrote of memory, disks, GPUs and PCI. Memory and disks past
-the limits in Settings have the colours of a warning and of trouble, as in the list of devices. What is picked stands
+the limits in Settings have the colors of a warning and of trouble, as in the list of devices. What is picked stands
 in the address: whoever opens one machine after the other comes back to the same list, and a link shows it to others.
 
 <p>
@@ -435,7 +439,7 @@ has more rooms than go in, those with the most wrong in them are among the racks
 [one can start with it by itself](guide.md#put-it-on-a-screen).
 
 <p>
-  <img alt="The display mode on a large screen: the installation's name and the time, 764 devices, 705 kilowatts, 33 degrees and 70 percent of the rack space in large figures, the 48 racks of Hall A with their devices colored by health, one more room named beside it, four more things that need a look, and the open issues with the device, rack and unit of each." src="assets/screen-display-dark.webp" width="100%">
+  <img alt="The display mode on a large screen. In the middle Hall A in 3D, its 48 racks colored by health, with signs over the six that something is wrong in. At the left how long something has been critical, the power, the warmest inlet on its scale, the 754 of 756 devices that answer, and the issues of each of the last 24 hours. At the right the open issues with the device, rack and unit of each, along the top their number and the time, and along the bottom what began last." src="assets/screen-display-dark.webp" width="100%">
 </p>
 
 <p>
@@ -494,7 +498,7 @@ facility. The hours behind it are kept for 1,130 days, which is three years and 
 ### Reliability
 
 <p>
-  <img alt="The reliability of everything over 90 days: an availability of 99.97% against a target of 99.9%, how much of the downtime that is allowed is left, MTTR, MTTA and MTBF. Under them the downtime of twelve months, and every room and team with a strip of its days." src="assets/screen-reliability-dark.webp" width="100%">
+  <img alt="The reliability of everything over 30 days: an availability of 99.999% against a target of 99.9%, how much of the downtime that is allowed is left, MTTR, MTTA and MTBF. Under them the downtime of twelve months, and every room and team with a strip of its days." src="assets/screen-reliability-dark.webp" width="100%">
 </p>
 
 How dependable the devices were, over 30 days, 90 days, twelve months or any month, of everything, a room or a team:
@@ -506,19 +510,22 @@ How dependable the devices were, over 30 days, 90 days, twelve months or any mon
 - **What it was made of.** The downtime of each month beside what was allowed, each place with a strip of its days, and
   the longest times that a device was down, with the devices, the models and the kinds of issue that had most.
 
-A device is down while it cannot be reached, a server over SSH and a switch or a PDU over SNMP, or while it is off although
-it is on record as in use; or, if you choose, while it has any critical issue. It counts for the time that it was read: maintenance that was entered as a [quiet time](#issues-and-alerts), devices that were turned off on purpose, and time
-without readings are left out, and the page says how much that was. The hours that count are all of them, or those of work.
-An issue that went away by itself within five minutes is counted apart.
+A device is down while it cannot be reached, a server over SSH and a switch or a PDU over SNMP, or while it is off
+although it is on record as in use; or, if you choose, while it has any critical issue. It counts for the time that it
+was read: maintenance that was entered as a [quiet time](#issues-and-alerts), devices that were turned off on purpose,
+and time without readings are left out, and the page says how much that was. The hours that count are all of them, or
+those of work. An issue that went away by itself within five minutes is counted apart, and one that ended as its device
+was taken out of use was not repaired and is not in the MTTR.
 
-The report goes on one sheet of paper, into a workbook or a CSV file, out of the API and the command line, and the last 30
-days of each site, room and team are [metrics for Prometheus](running.md#prometheus). It begins with the issues that are on
-record when dcimsum is updated, and what it is made of is kept for 1,130 days, also of devices that are deleted since.
+The report goes on one sheet of paper, into a workbook or a CSV file, out of the API and the command line, and the last
+30 days of each site, room and team are [metrics for Prometheus](running.md#prometheus). It begins with the issues that
+are on record when dcimsum is updated, and what it is made of is kept for 1,130 days, also of devices that are deleted
+since.
 
 ### Root cause analysis
 
 <p>
-  <img alt="The report of a rack that was cut off when its switch failed: it lasted 2 hours and 56 minutes, was noticed after 8 minutes, and took ten devices down. Under the figures a bar for each device over the same hours, and beside the summary, the causes and the actions the timeline." src="assets/screen-rca-dark.webp" width="100%">
+  <img alt="The report of a rack that was cut off when its switch failed: it lasted 2 hours and 56 minutes, was noticed after 8 minutes, and took 14 devices down. Under the figures a bar for each device over the same hours, and beside the summary, the impact and the causes the timeline." src="assets/screen-rca-dark.webp" width="100%">
 </p>
 
 What went wrong is written down once it is over, or while it still goes on. A report is begun from one issue or from
@@ -537,10 +544,10 @@ several that are ticked, and has at once what dcimsum knows of them:
   One is made into a work order with one press, and is done when that is. Those whose day has passed are on the
   dashboard.
 
-Other reports of the same device, the same model or the same kind of issue are listed beside it, and what went back to its
-maker since. All actions are on one list, and the analysis has the reports by month, severity and cause, how long they
-took, how many actions were done in time, and what came more than once. A report goes on paper or into a PDF in English or
-Korean, into a mail as text, and into a workbook.
+Other reports of the same device, the same model or the same kind of issue are listed beside it, and what went back to
+its maker since. All actions are on one list, and the analysis has the reports by month, severity and cause, how long
+they took, how many actions were done in time, and what came more than once. A report goes on paper or into a PDF in
+English or Korean, into a mail as text, and into a workbook.
 
 ### Issues and alerts
 
@@ -676,13 +683,15 @@ Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the
 NetBox or from an openDCIM, which names what it cannot carry over by its openDCIM name and id. A patch panel comes in
 with its paired ports from each of them: a sheet has a column for how many pairs it has, and a NetBox panel whose front
 ports each go to one rear port becomes one with as many pairs. A sheet may say where a device is by its lowest unit or
-by all of them (14-15) and name rooms that are not there yet, for whose site the page asks, the columns nothing is read from are named, and rows that cannot come in can be left out while
-the rest goes in. A sheet with the models of its devices needs no heights or weights, and the device types of a NetBox
-that are in use come in as [models](#models). [Custom fields](#custom-fields) are columns of a sheet, come in from a
-NetBox and an openDCIM, and are in every file that goes out. The whole record, or one room of it, goes out as one JSON
-file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes
-out as a spreadsheet too. RMAs, RCA reports, disposals, the meters and bills of the energy and the targets of reliability are not in
-the JSON file: the first two have files of their own, and all of them are in the backup of the database, which is made every day.
+by all of them (14-15) and name rooms that are not there yet, for whose site the page asks, the columns nothing is read
+from are named, and rows that cannot come in can be left out while the rest goes in. A sheet with the models of its
+devices needs no heights or weights, and the device types of a NetBox that are in use come in as [models](#models).
+[Custom fields](#custom-fields) are columns of a sheet, come in from a NetBox and an openDCIM, and are in every file
+that goes out. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as a
+spreadsheet, an ssh_config or an Ansible inventory; the list of models goes out as a spreadsheet too. RMAs, RCA reports,
+disposals, the meters and bills of the energy, the targets of reliability, label templates and the pictures in texts are
+not in the JSON file: the first two have files of their own, and all of them are in the backup of the database, which is
+made every day.
 
 ### Following a NetBox
 
@@ -773,7 +782,7 @@ many racks or devices are given to one at once, the plan can be painted by team,
 team's.
 
 <p>
-  <img alt="The page of the team AI research. Along the top its power and its warmest inlet over a week. Under them its racks with the units used in each and what they draw, its people with their roles, and its energy, average and peak power and units in December." src="assets/screen-team-dark.webp" width="100%">
+  <img alt="The page of the team AI research. Along the top its power and its warmest inlet over a week. Under them its racks with the units used in each and what they draw, its people with their roles, and its energy, average and peak power and units in January." src="assets/screen-team-dark.webp" width="100%">
 </p>
 
 The page **Teams** has for each team its people, racks, devices, units, power and health, and for each month the energy

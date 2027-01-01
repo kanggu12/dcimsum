@@ -37,11 +37,15 @@ date when the release is tagged.
 - The same on the command line (`dcimsum rca`), in the API (`/rcas`) and as nine MCP tools.
 - **An editor for every text.** Notes, descriptions, the steps of a work order and the parts of a report are written with
   headings, lists, checklists, tables, code, quotes, callouts, links and pictures, as they will look. `/` lists what can be
-  put in, `@` finds a device, a rack or a page and links it, and a picture is pasted or dropped where it belongs. "Write
-  large" gives a text the whole window. The boxes of a checklist are ticked where the text is read, without the form.
+  put in, `@` finds a device, a rack or a page and links it, and a picture is pasted or dropped where it belongs. A long
+  text can have a large window of its own. The boxes of a checklist are ticked where the text is read, without the form,
+  also in the steps of a work order and in the causes, actions and timeline of a report.
+- The notes of a rack and of a site are on their pages. They could be read in their forms alone.
 - The texts are stored as Markdown, so what was written before reads as it did, and the API, the command line, exports and
   tools for agents get plain words. `dcimsum add-pictures` and `POST /pictures` send pictures for texts, and the MCP tool
   `show_picture` shows one. A text can have 10,000 characters.
+- The words of a step of a work order can be changed and nothing else of it, with `dcimsum work text`,
+  `PUT /work-orders/{id}/steps/{step}/text` and the MCP tool `write_work_step`.
 - **Templates for labels.** What stands on a label is designed beside a picture of it that is drawn with every letter:
   lines with fields in them, such as `{serial}`, `{place}` or a field of one's own, each in its size; a QR code of the
   page or of the asset tag, a barcode (Code 128), a logo, and a text that repeats around a cable. Nine templates come with

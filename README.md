@@ -87,7 +87,7 @@ Docker Compose and the rest.
 A dashboard as high as your window, with every device in its rack.
 </td>
 <td width="50%" valign="top">
-<img alt="The display mode, in figures to be read from across a room: the time, the number of critical issues and warnings, the four figures, the racks, and the open issues." src="docs/assets/readme-wall-dark.webp" width="100%"><br>
+<img alt="The display mode, to be read from across a room: the room in 3D in the middle with a sign over each rack that something is wrong in, how long something has been critical, the power, the warmest inlet and the devices that answer at the left, and the open issues at the right." src="docs/assets/readme-wall-dark.webp" width="100%"><br>
 <b>Put it on the wall</b><br>
 A display mode for a large screen, which shows a new critical issue over all else.
 </td>
@@ -130,6 +130,18 @@ The recorded value beside the collected one, taken over with a press.
 </tr>
 <tr>
 <td width="50%" valign="top">
+<img alt="How dependable all devices were over 30 days: the availability against its target, the downtime that is left, MTTR, MTTA and MTBF, and under them the downtime of twelve months." src="docs/assets/readme-reliability-dark.webp" width="100%"><br>
+<b>Say how dependable it was</b><br>
+Availability against a target, MTTR and MTBF, for each room and team.
+</td>
+<td width="50%" valign="top">
+<img alt="The figures of an outage of 2 hours and 56 minutes, and under them a bar for each of the first eight of 14 devices that were down, over the same hours." src="docs/assets/readme-rca-dark.webp" width="100%"><br>
+<b>Learn from an outage</b><br>
+An RCA begun from its issues, with the timeline filled in and the actions followed.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 <img alt="An RMA of a disk that failed: three of its five steps are done and six days are left to return the old part, with the serial numbers of both, what the kernel said of it, and the numbers and addresses of the vendor." src="docs/assets/readme-rma-dark.webp" width="100%"><br>
 <b>Send a part back</b><br>
 From the issue to the last parcel, with the statement that the vendor asks for.
@@ -163,11 +175,13 @@ The energy, PUE, cost and CO2 of each site and room, on one sheet to hand in.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, [labels](docs/features.md#patch-panels-and-labels) designed and sent to a label printer, warranties and spare
   parts.
+- **Keeps what you write.** Notes, steps and reports are [written](docs/features.md#texts) with headings, checklists, tables
+  and pictures, and are Markdown underneath.
 - **Keeps track of what leaves.** A disposal certificate for each device, with what was done to each of its disks.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by
   group, for all of it or for the rooms and racks of a [team](docs/features.md#teams-and-places).
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [147 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [153 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.

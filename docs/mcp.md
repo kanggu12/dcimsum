@@ -111,7 +111,7 @@ clients use to decide when to ask the person at them.
 
 ## Only some of the tools
 
-There are 150 tools, and their descriptions take about 40,000 tokens. Clients that look tools up as they need them do
+There are 153 tools, and their descriptions take about 40,000 tokens. Clients that look tools up as they need them do
 well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
 parts it is to have:
 
@@ -242,7 +242,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `update_rca` | operator | writes in one: what happened, causes, actions, more issues and devices |
 | `edit_rca_timeline` | operator | writes a line into a timeline, marks lines that matter and hides others |
 | `list_rca_actions` | viewer | what is to be done so that it does not come again, of all analyses |
-| `step_rca_action` | operator | an action is done, has an owner or a day, or is tied to a work order or an RMA |
+| `step_rca_action` | operator | an action is done, has an owner or a day, becomes a work order, or is tied to one or to an RMA |
 | `analyze_rcas` | viewer | what some months come to: kinds of causes, what was there again, actions open and late |
 | `reliability_report` | viewer | how dependable the devices were over a month or some days: availability against its target, MTTR, MTTA and MTBF, the longest outages and what fails most |
 | `set_reliability_target` | operator | gives a site, a room or a team a target of its own, or takes it away |
@@ -253,6 +253,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `update_work_order` | operator | changes its title, state, assignee, time, ticket or notes |
 | `open_work_ticket` | operator | opens a ticket for one in the Jira or the ServiceNow of an alert channel |
 | `add_work_step` | operator | plans one more step, or an install step for each of several new devices; a cable may go to a device that a step puts in, and a move can plan the steps for its cables |
+| `write_work_step` | operator | changes the words of a step that is not done, as where a box of a checklist is ticked |
 | `do_work_step` | operator | marks a step done, which makes its change in the records |
 | `undo_work_step` | operator | takes a done step back: a note, or a move or a connect while the records are as it left them |
 | **Rack checks** | | part `work` |
