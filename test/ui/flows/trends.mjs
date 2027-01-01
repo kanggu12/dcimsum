@@ -152,7 +152,8 @@ export default async function (t) {
 
   await t.step("from an issue", async () => {
     const { page } = await t.open("admin", "/issues?state=closed");
-    const row = page.locator("main tbody tr", { hasText: "gpu02" });
+    // It was down once as well, in the weeks that the reliability of the example is made of.
+    const row = page.locator("main tbody tr", { hasText: "gpu02" }).filter({ hasText: "GPU temperature" });
     await row.waitFor();
     const codes = await page.locator("main tbody tr").allInnerTexts();
     const all = (await api.get("/issues?state=closed&limit=50")).items;
@@ -160,7 +161,7 @@ export default async function (t) {
     await t.check("issues: those that are over are in the order they ended", codes.length > 5 && ended.every((v, i) => !i || v <= ended[i - 1]) && codes[0].includes(all[0].device_name), all.map((i) => i.device_name).join(" "));
     await row.getByRole("link", { name: /GPU temperature/ }).click();
     await page.waitForURL(/\/trends\?from=\d+&to=\d+/);
-    const issue = all.find((i) => i.device_name === "gpu02");
+    const issue = all.find((i) => i.device_name === "gpu02" && i.code !== "ssh");
     const [from, to] = span(page);
     const inside = from < Date.parse(issue.opened_at) && to > Date.parse(issue.closed_at);
     // The strip of what was wrong has it, in the colour of a warning.
@@ -173,7 +174,7 @@ export default async function (t) {
 
   await t.step("the time of issues", async () => {
     const { page } = await t.open("admin", "/issues?state=closed");
-    await page.locator("main tbody tr", { hasText: "cn036" }).waitFor();
+    await page.locator("main tbody tr", { hasText: "cn036" }).first().waitFor();
     await page.getByRole("button", { name: "Choose a time" }).or(page.getByRole("button", { name: "Any time" })).first().click();
     await page.getByRole("button", { name: "Last 7 days" }).click();
     await page.waitForURL(/h=168/);
