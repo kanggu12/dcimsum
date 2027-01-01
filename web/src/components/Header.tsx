@@ -313,10 +313,11 @@ function NavBlock({ pathname, at }: { pathname: string; at: string }) {
 // where its word does not fit; then the name goes for its sign, and then the words go into the list one at a time, the
 // last first; the page that is open stays. All of them are in the bar at any time, those that do not fit out of sight,
 // so that each is as wide as it is when it is asked.
+// said is what stands in the bar: with another name or language all of it is measured before it is seen.
 type Fits = { shown: number[]; named: boolean; field: boolean };
 // The least a search has its word in, in the longer of the languages.
 const WORD = 112;
-function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLElement | null>, who: RefObject<HTMLElement | null>, count: number, here: number) {
+function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLElement | null>, who: RefObject<HTMLElement | null>, count: number, here: number, said: string) {
   const [fits, setFits] = useState<Fits>(() => ({ shown: Array.from({ length: count }, (_, i) => i), named: true, field: true }));
   const now = useRef(fits);
   useLayoutEffect(() => {
@@ -369,11 +370,19 @@ function useRoom(mid: RefObject<HTMLElement | null>, search: RefObject<HTMLEleme
       });
     };
     fit(true);
-    const ro = new ResizeObserver(() => fit());
-    // The words too: their typeface comes after they do.
+    // The window and the typeface of the words, which comes after they do, are heard of themselves: at once, and so before the
+    // frame is drawn.
+    let gone = false;
+    const again = () => void (gone || fit());
+    window.addEventListener("resize", again);
+    document.fonts?.forEach((f) => f.status !== "loaded" && f.loaded.then(again, () => {}));
+    // Whatever else makes a part wider has to wait for the next frame. What is drawn at once takes all with it that waits to be
+    // drawn, and while the browser tells of sizes the page may not get another one by that.
+    let due = 0;
+    const ro = new ResizeObserver(() => (due ||= requestAnimationFrame(() => ((due = 0), fit()))));
     [box, find, name, ...nav.querySelectorAll("[data-word], [data-manage]")].forEach((el) => ro.observe(el));
-    return () => ro.disconnect();
-  }, [mid, search, who, count, here]);
+    return () => ((gone = true), ro.disconnect(), cancelAnimationFrame(due), window.removeEventListener("resize", again));
+  }, [mid, search, who, count, here, said]);
   return fits;
 }
 
@@ -484,7 +493,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // One page alone beside the menu, as a viewer has it, needs no list to be found in: it is a word of the menu.
   const words = items.length === 1 ? [...main, items[0]!] : main;
   const gone = usePast();
-  const { shown, named, field } = useRoom(mid, find, who, words.length, words.findIndex(isCurrent));
+  const { shown, named, field } = useRoom(mid, find, who, words.length, words.findIndex(isCurrent), [info?.name, me.user.display_name, ...words.map((w) => t(w.key))].join("\n"));
   const folded = words.filter((_, i) => !shown.includes(i));
   // Out of the bar, and as wide as it is in it.
   const out = "invisible !absolute left-0";
