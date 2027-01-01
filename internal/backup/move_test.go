@@ -362,6 +362,15 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO rmas (id, vendor, return_due, note, user_id, created_at, updated_at) VALUES (1, 'Example  시스템', '2027-01-13', 'trailing  ', 1, 1, 9007199254740993)", nil},
 			{"INSERT INTO rma_items (rma_id, seq, device_id, room_id, part, serial, evidence, issue_id) SELECT 1, 1, 1, 1, 'disk', 'SN  ', 'line\nand \\ line', min(id) FROM issues", nil},
 			{"INSERT INTO rma_notes (rma_id, at, user_id, actor, text) VALUES (1, 9007199254740993, 1, 'Kim', '전화함 ')", nil},
+			{"INSERT INTO rcas (id, title, started_at, noticed_at, ended_at, summary, impact, lessons, user_id, created_at, updated_at) VALUES (1, '랙 A04  ', 1, NULL, 9007199254740993, '- [x] 확인\n\n| a | b |', 'trailing  ', 'a \\* b', 1, 1, 9007199254740993)", nil},
+			{"INSERT INTO rca_things (rca_id, seq, device_id, room_id, name, model, place) SELECT 1, 1, min(id), 1, 'cn001 ', 'M ''1''', '서울 A01' FROM devices", nil},
+			{"INSERT INTO rca_issues (rca_id, issue_id, device_name, code, issue, opened_at) VALUES (1, 9007199254740993, 'cn001', 'ssh', '{\"value\":1e3}', 1)", nil},
+			{"INSERT INTO rca_causes (rca_id, seq, role, kind, text, whys) VALUES (1, 1, 'factor', 'design', 'line\nand line', '[\"왜  \"]')", nil},
+			{"INSERT INTO rca_actions (rca_id, seq, kind, text, owner, due_on, work_order_id, rma_id) VALUES (1, 1, 'prevent', '스위치 하나 더 ', 'Kim', '2027-01-25', 1, 1)", nil},
+			{"INSERT INTO rca_entries (rca_id, at, kind, ref, said, text, private) VALUES (1, 9007199254740993, 'log', 'event:1', '{\"message\":\"AC  lost\"}', '', 1)", nil},
+			{"INSERT INTO text_pictures (id, name, type, w_px, h_px, bytes, created_at, unused_since, thumb, data) VALUES (1, '4x3-abcdefghij0123456789', 'image/png', 4, 3, 256, 1, 9007199254740993, ?, ?)", []any{[]byte{}, every}},
+			{"INSERT INTO label_templates (id, name, entity, width_mm, height_mm, words, qr, created_at, updated_at) VALUES (1, '장비 앞  ', 'device', 62, 28.5, '[{\"text\":\"{name} \"}]', '{page}', 1, 1)", nil},
+			{"INSERT INTO label_printers (id, name, address, dpi, created_at, updated_at) VALUES (1, 'Zebra  서버룸', '192.0.2.7:9101', 300, 1, 9007199254740993)", nil},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
