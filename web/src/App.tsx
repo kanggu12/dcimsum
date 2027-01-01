@@ -1,7 +1,7 @@
 // The app: who is signed in decides what is shown. Before setup is done, the first-run
 // wizard; with nobody signed in, the sign-in card; otherwise the header and the pages.
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createBrowserRouter, Navigate, redirect, Route, Routes, useLocation, useNavigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { Logo } from "./components/Logo";
@@ -231,6 +231,7 @@ function SignedIn() {
   const me = useMe().data;
   const path = useLocation().pathname;
   const alone = path.startsWith("/console/") || path.startsWith("/screen/") || path === "/display";
+  useLayoutEffect(() => void document.documentElement.toggleAttribute("data-alone", alone), [alone]);
   if (!me) return null;
   // Another person at this window has pages of their own, and nothing of what the last one had open.
   if (!alone) return <Shell key={me.user.id} me={me} />;

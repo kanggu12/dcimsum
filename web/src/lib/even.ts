@@ -18,4 +18,5 @@ const by: Record<number, Even> = {
   8: { grid: "grid-cols-2 @min-[760px]:grid-cols-4 @min-[1560px]:grid-cols-8", lead: "" },
 };
 
-export const evenly = (cells: number): Even => by[Math.min(8, Math.max(1, cells))]!;
+// wide is that the window counts as a wide one whatever its width (AsWide).
+export const evenly = (cells: number, wide = false): Even => (wide && cells === 5 ? { grid: "grid-cols-5", lead: "" } : by[Math.min(8, Math.max(1, cells))]!);

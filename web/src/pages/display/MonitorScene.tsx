@@ -27,7 +27,7 @@ export function MonitorScene({ rows, limits, rooms, tall }: { rows: S["SystemRow
           <h2 className="flex h-[68px] flex-none items-center px-7 text-[22px]">{t("monitor.os.each", { what: t(`monitor.os.${of.m}`) })}</h2>
           {/* As large as all of it goes into the pane. */}
           <div className="flex min-h-0 flex-1 border-t border-line-soft px-7 py-6">
-            <Big by={2} className="flex-1">
+            <Big by={2} least={0.4} className="flex-1">
               {() => <Racks bare halls={of.halls} value={of.value} shade={of.shade} onOver={nothing} onOpen={nothing} />}
             </Big>
           </div>

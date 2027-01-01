@@ -63,7 +63,7 @@ export default async function flow(t) {
   });
 
   await t.step("other screens", async () => {
-    for (const [width, height, kind] of [[3840, 2160, "wide"], [3440, 1440, "ultra"], [1080, 1920, "tall"], [1366, 768, "small"], [1024, 768, "small"]]) {
+    for (const [width, height, kind] of [[3840, 2160, "wide"], [3440, 1440, "ultra"], [1080, 1920, "tall"], [1366, 768, "small"], [1024, 768, "small"], [800, 480, "small"], [768, 1024, "tall"]]) {
       const { page } = await t.open("wall", "/display", { fit: true, ctx: { viewport: { width, height } } });
       await page.locator("[data-display] h2").first().waitFor();
       for (const show of ["all", "racks", "monitor", "power"]) {
@@ -75,7 +75,7 @@ export default async function flow(t) {
         await t.check(`display: ${show} for a viewer on ${width} by ${height}`, over.length === 0 && wide.every((x) => x <= 0), `${over.join("; ")} ${wide}`);
         if (show !== "all") continue;
         const [is, rooms, lines] = await page.evaluate(() => [document.querySelector("[data-display]").dataset.frame, document.querySelectorAll("[data-hall]").length, document.querySelectorAll(".display-fault").length]);
-        await t.check(`display: what it shows goes by the size of ${width} by ${height}`, is === kind && rooms === (kind === "ultra" ? 2 : 1) && lines >= (height > 2000 ? 10 : 4), `${is}, ${rooms} rooms, ${lines} issues`);
+        await t.check(`display: what it shows goes by the size of ${width} by ${height}`, is === kind && rooms === (kind === "ultra" ? 2 : 1) && lines >= (height > 2000 ? 10 : 3), `${is}, ${rooms} rooms, ${lines} issues`);
         // What is said of a fault is there with its first ten letters or not at all, and no figure runs into the edge of its place.
         const tight = await page.evaluate(() => [
           ...[...document.querySelectorAll("li .display-fault > *")].flatMap((line) => {

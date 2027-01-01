@@ -7,7 +7,7 @@ import { Link } from "react-router";
 import { formatTime, useT } from "../i18n";
 import { cells, lastOf, type Values } from "../lib/chart";
 import type { Shade } from "../lib/hues";
-import { useMatch } from "../lib/match";
+import { useBeside } from "../lib/match";
 import { textWidth } from "../lib/text";
 import { ASIDE, FOOT, HEAD, ROOMY, Sweep, TimeAxis, useSweep, useWidth, type Frame } from "./Chart";
 
@@ -92,7 +92,7 @@ export function Strip({
   const { count, from, step } = frame;
   // On a narrow window the graph is over it and not beside it: there it begins under its own words,
   // and is as high as its rows are.
-  const least = useMatch("(min-width: 1024px)") ? beside : 0;
+  const least = useBeside() ? beside : 0;
   const head = least ? HEAD : 0;
   const rowH = Math.max(rowOf(rows.length), Math.floor((least - FOOT - head) / Math.max(1, rows.length)));
   const gapY = rowH >= 22 ? 3 : 2;

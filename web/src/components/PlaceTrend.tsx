@@ -2,7 +2,7 @@
 // a rack measure when all of them do, or else its devices added up; the air is the warmest inlet among
 // them, and of a rack a strip for each device, as which one it is is what is asked.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { formatNumber, useT, type Locale } from "../i18n";
@@ -10,6 +10,7 @@ import { lastOf } from "../lib/chart";
 import { kwText, numberText } from "../lib/facts";
 import { useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
+import { AsWide } from "../lib/match";
 import { isOwn, lags, queryOf } from "../lib/range";
 import { reveal } from "../lib/parts";
 import { inOrder } from "../lib/text";
@@ -70,6 +71,7 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget, pla
   const q = usePlaceGraph(place, query);
   const [at, setAt] = usePointer(ranged?.key ?? 24);
   const limits = useHeat();
+  const wide = useContext(AsWide);
   const g = q.data;
   const lag = ranged?.compared && g && !q.isPlaceholderData ? lags[ranged.compared] : 0;
   const then = usePlaceGraph(place, lag ? { from: new Date(g!.from).getTime() - lag, to: new Date(g!.to).getTime() - lag } : 24, lag > 0);
@@ -96,9 +98,9 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget, pla
   const budgets: Limit[] = budget ? [{ value: budget, level: "critical", always: true, label: t("trends.limit.budget", { value: kw(budget) }) + of }] : [];
   const drag = { onSpan: ranged?.onSpan, onBack: ranged?.onBack };
   const quiet = q.isPlaceholderData ? "opacity-70 transition-opacity" : "";
-  const column = `min-w-0 ${stacked ? "" : "lg:row-span-2 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid"}`;
+  const column = `min-w-0 ${stacked ? "" : wide ? "row-span-2 grid grid-cols-[minmax(0,1fr)] grid-rows-subgrid" : "lg:row-span-2 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid"}`;
   return (
-    <div className={`grid gap-x-10 gap-y-5 ${quiet} ${stacked ? "" : "lg:grid-cols-2 lg:gap-y-0"}`}>
+    <div className={`grid gap-x-10 gap-y-5 ${quiet} ${stacked ? "" : wide ? "grid-cols-2 !gap-y-0" : "lg:grid-cols-2 lg:gap-y-0"}`}>
       {/* What the two are of may take two lines in one of them: the graphs begin and end on the same lines all the same. */}
       <div className={column}>
         <div className="mb-2 flex min-h-5 flex-wrap content-start items-center gap-x-4 gap-y-1">

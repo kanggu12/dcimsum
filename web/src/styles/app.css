@@ -644,6 +644,12 @@
       }
     }
   }
+  /* A page that has the window to itself (App.tsx) fills it to its edge: no room is kept there for a bar that never comes. */
+  html[data-alone] {
+    --scroll: 0px;
+    overflow-y: auto;
+    scrollbar-gutter: auto;
+  }
   @supports not selector(::-webkit-scrollbar) {
     * {
       scrollbar-width: thin;

@@ -101,7 +101,9 @@ export function HallStage({ id, at, by, tall }: { id: number; at?: number | null
       const going = to ? n.share < 1 : n.share > 0;
       odd = !odd;
       if (odd && !going) return;
-      const ms = Math.min(100, time - was);
+      // Where each picture takes long it is at the rack in time all the same, and the turn is not seen to jump.
+      const passed = time - was;
+      const ms = Math.min(100, passed);
       was = time;
       if (!moves()) {
         // Drawn anew for another rack or size, and once there is a view to move: the issue can be known before the room is.
@@ -110,7 +112,7 @@ export function HallStage({ id, at, by, tall }: { id: number; at?: number | null
         return;
       }
       stood = "";
-      n.share = step(n.share, ms, !!to);
+      n.share = step(n.share, Math.min(600, passed), !!to);
       // At a rack the room stands still, and goes on from there.
       n.yaw = (n.yaw + (360 * ms * (1 - n.share)) / ROUND) % 360;
       set();

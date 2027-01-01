@@ -1,7 +1,7 @@
 // All machines as their operating systems say they are. What is asked here is where the work is and what waits: how the
 // machines are spread over a measure, each of them in its rack in the shade of it, who has the most and who nothing to
 // do, and what their kernels met.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { type RefObject, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { S } from "../../api/client";
 import { useWidth } from "../../components/Chart";
@@ -13,7 +13,7 @@ import { beside } from "../../lib/beside";
 import { evenly } from "../../lib/even";
 import { numberText } from "../../lib/facts";
 import { shadeOf, type Shade } from "../../lib/hues";
-import { useWindow } from "../../lib/match";
+import { AsWide, useWindow } from "../../lib/match";
 import type { RoomNames } from "../../lib/rooms";
 import { spreadOf } from "../../lib/spread";
 import { inOrder } from "../../lib/text";
@@ -99,7 +99,7 @@ type Measured = ReturnType<typeof useMeasured>;
 // Figures is how the machines are spread over each of the measures, to choose one by.
 export function Figures({ of: { there, m, limitsOf, shadeAs, answering, spreads }, onPick, brief, className = "" }: { of: Measured; onPick?: (m: Measure) => void; brief?: boolean; className?: string }) {
   const { t } = useT();
-  const row = evenly(there.length);
+  const row = evenly(there.length, useContext(AsWide));
   return (
     <section className={`panel @container overflow-hidden ${className}`}>
       <ul role={onPick && "radiogroup"} aria-label={t("monitor.measure")} data-flow className={`-mr-px -mb-px grid ${row.grid}`}>

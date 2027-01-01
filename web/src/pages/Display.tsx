@@ -356,37 +356,41 @@ function News({ issue: i, more, aside }: { issue: S["Issue"]; more: number; asid
   );
 }
 
+const part = "relative ml-10 flex items-center before:absolute before:top-1/2 before:-left-5 before:h-5 before:w-px before:-translate-y-1/2 before:bg-[var(--line-2)]";
+
 // Controls are there while the pointer moves.
 function Controls({ by, shown, scene, has, onScene, letters, onLetters, every, onEvery, sound, onSound, full, onLeave }: { by: number; shown: boolean; scene: Scene; has: Scene[]; onScene: (s: Scene) => void; letters: Letters; onLetters: (s: Letters) => void; every: Turn; onEvery: (n: Turn) => void; sound: boolean; onSound: () => void; full: ReturnType<typeof useFull>; onLeave: () => void }) {
   const { t } = useT();
   return (
     <div className={`fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 transition-opacity duration-300 has-[:focus-visible]:opacity-100 ${shown ? "" : "pointer-events-none opacity-0"}`}>
-      <div role="toolbar" aria-label={t("display.open")} style={{ zoom: by }} className="glass-strong flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[2px] px-4 py-2.5">
-        <Segmented<Scene> value={scene} onChange={onScene} label={t("display.scene")} options={has.map((s) => ({ value: s, label: t(`display.scene.${s}`) }))} />
-        <span className="h-5 w-px bg-[var(--line-2)]" aria-hidden="true" />
-        <span className="flex items-center gap-3 text-ink-3">
-          {t("display.turn")}
-          <Segmented value={String(every)} onChange={(v) => onEvery(turns.find((n) => String(n) === v) ?? 0)} label={t("display.turn")} options={turns.map((n) => ({ value: String(n), label: n ? t("display.turn.n", { n }) : t("display.turn.off") }))} />
-        </span>
-        <span className="h-5 w-px bg-[var(--line-2)]" aria-hidden="true" />
-        <span className="flex items-center gap-3 text-ink-3">
-          {t("display.letters")}
-          <Segmented<Letters> value={letters} onChange={onLetters} label={t("display.letters")} options={sizes.map((s) => ({ value: s, label: t(`display.letters.${s}`) }))} />
-        </span>
-        <span className="h-5 w-px bg-[var(--line-2)]" aria-hidden="true" />
-        <span className="flex items-center gap-2">
-          <button className="btn" aria-pressed={sound} onClick={onSound}>
-            {sound ? <Volume2 size={14} /> : <VolumeX size={14} />} {t("display.sound")}
-          </button>
-          {full.can && (
-            <button className="btn" onClick={full.toggle}>
-              {full.on ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {t(full.on ? "display.full.off" : "display.full")}
+      <div role="toolbar" aria-label={t("display.open")} style={{ zoom: by }} className="glass-strong rounded-[2px] px-4 py-2.5">
+        {/* A line stands between two of them, and none before the first of a row: that one is cut away. */}
+        <div className="-ml-10 flex flex-wrap items-center gap-y-2 [clip-path:inset(-8px_-8px_-8px_34px)]">
+          <span className={part}>
+            <Segmented<Scene> value={scene} onChange={onScene} label={t("display.scene")} options={has.map((s) => ({ value: s, label: t(`display.scene.${s}`) }))} />
+          </span>
+          <span className={`${part} gap-3 text-ink-3`}>
+            {t("display.turn")}
+            <Segmented value={String(every)} onChange={(v) => onEvery(turns.find((n) => String(n) === v) ?? 0)} label={t("display.turn")} options={turns.map((n) => ({ value: String(n), label: n ? t("display.turn.n", { n }) : t("display.turn.off") }))} />
+          </span>
+          <span className={`${part} gap-3 text-ink-3`}>
+            {t("display.letters")}
+            <Segmented<Letters> value={letters} onChange={onLetters} label={t("display.letters")} options={sizes.map((s) => ({ value: s, label: t(`display.letters.${s}`) }))} />
+          </span>
+          <span className={`${part} gap-2`}>
+            <button className="btn" aria-pressed={sound} onClick={onSound}>
+              {sound ? <Volume2 size={14} /> : <VolumeX size={14} />} {t("display.sound")}
             </button>
-          )}
-          <button className="btn" onClick={onLeave}>
-            <X size={14} /> {t("display.leave")}
-          </button>
-        </span>
+            {full.can && (
+              <button className="btn" onClick={full.toggle}>
+                {full.on ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {t(full.on ? "display.full.off" : "display.full")}
+              </button>
+            )}
+            <button className="btn" onClick={onLeave}>
+              <X size={14} /> {t("display.leave")}
+            </button>
+          </span>
+        </div>
       </div>
     </div>
   );

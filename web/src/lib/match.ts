@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 
 // useWindow is what of says for a window so wide and so high, drawn anew only where it says something else: a number or a
 // word, and not for every pixel a window is made wider by.
@@ -46,4 +46,14 @@ export function useMatch(query: string) {
     [media],
   );
   return useSyncExternalStore(watch, () => window.matchMedia(query).matches);
+}
+
+// AsWide is set over what is laid out as in a wide window whatever the width of this one: a display draws all of it so, and
+// makes it smaller.
+export const AsWide = createContext(false);
+
+// useBeside is whether two charts stand beside each other, and not one under the other. The styles have the same as lg:.
+export function useBeside() {
+  const wide = useMatch("(min-width: 1024px)");
+  return useContext(AsWide) || wide;
 }
