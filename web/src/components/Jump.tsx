@@ -180,14 +180,17 @@ export function Jump({ of, least = 3, alone }: { of: RefObject<HTMLElement | nul
     const measure = (moved: boolean) => {
       setWide(row.offsetWidth);
       const el = row.querySelector<HTMLElement>("[aria-current]");
-      setBlock((b) => (el ? { left: el.offsetLeft, width: el.offsetWidth, moved: moved && !!b } : null));
+      // The same block where it stands as it did: one on its way is not put down at its end.
+      setBlock((b) => (!el ? null : b && b.left === el.offsetLeft && b.width === el.offsetWidth ? b : { left: el.offsetLeft, width: el.offsetWidth, moved: moved && !!b }));
     };
     measure(stood.current !== undefined && stood.current !== on);
     stood.current = on;
-    // A part that gets a mark, or a font that comes late, makes its word another width.
-    const size = new ResizeObserver(() => measure(false));
+    // A part that gets a mark, or a font that comes late, makes its word another width. Not drawn before the browser is done
+    // telling of sizes: with it the parts may be put aside, which changes the page that others were just told the size of.
+    let due = 0;
+    const size = new ResizeObserver(() => (due ||= requestAnimationFrame(() => ((due = 0), measure(false)))));
     size.observe(row);
-    return () => size.disconnect();
+    return () => (size.disconnect(), cancelAnimationFrame(due));
   }, [parts, on, more]);
   return (
     <nav ref={box} aria-label={t("page.parts")} className="jump" data-stuck={stuck || undefined} hidden={!waits && !many}>

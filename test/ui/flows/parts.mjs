@@ -32,6 +32,15 @@ export default async function (t) {
     });
     const stands = async () => (await under()).off < 1;
     await t.check("parts: the block stands under the word, from the strip's head to its foot", await waitFor(stands, 3000), JSON.stringify(await under()));
+    // It slides all of the way: a movement that is broken off ends as well, but never comes to this.
+    const slid = page.evaluate(() => new Promise((ok) => {
+      document.querySelector(".jump-block").addEventListener("transitionend", (e) => e.propertyName === "left" && ok(true));
+      setTimeout(() => ok(false), 4000);
+    }));
+    await nav(page).locator(".jump-word").first().click();
+    await t.check("parts: the block slides to the next word that is pressed", await slid);
+    await word.click();
+    await waitFor(stands, 3000);
     await page.reload();
     await t.check("parts: it is there when the page is read again", await waitFor(async () => (await page.locator("main h2:visible").first().innerText().catch(() => "")).startsWith("GPU"), 15000));
     await nav(page).getByRole("button", { name: "Show all" }).click();
