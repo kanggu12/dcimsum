@@ -529,7 +529,7 @@ export function Elevation({
         <div
           ref={rails}
           data-units=""
-          className="relative border-x border-black/50"
+          className="relative isolate border-x border-black/50"
           style={{
             height: h,
             marginLeft: (uh >= 10 ? RAIL : 6) + beyondL,

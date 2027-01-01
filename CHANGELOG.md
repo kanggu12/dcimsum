@@ -40,6 +40,7 @@ date when the release is tagged.
 ### Fixed
 
 - After New Year the times of a log had their year and ran into the column beside them.
+- A device that was held for a move on the drawing of a rack lay over the bar of the page when that was scrolled.
 
 ## [0.19.1] - 2027-01-01
 
