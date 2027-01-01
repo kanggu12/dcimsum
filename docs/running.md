@@ -220,6 +220,10 @@ In a MySQL group, a primary that is cut off from the other two goes on taking co
 `group_replication_unreachable_majority_timeout = 5` on each server, and let the user see the group:
 `GRANT SELECT ON performance_schema.replication_group_members TO dcimsum`.
 
+A new node of Percona XtraDB Cluster is given a copy of all the data. When that is done while changes are stored it can
+leave the cluster again, with `Could not insert streaming applier` in its log: in one of 24 times as measured with 8.4.
+The other nodes go on, nothing is lost, and the node joins when it is started again.
+
 The clocks of the database's servers have to agree to a second or so, as NTP keeps them: which server of dcimsum is
 there is told by the clock of the one that takes writes.
 

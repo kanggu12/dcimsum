@@ -33,6 +33,8 @@ finish() {
   if [ "$code" != 0 ]; then
     for n in s1 s2 s3; do echo "--- the end of $n's log" >&2; docker logs --tail 25 "$id-$n" >&2 2>&1 || true; done
     for n in db1 db2 db3; do echo "--- the end of $n's log" >&2; docker logs --tail 80 "$id-$n" >&2 2>&1 || true; done
+    # What went wrong can stand long before the end.
+    for n in db1 db2 db3; do echo "--- the first errors of $n" >&2; docker logs "$id-$n" 2>&1 | grep '\[ERROR\]' | head -8 >&2 || true; done
   fi
   docker rm -fv "$id"-{s1,s2,s3,db1,db2,db3,client} >/dev/null 2>&1 || true
   docker network rm "$net" "$net-peers" >/dev/null 2>&1 || true
@@ -72,6 +74,23 @@ ready() { # ready N [STATEMENT ANSWER]
     sleep 0.5
   done
   echo "ha.sh: the database's server $1 does not come up" >&2
+  return 1
+}
+# takes_part N waits until the node N of a Galera takes part in it.
+takes_part() {
+  local left="Could not insert streaming applier"
+  for _ in $(seq 900); do
+    if [ "$(sql "$1" "SHOW STATUS LIKE 'wsrep_ready'" 2>/dev/null)" = "wsrep_ready	ON" ]; then return; fi
+    # Percona's leaves again, about once in twenty times, where a change that was under way is in the copy it was given and
+    # comes once more after it (docs/running.md). It joins when it is started again, which is done here once.
+    if [ "$kind" = percona ] && [ -n "$left" ] && [[ $(docker logs "$id-db$1" 2>&1) == *"$left"* ]]; then
+      left=""
+      said "db$1 left as it came back, and is started again"
+      docker restart -t 20 "$id-db$1" >/dev/null
+    fi
+    sleep 0.5
+  done
+  echo "ha.sh: the database's server $1 does not take part" >&2
   return 1
 }
 box=(docker run -d "${few[@]}" --security-opt no-new-privileges --memory 2g --tmpfs /tmp)
@@ -164,9 +183,9 @@ case $kind in
     sleep 2
     join_group 1 first; join_group 2; join_group 3 ;;
   mariadb | percona)
-    db 1 first; ready 1 "SHOW STATUS LIKE 'wsrep_ready'" "wsrep_ready	ON"
-    db 2; ready 2 "SHOW STATUS LIKE 'wsrep_ready'" "wsrep_ready	ON"
-    db 3; ready 3 "SHOW STATUS LIKE 'wsrep_ready'" "wsrep_ready	ON" ;;
+    db 1 first; takes_part 1
+    db 2; takes_part 2
+    db 3; takes_part 3 ;;
 esac
 # As docs/running.md makes them: dcimsum has no other rights than those on its own database.
 if [ "$kind" = postgres ]; then
@@ -178,7 +197,8 @@ else
 fi
 
 says() { # says NAME WORDS waits until a container has written them
-  for _ in $(seq 120); do
+  # The tables alone take a minute and a half where the disk has much else to do.
+  for _ in $(seq 480); do
     if [[ $(docker logs "$id-$1" 2>&1) == *"$2"* ]]; then return; fi
     sleep 0.5
   done
@@ -194,7 +214,7 @@ serve() { # serve N starts dcimsum's server N
 }
 said "three servers of dcimsum"
 for n in 1 2 3; do serve $n; done
-for _ in $(seq 120); do
+for _ in $(seq 480); do
   code=$(docker logs "$id-s1" 2>&1 | sed -n 's|.*/setup?code=||p' | head -1)
   [ -n "$code" ] && break
   sleep 0.5
@@ -227,7 +247,7 @@ back() {
     sql "$1" "STOP GROUP_REPLICATION; START GROUP_REPLICATION" || true
     joined "$1"
   else
-    ready "$1" "SHOW STATUS LIKE 'wsrep_ready'" "wsrep_ready	ON"
+    takes_part "$1"
   fi
   rest 10
 }
@@ -274,7 +294,7 @@ docker rm -fv "$id-db$d" >/dev/null
 case $kind in
   postgres) db "$d" "db$a"; ready "$d" ;;
   mysql) db "$d"; ready "$d" "SELECT @@port" 3306; sleep 2; join_group "$d" ;;
-  mariadb | percona) db "$d"; ready "$d" "SHOW STATUS LIKE 'wsrep_ready'" "wsrep_ready	ON" ;;
+  mariadb | percona) db "$d"; takes_part "$d" ;;
 esac
 rest 10
 
