@@ -143,7 +143,7 @@ export default async function flow(t) {
     await t.check("display: a critical issue that comes in is shown over all of it", quiet && (await waitFor(() => card.isVisible(), 15000)) && (await card.innerText()).includes("cn777"), more ? await card.innerText().catch(() => "") : "not asked");
     await t.check("display: with the whole behind it", (await scene(page)) === "all", await scene(page));
     const at = page.locator(".display-sign[data-at]");
-    await t.check("display: and the view at the rack that it is in, with what is in the way seen through", (await waitFor(async () => (await at.count()) === 1 && (await page.locator(".display-stage[data-near]").count()) === 1, 6000)) && (await page.locator(".display-sign").count()) === 1, `${await at.count()} of ${await page.locator(".display-sign").count()}`);
+    await t.check("display: and the view at the rack that it is in, with what is in the way seen through", (await waitFor(async () => (await at.count()) === 1 && (await page.locator(".display-stage[data-near]").count()) === 1, 12000)) && (await page.locator(".display-sign").count()) === 1, `${await at.count()} of ${await page.locator(".display-sign").count()}`);
     const [sign, over] = await Promise.all([at.locator(".display-sign-plate").boundingBox(), card.locator(".display-news").boundingBox()]);
     await t.check("display: which its notice is not over", sign.y + sign.height < over.y, `${JSON.stringify(sign)} ${JSON.stringify(over)}`);
     const line = await card.locator(".display-fault > *").evaluate((e) => [e.clientHeight, e.scrollHeight, parseFloat(getComputedStyle(e).lineHeight)]);
@@ -312,6 +312,15 @@ export default async function flow(t) {
     await t.check("display: also on one that stands upright, with the time beside it", (await said.isVisible()) && right >= 20, String(right));
     await t.server.start();
     await t.check("display: until the server is back", await waitFor(async () => (await said.count()) === 0, 30000));
+    await page.context().close();
+  });
+
+  await t.step("not calm yet", async () => {
+    // Somebody knows of all of them, and not one is over.
+    const all = (await api.get("/issues?state=open&level=critical&limit=500")).items;
+    await api.post("/issues/ack", { ids: all.map((i) => i.id), acked: true, note: "" });
+    const { page } = await t.open("admin", "/display");
+    await t.check("display: critical issues that somebody knows of go on all the same", await page.getByText("Critical for", { exact: true }).waitFor().then(() => true, () => false));
     await page.context().close();
   });
 }

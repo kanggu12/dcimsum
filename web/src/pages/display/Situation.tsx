@@ -38,7 +38,7 @@ export function Situation({ o, frame, rooms, racks, issues, at, card }: { o: S["
     return (
       <div className="grid h-full grid-rows-[minmax(0,9fr)_auto_minmax(0,7fr)_auto] gap-5">
         {middle}
-        <Standing o={o} racks={racks} issues={issues} form="row" most={4} />
+        <Standing o={o} racks={racks} form="row" most={4} />
         <Issues of={issues} />
         <Lately issues={issues} />
       </div>
@@ -48,7 +48,7 @@ export function Situation({ o, frame, rooms, racks, issues, at, card }: { o: S["
       <div className="grid h-full grid-cols-[minmax(0,13fr)_minmax(0,8fr)] gap-5">
         {middle}
         <div className="flex min-h-0 min-w-0 flex-col gap-5">
-          <Standing o={o} racks={racks} issues={issues} form="row" most={3} />
+          <Standing o={o} racks={racks} form="row" most={3} />
           <div className="grid min-h-0 flex-1">
             <Issues of={issues} />
           </div>
@@ -59,7 +59,7 @@ export function Situation({ o, frame, rooms, racks, issues, at, card }: { o: S["
   return (
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] gap-5">
       <div className={`grid min-h-0 gap-5 ${side}`}>
-        <Standing o={o} racks={racks} issues={issues} form="column" most={5} roomy={frame.h > 1250} />
+        <Standing o={o} racks={racks} form="column" most={5} roomy={frame.h > 1250} />
         {middle}
         <Issues of={issues} />
       </div>
@@ -90,14 +90,15 @@ function useTurns(ids: number[], halls: number, held?: number): number[] {
 }
 
 // Standing is how it has been going: each a figure with its picture, one under the other beside the room, or in a row.
-function Standing({ o, racks, issues, form, most, roomy = false }: { o: S["Overview"]; racks: S["Rack"][]; issues?: { items: S["Issue"][]; total: number }; form: "column" | "row"; most: number; roomy?: boolean }) {
+function Standing({ o, racks, form, most, roomy = false }: { o: S["Overview"]; racks: S["Rack"][]; form: "column" | "row"; most: number; roomy?: boolean }) {
   const { t, locale } = useT();
   const limits = useHeat();
   const now = useMinute();
   const day = usePlaceGraph({}, 24).data;
   const graph = useQuery({ queryKey: ["issues", "graph", "display"], queryFn: () => call(api.GET("/issues/graph", { params: { query: { hours: 24 } } })), refetchInterval: 5 * 60_000 }).data;
   const ended = useQuery(ask.issues({ state: "closed", level: "critical", limit: 1 })).data?.items[0];
-  const critical = (issues?.items ?? []).filter((i) => i.level === "critical");
+  // All that are open, also those that somebody has said they know of: until the last is over it is not calm.
+  const critical = useQuery(ask.issues({ state: "open", level: "critical", limit: 500 })).data?.items ?? [];
   const oldest = critical.reduce<string | null>((a, i) => (a === null || i.opened_at < a ? i.opened_at : a), null);
   const since = oldest ?? ended?.closed_at ?? null;
   const warmest = racks.reduce<S["Rack"] | null>((a, r) => (r.stats?.inlet_max_c != null && (a === null || r.stats.inlet_max_c > a.stats!.inlet_max_c!) ? r : a), null);

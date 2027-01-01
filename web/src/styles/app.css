@@ -2881,9 +2881,10 @@
     transition: bottom 240ms ease-out;
     border: 1px solid var(--tone);
     border-radius: 2px;
-    background: color-mix(in oklab, var(--bay) 88%, transparent);
+    /* Dark in both themes: what it says is in the bright colours of the signals. */
+    background: rgb(14 14 14 / 0.88);
     padding: 1px 10px;
-    color: var(--on-bay, #fff);
+    color: #fff;
     font-size: 19px;
     font-weight: 600;
     line-height: 28px;
