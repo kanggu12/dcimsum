@@ -81,7 +81,7 @@ function Figures({ of: a }: { of: Analysis }) {
     { key: "lasted", label: t("rca.an.lasted"), value: a.lasted_s != null && duration(locale, a.lasted_s), title: t("rca.an.typical") },
     { key: "noticed", label: t("rca.an.noticed"), value: a.noticed_s != null && duration(locale, a.noticed_s), title: t("rca.an.typical") },
     { key: "down", label: t("rca.down"), value: a.down_s > 0 && duration(locale, a.down_s), title: t("rca.down.hint") },
-    { key: "in_time", label: t("rca.an.in_time"), value: a.done_due > 0 && `${numberText(locale, (a.in_time / a.done_due) * 100, 0)}%`, sub: a.done_due > 0 ? t("rca.an.in_time.of", { n: a.in_time, total: a.done_due }) : "" },
+    { key: "in_time", label: t("rca.an.in_time"), value: a.due > 0 && `${numberText(locale, (a.in_time / a.due) * 100, 0)}%`, sub: a.due > 0 ? t("rca.an.in_time.of", { n: a.in_time, total: a.due }) : "" },
     { key: "left", label: t("rca.an.left"), value: formatNumber(locale, a.open), sub: a.late > 0 ? t("rca.an.late", { n: a.late }) : "", bad: a.late > 0, to: "/rca/actions" },
   ];
   return (

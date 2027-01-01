@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/reliability"
 )
@@ -229,8 +231,36 @@ func fillRCAs(ctx context.Context, q querier, list []model.RCA, day, measure str
 			}
 		}
 		count(r, now, measure)
+		if confined(ctx) {
+			for j := range r.Issues {
+				if i := &r.Issues[j]; !now[i.IssueID].there {
+					i.Issue = hidePower(i.Issue, nil)
+				}
+			}
+		}
 	}
 	return nil
+}
+
+// confined is whether what is read is for somebody who sees some places alone.
+func confined(ctx context.Context) bool {
+	v := accessingOf(ctx)
+	return v != nil && v.sees != nil
+}
+
+// hidePower leaves out of what a report has kept of a fault of the power what the list of issues does not tell somebody of
+// some places: such a fault names a part of the chain, which can hang in another room, and says what it carries for others.
+// now is the issue as they are told of it, nil for one that is there no more: of that nobody can say it.
+func hidePower(kept, now *model.RMAIssue) *model.RMAIssue {
+	if kept == nil || !slices.Contains(health.ChainCodes, kept.Code) {
+		return kept
+	}
+	out := *kept
+	out.Subject, out.Detail, out.Reading = "", "", nil
+	if now != nil {
+		out.Subject, out.Detail, out.Reading = now.Subject, now.Detail, now.Reading
+	}
+	return &out
 }
 
 func orEmpty[L ~[]T, T any](l L) L {
@@ -319,9 +349,21 @@ func count(r *model.RCA, now map[int64]issueAt, measure string) {
 	n := &r.Numbers
 	at := int64(model.Now())
 	rules := reliability.Rules{Measure: firstOf(measure, reliability.Answers), Away: func(code string) bool { return away[code] }, Now: at}
-	down := map[int64]reliability.Device{}
+	// A device that is deleted since is known by its name, which both the report and its issues have kept.
+	type called struct {
+		id   int64
+		name string
+	}
+	whose := func(id *int64, name string) called {
+		if id != nil {
+			return called{id: *id}
+		}
+		return called{name: name}
+	}
+	down := map[called]reliability.Device{}
 	for _, i := range r.Issues {
-		if i.DeviceID == nil || i.Issue == nil {
+		of := whose(i.DeviceID, i.DeviceName)
+		if of == (called{}) || i.Issue == nil {
 			continue
 		}
 		v := reliability.Issue{ID: i.IssueID, Code: i.Issue.Code, Opened: int64(i.OpenedAt)}
@@ -338,9 +380,9 @@ func count(r *model.RCA, now map[int64]issueAt, measure string) {
 		case i.Issue.Level == "critical":
 			v.Critical = v.Opened
 		}
-		d := down[*i.DeviceID]
+		d := down[of]
 		d.Issues = append(d.Issues, v)
-		down[*i.DeviceID] = d
+		down[of] = d
 	}
 	rooms := map[int64]bool{}
 	for j := range r.Things {
@@ -352,11 +394,12 @@ func count(r *model.RCA, now map[int64]issueAt, measure string) {
 			continue
 		}
 		n.Devices++
-		if t.DeviceID != nil {
-			d := down[*t.DeviceID]
-			t.DownS = d.Down(&rules).Len() / 1000
-			n.DownS += t.DownS
-		}
+		of := whose(t.DeviceID, t.Name)
+		d := down[of]
+		t.DownS = d.Down(&rules).Len() / 1000
+		n.DownS += t.DownS
+		// Of two that were called the same it counts once.
+		delete(down, of)
 	}
 	n.Rooms = int64(len(rooms))
 	if r.StartedAt == nil {
@@ -441,8 +484,10 @@ func (s *Store) GetRCA(ctx context.Context, q querier, id int64, measure string,
 	if !private {
 		r.HidePrivate()
 	}
-	if err := hideWork(ctx, q, r.Entries); err != nil {
-		return nil, err
+	if confined(ctx) {
+		if err := errors.Join(hideWork(ctx, q, r.Entries), hideIssues(ctx, q, r.Entries)); err != nil {
+			return nil, err
+		}
 	}
 	if r.Alike, err = alikeTo(ctx, q, r); err != nil {
 		return nil, err
@@ -454,9 +499,6 @@ func (s *Store) GetRCA(ctx context.Context, q querier, id int64, measure string,
 // hideWork takes out of a timeline what the work and the maintenance windows were that somebody of some places does not see:
 // those may be of other places besides. One that is there no more is of nobody's places.
 func hideWork(ctx context.Context, q querier, list []model.RCAEntry) error {
-	if v := accessingOf(ctx); v == nil || v.sees == nil {
-		return nil
-	}
 	for kind, table := range map[string]string{"work": "work_orders", "window": "quiet_times"} {
 		var named []int64
 		for i := range list {
@@ -476,6 +518,35 @@ func hideWork(ctx context.Context, q querier, list []model.RCAEntry) error {
 				e.Said.ID, e.Said.Name, e.Actor = 0, "", ""
 			}
 		}
+	}
+	return nil
+}
+
+// hideIssues is hidePower for the lines of a timeline.
+func hideIssues(ctx context.Context, q querier, list []model.RCAEntry) error {
+	var named []int64
+	for i := range list {
+		if s := list[i].Said; s != nil && s.Issue != nil && slices.Contains(health.ChainCodes, s.Issue.Code) {
+			named = append(named, s.IssueID)
+		}
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	now, err := issuesNow(ctx, q, named)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		s := list[i].Said
+		if s == nil {
+			continue
+		}
+		var told *model.RMAIssue
+		if n := now[s.IssueID]; n.there {
+			told = &n.issue
+		}
+		s.Issue = hidePower(s.Issue, told)
 	}
 	return nil
 }
@@ -618,14 +689,24 @@ func linked(was *model.RCA, id *int64, of func(a *model.RCAAction) *int64) bool 
 // takeIssues reads what the issues of a report say. One that it has already stays as it was kept when it is there no more.
 func (s *Store) takeIssues(ctx context.Context, tx *sql.Tx, in *model.RCAInput, was *model.RCA) error {
 	kept := map[int64]model.RCAIssue{}
+	// What is kept is what it says to those who see all of it: each reader is told their part of that (hidePower).
+	everyone := Everything(ctx)
 	if was != nil {
-		for _, i := range was.Issues {
+		had, err := rcaPart[model.RCAIssue](everyone, tx, "rca_issues", "issue_id", []int64{was.ID})
+		if err != nil {
+			return err
+		}
+		for _, i := range had[was.ID] {
 			kept[i.IssueID] = i
 		}
 	}
 	now := model.Now()
 	named := issueIDs(in.Issues)
-	list, err := scanIssues(ctx, seen{tx}, issueQuery+" WHERE i.id IN ("+inList(slices.Clone(named))+")", now, now)
+	theirs, err := ids(ctx, seen{tx}, "SELECT i.id FROM issues i WHERE i.id IN ("+inList(slices.Clone(named))+")")
+	if err != nil {
+		return err
+	}
+	list, err := scanIssues(everyone, tx, issueQuery+" WHERE i.id IN ("+inList(slices.Clone(theirs))+")", now, now)
 	if err != nil {
 		return err
 	}
@@ -697,7 +778,7 @@ func (s *Store) takeThings(ctx context.Context, tx *sql.Tx, in *model.RCAInput) 
 			if t.DeviceID != nil {
 				return o.DeviceID != nil && *o.DeviceID == *t.DeviceID
 			}
-			return o.DeviceID == nil && o.Name == t.Name && (o.RoomID == nil) == (t.RoomID == nil) && (o.RoomID == nil || *o.RoomID == *t.RoomID)
+			return o.DeviceID == nil && o.Name == t.Name && (o.RoomID != nil || t.RoomID != nil || o.Place == t.Place) && (o.RoomID == nil) == (t.RoomID == nil) && (o.RoomID == nil || *o.RoomID == *t.RoomID)
 		})
 	}
 	var fresh []int64
@@ -707,7 +788,8 @@ func (s *Store) takeThings(ctx context.Context, tx *sql.Tx, in *model.RCAInput) 
 		if has(&t) {
 			continue
 		}
-		if t.DeviceID == nil && t.RoomID == nil && t.Name == "" {
+		// A room that is deleted since has where it was left.
+		if t.DeviceID == nil && t.RoomID == nil && t.Name == "" && t.Place == "" {
 			return &FieldError{Code: "required", Field: "things", Detail: "say which device or which room"}
 		}
 		if t.DeviceID != nil {
@@ -967,6 +1049,25 @@ func (s *Store) StepRCAAction(ctx context.Context, tx *sql.Tx, id, version int64
 // DeleteRCA deletes a report with its timeline.
 func (s *Store) DeleteRCA(ctx context.Context, tx *sql.Tx, id, version int64) error {
 	return deleteRow(ctx, tx, "rcas", id, version, func() (any, error) { return s.GetRCA(ctx, seen{tx}, id, "", true) })
+}
+
+// loses readies the reports and the returns that name something for its being deleted. They have a new version then: whoever has
+// one of them open gets their change put onto what it is without that, and is not told that there is no such thing.
+func loses(ctx context.Context, tx *sql.Tx, what string, id int64) error {
+	for _, query := range map[string][]string{
+		"device": {"UPDATE rcas SET version = version + 1 WHERE id IN (SELECT rca_id FROM rca_things WHERE device_id = ?)",
+			"UPDATE rmas SET version = version + 1 WHERE id IN (SELECT rma_id FROM rma_items WHERE device_id = ?)"},
+		// A whole room is kept by its name.
+		"room": {"UPDATE rca_things SET place = (SELECT m.name FROM rooms m WHERE m.id = rca_things.room_id) WHERE room_id = ? AND device_id IS NULL AND name = ''",
+			"UPDATE rcas SET version = version + 1 WHERE id IN (SELECT rca_id FROM rca_things WHERE room_id = ?)"},
+		"rma":  {"UPDATE rcas SET version = version + 1 WHERE id IN (SELECT rca_id FROM rca_actions WHERE rma_id = ?)"},
+		"work": {"UPDATE rcas SET version = version + 1 WHERE id IN (SELECT rca_id FROM rca_actions WHERE work_order_id = ?)"},
+	}[what] {
+		if _, err := tx.ExecContext(ctx, query, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RCATasks are the actions of all reports: those to be done first, by their day, and then those done, the last first.

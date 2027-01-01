@@ -42,6 +42,41 @@ export function inputOf(r?: Rca): In {
   };
 }
 
+// spotOf is where one of a list is in a newer version of the same report: by what it says, as it has no name, and of some that
+// say the same the one that is nearest to where it was. It is -1 for one that somebody changed or took out since.
+export function spotOf<T>(one: T, at: number, list: readonly T[] | null | undefined): number {
+  const said = JSON.stringify(one);
+  let best = -1;
+  (list ?? []).forEach((x, i) => {
+    if (JSON.stringify(x) === said && (best < 0 || Math.abs(i - at) < Math.abs(best - at))) best = i;
+  });
+  return best;
+}
+
+// heirOf is where the one at a place is in a newer version, also where somebody changed it since: of those that are new there
+// the one that stands between the same others, unless as many went as came. It is -1 for one that was taken out.
+export function heirOf<T>(was: readonly T[], at: number, list: readonly T[]): number {
+  const same = spotOf(was[at]!, at, list);
+  if (same >= 0) return same;
+  if (list.length < was.length) return -1;
+  const old = was.map((x) => JSON.stringify(x));
+  const fresh = list.map((x, i) => ({ i, said: JSON.stringify(x) })).filter((x) => {
+    const k = old.indexOf(x.said);
+    if (k >= 0) old.splice(k, 1);
+    return k < 0;
+  });
+  // The nearest before and after it that are there as they were.
+  let [from, to] = [-1, list.length];
+  for (let k = at - 1; k >= 0 && from < 0; k--) from = spotOf(was[k]!, k, list);
+  for (let k = at + 1; k < was.length && to === list.length; k++) {
+    const there = spotOf(was[k]!, k, list);
+    if (there >= 0) to = there;
+  }
+  // Moved about they say nothing.
+  const near = from < to ? fresh.filter((x) => x.i > from && x.i < to) : fresh;
+  return near.sort((a, b) => Math.abs(a.i - at) - Math.abs(b.i - at))[0]?.i ?? -1;
+}
+
 // byRole are the causes in the order that they are read in: the root first, then what set it off, then what made it worse.
 // Each keeps its place in the report, by which it is changed.
 export const byRole = (causes: Cause[] | undefined): { cause: Cause; at: number }[] => (causes ?? []).map((cause, at) => ({ cause, at })).sort((a, b) => roles.indexOf(a.cause.role) - roles.indexOf(b.cause.role) || a.at - b.at);

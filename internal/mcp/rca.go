@@ -425,6 +425,7 @@ type stepRCAActionInput struct {
 	DueOn       *string `json:"due_on,omitempty" doc:"The day it is to be done by, as 2027-03-31; empty for none."`
 	WorkOrderID *int64  `json:"work_order_id,omitempty" minimum:"0" doc:"The work order that it was made into; 0 for none."`
 	RMAID       *int64  `json:"rma_id,omitempty" minimum:"0" doc:"The return that it is about; 0 for none."`
+	NewWork     bool    `json:"new_work,omitempty" doc:"Makes the action into a new work order, which has its words; it is done once that is."`
 }
 
 func stepRCAAction(ctx context.Context, c *call, in *stepRCAActionInput) (any, error) {
@@ -437,6 +438,9 @@ func stepRCAAction(ctx context.Context, c *call, in *stepRCAActionInput) (any, e
 	}
 	var out model.RCA
 	step := model.RCAActionStep{Done: in.Done, DoneOn: in.DoneOn, Owner: in.Owner, DueOn: in.DueOn, WorkOrderID: in.WorkOrderID, RMAID: in.RMAID}
+	if in.NewWork {
+		step.NewWork = &model.RCAWork{}
+	}
 	if err := c.send(ctx, http.MethodPost, byID("/rcas", r.ID, "/actions/"+num(in.Nr)), nil, r.Version, step, &out); err != nil {
 		return nil, err
 	}

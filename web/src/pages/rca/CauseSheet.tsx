@@ -1,40 +1,36 @@
 // A cause of a report: what it was in the chain of what happened, what it is of, and why it was so, one answer after the
 // other down to something that can be changed.
-import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { api, call, ifMatch } from "../../api/client";
-import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
+import { useEffect, useRef } from "react";
+import { EditSheet, FormSection } from "../../components/EditSheet";
 import { Combo, Field, Segmented } from "../../components/Fields";
 import { useT } from "../../i18n";
-import { causeKinds, inputOf, roles, type Cause, type In, type Rca } from "../../lib/rca";
-import { touched, useWrite } from "./bits";
+import { causeKinds, roles, spotOf, type Cause, type In, type Rca } from "../../lib/rca";
+import { useOne, useWrite } from "./bits";
 import { Sign } from "../../components/Signs";
 import { Write } from "../../components/Write";
+
+// without is a report with one cause less, or null where somebody changed or deleted that one meanwhile.
+const without = (x: In, one: Cause, at: number): In | null => {
+  const k = spotOf(one, at, x.causes);
+  return k < 0 ? null : { ...x, causes: x.causes!.filter((_, i) => i !== k) };
+};
 
 // How many answers the server takes.
 const MOST = 10;
 
 export function CauseSheet({ rca: r, at, onClose }: { rca: Rca; at?: number; onClose: () => void }) {
   const { t } = useT();
-  const qc = useQueryClient();
-  const [base] = useState<In>(() => inputOf(r));
-  // The first of a report is the root of it, as that is what is asked for.
-  const [fresh] = useState<Cause>(() => base.causes?.[at ?? -1] ?? { role: base.causes?.some((c) => c.role === "root") ? "factor" : "root", kind: "unknown", text: "", whys: [] });
-  const [c, setC] = useState<Cause>(fresh);
-  const set = (change: Partial<Cause>) => setC((x) => ({ ...x, ...change }));
-  const put = (x: In, one: Cause): In => ({ ...x, causes: at === undefined ? [...(x.causes ?? []), one] : (x.causes ?? []).map((y, i) => (i === at ? one : y)) });
-  const clean: Cause = { ...c, text: c.text.trim(), whys: (c.whys ?? []).map((w) => w.trim()).filter(Boolean) };
-  const state = useSave<Rca, In>({
-    version: r.version,
-    form: { start: base, value: put(base, clean), set: (v) => setC((at === undefined ? v.causes?.at(-1) : v.causes?.[at]) ?? c), from: inputOf as (r: never) => In },
-    run: (version, v) => call(api.PUT("/rcas/{id}", { params: { path: { id: r.id } }, body: v, headers: ifMatch(version) })),
-    done: (now) => {
-      qc.setQueryData(["rca", r.id], now);
-      for (const k of touched) void qc.invalidateQueries({ queryKey: [k] });
-      onClose();
-    },
-  });
+  const { one: c, set, fresh, state, dirty } = useOne<"causes", Cause>(
+    r,
+    "causes",
+    at,
+    // The first of a report is the root of it, as that is what is asked for.
+    (x) => ({ role: x.causes?.some((y) => y.role === "root") ? "factor" : "root", kind: "unknown", text: "", whys: [] }),
+    (x) => ({ ...x, text: x.text.trim(), whys: (x.whys ?? []).map((w) => w.trim()).filter(Boolean) }),
+    [],
+    onClose,
+  );
   const drop = useWrite(r, onClose);
   const whys = c.whys ?? [];
   // The field of an answer that was just asked for has the keyboard.
@@ -50,14 +46,14 @@ export function CauseSheet({ rca: r, at, onClose }: { rca: Rca; at?: number; onC
       subtitle={r.title}
       onClose={onClose}
       width={560}
-      dirty={JSON.stringify(c) !== JSON.stringify(fresh)}
+      dirty={dirty}
       state={state}
-      canSave={clean.text !== ""}
+      canSave={c.text.trim() !== ""}
       creating={at === undefined}
       saveLabel={t("action.save")}
       footerStart={
         at !== undefined && (
-          <button type="button" className="btn btn-quiet btn-danger" disabled={drop.isPending} onClick={() => drop.mutate((x) => ({ ...x, causes: (x.causes ?? []).filter((_, i) => i !== at) }))}>
+          <button type="button" className="btn btn-quiet btn-danger" disabled={drop.isPending} onClick={() => drop.mutate((x) => without(x, fresh, at))}>
             <Trash2 size={14} /> {t("action.delete")}
           </button>
         )

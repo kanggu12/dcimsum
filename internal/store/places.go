@@ -189,7 +189,7 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 		inUse{channels, "alert channels name this room"}, inUse{spares, "the room still keeps spare parts"}); err != nil {
 		return err
 	}
-	if err := errors.Join(s.endQuietOf(ctx, tx, "room_id", id), s.leaving(ctx, tx, "room_id", id)); err != nil {
+	if err := errors.Join(s.endQuietOf(ctx, tx, "room_id", id), s.leaving(ctx, tx, "room_id", id), loses(ctx, tx, "room", id)); err != nil {
 		return err
 	}
 	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, seen{tx}, id) })

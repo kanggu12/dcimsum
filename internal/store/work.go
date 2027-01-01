@@ -291,8 +291,21 @@ func (s *Store) UpdateWorkOrder(ctx context.Context, tx *sql.Tx, id, version int
 	return updateRow(ctx, tx, "work_orders", id, version, &row, func() (any, error) { return s.GetWorkOrder(ctx, seen{tx}, id) })
 }
 
-// DeleteWorkOrder deletes a work order with its steps. What its steps changed stays changed.
+// DeleteWorkOrder deletes a work order with its steps. What its steps changed stays changed, and an action of a report that
+// it has done stays done, on the day that it was.
 func (s *Store) DeleteWorkOrder(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	works, err := workLinks(Everything(ctx), tx, []int64{id})
+	if err != nil {
+		return err
+	}
+	if w := works[id]; w.State == "done" {
+		if _, err := tx.ExecContext(ctx, "UPDATE rca_actions SET done_on = ? WHERE work_order_id = ? AND done_on IS NULL", w.day, id); err != nil {
+			return err
+		}
+	}
+	if err := loses(ctx, tx, "work", id); err != nil {
+		return err
+	}
 	return deleteRow(ctx, tx, "work_orders", id, version, func() (any, error) { return s.GetWorkOrder(ctx, seen{tx}, id) })
 }
 

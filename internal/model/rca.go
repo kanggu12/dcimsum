@@ -281,6 +281,15 @@ type RCAActionStep struct {
 	DueOn       *string `json:"due_on,omitempty" maxLength:"10" doc:"As 2027-03-31; empty for none."`
 	WorkOrderID *int64  `json:"work_order_id,omitempty" minimum:"0" doc:"The work order that it was made into; 0 for none."`
 	RMAID       *int64  `json:"rma_id,omitempty" minimum:"0" doc:"The return that it is about; 0 for none."`
+	// NewWork makes the work order and the link to it in one write: one without the other would be an order that nobody knows
+	// what for.
+	NewWork *RCAWork `json:"new_work,omitempty" doc:"Makes the action into a new work order. It is done then once that is."`
+}
+
+// RCAWork is the work order that an action is made into.
+type RCAWork struct {
+	Title string `json:"title,omitempty" maxLength:"200" doc:"The first line of the action when left out."`
+	Notes string `json:"notes,omitempty" maxLength:"10000" doc:"The title of the report and all of the action when left out."`
 }
 
 // RCATask is an action with the report that it is of.
@@ -307,8 +316,8 @@ type RCAAnalysis struct {
 	Open     int64            `json:"open" doc:"Actions that are not done."`
 	Late     int64            `json:"late" doc:"Those of them that should be."`
 	Done     int64            `json:"done"`
-	InTime   int64            `json:"in_time" doc:"Those done by their day, of done_due."`
-	DoneDue  int64            `json:"done_due" doc:"Those done that had a day."`
+	InTime   int64            `json:"in_time" doc:"Those done by their day, of due."`
+	Due      int64            `json:"due" doc:"Those with a day that are done or should be."`
 	Repeats  []RCARepeat      `json:"repeats" nullable:"false" doc:"What was there more than once, the most often first."`
 }
 

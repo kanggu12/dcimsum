@@ -4449,7 +4449,7 @@ html[data-cross="theme"]::view-transition-new(root) {
     font-size: 11px;
     line-height: 1.45;
   }
-  .print-sheet header {
+  .print-sheet > header {
     display: flex;
     justify-content: space-between;
     gap: 24px;
@@ -4460,8 +4460,8 @@ html[data-cross="theme"]::view-transition-new(root) {
     line-height: 1.2;
     margin-bottom: 6px;
   }
-  /* The drawing takes the rest of the first page, and the table the pages after it. */
-  .print-sheet img {
+  /* The drawing takes the rest of the first page, and the table the pages after it. A picture in a text goes on with it. */
+  .print-sheet > img {
     display: block;
     max-width: 100%;
     max-height: 215mm;

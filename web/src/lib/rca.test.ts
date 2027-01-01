@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { loadWords, translate } from "../i18n";
-import { axisOf, byModel, byRole, inputOf, lanesOf, lineOf, mainCause, newRca, nextPart, ofWhat, onPaper, rcaText, sayEntry, titleOf, type Cause, type Entry, type Rca } from "./rca";
+import { axisOf, byModel, byRole, heirOf, inputOf, lanesOf, lineOf, mainCause, newRca, nextPart, ofWhat, onPaper, rcaText, sayEntry, spotOf, titleOf, type Cause, type Entry, type Rca } from "./rca";
 
 const at = (min: number) => new Date(Date.UTC(2027, 0, 5, 9, min)).toISOString();
 const entry = (id: number, e: Partial<Entry>): Entry => ({ id, at: at(id % 60), kind: "log", level: "info", text: "", actor: "", device_name: "cn017", pinned: false, hidden: false, ...e }) as Entry;
@@ -19,6 +19,21 @@ test("the root cause comes first, and each keeps the place by which it is change
   expect(byRole(r.causes).map((c) => [c.cause.text, c.at])).toEqual([["overload", 2], ["breaker", 1], ["no spare", 0]]);
   expect(mainCause(r)?.text).toBe("overload");
   expect(mainCause(report({}))).toBeUndefined();
+});
+
+test("one of a list is found again in what somebody else saved, by what it says", () => {
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((x) => cause("factor", x)) as [Cause, Cause, Cause, Cause];
+  // One came before it, and of two that say the same it is the nearest.
+  expect(spotOf(b, 1, [d, a, b])).toBe(2);
+  expect(spotOf(a, 2, [a, b, { ...a }])).toBe(2);
+  // Changed or taken out it is not there as it was.
+  expect(spotOf(b, 1, [a, { ...b, text: "other" }])).toBe(-1);
+  expect(spotOf(b, 1, null)).toBe(-1);
+  // heirOf also finds the one that was changed, where as many are left.
+  expect(heirOf([a, b], 1, [d, a, b])).toBe(2);
+  expect(heirOf([a, b], 1, [a, { ...b, text: "other" }])).toBe(1);
+  expect(heirOf([a, b, c], 1, [d, a, { ...b, text: "other" }, c])).toBe(2);
+  expect(heirOf([a, b], 1, [a])).toBe(-1);
 });
 
 test("what comes next is the first part that says nothing, and nothing once it is done", () => {

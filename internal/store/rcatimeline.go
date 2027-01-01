@@ -368,6 +368,8 @@ type RCAEntryChange struct {
 	Pinned, Hidden *bool
 	Text           *string
 	At             *model.Millis
+	// Was is what the line said when somebody began to change it, nil for whatever it says.
+	Was *string
 }
 
 // ChangeRCAEntry changes a line of the timeline of a report.
@@ -381,6 +383,9 @@ func (s *Store) ChangeRCAEntry(ctx context.Context, tx *sql.Tx, id, entry int64,
 	}
 	if (c.Text != nil || c.At != nil) && e.Ref != nil {
 		return &FieldError{Code: "invalid", Field: "text", Detail: "what was recorded stays as it was; only a line that somebody wrote is changed"}
+	}
+	if c.Was != nil && *c.Was != e.Text {
+		return &VersionError{Current: e}
 	}
 	if c.Pinned != nil {
 		e.Pinned = *c.Pinned

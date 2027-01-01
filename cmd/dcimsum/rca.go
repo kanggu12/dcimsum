@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/prose"
 )
 
 const rcaUsage = `Usage:
@@ -44,9 +45,10 @@ const rcaUsage = `Usage:
                                         add what was done, or is to be done
   dcimsum rca actions [TEXT] [--open | --late | --done] [--json]
                                         the actions of all of them, those to be done first
-  dcimsum rca done RCA N [--on DAY | --undo] [--work ID] [--rma RMA]
+  dcimsum rca done RCA N [--on DAY | --undo] [--work ID | --new-work] [--rma RMA]
                                         action N is done; with --work or --rma alone it is tied to a
-                                        work order or a return
+                                        work order or a return, and with --new-work it is made into a
+                                        work order
   dcimsum rca note RCA TEXT [--at TIME] write a line into the timeline
   dcimsum rca drop RCA cause|action N   delete a cause or an action
   dcimsum rca gather RCA                fill in the timeline again from what is recorded
@@ -120,7 +122,7 @@ func rcaCmd(args []string, stdout, stderr io.Writer) error {
 	// What is left is of one report.
 	out, role, kind := new(string), new(string), new(string)
 	owner, due, at, on := new(string), new(string), new(string), new(string)
-	done, undo, work, rma := new(bool), new(bool), new(int64), new(string)
+	done, undo, work, newWork, rma := new(bool), new(bool), new(int64), new(bool), new(string)
 	var whys mapFlags
 	need, missing := 1, "name one analysis"
 	switch what {
@@ -141,6 +143,7 @@ func rcaCmd(args []string, stdout, stderr io.Writer) error {
 		on = l.String("on", "", "the day it was done, as 2027-03-31; today when left out")
 		undo = l.Bool("undo", false, "it is not done after all")
 		work = l.Int64("work", 0, "the id of the work order that it was made into")
+		newWork = l.Bool("new-work", false, "make it into a work order")
 		rma = l.String("rma", "", "the return that it is about")
 		need, missing = 2, "name one analysis and the number of one of its actions"
 	case "note":
@@ -216,6 +219,9 @@ func rcaCmd(args []string, stdout, stderr io.Writer) error {
 		if given["work"] {
 			step.WorkOrderID = work
 		}
+		if *newWork {
+			step.NewWork = &model.RCAWork{}
+		}
 		if given["rma"] {
 			back, err := c.rmaNamed(*rma)
 			if err != nil {
@@ -223,7 +229,7 @@ func rcaCmd(args []string, stdout, stderr io.Writer) error {
 			}
 			step.RMAID = &back.ID
 		}
-		if yes := !*undo; *undo || given["on"] || !given["work"] && !given["rma"] {
+		if yes := !*undo; *undo || given["on"] || !given["work"] && !given["rma"] && !*newWork {
 			if step.Done = &yes; given["on"] {
 				step.DoneOn = on
 			}
@@ -233,7 +239,7 @@ func rcaCmd(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		a := now.Actions[n-1]
-		fmt.Fprintf(stdout, "%d. %s (%s)\n", n, visible(a.Text), visible(stateOfAction(&a)))
+		fmt.Fprintf(stdout, "%d. %s (%s)\n", n, inWords(a.Text), visible(stateOfAction(&a)))
 		return nil
 	case "note":
 		when := time.Now()
@@ -591,7 +597,7 @@ func listRCAActions(l *look, args []string) error {
 	rows := make([][]string, 0, len(list))
 	for i := range list {
 		a := &list[i]
-		rows = append(rows, []string{"#" + strconv.FormatInt(a.RCA.ID, 10), strconv.Itoa(a.Nr), a.Kind, a.Text, a.Owner, stateOfAction(&a.RCAAction), linksOf(&a.RCAAction), a.RCA.Name})
+		rows = append(rows, []string{"#" + strconv.FormatInt(a.RCA.ID, 10), strconv.Itoa(a.Nr), a.Kind, prose.Line(a.Text), a.Owner, stateOfAction(&a.RCAAction), linksOf(&a.RCAAction), a.RCA.Name})
 	}
 	if err := l.table([]string{"RCA", "N", "KIND", "WHAT", "OWNER", "STATE", "TIED TO", "OF"}, rows); err != nil {
 		return err
@@ -648,7 +654,7 @@ func analyzeRCAs(l *look, args []string) error {
 	fmt.Fprintf(w, "Half lasted at most\t%s\n", length(v.LastedS))
 	fmt.Fprintf(w, "Half were noticed within\t%s\n", length(v.NoticedS))
 	fmt.Fprintf(w, "Devices were down for\t%s\n", lastedText(float64(v.DownS)))
-	fmt.Fprintf(w, "Actions\t%d open (%d late), %d done, %d of %d by their day\n", v.Open, v.Late, v.Done, v.InTime, v.DoneDue)
+	fmt.Fprintf(w, "Actions\t%d open (%d late), %d done, %d of %d by their day\n", v.Open, v.Late, v.Done, v.InTime, v.Due)
 	if err := w.Flush(); err != nil {
 		return err
 	}
@@ -693,7 +699,7 @@ func showRCA(stdout io.Writer, r *model.RCA, all bool) error {
 	}
 	part := func(title, text string) {
 		if text != "" {
-			fmt.Fprintf(stdout, "\n%s\n%s\n", title, visibleLines(text))
+			fmt.Fprintf(stdout, "\n%s\n%s\n", title, visibleLines(prose.Text(text)))
 		}
 	}
 	fmt.Fprintf(stdout, "%s\n\n", visible(r.Title))
@@ -730,7 +736,7 @@ func showRCA(stdout io.Writer, r *model.RCA, all bool) error {
 	if len(r.Causes) > 0 {
 		fmt.Fprintln(stdout, "\nWhy")
 		for i, c := range r.Causes {
-			fmt.Fprintf(stdout, "%d. %s (%s, %s)\n", i+1, visible(c.Text), map[string]string{"root": "the root", "trigger": "what set it off", "factor": "what made it worse"}[c.Role], c.Kind)
+			fmt.Fprintf(stdout, "%d. %s (%s, %s)\n", i+1, inWords(c.Text), map[string]string{"root": "the root", "trigger": "what set it off", "factor": "what made it worse"}[c.Role], c.Kind)
 			for _, w := range c.Whys {
 				fmt.Fprintf(stdout, "   why? %s\n", visible(w))
 			}
@@ -746,7 +752,7 @@ func showRCA(stdout io.Writer, r *model.RCA, all bool) error {
 					says = append(says, s)
 				}
 			}
-			fmt.Fprintf(stdout, "%d. %s (%s)\n", i+1, visible(a.Text), visible(strings.Join(says, ", ")))
+			fmt.Fprintf(stdout, "%d. %s (%s)\n", i+1, inWords(a.Text), visible(strings.Join(says, ", ")))
 		}
 	}
 	part("What is known since", r.Lessons)
@@ -766,7 +772,7 @@ func showRCA(stdout io.Writer, r *model.RCA, all bool) error {
 		case e.Hidden:
 			mark = "-"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", mark, e.At.Time().Local().Format("2006-01-02 15:04:05"), visible(e.DeviceName), strings.ReplaceAll(e.Kind, "_", " "), visible(e.Line()))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", mark, e.At.Time().Local().Format("2006-01-02 15:04:05"), visible(e.DeviceName), strings.ReplaceAll(e.Kind, "_", " "), inWords(e.Line()))
 	}
 	return w.Flush()
 }

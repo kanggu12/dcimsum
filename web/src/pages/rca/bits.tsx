@@ -1,14 +1,17 @@
 // What the pages of the root cause analyses have in common: how bad one was, how far it is, what a cause is of, how much of
 // what is to be done is done, and the writing of a change of one.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
+import { useSave } from "../../components/EditSheet";
 import { can } from "../../components/Header";
 import { useToast } from "../../components/Layer";
 import { Sign } from "../../components/Signs";
 import { Tabs } from "../../components/Tabs";
+import { useTicks } from "../../components/ticks";
 import { useT } from "../../i18n";
-import { inputOf, type Cause, type In, type Rca, type Severity } from "../../lib/rca";
+import { heirOf, inputOf, type Cause, type In, type Rca, type Severity } from "../../lib/rca";
 import { mayAt } from "../../lib/where";
 
 // What a change of a report makes old.
@@ -101,20 +104,21 @@ export function Slats({ of }: { of: Rca["actions"] }) {
 }
 
 // useWrite changes a report: change gives what it is then. Where somebody else saved it meanwhile, the same change is made to
-// what they saved.
+// what they saved, or nothing where it cannot be: change gives null where what it is of is not there as it was.
 export function useWrite(r: Rca, done?: (now: Rca) => void) {
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
   const put = (body: In, version: number) => call(api.PUT("/rcas/{id}", { params: { path: { id: r.id } }, body, headers: ifMatch(version) }));
   return useMutation({
-    mutationFn: async (change: (x: In) => In) => {
+    mutationFn: async (change: (x: In) => In | null) => {
       try {
-        return await put(change(inputOf(r)), r.version);
+        return await put(change(inputOf(r)) ?? inputOf(r), r.version);
       } catch (e) {
         const cur = e instanceof ApiError && e.code === "version_conflict" ? (e.problem.current as Rca | undefined) : undefined;
-        if (!cur?.version) throw e;
-        return await put(change(inputOf(cur)), cur.version);
+        const then = cur?.version ? change(inputOf(cur)) : null;
+        if (!then) throw e;
+        return await put(then, cur!.version);
       }
     },
     onSuccess: (now) => {
@@ -125,6 +129,47 @@ export function useWrite(r: Rca, done?: (now: Rca) => void) {
     onSettled: () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] }))),
   });
 }
+
+// useOne is the form of one cause or one action of a report, at the place at, or of a new one. What somebody else saved of the
+// report meanwhile stays: of the newer version only this one is another.
+export function useOne<K extends "causes" | "actions", T extends NonNullable<In[K]>[number]>(r: Rca, part: K, at: number | undefined, begin: (x: In) => T, clean: (x: T) => T, old: string[], onClose: () => void) {
+  const qc = useQueryClient();
+  const [base] = useState<In>(() => inputOf(r));
+  const listOf = (x: In) => (x[part] ?? []) as T[];
+  const [fresh] = useState<T>(() => (at === undefined ? undefined : listOf(base)[at]) ?? begin(base));
+  const [one, setOne] = useState<T>(fresh);
+  // What it is put into, and where: the report as the form was opened with it, or what somebody saved since.
+  const into = useRef({ of: base, at: at ?? -1 });
+  const state = useSave<Rca, T>({
+    version: r.version,
+    form: {
+      start: fresh,
+      value: clean(one),
+      set: setOne,
+      from: (now: Rca) => {
+        const of = inputOf(now);
+        const k = at === undefined ? -1 : heirOf(listOf(base), at, listOf(of));
+        into.current = { of, at: k };
+        // Of one that is there no more, or was never, nothing is changed but by this form: it is put at the end.
+        return k < 0 ? fresh : listOf(of)[k]!;
+      },
+    },
+    run: (version, v) => {
+      const { of, at: k } = into.current;
+      const list = k < 0 ? [...listOf(of), v] : listOf(of).map((x, i) => (i === k ? v : x));
+      return call(api.PUT("/rcas/{id}", { params: { path: { id: r.id } }, body: { ...of, [part]: list }, headers: ifMatch(version) }));
+    },
+    done: (now) => {
+      qc.setQueryData(["rca", r.id], now);
+      for (const k of [...touched, ...old]) void qc.invalidateQueries({ queryKey: [k] });
+      onClose();
+    },
+  });
+  return { base, one, set: (change: Partial<T>) => setOne((x) => ({ ...x, ...change })), fresh, state, dirty: JSON.stringify(one) !== JSON.stringify(fresh) };
+}
+
+// useReportTicks stores a report that has a box of one of its texts ticked.
+export const useReportTicks = (r: Rca) => useTicks<Rca>(["rca", r.id], (now) => call(api.PUT("/rcas/{id}", { params: { path: { id: r.id } }, body: inputOf(now), headers: ifMatch(now.version) })), touched);
 
 // useStep changes one action of a report, as the list of all of them does.
 export function useStep(done?: (now: Rca) => void) {

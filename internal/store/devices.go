@@ -1283,7 +1283,7 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if _, err := tx.ExecContext(ctx, "UPDATE ip_reservations SET device_id = NULL, version = version + 1, updated_at = ? WHERE device_id = ?", model.Now(), id); err != nil {
 		return err
 	}
-	if err := errors.Join(s.endQuietOf(ctx, tx, "device_id", id), s.leaving(ctx, tx, "device_id", id), leavePlace(ctx, tx, "device", id), s.leaveMeters(ctx, tx, id), s.leaveReliability(ctx, tx, id), forgetDevice(ctx, tx, id)); err != nil {
+	if err := errors.Join(s.endQuietOf(ctx, tx, "device_id", id), s.leaving(ctx, tx, "device_id", id), leavePlace(ctx, tx, "device", id), s.leaveMeters(ctx, tx, id), s.leaveReliability(ctx, tx, id), loses(ctx, tx, "device", id), forgetDevice(ctx, tx, id)); err != nil {
 		return err
 	}
 	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, seen{tx}, id) }); err != nil {

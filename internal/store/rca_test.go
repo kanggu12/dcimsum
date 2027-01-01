@@ -136,6 +136,15 @@ func (w *wentWrong) get(t *testing.T, id int64) *model.RCA {
 	return r
 }
 
+// one is a number out of the database.
+func (w *wentWrong) one(t *testing.T, query string, args ...any) (n int64) {
+	t.Helper()
+	if err := w.s.Read().QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
 // lines are what a timeline has, a word for each.
 func lines(r *model.RCA) []string {
 	var out []string
@@ -318,6 +327,143 @@ func TestRCA(t *testing.T) {
 	}
 }
 
+// TestRCALoses: a report keeps what it says when things that it names are deleted, and whoever has it open then is told that it
+// is another now.
+func TestRCALoses(t *testing.T) {
+	w := goWrong(t)
+	s, ctx := w.s, context.Background()
+	var back, todo int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if todo, err = insertID(ctx, tx, "INSERT INTO work_orders (title, state, version, created_at, updated_at) VALUES ('Open', 'planned', 1, 1, 1)"); err != nil {
+			return err
+		}
+		back, err = s.CreateRMA(ctx, tx, &model.RMAInput{Vendor: "Acme", Kind: "advance", Items: []model.RMAItem{{DeviceID: &w.b, Part: "device"}}})
+		return err
+	})
+	done := w.one(t, "SELECT id FROM work_orders WHERE title = 'Change PSU 2'")
+	other := w.one(t, "SELECT id FROM rooms WHERE name = 'Hall B'")
+	r := w.report(t, &model.RCAInput{Title: "Dark", Issues: issuesOf(w.first, w.second), Things: []model.RCAThing{{RoomID: &other}},
+		Actions: []model.RCAAction{{Text: "a", DueOn: ptr("2026-01-01"), WorkOrderID: &done}, {Text: "b", WorkOrderID: &todo}, {Text: "c", RMAID: &back}}})
+	down, first := r.Numbers.DownS, *r.Actions[0].DoneOn
+	if down != 3600+7140 || r.Numbers.Open != 2 || r.Numbers.Late != 0 {
+		t.Fatalf("it begins with %+v", r.Numbers)
+	}
+	version := func() int64 { return w.one(t, "SELECT version FROM rcas WHERE id = ?", r.ID) }
+	at := version()
+	loses := func(what string, do func(tx *sql.Tx) error) {
+		t.Helper()
+		write(t, s, do)
+		if now := version(); now <= at {
+			t.Errorf("with the %s gone it is still version %d", what, now)
+		} else {
+			at = now
+		}
+	}
+	loses("device", func(tx *sql.Tx) error {
+		return s.DeleteDevice(ctx, tx, w.b, w.one(t, "SELECT version FROM devices WHERE id = ?", w.b), true)
+	})
+	loses("work order that was done", func(tx *sql.Tx) error { return s.DeleteWorkOrder(ctx, tx, done, 1) })
+	loses("work order", func(tx *sql.Tx) error { return s.DeleteWorkOrder(ctx, tx, todo, 1) })
+	loses("return", func(tx *sql.Tx) error {
+		return s.DeleteRMA(ctx, tx, back, w.one(t, "SELECT version FROM rmas WHERE id = ?", back))
+	})
+	write(t, s, func(tx *sql.Tx) error {
+		if err := s.DeleteDevice(ctx, tx, w.c, w.one(t, "SELECT version FROM devices WHERE id = ?", w.c), true); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM racks WHERE room_id = ?", other)
+		return err
+	})
+	loses("room", func(tx *sql.Tx) error { return s.DeleteRoom(ctx, tx, other, 1) })
+
+	r = w.get(t, r.ID)
+	if r.Numbers.DownS != down || r.Numbers.Open != 2 || r.Numbers.Late != 0 {
+		t.Errorf("it is then %+v", r.Numbers)
+	}
+	if a := r.Actions[0]; a.DoneOn == nil || *a.DoneOn != first || a.WorkOrderID != nil {
+		t.Errorf("what was done is %+v", a)
+	}
+	// It is saved as it is, with the devices and the room that are gone.
+	in := r.RCAInput
+	in.Summary = "written since"
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateRCA(ctx, tx, r.ID, r.Version, &in) })
+	if now := w.get(t, r.ID); now.Numbers.DownS != down || len(now.Things) != len(r.Things) || !slices.ContainsFunc(now.Things, func(x model.RCAThing) bool { return x.Name == "" && x.Place == "Hall B" }) {
+		t.Errorf("saved it is of %+v, down for %d s", now.Things, now.Numbers.DownS)
+	}
+}
+
+// TestRCANoteOfTwo: of two who change a line of a timeline at once the second is told what it says by now.
+func TestRCANoteOfTwo(t *testing.T) {
+	w := goWrong(t)
+	s, ctx := w.s, context.Background()
+	r := w.report(t, &model.RCAInput{Title: "x", StartedAt: ptr(model.Millis(w.start))})
+	write(t, s, func(tx *sql.Tx) error { return s.AddRCAEntry(ctx, tx, r.ID, model.Millis(w.start), "kim", "one") })
+	id := w.one(t, "SELECT id FROM rca_entries WHERE text = 'one'")
+	change := func(was, to string) error {
+		return s.Write(ctx, func(tx *sql.Tx) error {
+			return s.ChangeRCAEntry(ctx, tx, r.ID, id, RCAEntryChange{Text: &to, Was: &was})
+		})
+	}
+	if err := change("one", "two"); err != nil {
+		t.Error(err)
+	}
+	var v *VersionError
+	if err := change("one", "three"); !errors.As(err, &v) || v.Current.(*model.RCAEntry).Text != "two" {
+		t.Errorf("the second was told %v", err)
+	}
+	if err := change("two", "three"); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestRCAHidesPower: a fault of the power names parts that can be of other rooms. What the list of issues keeps from somebody
+// of one room, the report does too, also once the issue is there no more, and it has all of it for the others still.
+func TestRCAHidesPower(t *testing.T) {
+	w := goWrong(t)
+	s, ctx := w.s, context.Background()
+	var issue int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		issue, err = insertID(ctx, tx, "INSERT INTO issues (device_id, code, level, subject, detail, value, limit_value, opened_at, closed_at, part_level, part_id, other_level, other_id) VALUES (?, 'power.failover_over', 'critical', 'PANEL of hall B', 'UPS of hall B', 42, 40, ?, ?, 'panel', 999, 'source', 998)", w.a, w.start, w.ended)
+		return err
+	})
+	r := w.report(t, &model.RCAInput{Title: "Of hall A", Issues: issuesOf(w.first, issue)})
+	mine := WithAccess(ctx, &Access{User: 1, Grants: []Grant{{Room: w.room, Role: "operator"}}})
+	look := func(when string) {
+		t.Helper()
+		for name, c := range map[string]context.Context{"the operator of hall A": mine, "who sees everything": ctx} {
+			v, err := s.GetRCA(c, s.Read(), r.ID, "", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			list, err := s.ListRCAs(c, s.Read(), RCAFilter{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for what, said := range map[string]string{"the report": text(t, v), "the list": text(t, list)} {
+				if hides := !strings.Contains(said, "of hall B") && !strings.Contains(said, `"reading":42`); hides != (c == mine) {
+					t.Errorf("%s, %s of %s is %s", when, what, name, said)
+				}
+			}
+		}
+	}
+	look("while it is there")
+	in := r.RCAInput
+	in.Summary = "written by the operator"
+	if err := s.Write(mine, func(tx *sql.Tx) error { return s.UpdateRCA(mine, tx, r.ID, r.Version, &in) }); err != nil {
+		t.Fatal(err)
+	}
+	look("once the operator has written in it")
+	write(t, s, func(tx *sql.Tx) error { _, err := tx.Exec("DELETE FROM issues WHERE id = ?", issue); return err })
+	look("once it is pruned")
+	now := w.get(t, r.ID)
+	in = now.RCAInput
+	in.Summary = "and again"
+	if err := s.Write(mine, func(tx *sql.Tx) error { return s.UpdateRCA(mine, tx, r.ID, now.Version, &in) }); err != nil {
+		t.Fatal(err)
+	}
+	look("once the operator has written in it again")
+}
+
 func TestRCARefuses(t *testing.T) {
 	w := goWrong(t)
 	ctx := context.Background()
@@ -382,7 +528,7 @@ func TestRCASuggest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Reports != 2 || a.States["done"] != 1 || len(a.Months) < 3 || len(a.Causes) != 2 || a.Done != 1 || a.DoneDue != 1 || a.InTime != 0 || *a.LastedS != 3600 {
+	if a.Reports != 2 || a.States["done"] != 1 || len(a.Months) < 3 || len(a.Causes) != 2 || a.Done != 1 || a.Due != 1 || a.InTime != 0 || *a.LastedS != 3600 {
 		t.Errorf("the analysis is %+v", a)
 	}
 	if c := a.Causes[1]; c.Kind != "power" || c.Reports != 1 || c.Root != 1 {

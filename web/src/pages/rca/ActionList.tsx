@@ -13,10 +13,10 @@ import { MoreMenu } from "../../components/MoreMenu";
 import { Prose } from "../../components/Prose";
 import { useT } from "../../i18n";
 import { dueText } from "../../lib/due";
-import { isEmpty, type Rca, type Remedy } from "../../lib/rca";
+import { inputOf, isEmpty, spotOf, type In, type Rca, type Remedy } from "../../lib/rca";
 import { firstLine } from "../../lib/markdown";
 import { ActionSheet } from "./ActionSheet";
-import { RemedyKind, touched, useStep, useWrite } from "./bits";
+import { RemedyKind, touched, useReportTicks, useStep, useWrite } from "./bits";
 import { PartBox } from "./Page";
 
 // useToWork makes an action into a work order, which has the words of it and where it comes from, and is done once that is.
@@ -26,10 +26,15 @@ export function useToWork() {
   const toast = useToast();
   const problem = useProblemText();
   return useMutation({
-    mutationFn: async ({ id, nr, version, title, action }: { id: number; nr: number; version: number; title: string; action: Remedy }) => {
-      const order = await call(api.POST("/work-orders", { body: { title: firstLine(action.text).slice(0, 200), kind: "other", state: "planned", notes: `${t("rca.title")}: ${title}${firstLine(action.text) !== action.text.trim() ? `\n\n${action.text}` : ""}` } }));
-      return await call(api.POST("/rcas/{id}/actions/{nr}", { params: { path: { id, nr } }, body: { work_order_id: order.id }, headers: ifMatch(version) }));
-    },
+    // Both in one write: where somebody saved the report meanwhile there is no work order either.
+    mutationFn: ({ id, nr, version, title, action }: { id: number; nr: number; version: number; title: string; action: Remedy }) =>
+      call(
+        api.POST("/rcas/{id}/actions/{nr}", {
+          params: { path: { id, nr } },
+          body: { new_work: { title: firstLine(action.text).slice(0, 200), notes: `${t("rca.title")}: ${title}${firstLine(action.text) !== action.text.trim() ? `\n\n${action.text}` : ""}` } },
+          headers: ifMatch(version),
+        }),
+      ),
     onSuccess: (now) => {
       qc.setQueryData(["rca", now.id], now);
       toast(t("rca.action.made_work"));
@@ -47,13 +52,20 @@ export function Actions({ rca: r, me, may, now }: { rca: Rca; me: S["Me"]; may: 
   const write = useWrite(r);
   const toWork = useToWork();
   const all = r.actions ?? [];
-  const move = (i: number, by: -1 | 1) =>
-    write.mutate((x) => {
-      const list = [...(x.actions ?? [])];
-      const [one] = list.splice(i, 1);
-      if (one) list.splice(i + by, 0, one);
-      return { ...x, actions: list };
+  // Each is found by what it says: where somebody else took one out or put one in meanwhile, its number is another's.
+  const mine = inputOf(r).actions ?? [];
+  const change = (i: number, to: (list: Remedy[], k: number) => Remedy[]) =>
+    write.mutate((x: In) => {
+      const k = spotOf(mine[i]!, i, x.actions);
+      return k < 0 ? null : { ...x, actions: to([...x.actions!], k) };
     });
+  const move = (i: number, by: -1 | 1) =>
+    change(i, (list, k) => {
+      const [one] = list.splice(k, 1);
+      list.splice(Math.max(0, k + by), 0, one!);
+      return list;
+    });
+  const tick = useReportTicks(r);
   return (
     <>
       <PartBox part="actions" now={now} empty={isEmpty(r, "actions")} action={may && { label: t("rca.action.add"), icon: Plus, run: () => setOpen("new") }}>
@@ -69,7 +81,7 @@ export function Actions({ rca: r, me, may, now }: { rca: Rca; me: S["Me"]; may: 
                 onChange={() => step.mutate({ id: r.id, nr: i + 1, version: r.version, body: { done: !a.done_on } }, { onSuccess: () => toast(t(a.done_on ? "rca.action.was_opened" : "rca.action.was_done")) })}
               />
               <div className="min-w-0 flex-1">
-                <Prose text={a.text} className={a.done_on ? "text-ink-2" : ""} />
+                <Prose text={a.text} onChange={may ? (text) => tick({ actions: all.map((x, n) => (n === i ? { ...x, text } : x)) }) : undefined} className={a.done_on ? "text-ink-2" : ""} />
                 <ActionFacts of={a} />
               </div>
               {may && (
@@ -87,7 +99,7 @@ export function Actions({ rca: r, me, may, now }: { rca: Rca; me: S["Me"]; may: 
                           { label: t("rca.action.down"), icon: ArrowDown, run: () => move(i, 1), disabled: i === all.length - 1 },
                         ]
                       : []),
-                    { label: t("action.delete"), icon: Trash2, run: () => write.mutate((x) => ({ ...x, actions: (x.actions ?? []).filter((_, n) => n !== i) })), danger: true, rule: true },
+                    { label: t("action.delete"), icon: Trash2, run: () => change(i, (list, k) => list.filter((_, n) => n !== k)), danger: true, rule: true },
                   ]}
                 />
               )}

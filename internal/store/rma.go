@@ -470,6 +470,9 @@ func (s *Store) DeleteRMA(ctx context.Context, tx *sql.Tx, id, version int64) er
 	if err != nil {
 		return err
 	}
+	if err := loses(ctx, tx, "rma", id); err != nil {
+		return err
+	}
 	if err := deleteRow(ctx, tx, "rmas", id, version, func() (any, error) { return s.GetRMA(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}

@@ -9,21 +9,21 @@ import { ask } from "../../api/ask";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, Under } from "../../components/Bits";
 import { By } from "../../components/By";
-import { useSave } from "../../components/EditSheet";
+import { Conflict, useSave } from "../../components/EditSheet";
 import { Flag } from "../../components/Emphasis";
-import { Confirm, Dialog, useEscape, useToast } from "../../components/Layer";
+import { Confirm, useEscape, useToast } from "../../components/Layer";
 import { MoreMenu } from "../../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
 import { useUnsaved } from "../../components/Unsaved";
 import { Write } from "../../components/Write";
 import { Prose } from "../../components/Prose";
-import { useTicks } from "../../components/ticks";
 import { formatTime, useT } from "../../i18n";
 import { duration } from "../../lib/facts";
 import { byRole, counted, inputOf, isEmpty, nextPart, ofWhat, type In, type Part, type Rca, type State } from "../../lib/rca";
 import { firstLine } from "../../lib/markdown";
+import { useSending } from "../../lib/sending";
 import { Actions } from "./ActionList";
-import { CauseKind, mayWrite, SeverityMark, touched, useWrite } from "./bits";
+import { CauseKind, mayWrite, SeverityMark, touched, useWrite, useReportTicks } from "./bits";
 import { CauseSheet } from "./CauseSheet";
 import { RcaForm } from "./Form";
 import { Lanes } from "./Lanes";
@@ -205,6 +205,7 @@ function Written({ rca: r, me, may }: { rca: Rca; me: S["Me"]; may: boolean }) {
   const { t } = useT();
   const [cause, setCause] = useState<number | "new" | null>(null);
   const todo = may ? nextPart(r) : undefined;
+  const tick = useReportTicks(r);
   return (
     <section className="panel flex min-w-0 flex-col" aria-label={t("rca.report")}>
       <TextPart key="summary" rca={r} part="summary" may={may} now={todo === "summary"} />
@@ -225,7 +226,7 @@ function Written({ rca: r, me, may }: { rca: Rca; me: S["Me"]; may: boolean }) {
                     <CauseKind of={c.kind} />
                   </span>
                 </div>
-                <Prose text={c.text} className="prose-width" />
+                <Prose text={c.text} onChange={may ? (text) => tick({ causes: r.causes!.map((x, n) => (n === at ? { ...x, text } : x)) }) : undefined} className="prose-width" />
                 {/* Each answer one step further in than the one that it is the reason of. */}
                 {(c.whys?.length ?? 0) > 0 && (
                   <ol className="mt-1.5 flex flex-col gap-1">
@@ -289,7 +290,7 @@ function TextPart({ rca: r, part, may, now }: { rca: Rca; part: "summary" | "imp
   const { t } = useT();
   const [writing, setWriting] = useState(false);
   const text = r[part] ?? "";
-  const tick = useTicks<Rca>(["rca", r.id], (now) => call(api.PUT("/rcas/{id}", { params: { path: { id: r.id } }, body: inputOf(now), headers: ifMatch(now.version) })), touched);
+  const tick = useReportTicks(r);
   if (writing) return <TextForm rca={r} part={part} onClose={() => setWriting(false)} />;
   return (
     <PartBox part={part} now={now} empty={isEmpty(r, part)} action={may && { label: t(text ? "rca.edit_what" : "rca.write", { what: t(`rca.${part}`) }), icon: Pencil, run: () => setWriting(true) }}>
@@ -313,7 +314,8 @@ function TextForm({ rca: r, part, onClose }: { rca: Rca; part: "summary" | "impa
       onClose();
     },
   });
-  const dirty = f[part] !== start[part];
+  const sending = useSending();
+  const dirty = f[part] !== start[part] || sending;
   const { close, question } = useUnsaved(dirty, state.busy, onClose, () => state.ended.current);
   // With the stack of the layers: a question that opened while the key was on its way to the window was closed by the same key.
   useEscape(close);
@@ -338,29 +340,12 @@ function TextForm({ rca: r, part, onClose }: { rca: Rca; part: "summary" | "impa
         <button type="button" className="btn btn-sm" onClick={close} disabled={state.busy}>
           {t("action.cancel")}
         </button>
-        <button type="submit" className="btn btn-sm btn-primary" disabled={!dirty || state.busy}>
+        <button type="submit" className="btn btn-sm btn-primary" disabled={!dirty || state.busy || sending}>
           {t(state.busy ? "action.saving" : "action.save")}
         </button>
       </div>
       {question}
-      {state.conflict && (
-        <Dialog
-          title={t("conflict.title")}
-          onClose={state.dropConflict}
-          actions={
-            <>
-              <button type="button" className="btn" onClick={onClose}>
-                {t("action.take_theirs")}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => void state.keepMine()}>
-                {t("action.keep_mine")}
-              </button>
-            </>
-          }
-        >
-          {t("conflict.body")}
-        </Dialog>
-      )}
+      {state.conflict && <Conflict onClose={state.dropConflict} onTheirs={onClose} onMine={() => void state.keepMine()} />}
     </form>
   );
 }

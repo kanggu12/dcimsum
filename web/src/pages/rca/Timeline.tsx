@@ -5,10 +5,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, Pencil, Pin, PinOff, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { api, call } from "../../api/client";
+import { ApiError, api, call } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { By } from "../../components/By";
 import { MomentField, useThisDay } from "../../components/Calendar";
+import { Conflict } from "../../components/EditSheet";
 import { Field, Segmented } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { MoreMenu, type Action } from "../../components/MoreMenu";
@@ -16,6 +17,8 @@ import { MoreRow } from "../../components/Pager";
 import { Sign } from "../../components/Signs";
 import { Write } from "../../components/Write";
 import { Prose } from "../../components/Prose";
+import { useTicks } from "../../components/ticks";
+import { useUnsaved } from "../../components/Unsaved";
 import { formatTime, useT } from "../../i18n";
 import { dayOf } from "../../lib/bydays";
 import { useCatalog } from "../../lib/facts";
@@ -23,12 +26,14 @@ import { readTime, wallOf } from "../../lib/quiet";
 import { isKey, lineOf, sayEntry, type Entry, type Rca } from "../../lib/rca";
 import { timeWriter } from "../../lib/writers";
 import { firstLine } from "../../lib/markdown";
+import { useSending } from "../../lib/sending";
 import { touched } from "./bits";
 
 // How many lines are there before more are asked for: about as many as the report beside them is high.
 const FEW = 18;
 
-type Change = { pinned?: boolean; hidden?: boolean; text?: string; at?: string };
+// was is what the words were that a change of them is made from.
+type Change = { pinned?: boolean; hidden?: boolean; text?: string; was?: string; at?: string };
 
 export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: boolean; mark: number | null; onAt: (ms: number | null) => void; onMark: (id: number | null) => void }) {
   const ctx = useT();
@@ -47,6 +52,11 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
   const away = all.filter((e) => e.hidden).length;
   const list = all.filter((e) => (hidden || !e.hidden) && (show === "all" || isKey(e)));
 
+  // What is typed in the form, and not saved: leaving it asks first, by whatever way.
+  const [typed, setTyped] = useState(false);
+  // A note that somebody else changed while it was being written here: what it says now, and what was to be saved.
+  const [theirs, setTheirs] = useState<{ now: Entry; id: number; body: Change } | null>(null);
+
   const settle = {
     onError: (e: unknown) => toast(problem(e), "bad"),
     onSettled: () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] }))),
@@ -54,9 +64,20 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
   const take = (now: Rca) => qc.setQueryData(["rca", r.id], now);
   const change = useMutation({
     mutationFn: ({ id, body }: { id: number; body: Change }) => call(api.POST("/rcas/{id}/entries/{entry}", { params: { path: { id: r.id, entry: id } }, body })),
-    onSuccess: (now) => (take(now), setWriting(null)),
-    ...settle,
+    onSuccess: (now, { body }) => (take(now), body.text !== undefined && setWriting(null)),
+    onError: (e, { id, body }) => {
+      const now = e instanceof ApiError && e.code === "version_conflict" ? (e.problem.current as Entry | undefined) : undefined;
+      if (now?.text === undefined) return settle.onError(e);
+      setTheirs({ now, id, body });
+    },
+    onSettled: settle.onSettled,
   });
+  const tick = useTicks<Rca, { id: number; text: string; was: string }>(
+    ["rca", r.id],
+    (_, { id, text, was }) => call(api.POST("/rcas/{id}/entries/{entry}", { params: { path: { id: r.id, entry: id } }, body: { text, was } })),
+    touched,
+    (x, { id, text }) => ({ ...x, entries: x.entries?.map((e) => (e.id === id ? { ...e, text } : e)) }),
+  );
   const add = useMutation({
     mutationFn: (body: { at: string; text: string }) => call(api.POST("/rcas/{id}/entries", { params: { path: { id: r.id } }, body })),
     onSuccess: (now) => {
@@ -74,6 +95,9 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
     onSuccess: (now) => (take(now), toast(t("rca.timeline.gathered"))),
     ...settle,
   });
+
+  const form = useUnsaved(typed, add.isPending || change.isPending, () => setWriting(null));
+  const write = (what: "new" | number) => form.swap(() => setWriting(what));
 
   // The line that a bar of the picture led to: brought into sight, whatever was filtered.
   const box = useRef<HTMLUListElement>(null);
@@ -114,7 +138,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
           />
         )}
         {may && (
-          <button type="button" className="btn btn-sm" onClick={() => setWriting("new")} disabled={writing === "new"}>
+          <button type="button" className="btn btn-sm" onClick={() => write("new")} disabled={writing === "new"}>
             <Plus size={14} /> {t("rca.timeline.add")}
           </button>
         )}
@@ -130,7 +154,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
           />
         )}
       </div>
-      {writing === "new" && <EntryForm at={began} text="" busy={add.isPending} onClose={() => setWriting(null)} onSave={(at, text) => add.mutate({ at, text })} />}
+      {writing === "new" && <EntryForm at={began} text="" busy={add.isPending} onTyped={setTyped} onClose={form.close} onSave={(at, text) => add.mutate({ at, text })} />}
       <ul ref={box} className="@container flex flex-col" onPointerLeave={() => onAt(null)}>
         {shown.map((e, i) => {
           const day = dayOf(e.at, tz);
@@ -139,7 +163,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
             <li key={e.id} data-entry={e.id} className="scroll-my-20">
               {first && <h3 className="rca-day">{dayText(day)}</h3>}
               {writing === e.id ? (
-                <EntryForm at={wallOf(new Date(e.at), tz)} text={e.text} busy={change.isPending} onClose={() => setWriting(null)} onSave={(at, text) => change.mutate({ id: e.id, body: { text, ...(at !== e.at && { at }) } })} />
+                <EntryForm at={wallOf(new Date(e.at), tz)} text={e.text} busy={change.isPending} onTyped={setTyped} onClose={form.close} onSave={(at, text, was) => change.mutate({ id: e.id, body: { text, was, ...(at !== e.at && { at }) } })} />
               ) : (
                 <Line
                   entry={e}
@@ -152,7 +176,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
                           { label: t(e.hidden ? "rca.entry.show" : "rca.entry.hide"), icon: e.hidden ? Eye : EyeOff, run: () => change.mutate({ id: e.id, body: { hidden: !e.hidden } }) },
                           ...(e.kind === "note"
                             ? [
-                                { label: t("rca.entry.edit"), icon: Pencil, run: () => setWriting(e.id), rule: true },
+                                { label: t("rca.entry.edit"), icon: Pencil, run: () => write(e.id), rule: true },
                                 { label: t("action.delete"), icon: Trash2, run: () => drop.mutate(e.id), danger: true },
                               ]
                             : []),
@@ -160,6 +184,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
                       : []
                   }
                   said={sayEntry(t, locale, e, time, fact)}
+                  onTick={may ? (text) => tick({ id: e.id, text, was: e.text }) : undefined}
                 />
               )}
             </li>
@@ -174,6 +199,17 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
           </MoreRow>
         </div>
       )}
+      {form.question}
+      {theirs && (
+        <Conflict
+          onClose={() => setTheirs(null)}
+          onTheirs={() => (setTheirs(null), setWriting(null))}
+          onMine={() => {
+            setTheirs(null);
+            change.mutate({ id: theirs.id, body: { ...theirs.body, was: theirs.now.text } });
+          }}
+        />
+      )}
       {r.left_out > 0 && <p className="border-t border-line-soft px-4 py-2.5 text-ink-3 sm:px-5">{t("rca.timeline.left_out", { n: r.left_out })}</p>}
     </section>
   );
@@ -182,7 +218,7 @@ export function Timeline({ rca: r, may, mark, onAt, onMark }: { rca: Rca; may: b
 const tone: Record<string, string> = { critical: "!text-[var(--bad)]", warning: "!text-[var(--warn)]" };
 
 // Line is one of them: when, what kind of thing, of which device, and what it says.
-function Line({ entry: e, said, marked, actions, onAt }: { entry: Entry; said: ReturnType<typeof sayEntry>; marked: boolean; actions: Action[]; onAt: (ms: number | null) => void }) {
+function Line({ entry: e, said, marked, actions, onAt, onTick }: { entry: Entry; said: ReturnType<typeof sayEntry>; marked: boolean; actions: Action[]; onAt: (ms: number | null) => void; onTick?: (text: string) => void }) {
   const ctx = useT();
   const { t } = ctx;
   return (
@@ -192,7 +228,7 @@ function Line({ entry: e, said, marked, actions, onAt }: { entry: Entry; said: R
       </time>
       <Sign of="entry" kind={e.kind} className={`mt-[3px] ${e.kind === "issue_opened" || e.kind === "log" ? (tone[e.level] ?? "") : ""}`} />
       <div className="min-w-0">
-        {e.kind === "note" ? <Prose text={e.text} /> : (
+        {e.kind === "note" ? <Prose text={e.text} onChange={onTick} /> : (
         <p className="[overflow-wrap:anywhere] whitespace-pre-line">
           <span className="mr-2 text-ink-3">{said.kind}</span>
           {e.device_name &&
@@ -219,20 +255,27 @@ function Line({ entry: e, said, marked, actions, onAt }: { entry: Entry; said: R
   );
 }
 
-// Write is the form of a line that somebody writes: when it was, and what.
-function EntryForm({ at, text, busy, onClose, onSave }: { at: string; text: string; busy: boolean; onClose: () => void; onSave: (at: string, text: string) => void }) {
+// EntryForm is the form of a line that somebody writes: when it was, and what. onTyped is told whether there is something in it
+// that is not saved, and onSave also what the words were that it began with.
+function EntryForm({ at, text, busy, onTyped, onClose, onSave }: { at: string; text: string; busy: boolean; onTyped: (typed: boolean) => void; onClose: () => void; onSave: (at: string, text: string, was: string) => void }) {
   const { t, tz } = useT();
   const [when, setWhen] = useState(at);
   const [what, setWhat] = useState(text);
   const moment = readTime(when, tz, new Date(Date.now() - 86_400_000));
   const wrong = when.trim() !== "" && !moment;
-  const ready = !!moment && what.trim() !== "" && !busy;
+  const sending = useSending();
+  const ready = !!moment && what.trim() !== "" && !busy && !sending;
+  // The line may be another by now, as others write in it too: what it was stays what this began with.
+  const [began] = useState({ at, text });
+  const typed = when !== began.at || what !== began.text || sending;
+  useEffect(() => onTyped(typed), [typed, onTyped]);
+  useEffect(() => () => onTyped(false), [onTyped]);
   return (
     <form
       className="flex flex-wrap items-end gap-3 border-t border-line-soft px-4 pt-3 pb-4 sm:px-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready) onSave(moment.toISOString(), what.trim());
+        if (ready) onSave(moment.toISOString(), what.trim(), began.text);
       }}
     >
       <Field label={t("rca.timeline.when")} error={wrong ? t("rca.field.when.bad") : undefined} className="w-[190px] max-sm:w-full">

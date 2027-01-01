@@ -2,16 +2,19 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/prose"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -70,6 +73,30 @@ func loggedRCA(r *model.RCA) any {
 	v := *r
 	v.Entries, v.Alike, v.Returns = nil, nil, nil
 	return &v
+}
+
+// workOfAction makes an action of a report into a work order.
+func (s *Server) workOfAction(ctx context.Context, tx *sql.Tx, id int64, nr int, w *model.RCAWork) (int64, error) {
+	r, err := s.writtenRCA(ctx, tx, id)
+	if err != nil {
+		return 0, err
+	}
+	if nr > len(r.Actions) {
+		return 0, store.ErrNotFound
+	}
+	a := &r.Actions[nr-1]
+	if a.WorkOrderID != nil {
+		return 0, &store.FieldError{Code: "invalid", Field: "new_work", Detail: "the action is a work order already"}
+	}
+	in := model.WorkOrderInput{Title: cmp.Or(strings.TrimSpace(w.Title), prose.Line(a.Text)), Kind: "other", State: "planned", Notes: cmp.Or(w.Notes, "RCA: "+r.Title+"\n\n"+a.Text)}
+	if t := []rune(in.Title); len(t) > 200 {
+		in.Title = string(t[:200])
+	}
+	order, err := s.store.CreateWorkOrder(ctx, tx, &in, principal(ctx).Actor())
+	if err != nil {
+		return 0, err
+	}
+	return order, s.audit(ctx, tx, &edit{Action: "create", Entity: "work_order", ID: order, Summary: in.Title, After: in})
 }
 
 func (s *Server) registerRCA(api huma.API) {
@@ -223,8 +250,22 @@ func (s *Server) registerRCA(api huma.API) {
 			}
 			return r.Actions[in.Nr-1]
 		}
-		return written(ctx, in.ID, "action", func(before, after *model.RCA) (any, any) { return one(before), one(after) },
-			func(tx *sql.Tx) error { return s.store.StepRCAAction(ctx, tx, in.ID, version, in.Nr, &in.Body) })
+		order := int64(0)
+		out, err := written(ctx, in.ID, "action", func(before, after *model.RCA) (any, any) { return one(before), one(after) },
+			func(tx *sql.Tx) error {
+				if in.Body.NewWork != nil {
+					var err error
+					if order, err = s.workOfAction(ctx, tx, in.ID, in.Nr, in.Body.NewWork); err != nil {
+						return err
+					}
+					in.Body.WorkOrderID = &order
+				}
+				return s.store.StepRCAAction(ctx, tx, in.ID, version, in.Nr, &in.Body)
+			})
+		if err == nil && order != 0 {
+			s.events.Changed("work_order", order)
+		}
+		return out, err
 	})
 
 	type EntryPath struct {
@@ -265,10 +306,11 @@ func (s *Server) registerRCA(api huma.API) {
 			Hidden *bool         `json:"hidden,omitempty" doc:"Whether it has nothing to do with it."`
 			Text   *string       `json:"text,omitempty" minLength:"1" maxLength:"10000"`
 			At     *model.Millis `json:"at,omitempty"`
+			Was    *string       `json:"was,omitempty" maxLength:"10000" doc:"What the line said when you began to change it. Where somebody else has changed it since, nothing is changed, and the answer is a 409 with the line as it is now."`
 		}
 	}) (*One[model.RCA], error) {
 		return written(ctx, in.ID, "entry", line(in.Entry), func(tx *sql.Tx) error {
-			return s.store.ChangeRCAEntry(ctx, tx, in.ID, in.Entry, store.RCAEntryChange{Pinned: in.Body.Pinned, Hidden: in.Body.Hidden, Text: in.Body.Text, At: in.Body.At})
+			return s.store.ChangeRCAEntry(ctx, tx, in.ID, in.Entry, store.RCAEntryChange{Pinned: in.Body.Pinned, Hidden: in.Body.Hidden, Text: in.Body.Text, At: in.Body.At, Was: in.Body.Was})
 		})
 	})
 	huma.Register(api, op("deleteRcaEntry", http.MethodDelete, "/rcas/{id}/entries/{entry}", operator, "Delete a line of a timeline that somebody wrote; what was recorded is hidden instead", tag),

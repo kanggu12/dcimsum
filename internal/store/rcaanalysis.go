@@ -83,13 +83,15 @@ func (s *Store) AnalyzeRCAs(ctx context.Context, q querier, f RCAFilter) (*model
 		}
 		out.Open, out.Late = out.Open+r.Numbers.Open, out.Late+r.Numbers.Late
 		for _, a := range r.Actions {
+			// One whose day has passed is not done in time, whether it is done by now or not.
+			if a.DueOn != nil && (a.DoneOn != nil || a.Late) {
+				out.Due++
+			}
 			if a.DoneOn == nil {
 				continue
 			}
-			if out.Done++; a.DueOn != nil {
-				if out.DoneDue++; *a.DoneOn <= *a.DueOn {
-					out.InTime++
-				}
+			if out.Done++; a.DueOn != nil && *a.DoneOn <= *a.DueOn {
+				out.InTime++
 			}
 		}
 		called := map[int64]string{}

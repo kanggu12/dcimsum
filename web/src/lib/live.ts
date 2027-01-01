@@ -14,7 +14,7 @@
 // the app open, the seventh never loaded and the others could ask nothing more. A tab that is
 // hidden lets go of its own after a moment, and catches up when it is looked at again.
 import { useEffect } from "react";
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 import { secondNeeded, signedOut as ended, type S } from "../api/client";
 import { affects } from "../api/queries";
 import { hasWork } from "../components/Leave";
@@ -100,6 +100,12 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   });
   const gap = (kind: string) => Math.max(MIN_GAP, COST_TIMES * (cost.get(kind) ?? 0));
 
+  // What is being changed where it is read (components/ticks.ts) is read again once the last change of it is stored: in
+  // between the server does not have them all.
+  const still = (q: Query) => {
+    const key = JSON.stringify(q.queryKey);
+    return qc.isMutating({ predicate: (m) => m.options.scope?.id === key }) === 0;
+  };
   const flush = () => {
     timer = undefined;
     const now = Date.now();
@@ -107,7 +113,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       all = false;
       pending.clear();
       calm.clear();
-      qc.invalidateQueries();
+      qc.invalidateQueries({ predicate: still });
       return;
     }
     let next = Infinity;
@@ -129,7 +135,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       pending.delete(text);
       calm.delete(text);
       last.set(kind, now);
-      qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
+      qc.invalidateQueries({ queryKey: key, predicate: still }, { cancelRefetch: false });
     }
     if (next < Infinity) {
       timer = setTimeout(flush, next - now);

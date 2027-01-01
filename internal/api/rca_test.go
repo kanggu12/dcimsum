@@ -91,7 +91,10 @@ func TestRCA(t *testing.T) {
 	}
 	o.do("POST", fmt.Sprintf("%s/entries/%v", path, log["id"]), map[string]any{"text": "no"}).want(t, 422)
 	o.do("DELETE", fmt.Sprintf("%s/entries/%v", path, log["id"]), nil).want(t, 404)
-	o.do("POST", fmt.Sprintf("%s/entries/%v", path, note["id"]), map[string]any{"text": "Called the desk"}).want(t, 200)
+	o.do("POST", fmt.Sprintf("%s/entries/%v", path, note["id"]), map[string]any{"text": "Called the desk", "was": "Called the site"}).want(t, 200)
+	if c := o.do("POST", fmt.Sprintf("%s/entries/%v", path, note["id"]), map[string]any{"text": "Called them", "was": "Called the site"}).want(t, 409); !strings.Contains(string(c.raw), "Called the desk") || c.body["code"] != "version_conflict" {
+		t.Errorf("who was late is told %s", c.raw)
+	}
 	w = o.do("DELETE", fmt.Sprintf("%s/entries/%v", path, note["id"]), nil).want(t, 200)
 	if strings.Contains(string(w.raw), "Called the") {
 		t.Errorf("the line is still there: %s", w.raw)
@@ -125,6 +128,19 @@ func TestRCA(t *testing.T) {
 	w = o.do("POST", path+"/actions/1", map[string]any{"done": true}, "If-Match", w.header.Get("ETag")).want(t, 200)
 	if strings.Contains(string(w.raw), `"late":1`) || !strings.Contains(string(w.raw), `"open":0`) {
 		t.Errorf("once it is done it is %s", w.raw)
+	}
+
+	// One that is made into a work order has it in the same write: where the report is another by now there is no order either.
+	v.do("POST", path+"/actions/2", map[string]any{"new_work": map[string]any{}}, "If-Match", w.header.Get("ETag")).want(t, 403)
+	o.do("POST", path+"/actions/2", map[string]any{"new_work": map[string]any{}}, "If-Match", r.header.Get("ETag")).want(t, 409)
+	o.do("POST", path+"/actions/1", map[string]any{"new_work": map[string]any{}}, "If-Match", w.header.Get("ETag")).want(t, 422)
+	w = o.do("POST", path+"/actions/2", map[string]any{"new_work": map[string]any{}}, "If-Match", w.header.Get("ETag")).want(t, 200)
+	made := v.do("GET", "/work-orders", nil).want(t, 200)
+	if made.body["total"] != float64(2) || !strings.Contains(string(made.raw), `"title":"Reset the PDU"`) || !strings.Contains(string(made.raw), `RCA: cn01 went dark`) || !strings.Contains(string(w.raw), `"name":"Reset the PDU"`) {
+		t.Errorf("the work orders are %s", made.raw)
+	}
+	if log := a.do("GET", "/audit?entity=work_order", nil).want(t, 200); log.body["total"] != float64(2) {
+		t.Errorf("the log has %s", log.raw)
 	}
 
 	for query, n := range map[string]float64{"": 1, "?state=open": 1, "?state=done": 0, "?cause=power": 1, "?cause=network": 0, fmt.Sprintf("?issue=%d", issue): 1, fmt.Sprintf("?device=%d", id): 1, "?q=feed+b": 1, "?q=nothing": 0, "?severity=minor": 0} {
@@ -170,7 +186,7 @@ func TestRCA(t *testing.T) {
 		t.Fatal(err)
 	}
 	both := v.do("GET", fmt.Sprintf("/rcas/suggest?issue=%d,%d", issue, issue+1), nil).want(t, 200)
-	if n := len(both.body["issues"].([]any)); n != 2 || both.body["started_at"] != time.UnixMilli(start-7200_000).UTC().Format("2006-01-02T15:04:05.999Z07:00") {
+	if n := len(both.body["issues"].([]any)); n != 2 || both.body["started_at"] != time.UnixMilli(start-7200_000).UTC().Format("2006-01-02T15:04:05.000Z07:00") {
 		t.Errorf("of two issues it says %s", both.raw)
 	}
 }

@@ -1,4 +1,4 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { secondNeeded } from "../api/client";
 import { startLive } from "./live";
@@ -80,6 +80,25 @@ describe("live updates", () => {
     FakeSource.last!.send({ type: "changed", entity: "audit", id: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     expect(audit.fetches - first.audit).toBe(1);
+    stop();
+  });
+
+  // A box that was ticked is shown at once and stored after: what the record was before must not be read over it meanwhile.
+  it("leaves a record alone while a tick of it is on its way", async () => {
+    const qc = new QueryClient();
+    const [mine, other] = [watch(qc, ["work-order", 3], 20), watch(qc, ["work-order", 4], 20)];
+    await vi.advanceTimersByTimeAsync(1000);
+    const stop = startLive(qc, () => {});
+    const m = new MutationObserver(qc, { scope: { id: JSON.stringify(["work-order", 3]) }, mutationFn: () => new Promise((ok) => setTimeout(ok, 5000)) });
+    void m.mutate();
+    for (const id of [3, 4]) FakeSource.last!.send({ type: "changed", entity: "work_order", id });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect([mine.fetches, other.fetches]).toEqual([1, 2]);
+    await vi.advanceTimersByTimeAsync(3000);
+    // Once it is stored the record is read as any other.
+    FakeSource.last!.send({ type: "changed", entity: "work_order", id: 3 });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(mine.fetches).toBe(2);
     stop();
   });
 
