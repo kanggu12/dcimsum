@@ -3,7 +3,7 @@
 // it met while it ran; each has a log of its own, on the page where that side is looked at.
 import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { ask } from "../api/ask";
 import type { S } from "../api/client";
@@ -93,6 +93,8 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
     placeholderData: keepPreviousData,
   });
   const items = list.data?.pages.flatMap((p) => shownOf(p.items, page)) ?? [];
+  // A time of another year says which, and takes more room: after New Year most of them do.
+  const when = items.some((e) => /\d{4}/.test(formatTime(ctx, e.at))) ? "156px" : "112px";
   const log = useLog(items, list, `${source}${span}${kind}${part}${bad}${room ?? 0}`);
   const parts: Part[] = g
     ? ([["critical", g.critical], ["warning", g.warning], ...(bad ? [] : [["info", g.info]])] as [keyof typeof colourOf, number[]][]).map(([key, values]) => ({ key, label: t(`event.level.${key}`), values, colour: colourOf[key] }))
@@ -126,7 +128,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
           <div style={{ height: high }}>{g && <Counts title={title} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={high} at={at} onAt={setAt} />}</div>
         </div>
       )}
-      <ul ref={whole ? log.page.body : undefined} className={`@container border-t border-line ${whole && log.waits ? "opacity-60 transition-opacity" : ""}`}>
+      <ul ref={whole ? log.page.body : undefined} style={{ "--when": when } as CSSProperties} className={`@container border-t border-line ${whole && log.waits ? "opacity-60 transition-opacity" : ""}`}>
         {!list.data &&
           !list.error &&
           [62, 48, 71, 55].map((w, i) => (
@@ -165,7 +167,7 @@ function Entry({ event: e, named, time }: { event: Event; named: boolean; time: 
   const { t } = useT();
   const words = e.message || (["on", "off", "boot"].includes(e.kind) ? t(`event.did.${e.kind}`) : t(`event.kind.${e.kind}`));
   return (
-    <li className={`grid items-baseline gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:px-5 ${named ? "grid-cols-[auto_minmax(0,1fr)] @min-[640px]:grid-cols-[112px_84px_132px_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)] @min-[560px]:grid-cols-[112px_132px_minmax(0,1fr)]"}`}>
+    <li className={`grid items-baseline gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:px-5 ${named ? "grid-cols-[auto_minmax(0,1fr)] @min-[640px]:grid-cols-[var(--when)_84px_132px_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)] @min-[560px]:grid-cols-[var(--when)_132px_minmax(0,1fr)]"}`}>
       <span className="flex items-baseline gap-2.5 whitespace-nowrap text-ink-3 tabular-nums">
         <span className="self-center">
           <HealthDot state={e.level === "info" ? "unknown" : e.level} />

@@ -37,6 +37,10 @@ date when the release is tagged.
 - The racks of all rooms are a view of the display mode of their own (`show=racks`). The view of each room in turn
   (`show=rooms`) is part of the first one.
 
+### Fixed
+
+- After New Year the times of a log had their year and ran into the column beside them.
+
 ## [0.19.1] - 2027-01-01
 
 A new coat for all of the pages, and a finer logo.
