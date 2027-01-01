@@ -164,7 +164,9 @@ export default async function (t) {
     await day(page, 12).click();
     // The second was before the first, and so the first of a new one.
     const [from, to] = [await page.getByLabel("From", { exact: true }).inputValue(), await page.getByLabel("To", { exact: true }).inputValue()];
-    const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 5)).toISOString().slice(0, 8);
+    // With nothing chosen it opens where the last 24 hours begin: on the first of a month that is in the one before.
+    const began = new Date(now.getTime() - 24 * 3600_000);
+    const last = new Date(Date.UTC(began.getUTCFullYear(), began.getUTCMonth() - 1, 5)).toISOString().slice(0, 8);
     await t.check("controls: two days are a stretch, whole days of it", from === `${last}05 00:00` && to === `${last}12 23:59`, `${from} ${to}`);
     await t.check("controls: the days between are one band", (await cal(page).locator("[data-within]").count()) === 8, String(await cal(page).locator("[data-within]").count()));
     await page.getByRole("button", { name: "Show", exact: true }).click();
