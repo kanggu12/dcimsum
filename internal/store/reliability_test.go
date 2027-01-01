@@ -183,6 +183,104 @@ func TestReliability(t *testing.T) {
 	}
 }
 
+// Every issue is kept, also those that were new when a device was deleted, whose own come first: of a storm, and of the
+// hundreds of thousands that there are when this begins.
+func TestReliabilityKeepsAllIssues(t *testing.T) {
+	inOneHour()
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	now := int64(model.Now())
+	one, two := placed(t, s, "server-1", "server", rack, 1), placed(t, s, "server-2", "server", rack, 3)
+	heard(t, s, one, now-10*day, now)
+	heard(t, s, two, now-10*day, now)
+	rolledAll(t, s, model.Millis(now))
+	storm := func(device int64, n int) {
+		write(t, s, func(tx *sql.Tx) error {
+			for i := range n {
+				if _, err := tx.Exec("INSERT INTO issues (device_id, code, level, opened_at, closed_at) VALUES (?, 'ssh', 'critical', ?, ?)", device, now-9*day+int64(i)*600_000, now-9*day+int64(i)*600_000+360_000); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	storm(one, 6000)
+	storm(two, 300)
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, two, 1, false) })
+	rolledAll(t, s, model.Millis(now))
+	kept := func(device int64) (n int) {
+		if err := s.Read().QueryRow("SELECT count(*) FROM reliability_issues WHERE device_id = ? AND closed_at IS NOT NULL", device).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if a, b := kept(one), kept(two); a != 6000 || b != 300 {
+		t.Errorf("%d and %d are kept", a, b)
+	}
+	// One of a device that is taken out of use ends by that, and nobody repaired it.
+	away := hadIssue(t, s, one, "ssh", "critical", now-hourMS, 0, 0)
+	rolledAll(t, s, model.Millis(now))
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE devices SET status = 'decommissioning' WHERE id = ?", one); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE issues SET closed_at = ? WHERE id = ?", now, away)
+		return err
+	})
+	rolledAll(t, s, model.Millis(now))
+	var gone bool
+	if err := s.Read().QueryRow("SELECT gone FROM reliability_issues WHERE id = ?", away).Scan(&gone); err != nil || !gone {
+		t.Errorf("it counts as repaired (%v)", err)
+	}
+}
+
+// A place is called what it is called now, one that is deleted is none any more, and a file has every row.
+func TestReliabilityPlacesNow(t *testing.T) {
+	inOneHour()
+	s := open(t)
+	ctx := context.Background()
+	site, room, rack := fixture(t, s)
+	room2, rack2 := annex(t, s, site, "Hall B")
+	now := int64(model.Now())
+	one, two, three := placed(t, s, "server-1", "server", rack, 1), placed(t, s, "server-2", "server", rack, 3), placed(t, s, "server-3", "server", rack2, 1)
+	for _, id := range []int64{one, two, three} {
+		heard(t, s, id, now-10*day, now)
+	}
+	for i := range int64(60) {
+		hadIssue(t, s, one, "ssh", "critical", now-9*day+i*2*hourMS, 0, now-9*day+i*2*hourMS+hourMS)
+	}
+	rolledAll(t, s, model.Millis(now))
+	write(t, s, func(tx *sql.Tx) error {
+		for _, id := range []int64{two, three} {
+			if err := s.DeleteDevice(ctx, tx, id, 1, false); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec("UPDATE rooms SET name = 'Hall East' WHERE id = ?", room); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE sites SET name = 'Seoul 2' WHERE id = ?", site); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM racks WHERE id = ?", rack2); err != nil {
+			return err
+		}
+		return s.DeleteRoom(ctx, tx, room2, 1)
+	})
+	rolledAll(t, s, model.Millis(now))
+	r := lastDays(t, s, ctx, now, 10)
+	if len(r.Places) != 2 || r.Places[0].Name != "Seoul 2" || r.Places[1].Name != "Hall East" || r.Places[1].SiteName != "Seoul 2" || r.Places[0].Devices != 3 || r.Places[1].Devices != 2 {
+		t.Errorf("the places are %s", text(t, r.Places))
+	}
+	if r.Devices[0].Room != "Hall East" || len(r.Outages) != 50 {
+		t.Errorf("%d outages, of %s", len(r.Outages), text(t, r.Devices))
+	}
+	if r = lastDays(t, s, ctx, now, 10, func(f *ReliabilityFilter, _ *model.ReliabilityRules) { f.Whole = true }); len(r.Outages) != 60 {
+		t.Errorf("a file has %d outages", len(r.Outages))
+	}
+}
+
 // What is left out of the numbers: quiet times, and when a device was turned off on purpose.
 func TestReliabilityLeavesOut(t *testing.T) {
 	inOneHour()

@@ -68,6 +68,44 @@ func TestWork(t *testing.T) {
 	}
 }
 
+// What came and went outside of the hours of work is no issue of them: four outages on Saturdays, and one that was there on
+// the Monday after.
+func TestCountInHoursOfWork(t *testing.T) {
+	zone := time.UTC
+	at := func(s string) int64 {
+		v, err := time.ParseInLocation("2006-01-02 15:04", s, zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.UnixMilli()
+	}
+	period := Span{at("2027-01-01 00:00"), at("2027-01-29 00:00")}
+	r := rules()
+	r.Now = period.To
+	d := Device{Watched: Spans{period}}
+	for i, day := range []string{"02", "09", "16", "23"} {
+		d.Issues = append(d.Issues, Issue{ID: int64(i + 1), Code: "ssh", Opened: at("2027-01-" + day + " 12:00"), Critical: at("2027-01-" + day + " 12:00"), Closed: at("2027-01-" + day + " 13:00")})
+	}
+	count := func() Tally {
+		hours := Spans{period}
+		if r.Work != nil {
+			hours = r.Work.In(period)
+		}
+		return d.Count(r, period, hours, d.Down(r))
+	}
+	if v := count(); v.Issues != 4 || v.Down != 240*minute || v.Between() != (28*24-4)*60*minute/4 {
+		t.Errorf("of all hours: %+v", v)
+	}
+	r.Work = &Work{Days: []int{1, 2, 3, 4, 5}, From: 9 * 60, To: 18 * 60, Zone: zone}
+	if v := count(); v.Issues != 0 || v.Down != 0 || len(v.Repair) != 0 || v.Between() != 0 {
+		t.Errorf("of the hours of work: %+v", v)
+	}
+	d.Issues[3].Closed = at("2027-01-25 10:00")
+	if v := count(); v.Issues != 1 || v.Down != 60*minute || v.Between() != (20*9-1)*60*minute {
+		t.Errorf("with one that was there on a Monday: %+v", v)
+	}
+}
+
 const minute = 60_000
 
 func rules() *Rules {

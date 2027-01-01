@@ -39,10 +39,11 @@ func (s *Server) reliabilityRules() model.ReliabilityRules {
 		BriefMinutes: int64(s.settings.Int("reliability.brief_min", 5)), Planned: s.settings.Bool("reliability.planned")}
 }
 
-// reliability is a report with the time and the place that are asked for.
-func (s *Server) reliability(ctx context.Context, in *ReliabilityInput) (*model.Reliability, error) {
+// reliability is a report with the time and the place that are asked for. whole has every device and outage in it, and not
+// only the worst.
+func (s *Server) reliability(ctx context.Context, in *ReliabilityInput, whole bool) (*model.Reliability, error) {
 	now := time.Now().In(s.zone())
-	f := store.ReliabilityFilter{SiteID: in.Site, RoomID: in.Room, TeamID: in.Team, Kind: in.Kind, All: in.Level == "all"}
+	f := store.ReliabilityFilter{SiteID: in.Site, RoomID: in.Room, TeamID: in.Team, Kind: in.Kind, All: in.Level == "all", Whole: whole}
 	switch {
 	case in.Month != "" && in.Days != 0:
 		return nil, fieldProblem("days", "invalid", "Give a month or a number of days, not both.")
@@ -71,7 +72,7 @@ func (s *Server) reliability(ctx context.Context, in *ReliabilityInput) (*model.
 		f.To = time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
 	}
 	// The same for everybody who asks within a minute while nothing is written: of ten thousand devices it takes half a second.
-	r, err := s.dependable.same(ctx, s.store, fmt.Sprintf("%+v", *in), time.Minute, func(ctx context.Context) (*model.Reliability, error) {
+	r, err := s.dependable.same(ctx, s.store, fmt.Sprintf("%+v %t", *in, whole), time.Minute, func(ctx context.Context) (*model.Reliability, error) {
 		return s.store.Reliability(ctx, s.store.Read(), f, s.reliabilityRules(), now)
 	})
 	if err != nil {
@@ -88,7 +89,7 @@ func (s *Server) registerReliability(api huma.API) {
 	get.Description += " A device counts for the time that it was watched, without quiet times and without the time that it was turned off on purpose. " +
 		"What is left out is said beside it. The numbers are those of the devices that were there at the time, also of those that are deleted since."
 	huma.Register(api, get, func(ctx context.Context, in *ReliabilityInput) (*ReportOutput, error) {
-		r, err := s.reliability(ctx, in)
+		r, err := s.reliability(ctx, in, false)
 		if err != nil {
 			return nil, err
 		}
@@ -97,12 +98,12 @@ func (s *Server) registerReliability(api huma.API) {
 
 	type ExportInput struct {
 		ReliabilityInput
-		Sheet  string `query:"sheet" enum:"places,months,devices,outages" doc:"What has a row: each place, each of the twelve months, the devices that were down for longest, or the longest times that one was down. Left out, a workbook has all four on sheets of their own, and a CSV file the places."`
+		Sheet  string `query:"sheet" enum:"places,months,devices,outages" doc:"What has a row: each place, each of the twelve months, each device that was down or had an issue, or each time that one was down, the longest first. Left out, a workbook has all four on sheets of their own, and a CSV file the places."`
 		Format string `query:"format" enum:"csv,xlsx" default:"csv"`
 	}
 	ex := fileOp(op("exportReliability", http.MethodGet, "/reliability/export", viewer, "Write how dependable the devices were as a spreadsheet", tag, "Transfer"), typeCSV, typeXLSX)
 	huma.Register(api, ex, func(ctx context.Context, in *ExportInput) (*FileOutput, error) {
-		r, err := s.reliability(ctx, &in.ReliabilityInput)
+		r, err := s.reliability(ctx, &in.ReliabilityInput, true)
 		if err != nil {
 			return nil, err
 		}

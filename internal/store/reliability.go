@@ -22,6 +22,9 @@ import (
 const (
 	// reliabilityRolled is where the database keeps the last hour that is in the spans.
 	reliabilityRolled = "reliability.rolled"
+	// reliabilityIssues is where it keeps the last issue that was looked at, which everything before it was too. What is kept
+	// of the issues does not tell: a device that is deleted has its newest put there before those of the others.
+	reliabilityIssues = "reliability.issues"
 	// reliabilityFill is where it keeps how far the past is read, while it is: the last device, and the hour up to which.
 	reliabilityFill = "reliability.fill"
 	// watchGap is how long a device may not have been read and counts as watched all the same.
@@ -142,9 +145,12 @@ type issueNow struct {
 	Opened   model.Millis  `db:"opened_at"`
 	Acked    *model.Millis `db:"acked_at"`
 	Closed   *model.Millis `db:"closed_at"`
+	// Used is whether its device is one that somebody counts on (setUsed).
+	Used bool `db:"-"`
 }
 
-// goneWith is what becomes of an issue that is not there any more: it ended, and nobody repaired it.
+// goneWith is what becomes of an issue that is not there any more: it ended, and nobody repaired it. The same is said of one
+// that ended as its device was taken out of use.
 func (i reliabilityIssue) goneWith(now model.Millis) reliabilityIssue {
 	i.Closed, i.Gone = &now, true
 	return i
@@ -154,7 +160,7 @@ func (i reliabilityIssue) goneWith(now model.Millis) reliabilityIssue {
 func (v *issueNow) follow(was *reliabilityIssue, now model.Millis) reliabilityIssue {
 	out := reliabilityIssue{ID: v.ID, DeviceID: v.DeviceID, Code: v.Code, Opened: v.Opened, Acked: v.Acked, Closed: v.Closed}
 	if was != nil {
-		out.Critical, out.Eased = was.Critical, was.Eased
+		out.Critical, out.Eased, out.Gone = was.Critical, was.Eased, was.Gone
 		if was.Critical != nil && *was.Critical == was.Opened {
 			// Also when it was dated anew, as the example does.
 			out.Critical = &v.Opened
@@ -163,6 +169,12 @@ func (v *issueNow) follow(was *reliabilityIssue, now model.Millis) reliabilityIs
 			// The first time that somebody knew. One that got worse is news again in the list.
 			out.Acked = was.Acked
 		}
+	}
+	if v.Closed == nil {
+		// Open again, as the example has it.
+		out.Gone = false
+	} else if (was == nil || was.Closed == nil) && !v.Used {
+		out.Gone = true
 	}
 	switch critical := v.Level == health.Critical; {
 	case critical && out.Critical == nil:
@@ -187,44 +199,82 @@ func (i *reliabilityIssue) same(o *reliabilityIssue) bool {
 	return i.Opened == o.Opened && i.Gone == o.Gone && eq(i.Critical, o.Critical) && eq(i.Eased, o.Eased) && eq(i.Acked, o.Acked) && eq(i.Closed, o.Closed)
 }
 
-// issuesSince are the issues that are not kept yet as they are now, at most some of them: those that are new, and those that
-// were open. Which device they are of can be asked for.
-func issuesSince(ctx context.Context, q querier, device int64, now model.Millis, most int) ([]reliabilityIssue, error) {
+// issuesSince are the issues that are not kept yet as they are now: those that were open, and some of those that are new. last
+// is up to where all of them were looked at then, and 0 where it is as it was. Of one device it has all there are.
+func (s *Store) issuesSince(ctx context.Context, q querier, device int64, now model.Millis) (out []reliabilityIssue, last int64, more bool, err error) {
+	// Two writes at once can end in another order than they took their ids in, with a database on a server.
+	const behind, most = 200, 5000
 	of, args := "", []any{}
 	if device != 0 {
 		of, args = " AND r.device_id = ?", []any{device}
 	}
 	kept, err := queryAll[reliabilityIssue](ctx, q, selectFrom[reliabilityIssue]("reliability_issues")+" r WHERE r.closed_at IS NULL"+of, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, false, err
 	}
-	var last sql.NullInt64
-	if err := q.QueryRowContext(ctx, "SELECT max(id) FROM reliability_issues").Scan(&last); err != nil {
-		return nil, err
+	mark, err := s.GetMeta(ctx, q, reliabilityIssues)
+	if err != nil {
+		return nil, 0, false, err
 	}
-	columns := selectFrom[issueNow]("issues") + " i WHERE device_id IS NOT NULL"
-	open := map[int64]*issueNow{}
-	if len(kept) > 0 {
-		// In pieces, by their ids: most of what is open was so the last time.
-		for piece := range slices.Chunk(kept, 500) {
-			ids := make([]any, len(piece))
-			for i := range piece {
-				ids[i] = piece[i].ID
-			}
-			list, err := queryAll[issueNow](ctx, q, columns+" AND id IN ("+marks(len(ids))+")", ids...)
-			if err != nil {
-				return nil, err
-			}
-			for i := range list {
-				open[list[i].ID] = &list[i]
-			}
+	var seen int64
+	if mark != "" {
+		if seen, err = strconv.ParseInt(mark, 10, 64); err != nil {
+			return nil, 0, false, fmt.Errorf("the last issue that the reliability has: %w", err)
 		}
 	}
-	var out []reliabilityIssue
-	seen := make(map[int64]bool, len(kept))
+	columns := selectFrom[issueNow]("issues") + " i WHERE device_id IS NOT NULL"
+	// In pieces, by their ids: most of what is open was so the last time.
+	open := map[int64]*issueNow{}
+	for piece := range slices.Chunk(kept, 500) {
+		named := make([]any, len(piece))
+		for i := range piece {
+			named[i] = piece[i].ID
+		}
+		list, err := queryAll[issueNow](ctx, q, columns+" AND id IN ("+marks(len(named))+")", named...)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		for i := range list {
+			open[list[i].ID] = &list[i]
+		}
+	}
+	query, args := columns+" AND id > ? ORDER BY id LIMIT "+itoa(most+behind), []any{seen - behind}
+	if device != 0 {
+		query, args = columns+" AND device_id = ? ORDER BY id", []any{device}
+	}
+	fresh, err := queryAll[issueNow](ctx, q, query, args...)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	had := map[int64]bool{}
+	for piece := range slices.Chunk(fresh, 500) {
+		named := make([]any, len(piece))
+		for i := range piece {
+			named[i] = piece[i].ID
+		}
+		list, err := ids(ctx, q, "SELECT id FROM reliability_issues WHERE id IN ("+marks(len(named))+")", named...)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		for _, id := range list {
+			had[id] = true
+		}
+	}
+	if device == 0 && len(fresh) > 0 {
+		more = len(fresh) == most+behind
+		if at := fresh[len(fresh)-1].ID; at > seen {
+			last = at
+		}
+	}
+	both := slices.Collect(maps.Values(open))
+	for i := range fresh {
+		both = append(both, &fresh[i])
+	}
+	if err := setUsed(ctx, q, both); err != nil {
+		return nil, 0, false, err
+	}
 	for i := range kept {
 		k := &kept[i]
-		seen[k.ID] = true
 		next := k.goneWith(now)
 		if v := open[k.ID]; v != nil {
 			next = v.follow(k, now)
@@ -233,32 +283,41 @@ func issuesSince(ctx context.Context, q querier, device int64, now model.Millis,
 			out = append(out, next)
 		}
 	}
-	// Two writes at once can end in another order than they took their ids in, with a database on a server.
-	const behind = 200
-	query, args := columns+" AND id > ?", []any{last.Int64 - behind}
-	if device != 0 {
-		query, args = columns+" AND device_id = ?", []any{device}
-	}
-	fresh, err := queryAll[issueNow](ctx, q, query+" ORDER BY id LIMIT "+itoa(most+behind), args...)
-	if err != nil {
-		return nil, err
-	}
-	near := map[int64]bool{}
-	if len(fresh) > 0 {
-		had, err := ids(ctx, q, "SELECT id FROM reliability_issues WHERE id >= ? AND id <= ?", fresh[0].ID, fresh[len(fresh)-1].ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, id := range had {
-			near[id] = true
-		}
-	}
 	for i := range fresh {
-		if v := &fresh[i]; !seen[v.ID] && !near[v.ID] {
+		if v := &fresh[i]; !had[v.ID] {
 			out = append(out, v.follow(nil, now))
 		}
 	}
-	return out, nil
+	return out, last, more, nil
+}
+
+// setUsed says of issues that are over whether their device is one that somebody counts on: what was wrong with another one
+// did not end by being repaired.
+func setUsed(ctx context.Context, q querier, list []*issueNow) error {
+	devices := map[int64]bool{}
+	for _, v := range list {
+		if v.Closed != nil {
+			devices[v.DeviceID] = true
+		}
+	}
+	used := map[int64]bool{}
+	for piece := range slices.Chunk(sortedKeys(devices), 500) {
+		named := make([]any, len(piece))
+		for i, id := range piece {
+			named[i] = id
+		}
+		found, err := ids(ctx, q, "SELECT d.id FROM devices d WHERE "+watchedStatus+" AND d.id IN ("+marks(len(named))+")", named...)
+		if err != nil {
+			return err
+		}
+		for _, id := range found {
+			used[id] = true
+		}
+	}
+	for _, v := range list {
+		v.Used = used[v.DeviceID]
+	}
+	return nil
 }
 
 // putReliabilityIssues writes issues as they are now.
@@ -493,14 +552,17 @@ func (s *Store) RollReliability(ctx context.Context, now time.Time, gap time.Dur
 	if err := s.keepReliabilityDevices(ctx, s.Read(), write, 0, at); err != nil {
 		return false, err
 	}
-	const most = 5000
-	list, err := issuesSince(ctx, s.Read(), 0, at, most)
+	list, last, more, err := s.issuesSince(ctx, s.Read(), 0, at)
 	if err != nil {
 		return false, err
 	}
-	more = len(list) >= most
 	for piece := range slices.Chunk(list, 1000) {
 		if err := write(func(tx *sql.Tx) error { return putReliabilityIssues(ctx, tx, piece) }); err != nil {
+			return false, err
+		}
+	}
+	if last != 0 {
+		if err := write(func(tx *sql.Tx) error { return s.SetMeta(ctx, tx, reliabilityIssues, strconv.FormatInt(last, 10)) }); err != nil {
 			return false, err
 		}
 	}
@@ -668,7 +730,7 @@ func (s *Store) leaveReliability(ctx context.Context, tx *sql.Tx, device int64) 
 	if err := s.keepReliabilityDevices(ctx, tx, write, device, now); err != nil {
 		return err
 	}
-	list, err := issuesSince(ctx, tx, device, now, 1<<20)
+	list, _, _, err := s.issuesSince(ctx, tx, device, now)
 	if err != nil {
 		return err
 	}

@@ -34,6 +34,7 @@ func rowsSheet[T any](title string, columns []rowColumn[T], rows []T) bookSheet 
 // dependable are the columns of the numbers of a place or a month.
 func dependable[T any](of func(v *T) *model.ReliabilityNumbers) []rowColumn[T] {
 	minutes := func(s int64) any { return float64(s/6) / 10 }
+	hours := func(s int64) any { return float64(s/360) / 10 }
 	middle := func(l *model.Lasted, get func(l *model.Lasted) int64) any {
 		if l == nil {
 			return nil
@@ -46,10 +47,10 @@ func dependable[T any](of func(v *T) *model.ReliabilityNumbers) []rowColumn[T] {
 		{"availability", 14, func(v *T) any { return floatOf(of(v).Availability) }},
 		{"target", 10, func(v *T) any { return of(v).Target }},
 		{"down_minutes", 14, func(v *T) any { return minutes(of(v).DownS) }},
-		{"counted_hours", 14, func(v *T) any { return of(v).CountedS / 3600 }},
-		{"planned_hours", 14, func(v *T) any { return of(v).PlannedS / 3600 }},
-		{"off_hours", 12, func(v *T) any { return of(v).OffS / 3600 }},
-		{"unwatched_hours", 16, func(v *T) any { return of(v).UnwatchedS / 3600 }},
+		{"counted_hours", 14, func(v *T) any { return hours(of(v).CountedS) }},
+		{"planned_hours", 14, func(v *T) any { return hours(of(v).PlannedS) }},
+		{"off_hours", 12, func(v *T) any { return hours(of(v).OffS) }},
+		{"unwatched_hours", 16, func(v *T) any { return hours(of(v).UnwatchedS) }},
 		{"issues", 8, func(v *T) any { return of(v).Issues }},
 		{"open", 8, func(v *T) any { return of(v).Open }},
 		{"brief", 8, func(v *T) any { return of(v).Brief }},
@@ -62,7 +63,7 @@ func dependable[T any](of func(v *T) *model.ReliabilityNumbers) []rowColumn[T] {
 		{"mtta_median", 13, func(v *T) any { return middle(of(v).Ack, median) }},
 		{"mtbf_hours", 12, func(v *T) any {
 			if b := of(v).BetweenS; b != nil {
-				return *b / 3600
+				return hours(*b)
 			}
 			return nil
 		}},

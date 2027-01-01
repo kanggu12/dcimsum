@@ -105,7 +105,8 @@ func TestReliabilityOfTheExample(t *testing.T) {
 		a.do("GET", "/reliability?"+q, nil).want(t, 422)
 	}
 
-	// The same thirty days for Prometheus.
+	// The same thirty days for Prometheus, of all hours: on some days of the year none of what was away was so in those of work.
+	set(map[string]any{"reliability.hours": "always"}, 200)
 	token := a.do("POST", "/tokens", map[string]any{"name": "scrape", "scope": "viewer"}).want(t, 201).body["text"].(string)
 	req := httptest.NewRequest("GET", "/metrics", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -113,7 +114,8 @@ func TestReliabilityOfTheExample(t *testing.T) {
 	e.srv.Metrics().ServeHTTP(rec, req)
 	for _, l := range []string{`dcimsum_availability_ratio{of="all"} 0.99`, `dcimsum_availability_target_ratio{of="room",site="`, `dcimsum_allowed_downtime_used_ratio{of="team",team="`, `dcimsum_mttr_seconds{of="all"} `, `dcimsum_mtta_seconds{of="all"} `, `dcimsum_mtbf_seconds{of="all"} `} {
 		if !strings.Contains(rec.Body.String(), "\n"+l) {
-			t.Errorf("no line %s", l)
+			_, lines, _ := strings.Cut(rec.Body.String(), "dcimsum_availability_ratio")
+			t.Errorf("no line %s in %.400s", l, lines)
 		}
 	}
 

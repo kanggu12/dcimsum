@@ -21,7 +21,7 @@ type Rules struct {
 	Brief int64
 	// Planned leaves maintenance out: what a device did in a quiet time counts neither for it nor against it.
 	Planned bool
-	// Work limits all of it to some hours of the week; nil for all hours.
+	// Work limits all of it to some hours of the week, and to the issues that were there in them; nil for all hours.
 	Work *Work
 	// Counts tells whether an issue is one of those that are asked for.
 	Counts func(*Issue) bool
@@ -39,7 +39,7 @@ type Issue struct {
 	Acked, Closed int64
 	// Critical is from when on it was critical, 0 for never, and Eased when it was a warning again before it was over.
 	Critical, Eased int64
-	// Gone is one that ended as its device was deleted: nobody repaired it.
+	// Gone is one that ended as its device was deleted or taken out of use: nobody repaired it.
 	Gone bool
 }
 
@@ -134,7 +134,7 @@ func (d *Device) Times(r *Rules, hours, down Spans) (t Tally) {
 type Class int
 
 const (
-	// Outside: it began at another time, or is not of those that are asked for.
+	// Outside: it began at another time, is not of those that are asked for, or was never there in the hours of work.
 	Outside Class = iota
 	// InPlanned: it began in a quiet time. Brief: it went away by itself. Counts: it is one.
 	InPlanned
@@ -145,7 +145,7 @@ const (
 // Class says how an issue of the device counts in a period.
 func (d *Device) Class(r *Rules, v *Issue, period Span) Class {
 	switch {
-	case v.Opened < period.From || v.Opened >= period.To || !r.Counts(v):
+	case v.Opened < period.From || v.Opened >= period.To || !r.Counts(v) || !r.works(v):
 		return Outside
 	case r.Planned && d.Planned.has(v.Opened):
 		return InPlanned
@@ -153,6 +153,15 @@ func (d *Device) Class(r *Rules, v *Issue, period Span) Class {
 		return Brief
 	}
 	return Counts
+}
+
+// works is whether an issue was there in the hours of work, where only these are asked for: what came and went in a night
+// took nothing from them. Within eight days each of them comes round.
+func (r *Rules) works(v *Issue) bool {
+	if r.Work == nil {
+		return true
+	}
+	return r.Work.In(Span{v.Opened, max(v.Opened+1, min(v.end(r.Now), v.Opened+8*24*60*60_000))}).Len() > 0
 }
 
 // Count counts all of a device in a period.

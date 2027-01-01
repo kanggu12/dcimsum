@@ -97,6 +97,13 @@ func (s *Store) FillExampleReliability(ctx context.Context, from, now time.Time,
 		if err != nil {
 			return err
 		}
+		all := make([]*issueNow, len(issues))
+		for i := range issues {
+			all[i] = &issues[i]
+		}
+		if err := setUsed(ctx, tx, all); err != nil {
+			return err
+		}
 		kept := make([]reliabilityIssue, 0, len(issues))
 		for i := range issues {
 			kept = append(kept, issues[i].follow(nil, at))

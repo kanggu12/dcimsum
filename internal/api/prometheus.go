@@ -422,7 +422,7 @@ const reliabilityKept = 5 * time.Minute
 // each team. What there is no number for, as a time to repair where nothing was repaired, has no sample.
 func (s *Server) reliabilityMetrics(ctx context.Context, e *exposition) error {
 	r, err := s.dependable.get(ctx, "gauges", reliabilityKept, func(ctx context.Context) (*model.Reliability, error) {
-		return s.reliability(ctx, &ReliabilityInput{Days: 30})
+		return s.reliability(ctx, &ReliabilityInput{Days: 30}, false)
 	})
 	if err != nil {
 		return err

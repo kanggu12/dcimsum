@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ask } from "../../api/ask";
-import { api, call, ifMatch, type S } from "../../api/client";
+import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -21,6 +21,7 @@ type Of = { kind: "site" | "room" | "team"; id: number; name: string; hint?: str
 // The targets that are most often agreed on.
 const USUAL = ["99", "99.5", "99.9", "99.95", "99.99"];
 const own = (kind: string, id: number) => `own:${kind}:${id}`;
+const ownOf = (targets: S["ReliabilityTarget"][]): Form => Object.fromEntries(targets.map((x) => [x.site_id ? own("site", x.site_id) : x.room_id ? own("room", x.room_id) : own("team", x.team_id!), String(x.target)]));
 
 export function RulesSheet({ me, onClose }: { me: S["Me"]; onClose: () => void }) {
   const { t } = useT();
@@ -52,7 +53,7 @@ function Rules({ me, settings, targets, places, onClose }: { me: S["Me"]; settin
   const valuesOf = (s: S["SettingsView"]): Form => Object.fromEntries(s.items.filter((x) => x.key.startsWith("reliability.")).map((x) => [x.key, x.value]));
   const [start, setStart] = useState<Form>(() => ({
     ...valuesOf(settings),
-    ...Object.fromEntries(targets.map((x) => [x.site_id ? own("site", x.site_id) : x.room_id ? own("room", x.room_id) : own("team", x.team_id!), String(x.target)])),
+    ...ownOf(targets),
   }));
   const [f, setF] = useState(start);
   const set = (changes: Form) => setF((was) => ({ ...was, ...changes }));
@@ -62,6 +63,9 @@ function Rules({ me, settings, targets, places, onClose }: { me: S["Me"]; settin
   const changed = [...new Set([...Object.keys(f), ...Object.keys(start)])].filter((k) => !same(k));
   // What went through already, where a later one of several was refused: pressed again, the rest goes.
   const sent = useRef(new Set<string>());
+  // The targets of places as they were read last: each is one of its own, with no version, so it is looked at before one is
+  // changed whether somebody else changed the same.
+  const stored = useRef(ownOf(targets));
   const state = useSave({
     version: settings.version,
     form: {
@@ -69,18 +73,30 @@ function Rules({ me, settings, targets, places, onClose }: { me: S["Me"]; settin
       value: f,
       set: setF,
       from: (now: S["SettingsView"]) => {
-        const theirs = { ...start, ...valuesOf(now) };
+        const places = Object.fromEntries(Object.keys(start).filter((k) => k.startsWith("own:")).map((k) => [k, ""]));
+        const theirs = { ...start, ...places, ...valuesOf(now), ...stored.current };
         setStart(theirs);
         return theirs;
       },
     },
     run: async (version, held) => {
       const settled = changed.filter((k) => !k.startsWith("own:"));
+      const places = changed.filter((k) => k.startsWith("own:"));
+      if (places.length) {
+        const was = stored.current;
+        const now = ownOf((await call(api.GET("/reliability/targets"))).items);
+        stored.current = now;
+        if (places.some((k) => (now[k] ?? "") !== (was[k] ?? "") && Number(now[k] || 0) !== Number(held[k] || 0))) {
+          // As the server says it of what has a version.
+          const current = await call(api.GET("/settings"));
+          throw new ApiError(409, { status: 409, title: "", code: "version_conflict", detail: "", current });
+        }
+      }
       if (settled.length && !sent.current.has("settings")) {
         await call(api.PUT("/settings", { body: { values: Object.fromEntries(settled.map((k) => [k, held[k]])) }, headers: ifMatch(version) }));
         sent.current.add("settings");
       }
-      for (const k of changed.filter((x) => x.startsWith("own:"))) {
+      for (const k of places) {
         const mark = `${k}=${held[k] ?? ""}`;
         if (sent.current.has(mark)) continue;
         const [, kind, id] = k.split(":");

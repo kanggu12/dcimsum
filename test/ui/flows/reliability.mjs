@@ -135,6 +135,21 @@ export default async function (t) {
     await save.click();
     await page.getByText("Targets saved.").waitFor();
     await t.check("targets: taken away it has none", (await api.get("/reliability/targets")).items.length === 0 && (await api.get("/reliability")).rules.hours === "always");
+    // Two people give one room a target at once: the second is asked, and is not told that all is well.
+    await page.goto(`${t.base}/settings/reliability`);
+    await sheet.getByRole("button", { name: "Add a place or team" }).click();
+    await page.getByRole("option", { name: /Hall B/ }).click();
+    await sheet.getByLabel("Target, Hall B").fill("99.5");
+    const hall = (await api.get("/rooms")).items.find((r) => r.name === "Hall B");
+    const room = async () => (await api.get("/reliability/targets")).items.find((x) => x.room_id === hall.id)?.target;
+    await api.put("/reliability/targets", { room_id: hall.id, target: 99 });
+    await save.click();
+    const both = page.getByRole("alertdialog");
+    await t.check("targets: of a place that somebody else gave one meanwhile it is asked", (await both.waitFor().then(() => true, () => false)) && (await room()) === 99, String(await room()));
+    await both.getByRole("button", { name: "Keep my changes" }).click();
+    await page.getByText("Targets saved.").waitFor();
+    await t.check("targets: and it is the one that was kept", (await room()) === 99.5, String(await room()));
+    await api.put("/reliability/targets", { room_id: hall.id, target: 0 });
     await t.check("targets: the tile says what counts", await waitFor(async () => /Target availability\s*99.95%/.test(await page.locator('a[href$="/settings/reliability"]').innerText())), await page.locator('a[href$="/settings/reliability"]').innerText());
   });
 

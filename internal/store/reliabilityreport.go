@@ -27,9 +27,11 @@ type ReliabilityFilter struct {
 	Kind     string
 	// All counts every issue, and not only those that were critical.
 	All bool
+	// Whole has every device, model and outage in it, as a file is to have, and not only the worst.
+	Whole bool
 }
 
-// How many of the devices, models and outages a report has at most.
+// How many of the devices, models and outages a report has at most, where it is not asked for whole.
 const (
 	mostWeak    = 50
 	mostOutages = 50
@@ -153,18 +155,17 @@ func (s *Store) Reliability(ctx context.Context, q querier, f ReliabilityFilter,
 	if err != nil {
 		return nil, err
 	}
+	called, err := placeNames(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 
 	general := rules.Target
 	var all, past reliability.Tally
 	byMonth := make([]reliability.Tally, len(months))
 	byPart := make([]reliability.Tally, len(parts))
-	type placeKey struct {
-		kind string
-		id   int64
-	}
 	type placeSum struct {
-		name, site string
-		siteID     int64
+		placeName
 		reliability.Tally
 		parts []reliability.Tally
 	}
@@ -198,23 +199,31 @@ func (s *Store) Reliability(ctx context.Context, q querier, f ReliabilityFilter,
 		}
 		all.Add(&t)
 		var in []*placeSum
-		put := func(kind string, id *int64, name, site string, siteID *int64) {
+		put := func(kind string, id *int64) {
 			if id == nil {
 				return
 			}
 			k := placeKey{kind, *id}
 			if places[k] == nil {
-				places[k] = &placeSum{name: name, site: site, parts: make([]reliability.Tally, len(parts))}
-				if siteID != nil {
-					places[k].siteID = *siteID
+				// By the name that it has now, which is not that of the last row of a device that is deleted since. A place that
+				// is gone has no name to tell it by: another can be called as it was.
+				name, ok := called[k]
+				if !ok {
+					return
 				}
+				places[k] = &placeSum{placeName: name, parts: make([]reliability.Tally, len(parts))}
 			}
 			places[k].Add(&t)
 			in = append(in, places[k])
 		}
-		put("site", d.SiteID, d.Site, "", nil)
-		put("room", d.RoomID, d.Room, d.Site, d.SiteID)
-		put("team", d.TeamID, "", "", nil)
+		put("site", d.SiteID)
+		put("room", d.RoomID)
+		put("team", d.TeamID)
+		if d.RoomID != nil {
+			if n, ok := called[placeKey{"room", *d.RoomID}]; ok {
+				d.Room, d.Site = n.name, n.site
+			}
+		}
 		for i := range parts {
 			p := d.Times(r, own(&parts[i]), d.down)
 			byPart[i].Add(&p)
@@ -264,11 +273,7 @@ func (s *Store) Reliability(ctx context.Context, q querier, f ReliabilityFilter,
 	mine := general
 	switch {
 	case f.RoomID != 0:
-		site := int64(0)
-		if p := places[placeKey{"room", f.RoomID}]; p != nil {
-			site = p.siteID
-		}
-		mine, _ = target("room", f.RoomID, site)
+		mine, _ = target("room", f.RoomID, called[placeKey{"room", f.RoomID}].siteID)
 	case f.SiteID != 0:
 		mine, _ = target("site", f.SiteID, 0)
 	case f.TeamID != 0:
@@ -285,18 +290,19 @@ func (s *Store) Reliability(ctx context.Context, q querier, f ReliabilityFilter,
 	for i := range parts {
 		out.Parts = append(out.Parts, availability(&byPart[i]))
 	}
-	if out.Places, err = placesOf(ctx, q, func(yield func(model.ReliabilityPlace)) {
-		for k, p := range places {
-			goal, own := target(k.kind, k.id, p.siteID)
-			v := model.ReliabilityPlace{Kind: k.kind, ID: k.id, Name: p.name, SiteName: p.site, Own: own, ReliabilityNumbers: dependable(&p.Tally, goal, &period), Parts: make([]*float64, len(parts))}
-			for i := range p.parts {
-				v.Parts[i] = availability(&p.parts[i])
-			}
-			yield(v)
+	for k, p := range places {
+		goal, own := target(k.kind, k.id, p.siteID)
+		v := model.ReliabilityPlace{Kind: k.kind, ID: k.id, Name: p.name, SiteName: p.site, Own: own, ReliabilityNumbers: dependable(&p.Tally, goal, &period), Parts: make([]*float64, len(parts))}
+		for i := range p.parts {
+			v.Parts[i] = availability(&p.parts[i])
 		}
-	}); err != nil {
-		return nil, err
+		out.Places = append(out.Places, v)
 	}
+	// The rooms after their sites.
+	order := map[string]int{"site": 0, "room": 1, "team": 2}
+	slices.SortFunc(out.Places, func(a, b model.ReliabilityPlace) int {
+		return cmp.Or(cmp.Compare(order[a.Kind], order[b.Kind]), naturalCompare(a.SiteName, b.SiteName), naturalCompare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+	})
 	for k, m := range models {
 		if m.Issues == 0 && m.Down == 0 {
 			continue
@@ -319,7 +325,9 @@ func (s *Store) Reliability(ctx context.Context, q querier, f ReliabilityFilter,
 	slices.SortFunc(out.Outages, func(a, b model.ReliabilityOutage) int {
 		return cmp.Or(cmp.Compare(b.Seconds, a.Seconds), cmp.Compare(a.From, b.From), cmp.Compare(a.DeviceID, b.DeviceID))
 	})
-	out.Devices, out.Models, out.Outages = out.Devices[:min(len(out.Devices), mostWeak)], out.Models[:min(len(out.Models), mostWeak)], out.Outages[:min(len(out.Outages), mostOutages)]
+	if !f.Whole {
+		out.Devices, out.Models, out.Outages = out.Devices[:min(len(out.Devices), mostWeak)], out.Models[:min(len(out.Models), mostWeak)], out.Outages[:min(len(out.Outages), mostOutages)]
+	}
 	return out, nil
 }
 
@@ -505,7 +513,7 @@ func (s *Store) watchedDevices(ctx context.Context, q querier, f ReliabilityFilt
 			if err := errors.Join(offIn(everyone, q, found, 0, model.Millis(over), model.Millis(now)), plannedIn(everyone, q, found, 0, model.Millis(over), model.Millis(now))); err != nil {
 				return nil, err
 			}
-			fresh, err := issuesSince(everyone, q, 0, model.Millis(now), 5000)
+			fresh, _, _, err := s.issuesSince(everyone, q, 0, model.Millis(now))
 			if err != nil {
 				return nil, err
 			}
@@ -551,27 +559,31 @@ func (s *Store) watchedDevices(ctx context.Context, q querier, f ReliabilityFilt
 	return devices, nil
 }
 
-// placesOf puts the places of a report in order, the rooms after their sites, with the names that the teams have now.
-func placesOf(ctx context.Context, q querier, all func(yield func(model.ReliabilityPlace))) ([]model.ReliabilityPlace, error) {
-	teams, err := namesBy(ctx, q, "SELECT id, name FROM teams")
-	if err != nil {
-		return nil, err
-	}
-	out := []model.ReliabilityPlace{}
-	all(func(p model.ReliabilityPlace) {
-		if p.Kind == "team" {
-			if p.Name = teams[p.ID]; p.Name == "" {
-				// It is gone, and its devices are somebody else's.
-				return
+// placeKey is a site, a room or a team, and placeName what it is called, a room with its site.
+type placeKey struct {
+	kind string
+	id   int64
+}
+
+type placeName struct {
+	name, site string
+	siteID     int64
+}
+
+// placeNames are the places that there are, by what they are called now. Somebody who sees a device is told where it stands,
+// so these are all of them: a report names those alone that devices of it are in.
+func placeNames(ctx context.Context, q querier) (map[placeKey]placeName, error) {
+	out := map[placeKey]placeName{}
+	return out, each(Everything(ctx), q, "SELECT 'site', s.id, s.name, '', 0 FROM sites s UNION ALL SELECT 'room', m.id, m.name, s.name, s.id FROM rooms m JOIN sites s ON s.id = m.site_id UNION ALL SELECT 'team', t.id, t.name, '', 0 FROM teams t", nil,
+		func(rows *sql.Rows) error {
+			var k placeKey
+			var n placeName
+			if err := rows.Scan(&k.kind, &k.id, &n.name, &n.site, &n.siteID); err != nil {
+				return err
 			}
-		}
-		out = append(out, p)
-	})
-	order := map[string]int{"site": 0, "room": 1, "team": 2}
-	slices.SortFunc(out, func(a, b model.ReliabilityPlace) int {
-		return cmp.Or(cmp.Compare(order[a.Kind], order[b.Kind]), naturalCompare(a.SiteName, b.SiteName), naturalCompare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
-	})
-	return out, nil
+			out[k] = n
+			return nil
+		})
 }
 
 // targetOf is what a target is of.

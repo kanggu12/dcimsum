@@ -32,7 +32,7 @@ type ReliabilityNumbers struct {
 	DownS        int64    `json:"down_s" doc:"Of it, what they were down for."`
 	PlannedS     int64    `json:"planned_s" doc:"Left out as a quiet time held."`
 	OffS         int64    `json:"off_s" doc:"Left out as the device was turned off."`
-	UnwatchedS   int64    `json:"unwatched_s" doc:"Left out as nobody knows: the device was not read, or there was none yet."`
+	UnwatchedS   int64    `json:"unwatched_s" doc:"Left out as nobody knows: the device was not read for a while. What was before it was read first is not among it."`
 	// These are of one device on average, which says more than the sum of a thousand does.
 	DownEachS    float64 `json:"down_each_s" doc:"How long a device was down in the time, on average, as if it had counted for all of it."`
 	AllowedEachS float64 `json:"allowed_each_s" doc:"How long a device may be down in all of the time, by the target: of a month that is under way in the whole month."`
