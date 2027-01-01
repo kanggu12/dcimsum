@@ -145,7 +145,9 @@ export function Warm({ value, warmth, text }: { value: number; warmth: Warmth; t
   const n = Math.min(48, Math.floor((width + 2) / 6));
   const wide = Math.floor((width + 2) / Math.max(1, n)) - 2;
   const pos = (v: number) => `${Math.max(0, Math.min(100, (100 * (v - lo)) / (hi - lo)))}%`;
-  const marks = [warmth.warm, warmth.hot].filter((v): v is number => v !== undefined);
+  let marks = [warmth.warm, warmth.hot].filter((v): v is number => v !== undefined);
+  // Where the two would touch, the one that it gets to next.
+  if (marks.length === 2 && width && ((marks[1]! - marks[0]!) / (hi - lo)) * width < 30) marks = [value < marks[0]! ? marks[0]! : marks[1]!];
   return (
     <div ref={box} data-drawing aria-hidden="true" className="relative pt-3 pb-4">
       <svg className="block h-4 w-full">

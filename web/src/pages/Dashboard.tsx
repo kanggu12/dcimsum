@@ -39,7 +39,7 @@ const UNDER = 30;
 const need = ({ figures, gap, rows }: typeof ROOMY) => figures + 2 * gap + rows.reduce((a, r) => a + r.least, 0);
 // With no more racks than this the wall takes half the width.
 const FEW = 10;
-const grid = "grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
+const grid = "grid lg:grid-cols-[minmax(0,4fr)_minmax(0,3fr)] xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
 // useRows is how high the two rows are, and nothing where the panes stand one under the other, each as high as it is. The
 // upper one is as high as the wall in it is drawn, in whole pixels for each of the units of the highest rack; the lower one has
