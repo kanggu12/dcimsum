@@ -2,6 +2,8 @@
 
 /* The cards stand in one line that is pushed on a phone, and in rows where there is room. */
 .label-cards {
+  /* As high as a card, for what stands there before they come. */
+  --label-card: 138px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 12px;
@@ -75,20 +77,17 @@
   right: 10px;
   bottom: 10px;
 }
-.label-card-new {
-  display: flex;
-  min-height: 130px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-style: dashed;
-  background: none;
-  color: var(--ink-2);
-  cursor: pointer;
-}
-.label-card-new:hover {
-  color: var(--ink);
+/* In a low window the lists under them have the room. */
+@media (max-height: 860px) and (min-width: 640px) {
+  .label-cards {
+    --label-card: 126px;
+  }
+  .label-card-drawn {
+    height: 72px;
+  }
+  .label-card-drawn img {
+    max-height: 56px;
+  }
 }
 @media (max-width: 639px) {
   .label-cards {

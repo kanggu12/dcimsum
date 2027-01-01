@@ -184,6 +184,13 @@ export default async function (t) {
     const { page } = await t.open("vera", both);
     await page.locator("[data-label] img").nth(1).waitFor();
     await t.check("viewer: chooses among the templates and makes none", (await page.locator(".label-card").count()) === 6 && (await page.getByRole("button", { name: "New template" }).count()) === 0 && (await page.getByRole("button", { name: /^More for/ }).count()) === 0);
+    // In a narrower window there are as many as go beside each other, so that the list under them stays in sight.
+    const tops = () => page.locator(".label-card").evaluateAll((v) => v.map((e) => Math.round(e.getBoundingClientRect().top)));
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await t.check("cards: one row of them, and the rest is opened", await waitFor(async () => { const v = await tops(); return v.length === 5 && new Set(v).size === 1; }), JSON.stringify(await tops()));
+    await page.getByRole("button", { name: "Show all 6" }).click();
+    await t.check("cards: opened all are there", await waitFor(async () => (await tops()).length === 6), JSON.stringify(await tops()));
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByLabel("Print to", { exact: true }).click();
     await t.check("viewer: prints on paper, and into a file", (await page.getByRole("option").count()) === 3, String(await page.getByRole("option").count()));
   });

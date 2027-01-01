@@ -117,7 +117,7 @@ export default function Labels() {
   const [w, h] = custom ? [setup.w, setup.h] : setup.size ? (setup.size.split("x").map(Number) as [number, number]) : [undefined, undefined];
 
   // What they look like: as the address says, then as it was here last, then the standard, then the first there is.
-  const templates = useQuery({ queryKey: ["label-templates", locale], queryFn: () => call(api.GET("/label-templates", { params: { query: { drawn: true, lang: locale } } })), placeholderData: keepPreviousData });
+  const templates = useQuery({ ...ask.labelTemplates(locale), placeholderData: keepPreviousData });
   const list = templates.data?.items;
   const named = (params.get("template") ?? "").split(",").filter(Boolean);
   const templateOf = (e: Entity): Template | undefined => {
@@ -204,7 +204,7 @@ export default function Labels() {
   };
 
   // The label printers of the server. One that is gone since is paper again.
-  const printers = useQuery({ queryKey: ["label-printers"], queryFn: () => call(api.GET("/label-printers")), enabled: prints }).data?.items ?? [];
+  const printers = useQuery({ ...ask.labelPrinters(), enabled: prints }).data?.items ?? [];
   const printer = printers.find((p) => String(p.id) === setup.out);
   const out = printer || ["roll", "sheet", "file"].includes(setup.out) ? setup.out : "roll";
   const [form, setForm] = useState<S["LabelPrinter"] | "new" | null>(null);
@@ -276,7 +276,7 @@ export default function Labels() {
         }
       />
       {/* What they look like, over what they are for and the labels as they will be. */}
-      <section className="panel mb-4 px-4 pt-3 pb-5 sm:px-5" aria-label={t("labels.templates")}>
+      <section className="panel mb-4 px-4 pt-3 pb-4 sm:px-5" aria-label={t("labels.templates")}>
         <Templates
           entity={tab}
           list={list}

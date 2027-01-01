@@ -58,7 +58,11 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
   users: () => [get(ask.users())],
   fields: () => [get(ask.fieldsCounted())],
   settings: () => [get(ask.settings()), get(ask.servers()), get(ask.storage()), get(ask.backups())],
-  labels: () => [get(ask.labelled.cables({ limit: sizes.labels, offset: 0 }))],
+  labels: (me) => [
+    get(ask.labelled.devices({ limit: sizes.labels, offset: 0 })),
+    get(ask.labelTemplates(document.documentElement.lang === "ko" ? "ko" : "en")),
+    can(me, "operator") ? get(ask.labelPrinters()) : undefined,
+  ],
   import: () => [get(ask.rooms()), get(ask.example()), get(ask.netboxes())],
 };
 const drifts = { limit: sizes.drift, offset: 0 };

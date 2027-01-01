@@ -115,6 +115,8 @@ export const ask = {
     racks: (query: QueryOf<"/racks">) => queryOptions({ queryKey: ["racks", "labels", query], queryFn: () => call(api.GET("/racks", { params: { query } })) }),
     devices: (query: QueryOf<"/devices">) => queryOptions({ queryKey: ["devices", "labels", query], queryFn: () => call(api.GET("/devices", { params: { query } })) }),
   },
+  labelTemplates: (lang: "en" | "ko") => queryOptions({ queryKey: ["label-templates", lang], queryFn: () => call(api.GET("/label-templates", { params: { query: { drawn: true, lang } } })) }),
+  labelPrinters: () => queryOptions({ queryKey: ["label-printers"], queryFn: () => call(api.GET("/label-printers")) }),
   example: () => queryOptions({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), retry: false }),
   netboxes: () => queryOptions({ queryKey: ["netboxes"], queryFn: () => call(api.GET("/netboxes")) }),
   servers: () => queryOptions({ queryKey: ["servers"], queryFn: () => call(api.GET("/servers")) }),
