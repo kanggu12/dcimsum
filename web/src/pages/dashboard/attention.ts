@@ -20,6 +20,8 @@ export function attentionOf(d: S["Overview"], me: S["Me"]): Attention[] {
     [admin ? d.netboxes_failing : 0, "overview.netboxes_failing", "/import"],
     // Whoever relies on being told has to know that nothing arrives.
     [everywhere(me, "operator") ? d.channels_failing : 0, "overview.channels_failing", "/alerts"],
+    // What was to be done so that something does not come again, and was not by its day.
+    [d.actions_late, "overview.actions_late", "/rca/actions?show=late"],
     // Collection sends these devices nothing until an admin confirms how they are reached.
     [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
     [d.never_collected, "overview.never", "/devices?never=1"],

@@ -16,7 +16,7 @@ var ourWords = []struct {
 	list  bool
 	query string
 }{
-	{masking.Name, "host", false, "SELECT name FROM devices UNION SELECT recorded_hostname FROM devices UNION SELECT name FROM ip_reservations UNION SELECT hostname FROM cluster_nodes UNION SELECT name FROM cluster_nodes UNION SELECT host FROM access_path_hops UNION SELECT host FROM gateways UNION SELECT name FROM servers UNION SELECT device_name FROM rack_reservations UNION SELECT name FROM disposals UNION SELECT device_name FROM rma_items UNION SELECT name FROM energy_meters UNION SELECT name FROM reliability_devices"},
+	{masking.Name, "host", false, "SELECT name FROM devices UNION SELECT recorded_hostname FROM devices UNION SELECT name FROM ip_reservations UNION SELECT hostname FROM cluster_nodes UNION SELECT name FROM cluster_nodes UNION SELECT host FROM access_path_hops UNION SELECT host FROM gateways UNION SELECT name FROM servers UNION SELECT device_name FROM rack_reservations UNION SELECT name FROM disposals UNION SELECT device_name FROM rma_items UNION SELECT name FROM energy_meters UNION SELECT name FROM reliability_devices UNION SELECT name FROM rca_things UNION SELECT device_name FROM rca_issues UNION SELECT device_name FROM rca_entries"},
 	// What the devices call themselves, and what their neighbours call them.
 	{masking.Name, "host", true, "SELECT DISTINCT value FROM facts WHERE key IN ('os.hostname', 'os.fqdn')"},
 	{masking.Name, "host", false, "SELECT DISTINCT system_name FROM observed_neighbors"},

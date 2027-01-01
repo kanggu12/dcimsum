@@ -8,18 +8,24 @@ import {
   Ban,
   BellRing,
   Cable,
+  CalendarClock,
   CalendarDays,
   ChartNoAxesCombined,
   Check,
+  CircleCheck,
+  CircleQuestionMark,
   CircuitBoard,
   ClipboardList,
   Cpu,
   Dot,
   Download,
+  DraftingCompass,
   EthernetPort,
   Fan,
   FileDown,
   Gauge,
+  Globe,
+  Hand,
   HardDrive,
   Hash,
   Hourglass,
@@ -43,9 +49,12 @@ import {
   Radar,
   RectangleEllipsis,
   RefreshCw,
+  ScrollText,
   Server,
   ServerCog,
   Share2,
+  ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   SquareTerminal,
   StickyNote,
@@ -54,6 +63,7 @@ import {
   Ticket,
   ToggleRight,
   Trash2,
+  TriangleAlert,
   Type,
   Undo2,
   Unplug,
@@ -61,6 +71,7 @@ import {
   Users,
   Warehouse,
   Webhook,
+  Wrench,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -79,10 +90,14 @@ const signs = {
   // What goes back to its maker.
   part: { device: Server, power_supply: PlugZap, disk: HardDrive, memory: MemoryStick, gpu: CircuitBoard, nic: EthernetPort, cpu: Cpu, raid: ServerCog, fan: Fan, board: CircuitBoard, module: Cable, other: Package },
   field: { text: Type, number: Hash, date: CalendarDays, choice: List, boolean: ToggleRight, link: Link2 },
+  // What a cause is of, what is done about it, and the lines of the timeline of a root cause analysis.
+  cause: { hardware: Server, firmware: CircuitBoard, software: SquareTerminal, config: SlidersHorizontal, network: Network, power: Zap, cooling: Fan, work: Hand, capacity: Gauge, design: DraftingCompass, external: Globe, unknown: CircleQuestionMark },
+  remedy: { fix: Wrench, prevent: ShieldCheck, detect: BellRing },
+  entry: { issue_opened: TriangleAlert, issue_acked: Check, issue_closed: CircleCheck, log: ScrollText, change: Pencil, power: Power, work: ClipboardList, window: CalendarClock, note: StickyNote },
   channel: { email: Mail, webhook: Webhook, ntfy: BellRing, pagerduty: BellRing, jira: Ticket, servicenow: Ticket },
 } satisfies Record<string, Record<string, LucideIcon>>;
 
-const fallback: Record<keyof typeof signs, LucideIcon> = { credential: KeyRound, purpose: KeyRound, job: RefreshCw, work: ClipboardList, step: Dot, settings: Tag, facts: Server, field: Type, channel: MessageSquare, part: Package };
+const fallback: Record<keyof typeof signs, LucideIcon> = { credential: KeyRound, purpose: KeyRound, job: RefreshCw, work: ClipboardList, step: Dot, settings: Tag, facts: Server, field: Type, channel: MessageSquare, part: Package, cause: CircleQuestionMark, remedy: Wrench, entry: Dot };
 
 export function Sign({ of, kind, size = 14, className = "" }: { of: keyof typeof signs; kind: string; size?: number; className?: string }) {
   const Icon = (signs[of] as Record<string, LucideIcon>)[kind] ?? fallback[of];

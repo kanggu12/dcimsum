@@ -55,6 +55,7 @@ export async function seed() {
     await new Promise((r) => setTimeout(r, 500));
   }
   at.crah = (await get(`/room-objects?room_id=${at.hall}`)).items.find((o) => o.label === "CRAH 2").id;
+  at.report = (await get("/rcas")).items.find((r) => r.title.startsWith("Rack A04")).id;
   at.crahDevice = (await get("/devices?q=crah-2")).items.find((d) => d.name === "crah-2").id;
 }
 
@@ -125,6 +126,35 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await page.waitForTimeout(400);
   await take("reliability-rules");
   await page.keyboard.press("Escape");
+  // What went wrong: the reports, one of them with its form and its sheets, what they have to be done and what they come to.
+  await go("/rca", "main tbody a");
+  await take("rca-list", true);
+  await go(`/rca/${at.report}`, ".lane-bar");
+  await take("rca-report", true);
+  await page.getByRole("button", { name: L("Edit", "편집"), exact: true }).click();
+  await page.locator("[role=dialog] input").first().waitFor();
+  await page.waitForTimeout(600);
+  await take("rca-form");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: L(/^Edit cause/, /^원인 수정/) }).first().click();
+  await page.locator("[role=dialog] textarea").first().waitFor();
+  await page.waitForTimeout(400);
+  await take("rca-cause");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: L("Add an action", "조치 추가") }).first().click();
+  await page.locator("[role=dialog] textarea").first().waitFor();
+  await page.waitForTimeout(400);
+  await take("rca-action");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: L("Report", "보고서"), exact: true }).click();
+  await page.locator(".paper").waitFor();
+  await page.waitForTimeout(400);
+  await take("rca-paper");
+  await page.keyboard.press("Escape");
+  await go("/rca/actions", "main tbody .check");
+  await take("rca-actions", true);
+  await go("/rca/analysis", "[data-figure] .readout");
+  await take("rca-analysis", true);
   await go(`/racks/${at.rack}`, 'main a[href^="/power?at="]');
   await take("chain-rack");
   await go(`/devices/${at.pdu}`, "main dd a[href^='/power?at=']");

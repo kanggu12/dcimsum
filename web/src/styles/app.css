@@ -3611,7 +3611,6 @@
     background: color-mix(in oklab, var(--bad-dot), transparent 93%);
   }
 
-  /* A toast: a lit stretch of the header bar, as tall as the bar so that its edges meet the
   /* What is seen first (components/Emphasis.tsx). The number in a fact stands out from the words around it. */
   .fact b,
   .flag b {
@@ -3669,6 +3668,7 @@
     background: color-mix(in oklab, var(--flag-dot), transparent 80%);
   }
 
+  /* A toast: a lit stretch of the header bar, as tall as the bar so that its edges meet the
      bar's own, with the bar's line under it. */
   .toast-row {
     display: flex;
@@ -4213,6 +4213,15 @@ html[data-cross="theme"]::view-transition-new(root) {
 .doc header p {
   font-size: 14px;
 }
+.doc h2 {
+  margin: 18px 0 4px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.doc section > p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .doc dl > div {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
@@ -4301,6 +4310,73 @@ html[data-cross="theme"]::view-transition-new(root) {
   .print-sheet .doc header {
     margin-bottom: 14px;
   }
+}
+
+/* The lines of a timeline (pages/rca/Timeline.tsx): the time, its picture and the words, each under the one before. */
+.rca-day {
+  padding: 10px 20px 6px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.rca-line {
+  display: grid;
+  grid-template-columns: 40px 14px minmax(0, 1fr) auto auto;
+  gap: 0 12px;
+  align-items: start;
+  min-height: 36px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--line-soft);
+}
+.rca-day + .rca-line {
+  border-top: 0;
+}
+.rca-line:hover {
+  background: var(--hover);
+}
+.rca-line[data-marked] {
+  background: var(--accent-soft);
+}
+/* Out of the height of the line, which is that of its words. */
+.rca-line-more {
+  margin-block: -4px;
+  margin-right: -6px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .rca-line-more {
+    opacity: 0;
+  }
+  .rca-line:hover .rca-line-more,
+  .rca-line-more:is(:focus-visible, [aria-expanded="true"]) {
+    opacity: 1;
+  }
+}
+@media (max-width: 639px) {
+  .rca-day,
+  .rca-line {
+    padding-inline: 16px;
+  }
+  .rca-line {
+    gap: 0 10px;
+  }
+}
+/* The bars of its picture (pages/rca/Lanes.tsx). One that is not over is cut off at its end. */
+.lane-bar {
+  background: var(--warn-dot);
+}
+.lane-bar[data-level="critical"] {
+  background: var(--bad-dot);
+}
+.lane-bar[data-open] {
+  mask-image: linear-gradient(to left, transparent, #000 14px);
+}
+.lane-bar:not(:disabled):hover {
+  filter: brightness(1.15);
+}
+/* How bad something was that is settled: its shape says it, and nobody has to do anything. */
+.dot.rca-settled:not(.hp-unknown) {
+  background: var(--off-dot);
+  box-shadow: none;
 }
 
 /* The steps of a return: stops on one line, each with its day under its name. On a phone one under the other. */

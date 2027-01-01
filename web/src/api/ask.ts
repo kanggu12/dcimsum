@@ -62,6 +62,12 @@ export const ask = {
   // What goes back to its maker, and one of them.
   rmas: (query: QueryOf<"/rmas">) => queryOptions({ queryKey: ["rmas", query], queryFn: () => fetchAll((offset, limit) => call(api.GET("/rmas", { params: { query: { ...query, limit, offset } } })), 500) }),
   rma: (id: number) => queryOptions({ queryKey: ["rma", id], queryFn: () => call(api.GET("/rmas/{id}", { params: { path: { id } } })), enabled: id > 0 }),
+  // What went wrong and why: the reports, one of them, what all of them have to be done, and what they come to.
+  rcas: (query: QueryOf<"/rcas">) => queryOptions({ queryKey: ["rcas", query], queryFn: () => fetchAll((offset, limit) => call(api.GET("/rcas", { params: { query: { ...query, limit, offset } } })), 500) }),
+  rca: (id: number) => queryOptions({ queryKey: ["rca", id], queryFn: () => call(api.GET("/rcas/{id}", { params: { path: { id } } })), enabled: id > 0 }),
+  rcaActions: (query: QueryOf<"/rcas/actions">) => queryOptions({ queryKey: ["rcas", "actions", query], queryFn: () => fetchAll((offset, limit) => call(api.GET("/rcas/actions", { params: { query: { ...query, limit, offset } } })), 500, (a) => `${a.rca.id} ${a.nr}`) }),
+  rcaAnalysis: (query: QueryOf<"/rcas/analysis">) => queryOptions({ queryKey: ["rcas", "analysis", query], queryFn: () => call(api.GET("/rcas/analysis", { params: { query } })) }),
+  rcaSuggestion: (issue: number[]) => queryOptions({ queryKey: ["rcas", "suggestion", issue], queryFn: () => call(api.GET("/rcas/suggest", { params: { query: { issue } } })), enabled: issue.length > 0 }),
   // The devices that leave the record for good.
   disposals: (query: QueryOf<"/disposals">) => queryOptions({ queryKey: ["disposals", query], queryFn: () => fetchAll((offset, limit) => call(api.GET("/disposals", { params: { query: { ...query, limit, offset } } })), 500) }),
   disposal: (id: number) => queryOptions({ queryKey: ["disposal", id], queryFn: () => call(api.GET("/disposals/{id}", { params: { path: { id } } })), enabled: id > 0 }),

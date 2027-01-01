@@ -1,4 +1,5 @@
-// What a device's own page says of the parts of it that go back to their maker, and of its leaving.
+// What a device's own page says of the parts of it that go back to their maker, of the reports that are being written about
+// it, and of its leaving.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ask } from "../api/ask";
@@ -25,10 +26,11 @@ export function ReturnOf({ device, issue }: { device: number; issue: S["DeviceIs
   );
 }
 
-// LeavingRows are the lines of it among the days of a device: its open returns, and the day it is to leave.
+// LeavingRows are the lines of it among the days of a device: its open returns and reports, and the day it is to leave.
 export function LeavingRows({ device }: { device: number }) {
   const { t } = useT();
   const returns = useQuery(ask.rmas({ device, state: "open" })).data?.items ?? [];
+  const reports = useQuery(ask.rcas({ device, state: "open" })).data?.items ?? [];
   const leaving = useQuery(ask.disposals({ device, state: "open" })).data?.items ?? [];
   return (
     <>
@@ -42,6 +44,21 @@ export function LeavingRows({ device }: { device: number }) {
                   {r.name}
                 </Link>
                 <span className="text-ink-3">{stageName(t, r.kind as Kind, r.stage)}</span>
+              </span>
+            ))}
+          </dd>
+        </>
+      )}
+      {reports.length > 0 && (
+        <>
+          <dt className="text-ink-3">{t("rca.of_device")}</dt>
+          <dd className="flex min-w-0 flex-col gap-1">
+            {reports.map((r) => (
+              <span key={r.id} className="flex flex-wrap gap-x-2">
+                <Link to={`/rca/${r.id}`} className="min-w-0 truncate hover:underline">
+                  {r.title}
+                </Link>
+                <span className="text-ink-3">{t(`rca.state.${r.state}`)}</span>
               </span>
             ))}
           </dd>

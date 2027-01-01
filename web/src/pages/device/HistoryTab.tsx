@@ -20,7 +20,9 @@ import { formatTime, useT } from "../../i18n";
 import { sayValue } from "../../lib/custom";
 import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { issuePath } from "../../lib/health";
+import { mainCause } from "../../lib/rca";
 import { partName } from "../../lib/rma";
+import { CauseKind } from "../rca/bits";
 import { Track } from "../rma/Track";
 import { olderThan, shownOf } from "../../lib/pages";
 import { sourceNames, wayOf, ways, type Way } from "../../lib/ways";
@@ -37,6 +39,7 @@ export function HistoryTab() {
       <Runs />
       <Parts />
       <Returns />
+      <Analyses />
       {operator && <Edits />}
     </div>
   );
@@ -587,6 +590,41 @@ function Returns() {
                   <td className="!h-auto py-2 align-top">
                     <Track of={r} />
                   </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </ListBox>
+    </Section>
+  );
+}
+
+// Analyses are the reports about what went wrong with the device.
+function Analyses() {
+  const ctx = useT();
+  const { t, locale } = ctx;
+  const { device: d } = useDevice();
+  const items = useQuery(ask.rcas({ device: d.id })).data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <Section title={t("rca.title")}>
+      <ListBox of="" className="-mx-2.5">
+        <table className="table">
+          <tbody>
+            {items.map((r) => {
+              const main = mainCause(r);
+              return (
+                <tr key={r.id}>
+                  <td className="!h-auto w-[150px] py-2 align-top text-ink-2 tabular-nums">{formatTime(ctx, r.started_at)}</td>
+                  <td className="!h-auto py-2 align-top !whitespace-normal">
+                    <Link to={`/rca/${r.id}`} className="font-medium hover:underline">
+                      {r.title}
+                    </Link>
+                  </td>
+                  <td className="hidden !h-auto py-2 align-top sm:table-cell">{main && <CauseKind of={main.kind} />}</td>
+                  <td className="num hidden !h-auto py-2 align-top sm:table-cell">{duration(locale, r.numbers.lasted_s)}</td>
+                  <td className="!h-auto py-2 align-top text-ink-2">{t(`rca.state.${r.state}`)}</td>
                 </tr>
               );
             })}

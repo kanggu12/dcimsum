@@ -1,7 +1,7 @@
 // The faults of every device in one list: what is wrong, on which machine and where, since when,
 // and who has seen it. The filters live in the address bar, so a list can be sent as a link.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { BellOff, Check, Search, X } from "lucide-react";
+import { BellOff, Check, Search, SearchCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ask, sizes } from "../api/ask";
@@ -20,6 +20,7 @@ import { NothingYet } from "../components/NothingYet";
 import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { Tickets } from "../components/Tickets";
 import { usePlaceFilter } from "../components/Teams";
+import { ReportOf, useReports } from "../components/Reports";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { TimeFilter } from "../components/TimeBar";
@@ -33,6 +34,7 @@ import { useSought } from "../lib/listquery";
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
 import { offsetOf } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
+import { newRca } from "../lib/rca";
 import { mayNear } from "../lib/where";
 import { PageFoot, usePaged } from "../components/Paged";
 
@@ -108,14 +110,18 @@ export default function Issues({ me }: { me: S["Me"] }) {
   // With nothing found wrong, whether anything was looked at.
   const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: !!list.data && items.length === 0 && !filtered });
 
-  // The ones picked, to say of all at once that they are known: a rack that lost its power is
-  // thirty of them.
+  // The ones picked, to say of all at once that they are known, or to write down what was behind them: a rack that lost its
+  // power is thirty of them.
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [asking, setAsking] = useState(false);
   useEffect(() => setPicked(new Set()), [params]);
   const open = items.filter((i) => !i.closed_at && !i.acked_at);
-  const chosen = open.filter((i) => picked.has(i.id));
-  const all = open.length > 0 && chosen.length === open.length;
+  const mine = (i: S["Issue"]) => operator && mayNear(me, "operator", i.room_id);
+  const pickable = items.filter(mine);
+  const chosen = pickable.filter((i) => picked.has(i.id));
+  const unknown = open.filter((i) => mine(i) && picked.has(i.id));
+  const all = pickable.length > 0 && chosen.length === pickable.length;
+  const reports = useReports(items.length > 0);
   const toggle = (id: number) =>
     setPicked((s) => {
       const n = new Set(s);
@@ -225,7 +231,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                 <tr>
                   {operator && (
                     <th className="w-[1%] !pr-2.5">
-                      <input type="checkbox" className="check" disabled={open.length === 0} checked={all} onChange={() => setPicked(all ? new Set() : new Set(open.map((i) => i.id)))} aria-label={t("issues.select_all")} />
+                      <input type="checkbox" className="check" disabled={pickable.length === 0} checked={all} onChange={() => setPicked(all ? new Set() : new Set(pickable.map((i) => i.id)))} aria-label={t("issues.select_all")} />
                     </th>
                   )}
                   <th className="hidden sm:table-cell">{t("issues.col.device")}</th>
@@ -251,12 +257,11 @@ export default function Issues({ me }: { me: S["Me"] }) {
               <tbody ref={list.page.body} className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden min-[1100px]:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
-                  const mine = operator && mayNear(me, "operator", i.room_id);
-                  const can = mine && !i.closed_at && !i.acked_at;
+                  const may = mine(i);
                   return (
                     <tr key={i.id} data-row={i.id} aria-selected={picked.has(i.id)}>
                       {operator && (
-                        <td className="!pr-2.5">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
+                        <td className="!pr-2.5">{may && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
                       )}
                       <td className="hidden max-w-[200px] truncate sm:table-cell 2xl:max-w-[320px]" title={ofIssue(i)}>
                         {/* A fault of a rack, such as a check due, has the rack where a device stands, and one of the
@@ -317,7 +322,14 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden max-w-[150px] truncate min-[1100px]:table-cell min-[1800px]:max-w-[240px]">
                         <AckedBy issue={i} />
                       </td>
-                      {operator && <td className="text-right">{mine && !i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>}
+                      {operator && (
+                        <td className="text-right">
+                          <span className="inline-flex items-center gap-2">
+                            <ReportOf issue={i.id} of={reports} className="max-sm:hidden" />
+                            {may && !i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}
+                          </span>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -348,9 +360,14 @@ export default function Issues({ me }: { me: S["Me"] }) {
         <FootBar>
           <div className="frame flex h-14 pointer-coarse:h-16 items-center gap-3">
             <span className="font-medium">{t("issues.selected", { n: chosen.length })}</span>
-            <button className="btn" onClick={() => setAsking(true)}>
-              <Check size={14} /> {t("issues.ack")}
-            </button>
+            {unknown.length > 0 && (
+              <button className="btn" onClick={() => setAsking(true)}>
+                <Check size={14} /> {t("issues.ack")}
+              </button>
+            )}
+            <Link className="btn" to={newRca(chosen.map((i) => i.id))}>
+              <SearchCheck size={14} /> {t("rca.of_device")}
+            </Link>
             <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />
             </button>
@@ -368,7 +385,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
           }}
         />
       )}
-      {asking && <AckDialog ids={chosen.map((i) => i.id)} what={t("issues.selected", { n: chosen.length })} onClose={() => setAsking(false)} onDone={() => setPicked(new Set())} />}
+      {asking && <AckDialog ids={unknown.map((i) => i.id)} what={t("issues.selected", { n: unknown.length })} onClose={() => setAsking(false)} onDone={() => setPicked(new Set())} />}
     </>
   );
 }

@@ -52,7 +52,7 @@ func (s *Store) Search(ctx context.Context, q querier, text string, kinds []stri
 	}
 	find := map[string]func(context.Context, querier, []string, int) ([]model.Hit, error){
 		"team": findTeams, "room": findRooms, "rack": s.findRacks, "device": s.findDevices, "cable": findCables, "power_source": findSources, "power_panel": findPanels,
-		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares, "rack_reservation": findReservations, "disposal": findDisposals, "rma": findRMAs,
+		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares, "rack_reservation": findReservations, "disposal": findDisposals, "rma": findRMAs, "rca": findRCAs,
 	}
 	for _, kind := range model.HitKinds {
 		if len(kinds) > 0 && !slices.Contains(kinds, kind) {
@@ -253,6 +253,14 @@ func findRMAs(ctx context.Context, q querier, words []string, limit int) ([]mode
 		coalesce((SELECT max(i.serial) FROM rma_items i WHERE i.rma_id = t.id), ''), coalesce((SELECT max(i.device_name) FROM rma_items i WHERE i.rma_id = t.id), ''),
 		CASE WHEN t.closed_on IS NULL THEN 'open' ELSE 'closed' END FROM rmas t WHERE (`+cond+" AND "+own+" OR EXISTS (SELECT 1 FROM rma_items i WHERE i.rma_id = t.id AND "+item+")) ORDER BY t.id DESC LIMIT ?",
 		append(append(append(args, more...), its...), limit)...)
+}
+
+// findRCAs finds the reports of what went wrong by their titles, and by the devices that they are of.
+func findRCAs(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "t.title")
+	thing, more := wordsIn(words, "i.name")
+	return hitsBy(ctx, q, "rca", "SELECT t.id, t.title, '', coalesce((SELECT max(i.name) FROM rca_things i WHERE i.rca_id = t.id), ''), t.state FROM rcas t WHERE ("+cond+
+		" OR EXISTS (SELECT 1 FROM rca_things i WHERE i.rca_id = t.id AND "+thing+")) ORDER BY t.started_at DESC, t.id DESC LIMIT ?", append(append(args, more...), limit)...)
 }
 
 // workDevices is how many devices of a name are looked for in the plans of steps.

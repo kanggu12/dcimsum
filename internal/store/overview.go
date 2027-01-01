@@ -85,6 +85,8 @@ type Overview struct {
 	ChannelsFailing int64 `json:"channels_failing" doc:"Alert channels whose messages do not arrive."`
 	// SparesLow counts the spare parts of which a room has fewer than the fewest to keep (life.go).
 	SparesLow int64 `json:"spares_low"`
+	// ActionsLate counts what was to be done by now so that something does not go wrong again (rca.go).
+	ActionsLate int64 `json:"actions_late" doc:"Actions of root cause analyses that should have been done by now."`
 	// Example is whether something of the example installation is still there: /example says what,
 	// by working out what taking it out would do, which is too much to ask for with every look at
 	// the front page.
@@ -201,6 +203,13 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err
 		}
+	}
+	day, err := today(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM rca_actions a WHERE a.due_on < ? AND "+actionOpen, day).Scan(&o.ActionsLate); err != nil {
+		return nil, err
 	}
 	if err := s.countCollected(ctx, q, o); err != nil {
 		return nil, err

@@ -210,11 +210,31 @@ type resource[In, Out any] struct {
 	remove                  func(ctx context.Context, tx *sql.Tx, id, version int64) error
 	name                    func(*Out) string
 	version                 func(*Out) int64
+	// in is get within a write, where that is another: who may change a thing reads all of it. logged is what the audit log
+	// has of a thing, where that is not all of it.
+	in     func(ctx context.Context, tx *sql.Tx, id int64) (*Out, error)
+	logged func(*Out) any
 	// after is what has to be done once a change is committed, before it is answered: before is nil for a new thing, and
 	// after for one that is deleted.
 	after func(ctx context.Context, before, after *Out)
 	// Roles for reading, for creating and replacing, and for deleting.
 	read, write, del string
+}
+
+// within reads a thing within a write.
+func (r *resource[In, Out]) within(ctx context.Context, tx *sql.Tx, id int64) (*Out, error) {
+	if r.in != nil {
+		return r.in(ctx, tx, id)
+	}
+	return r.get(ctx, store.Seen(tx), id)
+}
+
+// log is what the audit log has of a thing.
+func (r *resource[In, Out]) log(v *Out) any {
+	if r.logged != nil {
+		return r.logged(v)
+	}
+	return v
 }
 
 // register declares the operations the resource has functions for.
@@ -241,10 +261,10 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				}
 				// The answer is read back from the database, so that it shows what was stored
 				// (defaults, normalised values), not what was sent.
-				if out, err = r.get(ctx, store.Seen(tx), id); err != nil {
+				if out, err = r.within(ctx, tx, id); err != nil {
 					return nil, err
 				}
-				return &edit{Action: "create", Entity: r.entity, ID: id, Summary: r.name(out), After: out}, nil
+				return &edit{Action: "create", Entity: r.entity, ID: id, Summary: r.name(out), After: r.log(out)}, nil
 			})
 			if err != nil {
 				return nil, err
@@ -265,16 +285,16 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				var before, out *Out
 				_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 					var err error
-					if before, err = r.get(ctx, store.Seen(tx), in.ID); err != nil {
+					if before, err = r.within(ctx, tx, in.ID); err != nil {
 						return nil, err
 					}
 					if err := r.update(ctx, tx, in.ID, version, &in.Body); err != nil {
 						return nil, err
 					}
-					if out, err = r.get(ctx, store.Seen(tx), in.ID); err != nil {
+					if out, err = r.within(ctx, tx, in.ID); err != nil {
 						return nil, err
 					}
-					return &edit{Action: "update", Entity: r.entity, ID: in.ID, Summary: r.name(out), Before: before, After: out}, nil
+					return &edit{Action: "update", Entity: r.entity, ID: in.ID, Summary: r.name(out), Before: r.log(before), After: r.log(out)}, nil
 				})
 				if err != nil {
 					return nil, err
@@ -296,13 +316,13 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 			var before *Out
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 				var err error
-				if before, err = r.get(ctx, store.Seen(tx), in.ID); err != nil {
+				if before, err = r.within(ctx, tx, in.ID); err != nil {
 					return nil, err
 				}
 				if err := r.remove(ctx, tx, in.ID, version); err != nil {
 					return nil, err
 				}
-				return &edit{Action: "delete", Entity: r.entity, ID: in.ID, Summary: r.name(before), Before: before}, nil
+				return &edit{Action: "delete", Entity: r.entity, ID: in.ID, Summary: r.name(before), Before: r.log(before)}, nil
 			})
 			if err == nil && r.after != nil {
 				r.after(ctx, before, nil)

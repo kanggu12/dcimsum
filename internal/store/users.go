@@ -488,6 +488,7 @@ var presentNames = map[string]string{
 	"rack_check":       "SELECT c.id, k.name FROM rack_checks c JOIN racks k ON k.id = c.rack_id WHERE c.id IN (%s)",
 	"disposal":         "SELECT t.id, t.name FROM disposals t WHERE t.id IN (%s)",
 	"rma":              "SELECT t.id, t.vendor || ' ' || CASE WHEN t.rma_number <> '' THEN t.rma_number WHEN t.case_number <> '' THEN t.case_number ELSE '#' || t.id END FROM rmas t WHERE t.id IN (%s)",
+	"rca":              "SELECT id, title FROM rcas WHERE id IN (%s)",
 	"reservation":      "SELECT a.id, a.address FROM ip_reservations a WHERE a.id IN (%s)",
 	"work_order":       "SELECT w.id, w.title FROM work_orders w WHERE w.id IN (%s)",
 	"quiet_time": "SELECT t.id, CASE WHEN t.many = 1 THEN 'many' WHEN t.device_id IS NOT NULL THEN 'device ' || ifnull(d.name, '') WHEN t.rack_id IS NOT NULL THEN 'rack ' || ifnull(k.name, '')" +

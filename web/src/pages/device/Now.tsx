@@ -9,6 +9,7 @@ import { api, call, type S } from "../../api/client";
 import { Ago } from "../../components/Ago";
 import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
+import { ReportOf, useReports } from "../../components/Reports";
 import { ReturnOf } from "../../components/Returns";
 import { can } from "../../components/Header";
 import { useLimit } from "../../components/Limits";
@@ -80,6 +81,7 @@ function Issues() {
     queryFn: () => call(api.GET("/issues", { params: { query: { device: d.id, limit: 200 } } })),
     enabled: d.issues.some((i) => i.acked),
   }).data?.items;
+  const reports = useReports(operator && d.issues.length > 0);
   if (d.issues.length === 0) return null;
   return (
     // Each row draws the line at its foot, and the last one's falls outside the pane and is cut
@@ -106,6 +108,7 @@ function Issues() {
             <Since at={i.opened_at} className="flex-none text-ink-3 max-sm:mr-auto max-sm:ml-5 sm:col-start-5" />
             {operator && (
               <span className="flex items-center gap-2.5 sm:col-start-6 sm:justify-self-end">
+                <ReportOf issue={i.id} of={reports} start />
                 <ReturnOf device={d.id} issue={i} />
                 <AckButton id={i.id} acked={i.acked} what={`${d.name}, ${faultLine(t, locale, i)}`} />
               </span>

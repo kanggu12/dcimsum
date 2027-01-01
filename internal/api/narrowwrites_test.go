@@ -89,7 +89,7 @@ func (w *world) rows() map[string]string {
 // ofWorld makes requests out of a device, a rack, a room and so on: in the test each is made once of what the person has
 // and once of what they do not, one at a time.
 type parts struct {
-	device, other, pdu, rack, room, site, cable, circuit, panel, spare, check, order, quiet, reservation, team, issue, leaving, back int64
+	device, other, pdu, rack, room, site, cable, circuit, panel, spare, check, order, quiet, reservation, team, issue, leaving, back, why int64
 	// person is who a work order is given to.
 	person int64
 	// source is the name of a source of power that they see.
@@ -154,6 +154,11 @@ func changes(q parts) []change {
 		{op: "createRma", method: "POST", path: "/rmas", body: m("vendor", "W"+q.n, "items", list(m("device_id", q.device, "issue_id", q.issue), m("device_id", q.other)))},
 		{op: "stepRma", method: "POST", path: at("/rmas/{id}/steps", q.back), body: m("step", "requested", "on", "2026-01-02")},
 		{op: "addRmaNote", method: "POST", path: at("/rmas/{id}/notes", q.back), body: m("text", "said"+q.n)},
+		{op: "createRca", method: "POST", path: "/rcas", body: m("title", "X"+q.n, "started_at", "2026-01-02T03:04:05Z", "things", list(m("room_id", q.room)))},
+		{op: "createRca", method: "POST", path: "/rcas", body: m("title", "Y"+q.n, "issues", list(m("issue_id", q.issue)), "things", list(m("device_id", q.device), m("device_id", q.other)), "actions", list(m("text", "t", "work_order_id", q.order)))},
+		{op: "gatherRca", method: "POST", path: at("/rcas/{id}/gather", q.why), body: m()},
+		{op: "addRcaEntry", method: "POST", path: at("/rcas/{id}/entries", q.why), body: m("at", "2026-01-02T03:04:05Z", "text", "saw"+q.n)},
+		{op: "stepRcaAction", method: "POST", path: at("/rcas/{id}/actions/1", q.why), body: m("owner", "o"+q.n, "rma_id", q.back)},
 		{op: "createQuietTime", method: "POST", path: "/quiet-times", body: m("device_ids", list(q.device, q.other), "ends_at", soon(), "reason", "x")},
 		{op: "createQuietTime", method: "POST", path: "/quiet-times", body: m("rack_id", q.rack, "ends_at", soon(), "reason", "x")},
 		{op: "createWorkOrder", method: "POST", path: "/work-orders", body: m("title", "W"+q.n, "assignee_id", q.person)},
@@ -318,11 +323,11 @@ func TestNarrowWritesChangeNothingElsewhere(t *testing.T) {
 
 	// What stands in the body: their own things, with one that is not.
 	hall := parts{device: w.id["in the hall"], other: w.id["core"], pdu: w.id["pdu"], rack: w.id["open"], room: w.id["hall"], site: w.id["near"], cable: w.id["within"], circuit: w.id["circuit hall"],
-		panel: w.id["panel hall"], source: w.sourceOf("hall"), spare: w.id["spare hall"], check: w.id["check open"], order: w.id["work on in the hall"], quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], issue: issue("in the hall"), leaving: w.id["leaving hall"], back: w.id["back hall"]}
+		panel: w.id["panel hall"], source: w.sourceOf("hall"), spare: w.id["spare hall"], check: w.id["check open"], order: w.id["work on in the hall"], quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], issue: issue("in the hall"), leaving: w.id["leaving hall"], back: w.id["back hall"], why: w.id["why hall"]}
 	blue := parts{device: w.id["of blue"], other: w.id["blue in shared"], pdu: w.id["pdu of blue"], rack: w.id["blue"], cable: w.id["power of blue"], check: w.id["check blue"], order: w.id["work on of blue"],
-		quiet: w.id["quiet of blue"], reservation: w.id["units blue"], team: w.id["Blue"], issue: issue("of blue"), leaving: w.id["leaving cage"], back: w.id["back cage"]}
+		quiet: w.id["quiet of blue"], reservation: w.id["units blue"], team: w.id["Blue"], issue: issue("of blue"), leaving: w.id["leaving cage"], back: w.id["back cage"], why: w.id["why cage"]}
 	away := parts{device: w.id["far away"], other: w.id["far pdu"], pdu: w.id["far pdu"], rack: w.id["distant"], room: w.id["far"], site: w.id["away"], cable: w.id["cage to far"], circuit: w.id["circuit far"],
-		panel: w.id["panel far"], source: w.sourceOf("far"), spare: w.id["spare far"], check: w.id["check distant"], order: w.id["work on far away"], quiet: w.id["quiet far away"], reservation: w.id["units distant"], issue: issue("far away"), leaving: w.id["leaving far"], back: w.id["back far"]}
+		panel: w.id["panel far"], source: w.sourceOf("far"), spare: w.id["spare far"], check: w.id["check distant"], order: w.id["work on far away"], quiet: w.id["quiet far away"], reservation: w.id["units distant"], issue: issue("far away"), leaving: w.id["leaving far"], back: w.id["back far"], why: w.id["why far"]}
 	for i, p := range people {
 		own := hall
 		if p.team != "" && len(p.rooms) == 0 {
@@ -343,7 +348,7 @@ func TestNarrowWritesChangeNothingElsewhere(t *testing.T) {
 	// Somebody who sees more than they may change: a viewer of everything, and one of the cage, who are operators in the hall.
 	// What is in the cage they see, and are told that they may not change it.
 	cage := parts{device: w.id["of blue"], other: w.id["pdu of blue"], pdu: w.id["pdu of blue"], rack: w.id["blue"], room: w.id["cage"], site: w.id["near"], cable: w.id["power of blue"], circuit: w.id["circuit cage"],
-		panel: w.id["panel cage"], source: w.sourceOf("cage"), spare: w.id["spare cage"], check: w.id["check blue"], order: w.id["work on of blue"], quiet: w.id["quiet of blue"], reservation: w.id["units blue"], issue: issue("of blue"), leaving: w.id["leaving cage"], back: w.id["back cage"]}
+		panel: w.id["panel cage"], source: w.sourceOf("cage"), spare: w.id["spare cage"], check: w.id["check blue"], order: w.id["work on of blue"], quiet: w.id["quiet of blue"], reservation: w.id["units blue"], issue: issue("of blue"), leaving: w.id["leaving cage"], back: w.id["back cage"], why: w.id["why cage"]}
 	inHall := map[string]any{"room_id": w.id["hall"], "role": "operator"}
 	looks := []*person{{name: "one who sees everything", rooms: []string{"near", "away", "hall", "cage", "far"}}, {name: "one who sees two rooms", rooms: []string{"hall", "cage"}}}
 	w.sign(looks[0], "viewer", true, []map[string]any{inHall})
@@ -425,7 +430,7 @@ func (w *world) oneAtATime(p *person, own, away parts, sent map[string]bool) {
 	}{
 		{"device", func(q *parts) { q.device = away.device }}, {"other", func(q *parts) { q.other = away.device }}, {"rack", func(q *parts) { q.rack = away.rack }},
 		{"room", func(q *parts) { q.room = away.room }}, {"site", func(q *parts) { q.site = away.site }}, {"cable", func(q *parts) { q.cable = away.cable }}, {"circuit", func(q *parts) { q.circuit = away.circuit }},
-		{"panel", func(q *parts) { q.panel = away.panel }}, {"spare", func(q *parts) { q.spare = away.spare }}, {"leaving", func(q *parts) { q.leaving = away.leaving }}, {"back", func(q *parts) { q.back = away.back }}, {"check", func(q *parts) { q.check = away.check }}, {"order", func(q *parts) { q.order = away.order }},
+		{"panel", func(q *parts) { q.panel = away.panel }}, {"spare", func(q *parts) { q.spare = away.spare }}, {"leaving", func(q *parts) { q.leaving = away.leaving }}, {"back", func(q *parts) { q.back = away.back }}, {"why", func(q *parts) { q.why = away.why }}, {"check", func(q *parts) { q.check = away.check }}, {"order", func(q *parts) { q.order = away.order }},
 		{"quiet", func(q *parts) {
 			// A work order of theirs may be done in a window that they only see.
 			if away.person != p.id {
@@ -444,6 +449,10 @@ func (w *world) oneAtATime(p *person, own, away parts, sent map[string]bool) {
 				continue
 			}
 			if one.name == "team" && p.named(w.things["teams"][0].at) && p.named(w.things["teams"][1].at) || one.name == "site" && (len(p.rooms) == 1 || q.site == own.site) || one.name == "person" {
+				continue
+			}
+			if (one.name == "order" || one.name == "back") && (mine[k].op == "createRca" || mine[k].op == "stepRcaAction") && away.person == p.id {
+				// What is done about it may be work, or a return, that they only see: it is named, and nothing of it is changed.
 				continue
 			}
 			if one.name == "pdu" && mine[k].op == "setEnergyMeters" && away.person == p.id {
@@ -476,7 +485,7 @@ func (w *world) beyond(p *person, c change) bool {
 	switch c.op {
 	case "createRoom", "createPrefix":
 		return len(p.rooms) < 2
-	case "createRoomObject", "createRack", "saveLayout", "createPowerPanel", "buildPower", "createPowerCircuit", "createSpare", "takeSpare", "putSpare", "setPDUCircuit", "finishDisposals", "stepRma", "addRmaNote":
+	case "createRoomObject", "createRack", "saveLayout", "createPowerPanel", "buildPower", "createPowerCircuit", "createSpare", "takeSpare", "putSpare", "setPDUCircuit", "finishDisposals", "stepRma", "addRmaNote", "gatherRca", "addRcaEntry", "stepRcaAction":
 		return len(p.rooms) == 0
 	}
 	if (strings.HasPrefix(c.path, "/energy/") || c.op == "setReliabilityTarget") && c.body["site_id"] != nil {
@@ -486,7 +495,7 @@ func (w *world) beyond(p *person, c change) bool {
 		return p.team == ""
 	}
 	// A part of no device is of its room.
-	of := strings.HasPrefix(c.path, "/limits/rooms") || strings.HasPrefix(c.path, "/energy/") || c.op == "setReliabilityTarget" || c.op == "createDisposal" && c.body["room_id"] != nil || c.op == "createRma" && c.body["take_spares"] != nil
+	of := strings.HasPrefix(c.path, "/limits/rooms") || strings.HasPrefix(c.path, "/energy/") || c.op == "setReliabilityTarget" || c.op == "createDisposal" && c.body["room_id"] != nil || c.op == "createRma" && c.body["take_spares"] != nil || c.op == "createRca" && c.body["issues"] == nil
 	return of && len(p.rooms) == 0
 }
 
@@ -515,7 +524,8 @@ func (w *world) wordOf(what string) string {
 // What is worked out after a change is worked out from everything, whoever made it: the faults, the drift, the units that
 // are free. So the same changes, made by one who sees everything and by one who sees a part of it, leave the same database.
 func TestNarrowWritesLeaveTheSame(t *testing.T) {
-	times := regexp.MustCompile(`[0-9]{13}`)
+	// Those of a timeline are written out, in what was recorded.
+	times := regexp.MustCompile(`[0-9]{13}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z`)
 	leaves := func(everywhere bool) map[string]string {
 		w := newWorld(t)
 		// In their hall there are cables to other rooms, a neighbor of the switch that is elsewhere, and circuits whose
@@ -527,7 +537,7 @@ func TestNarrowWritesLeaveTheSame(t *testing.T) {
 		}
 		w.sign(p, operator, everywhere, places)
 		own := parts{device: w.id["in the hall"], other: w.id["core"], pdu: w.id["pdu"], rack: w.id["open"], room: w.id["hall"], site: w.id["near"], cable: w.id["within"], circuit: w.id["circuit hall"], panel: w.id["panel hall"], source: w.sourceOf("hall"),
-			spare: w.id["spare hall"], check: w.id["check open"], order: w.id["work on in the hall"], quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], person: p.id, n: "-x", leaving: w.id["leaving hall"], back: w.id["back hall"],
+			spare: w.id["spare hall"], check: w.id["check open"], order: w.id["work on in the hall"], quiet: w.id["quiet in the hall"], reservation: w.id["units open"], team: w.id["Red"], person: p.id, n: "-x", leaving: w.id["leaving hall"], back: w.id["back hall"], why: w.id["why hall"],
 			issue: w.one("SELECT min(id) FROM issues WHERE closed_at IS NULL AND device_id = ?", w.id["in the hall"])}
 		for _, c := range changes(own) {
 			if c.op == "createRoom" || c.op == "createPrefix" || c.op == "acceptDrift" || (c.op == "setEnergyBills" || c.op == "setReliabilityTarget") && c.body["room_id"] == nil {

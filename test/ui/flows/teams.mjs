@@ -44,7 +44,7 @@ export default async function (t) {
     const hidden = [...all.racks, ...all.devices].filter((x) => !known.has(x.name)).map((x) => x.name);
     const operator = username !== "tess" && username !== "nell";
     const own = see.racks.find((x) => !x.name_only) ?? see.racks[0];
-    const paths = ["/", "/plan", "/racks", "/racks/find", "/racks/reserved", "/power", "/power/energy", "/reliability", "/devices", "/devices/compare", "/photos", "/cables", "/cables/map", "/cables/trace", "/ip", "/drift", "/drift/errors", "/monitor/os", "/monitor/bmc", "/issues", "/clusters", "/work", "/models", "/models/firmware", "/spares", "/rma", "/disposals", "/labels", "/jobs", "/teams", "/account"];
+    const paths = ["/", "/plan", "/racks", "/racks/find", "/racks/reserved", "/power", "/power/energy", "/reliability", "/rca", "/rca/actions", "/rca/analysis", "/devices", "/devices/compare", "/photos", "/cables", "/cables/map", "/cables/trace", "/ip", "/drift", "/drift/errors", "/monitor/os", "/monitor/bmc", "/issues", "/clusters", "/work", "/models", "/models/firmware", "/spares", "/rma", "/disposals", "/labels", "/jobs", "/teams", "/account"];
     if (operator) paths.push("/audit", "/devices/find");
     for (const x of see.racks.slice(0, 3)) paths.push(`/racks/${x.id}`, `/plan/${x.room_id}?rack=${x.id}`);
     for (const x of see.racks.filter((x) => x.name_only).slice(0, 2)) paths.push(`/racks/${x.id}`);

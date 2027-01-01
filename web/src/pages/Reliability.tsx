@@ -194,7 +194,7 @@ export default function Reliability({ me }: { me: S["Me"] }) {
               </section>
             </div>
             <div className={fades}>
-              <Worst report={report} view={view} onView={(v) => update({ list: v === "outages" ? null : v })} />
+              <Worst report={report} view={view} operator={can(me, "operator")} onView={(v) => update({ list: v === "outages" ? null : v })} />
             </div>
           </div>
         </>

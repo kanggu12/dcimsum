@@ -400,6 +400,29 @@ dcimsum reliability --month 2026-12 --out reliability-2026-12.xlsx
 dcimsum reliability target "Hall A" 99.95
 ```
 
+## Find out why something failed, and write it down
+
+1. Tick the issues that belong together in the list of issues and press **RCA**. For one alone, press the magnifying glass
+   beside it on the page of its device.
+2. The form has the times and the devices. Add what began at about the same time where it is part of it, and press
+   **Create**.
+3. The timeline is filled in. Mark the entries that tell the story, hide what has nothing to do with it, and add what was
+   seen and done at the rack.
+4. Write the summary and the impact, add the causes, and ask "why" until the answer is something that can be changed.
+5. Add what is done about it, each with an owner and a day. **Make a work order** hands one on to whoever goes to the
+   rack.
+6. **Send to review**, and **Mark as done** once it was read. **Report** prints it.
+
+**Manage**, **Root cause analysis (RCA)** has all reports, all actions that are still to be done, and what the reports come
+to over a year.
+
+```sh
+dcimsum rca add "Rack A04 lost its switch" --issue 812 --issue 813
+dcimsum rca cause 7 "Everything in the rack hangs on one switch" --role root --kind design
+dcimsum rca action 7 "Give the rack a second switch" --kind prevent --owner "Network team" --by 2027-01-25
+dcimsum rca sheet 7 --out rca-7.xlsx
+```
+
 ## Share a room among teams
 
 1. **Teams**, **Add team**: a name, a few letters for the lists, and its people, as accounts or as a group of the

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // The record of what the example installation created, so that it can be taken out again by
@@ -42,7 +44,7 @@ var exampleTables = map[string]string{
 	// The fields that its devices and racks have values in, after which nothing of them is left.
 	"custom_field": "custom_fields",
 	// The parts that go back to their makers, and the devices that leave.
-	"rma": "rmas", "disposal": "disposals",
+	"rma": "rmas", "disposal": "disposals", "rca": "rcas",
 }
 
 // anyExample is the SQL that says whether anything the example created is still there: the record of
@@ -74,6 +76,18 @@ func (s *Store) SealExampleItems(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// ExampleRCA records a root cause analysis that the example made once its machines had said what was wrong with them, as it is
+// now, and says when it was settled; 0 for one that is not.
+func (s *Store) ExampleRCA(ctx context.Context, tx *sql.Tx, id int64, settled model.Millis) error {
+	if settled != 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE rcas SET done_at = ?, created_at = started_at, updated_at = ? WHERE id = ?", settled, settled, id); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO example_items (entity, id, version) SELECT 'rca', id, version FROM rcas WHERE id = ?", id)
+	return err
 }
 
 // ExampleItems are the things the example created, in no order (removal puts them in one).

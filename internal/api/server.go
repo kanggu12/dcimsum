@@ -273,6 +273,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerSpace(api)
 	s.registerDisposals(api)
 	s.registerRMA(api)
+	s.registerRCA(api)
 	s.registerNetwork(api)
 	s.registerLinks(api)
 	s.registerPatch(api)

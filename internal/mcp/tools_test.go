@@ -526,6 +526,41 @@ func TestTools(t *testing.T) {
 	do("delete_devices", obj{"devices": []string{"gpu-new"}})
 	l.fails(viewer, "get_device", obj{"device": "gpu-new"}, `gpu-new`)
 
+	// What went wrong, why, and what is done about it: one of the example, and one that is written down.
+	do("list_rcas", obj{"state": "late"}, `"Rack A04 was cut off when its switch failed"`, `"total":1`)
+	do("get_rca", obj{"rca": "rack a04 was cut off when its switch failed", "marked": true}, `"role":"root"`, `The switch has no light on`, `"kind":"issue_opened"`)
+	var hangs struct{ Items []struct{ ID int64 } }
+	if text := do("list_issues", obj{"device": "cn019", "code": "ssh"}); json.Unmarshal([]byte(text), &hangs) != nil || len(hangs.Items) != 1 {
+		t.Fatalf("the issue of cn019: %s", text)
+	}
+	hang := []int64{hangs.Items[0].ID}
+	do("suggest_rca", obj{"issues": hang}, `"cn019"`, `"severity":`)
+	l.fails(operator, "add_rca", obj{"title": "x"}, "Say which issues")
+	do("add_rca", obj{"title": "cn019 hangs", "issues": hang, "summary": "It does not answer.", "causes": []obj{{"text": "Its kernel", "kind": "software", "whys": []string{"It hung"}}}}, `"title":"cn019 hangs"`, `"state":"draft"`, `"kind":"issue_opened"`)
+	do("update_rca", obj{"rca": "CN019 hangs", "state": "review", "devices_add": []string{"cn020"}, "actions": []obj{{"text": "Update the kernel", "due_on": "2020-01-31"}}}, `"state":"review"`, `"late":1`, `"Its kernel"`, `"devices":2`)
+	do("edit_rca_timeline", obj{"rca": "cn019 hangs", "note": "Looked at it", "at": "1h"}, `"written":true`)
+	l.fails(operator, "edit_rca_timeline", obj{"rca": "cn019 hangs"}, "Give a note")
+	var lines struct {
+		Items []struct {
+			ID   int64
+			Kind string
+		}
+	}
+	if text := do("get_rca", obj{"rca": "cn019 hangs"}, `"Looked at it"`); json.Unmarshal([]byte(text), &lines) != nil || len(lines.Items) < 2 {
+		t.Fatalf("its timeline: %s", text)
+	}
+	for _, e := range lines.Items {
+		if e.Kind == "issue_opened" {
+			do("edit_rca_timeline", obj{"rca": "cn019 hangs", "mark": []int64{e.ID}}, `"marked":1`)
+			do("get_rca", obj{"rca": "cn019 hangs", "marked": true}, `"pinned":true`)
+			do("edit_rca_timeline", obj{"rca": "cn019 hangs", "hide": []int64{e.ID}}, `"hidden":1`)
+		}
+	}
+	do("list_rca_actions", obj{"state": "late", "query": "kernel"}, `"Update the kernel"`, `"total":1`)
+	do("step_rca_action", obj{"rca": "cn019 hangs", "nr": 1, "done": true}, `"done_on":`, `"open":0`)
+	l.fails(operator, "step_rca_action", obj{"rca": "cn019 hangs", "nr": 7, "done": true}, "It has 1 actions")
+	do("analyze_rcas", obj{"months": 12}, `"reports":5`, `"repeats":`)
+
 	// The general ones.
 	do("api_search", obj{"query": "room picture"}, `"getRoomPicture"`)
 	do("api_describe", obj{"operation": "createDevice"}, `"position_u"`, `"role":"operator"`)

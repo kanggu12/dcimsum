@@ -196,6 +196,8 @@ func newWorld(t *testing.T) *world {
 			"disks": []map[string]any{{"serial": w.word("a disk of it", a), "certificate": w.word("a paper", a)}}}), a, false)
 		w.keep("rmas", "back "+key, w.make("/rmas", map[string]any{"vendor": w.word("who a part goes back to", a), "rma_number": w.word("the number of its return", a), "note": w.word("a note of it", a),
 			"items": []map[string]any{{"room_id": w.id[key], "serial": w.word("the number of the part", a), "fault": w.word("what is wrong with it", a)}}}), a, false)
+		w.keep("rcas", "why "+key, w.make("/rcas", map[string]any{"title": w.word("what went wrong", a), "summary": w.word("how it went", a), "started_at": time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339), "ended_at": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "things": []map[string]any{{"room_id": w.id[key]}},
+			"causes": []map[string]any{{"kind": "power", "text": w.word("why it went wrong", a), "whys": []string{w.word("why that was", a)}}}, "actions": []map[string]any{{"text": w.word("what is done about it", a), "owner": w.word("who does it", a), "due_on": "2026-01-02"}}}), a, false)
 		net := at{room: in, shown: []string{"hall", "cage"}}
 		if in == "away" {
 			net.shown = []string{"far"}
@@ -281,6 +283,9 @@ func newWorld(t *testing.T) *world {
 		w.put("INSERT INTO sample_hours (device_id, source, hour, data) SELECT ?, 'bmc', ?, data FROM sample_hours WHERE 1 = 0", id, int64(now)/3600_000)
 		w.put("INSERT INTO drift_items (device_id, kind, field, recorded, observed, since) VALUES (?, 'identity', 'model', ?, ?, ?)", id, w.word("what is on record", a), w.word("what was seen", a), now)
 		w.put("UPDATE device_now SET power_watts = 300, power_ok = 1, power_from = 'bmc', power_seen_at = ?, bmc_ok = 1, bmc_seen_at = ?, inlet_temp = 25 WHERE device_id = ?", now, now, id)
+		fault := w.one("SELECT max(id) FROM issues WHERE device_id = ? AND closed_at IS NULL", id)
+		why := w.keep("rcas", "why of "+key, w.make("/rcas", map[string]any{"title": w.word("what went wrong with the device", a), "started_at": time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339), "ended_at": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "issues": []map[string]any{{"issue_id": fault}}, "causes": []map[string]any{{"kind": "hardware", "text": w.word("why the device did", a)}}}), a, false)
+		w.a.do("POST", fmt.Sprintf("/rcas/%d/entries", why), map[string]any{"at": time.Now().UTC().Format(time.RFC3339), "text": w.word("what somebody saw", a)}).fine(t)
 		w.keep("photos", "photo "+key, w.make("/photos", map[string]any{"device_id": id, "caption": w.word("a photo", a), "file": pngOf(t, 30, 20)}), a, false)
 		w.keep("ip_reservations", "address "+key, w.make("/reservations", map[string]any{"address": fmt.Sprintf("10.70.%d.8", n), "name": w.word("whose address", a), "device_id": id}), a, false)
 		w.keep("quiet_times", "quiet "+key, w.make("/quiet-times", map[string]any{"device_id": id, "ends_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "reason": w.word("why it is quiet", a)}), a, false)
@@ -587,6 +592,7 @@ var narrowQueries = map[string][]string{
 		"level=pdu&id=5", "level=pdu&id=8", "level=pdu&id=13"},
 	"tracePort": {"port=eth0", "port={port}"}, "listLabels": {"device={device}", "rack={racks}", "cable={cables}"}, "findSpace": {"height_u=2", "height_u=2&any_room=true", "count=3&height_u=1&spread=true"},
 	"getRackImage": {"face=front", "face=rear"}, "drawRoomPlan": {"paint=health"}, "listDeviceMACs": {""}, "getMetrics": {""},
+	"suggestRca": {"issue=1", "issue=5", "issue=7", "issue=9", "issue=11", "issue=19", "issue=1,2,3,4,5,6,7,8,9,10"}, "exportRcas": {"", "sheet=actions", "id=1", "id=2", "id=3", "id=4", "id=8", "id=9"},
 	"listFirmwareDevices": {"", "part=bios&model=EX-2200", "differ=true", "device={device}"}, "exportFirmware": {"", "of=devices"},
 }
 
@@ -667,7 +673,7 @@ func (w *world) operation(id string) *huma.Operation {
 
 // paramTables are the tables that query parameters with an id are of.
 var paramTables = map[string]string{"device": "devices", "device_id": "devices", "rack": "racks", "rack_id": "racks", "room": "rooms", "room_id": "rooms", "site": "sites", "site_id": "sites", "team": "teams",
-	"cluster": "clusters", "spare": "spares", "panel_id": "power_panels", "job_id": "jobs", "power_action_id": "power_actions", "user_id": "users", "assignee": "users", "role": "device_roles"}
+	"cluster": "clusters", "spare": "spares", "panel_id": "power_panels", "job_id": "jobs", "power_action_id": "power_actions", "issue": "issues", "user_id": "users", "assignee": "users", "role": "device_roles"}
 
 // ask sends every request of an operation that can be made up.
 func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[string]bool) {

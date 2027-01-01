@@ -279,6 +279,10 @@ Rooms and racks:
                                         how dependable the devices were: availability against its
                                         target, MTTR, MTTA, MTBF and the longest outages; and the
                                         targets of places (dcimsum reliability -h for how)
+  dcimsum rca list | suggest | add | show | sheet | set | cause | action | actions | done | analysis
+                                        what went wrong, why, and what is done so that it does not
+                                        come again: root cause analyses, each with a timeline that
+                                        fills itself in (dcimsum rca -h for how)
   dcimsum spares list | add | set | take | put | moves | delete
                                         the spare parts kept in each room, and taking them out and
                                         putting them back (dcimsum spares -h for how)
@@ -586,6 +590,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = teamsCmd(args[1:], stdout, stderr)
 	case "spares":
 		err = sparesCmd(args[1:], stdout, stderr)
+	case "rca":
+		err = rcaCmd(args[1:], stdout, stderr)
 	case "rma":
 		err = rmaCmd(args[1:], stdout, stderr)
 	case "disposals":

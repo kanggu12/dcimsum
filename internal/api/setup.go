@@ -185,6 +185,9 @@ func (s *Server) startMachines(ctx context.Context) {
 	if err := s.ExamplePast(ctx); err != nil {
 		s.log.Error("making up the months before the example", "error", err)
 	}
+	if err := s.ExampleAnalyses(ctx); err != nil {
+		s.log.Error("writing down the example's analyses", "error", err)
+	}
 	// What is wrong with them was told as it happened.
 	if s.alerts != nil {
 		if err := s.alerts.Rehearse(ctx); err != nil {

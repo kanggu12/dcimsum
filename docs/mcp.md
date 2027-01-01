@@ -111,7 +111,7 @@ clients use to decide when to ask the person at them.
 
 ## Only some of the tools
 
-There are 138 tools, and their descriptions take about 37,000 tokens. Clients that look tools up as they need them do
+There are 147 tools, and their descriptions take about 40,000 tokens. Clients that look tools up as they need them do
 well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
 parts it is to have:
 
@@ -231,6 +231,15 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `preview_alert_channel` | admin | what a channel would have told of late, and how a message of it reads |
 | `list_limits` | viewer | the rooms and devices with limits of their own |
 | `set_limits` | operator | gives one limits of its own, or takes them away |
+| `suggest_rca` | viewer | what a root cause analysis of some issues begins with: its time, its devices, the issues that began together with them and the analyses of the like |
+| `list_rcas` | viewer | what went wrong, why, and how far each is settled |
+| `get_rca` | viewer | all of one analysis, its timeline a page at a time |
+| `add_rca` | operator | writes one down for some issues or a time; its timeline fills itself in |
+| `update_rca` | operator | writes in one: what happened, causes, actions, more issues and devices |
+| `edit_rca_timeline` | operator | writes a line into a timeline, marks lines that matter and hides others |
+| `list_rca_actions` | viewer | what is to be done so that it does not come again, of all analyses |
+| `step_rca_action` | operator | an action is done, has an owner or a day, or is tied to a work order or an RMA |
+| `analyze_rcas` | viewer | what some months come to: kinds of causes, what was there again, actions open and late |
 | `reliability_report` | viewer | how dependable the devices were over a month or some days: availability against its target, MTTR, MTTA and MTBF, the longest outages and what fails most |
 | `set_reliability_target` | operator | gives a site, a room or a team a target of its own, or takes it away |
 | **Work orders** | | part `work` |

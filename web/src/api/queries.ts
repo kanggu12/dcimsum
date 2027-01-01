@@ -133,7 +133,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<unknown> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["firmware", "rmas", "rma", "disposals", "disposal", "teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space", "energy-meters", "reliability"],
+  device: ["firmware", "rmas", "rma", "rcas", "rca", "disposals", "disposal", "teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space", "energy-meters", "reliability"],
   // A label says the names and places of what it is stuck on. An issue of the rack itself that somebody acknowledged is a
   // change of the rack.
   rack: ["teams", "team", "racks", "rack", "rooms", "devices", "cables", "overview", "issues", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks", "rack-reservations", "space"],
@@ -143,7 +143,7 @@ export const affects: Record<string, string[]> = {
   // on the power page are named with their room.
   room: ["me", "rooms", "room", "monitoring", "limits", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels", "energy", "energy-bills", "energy-meters", "reliability", "reliability-targets"],
   // An issue of no device: of a rack, of a room or of the installation.
-  issue: ["issues", "overview", "racks", "rack"],
+  issue: ["issues", "overview", "racks", "rack", "rcas", "rca"],
   // A ticket that was opened, or whose state changed: it stands beside its issues and on its work order.
   ticket: ["issues", "device", "devices", "work-orders", "work-order", "alert-sends", "alert-send"],
   photo: ["photos", "photo"],
@@ -187,7 +187,7 @@ export const affects: Record<string, string[]> = {
   alert_send: ["alert-sends", "alert-send", "alert-channels", "overview"],
   quiet_time: ["quiet-times", "issues", "work-orders", "work-order"],
   // A work order's steps name devices, racks and cables, whose changes those steps show.
-  work_order: ["work-orders", "work-order", "calendar", "quiet-times", "space"],
+  work_order: ["work-orders", "work-order", "calendar", "quiet-times", "space", "rcas", "rca"],
   // A check of a rack begun, marked, ended or settled: the check, the lists of them, the racks' last checks.
   rack_check: ["rack-check", "rack-checks", "racks-checked"],
   calendar: ["calendar"],
@@ -199,7 +199,9 @@ export const affects: Record<string, string[]> = {
   firmware_want: ["firmware"],
   spare: ["spares", "overview"],
   // An old part that is to go back is an issue of its device.
-  rma: ["rmas", "rma", "issues", "device", "devices", "overview"],
+  rma: ["rmas", "rma", "rca", "issues", "device", "devices", "overview"],
+  // One whose day has passed is counted on the dashboard.
+  rca: ["rcas", "rca", "overview"],
   disposal: ["disposals", "disposal"],
   job: ["jobs"],
   // A cluster that was read, and a node that was said to be a device.

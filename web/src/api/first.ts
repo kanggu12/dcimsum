@@ -46,6 +46,7 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
   models: (_, _id, part) => (part ? [get(ask.firmware())] : [get(ask.models()), get(ask.warranties())]),
   spares: () => [get(ask.spares({ limit: 5000 })), get(ask.spares({ low: true, limit: 5000 })), get(ask.rooms())],
   rma: (_, id) => (id ? [get(ask.rma(id))] : [get(ask.rmas({ state: "open" })), get(ask.rmas({ state: "late" }))]),
+  rca: (_, id, part) => (id ? [get(ask.rca(id))] : part === "actions" ? [get(ask.rcaActions({ state: "open" }))] : part === "analysis" ? [get(ask.rcaAnalysis({ months: 12 }))] : [get(ask.rcas({}))]),
   disposals: () => [get(ask.disposals({}))],
   clusters: () => [get(ask.clusters())],
   access: (me) => (everywhere(me, "operator") ? [ask.credentials(), ask.rules(), ask.accessPaths(), ask.gateways(), ask.hostKeys(), ask.stores(), ask.definitions(), ask.pins()].map((o) => get(o as FetchQueryOptions)) : []),
@@ -70,7 +71,7 @@ export function first(path: string, search = ""): Promise<unknown> {
   // What is no number under a part of the app is a page of its own, or one of its tabs.
   const id = idOf(part);
   if (search && !id) return Promise.resolve();
-  const asks = me && (!part || id || ["monitor", "ip", "cables", "drift", "models", "power"].includes(section)) ? pages[section]?.(me, id, part, tab) : undefined;
+  const asks = me && (!part || id || ["monitor", "ip", "cables", "drift", "models", "power", "rca"].includes(section)) ? pages[section]?.(me, id, part, tab) : undefined;
   const waits = asks?.filter((p) => p !== undefined);
   return waits?.length ? Promise.all(waits.map((p) => p.catch(() => {}))) : Promise.resolve();
 }

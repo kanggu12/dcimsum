@@ -47,7 +47,10 @@ export const main: Item[] = [
 // The rest, in parts with a line between them: what the devices are made of, how the server reaches what is outside it,
 // what was done, and who works here and how it is set up. Fourteen in one row were read from the first to the last.
 const parts: Item[][] = [
-  [{ to: "/reliability", key: "nav.reliability" }],
+  [
+    { to: "/reliability", key: "nav.reliability" },
+    { to: "/rca", key: "nav.rca" },
+  ],
   [
     { to: "/models", key: "nav.models" },
     { to: "/spares", key: "nav.spares" },

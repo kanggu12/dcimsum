@@ -26,6 +26,15 @@ date when the release is tagged.
 - The same on the command line (`dcimsum reliability`), in the API (`/reliability`), as two MCP tools, and as metrics for
   Prometheus (`dcimsum_availability_ratio`, `dcimsum_mttr_seconds` and others). It begins with the issues that are on
   record when dcimsum is updated, and is kept for 1,130 days.
+- **Root cause analysis (RCA).** A report of what went wrong is begun from one issue or from several, and has the times, the
+  devices and a timeline out of the histories at once: issues, lines of the logs, what changed in the week before, orders
+  to the power, work and maintenance. People add the summary, the impact, the causes with one "why" after the other, and
+  what is done about it, each with an owner and a day. Issues that began at about the same time are offered with it, and
+  similar reports are listed beside it.
+- All actions of the reports are on one list, can be made into work orders, and are on the dashboard once their day has
+  passed. The analysis has the reports by month, severity and cause, and what came more than once. A report is printed in
+  English or Korean, copied as text, and saved as XLSX or CSV.
+- The same on the command line (`dcimsum rca`), in the API (`/rcas`) and as nine MCP tools.
 
 ### Changed
 

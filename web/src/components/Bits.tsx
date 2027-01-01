@@ -284,6 +284,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/work/${id}`;
     case "rma":
       return `/rma/${id}`;
+    case "rca":
+      return `/rca/${id}`;
     case "disposal":
       return `/disposals?disposal=${id}`;
     case "photo":

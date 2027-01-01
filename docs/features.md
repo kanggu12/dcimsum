@@ -479,6 +479,33 @@ The report goes on one sheet of paper, into a workbook or a CSV file, out of the
 days of each site, room and team are [metrics for Prometheus](running.md#prometheus). It begins with the issues that are on
 record when dcimsum is updated, and what it is made of is kept for 1,130 days, also of devices that are deleted since.
 
+### Root cause analysis
+
+<p>
+  <img alt="The report of a rack that was cut off when its switch failed: it lasted 2 hours and 56 minutes, was noticed after 8 minutes, and took ten devices down. Under the figures a bar for each device over the same hours, and beside the summary, the causes and the actions the timeline." src="assets/screen-rca-dark.webp" width="100%">
+</p>
+
+What went wrong is written down once it is over, or while it still goes on. A report is begun from one issue or from
+several that are ticked, and has at once what dcimsum knows of them:
+
+- **Times and devices.** When it began, when somebody noticed, when it was over, and how long all devices were down
+  together. Other issues that began at about the same time in the same rack, on the same circuit or on the same device
+  are offered to be added.
+- **A timeline.** The issues, the lines of the logs of the OS and the BMC, what changed on the devices in the week before,
+  orders to turn them on or off, work orders and maintenance, in the order of their times. An entry is marked as one that
+  tells the story or hidden, and people write their own between them. It is kept with the report, also when the history
+  that it comes from has been cleaned up.
+- **Causes.** The root cause, what set it off and what made it worse, each of a kind, with the answers to one "why" after
+  the other.
+- **Actions.** What ended it, what keeps it from happening again and what shows it sooner, each with an owner and a day.
+  One is made into a work order with one press, and is done when that is. Those whose day has passed are on the
+  dashboard.
+
+Other reports of the same device, the same model or the same kind of issue are listed beside it, and what went back to its
+maker since. All actions are on one list, and the analysis has the reports by month, severity and cause, how long they
+took, how many actions were done in time, and what came more than once. A report goes on paper or into a PDF in English or
+Korean, into a mail as text, and into a workbook.
+
 ### Issues and alerts
 
 Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
@@ -561,7 +588,7 @@ turns them off. The audit log has who opened which, who watched and who took ove
 
 `/` or Ctrl+K opens a search from any page: racks and devices by name, serial, address or the value of a custom field,
 cables by their label or by the device and the port at an end (`leaf-a02 Ethernet5`), power circuits and panels, work
-orders, spare parts, RMAs, disposals, reservations, what was looked at last, every page, and what can be added. Serials, addresses and
+orders, spare parts, RMAs, RCA reports, disposals, reservations, what was looked at last, every page, and what can be added. Serials, addresses and
 the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list are saved under a
 name, for yourself or for everyone, and are found here too.
 
@@ -618,7 +645,7 @@ the rest goes in. A sheet with the models of its devices needs no heights or wei
 that are in use come in as [models](#models). [Custom fields](#custom-fields) are columns of a sheet, come in from a
 NetBox and an openDCIM, and are in every file that goes out. The whole record, or one room of it, goes out as one JSON
 file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes
-out as a spreadsheet too. RMAs, disposals, the meters and bills of the energy and the targets of reliability are not in
+out as a spreadsheet too. RMAs, RCA reports, disposals, the meters and bills of the energy and the targets of reliability are not in
 the JSON file: the first two have files of their own, and all of them are in the backup of the database, which is made every day.
 
 ### Following a NetBox

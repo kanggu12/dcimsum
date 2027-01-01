@@ -49,7 +49,7 @@ func TestGuideCommands(t *testing.T) {
 	if err := os.WriteFile("servers.csv", []byte(list[0]), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ran, order, back := 0, "", ""
+	ran, order, back, report := 0, "", "", ""
 	for _, line := range strings.Split(strings.Join(blocks("sh"), ""), "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
@@ -85,6 +85,12 @@ func TestGuideCommands(t *testing.T) {
 		if i := slices.Index(args, "#1"); i > 0 {
 			args[i] = back
 		}
+		// Nothing has failed here yet: the report is of a time, and has the number that it got.
+		if strings.HasPrefix(line, "dcimsum rca add ") {
+			args = append(args[:4], "--from", "2026-12-30 10:00")
+		} else if args[1] == "rca" && args[3] == "7" {
+			args[3] = report
+		}
 		ran++
 		// It asks before it takes a device off the record, and whoever follows the guide says yes.
 		says := ""
@@ -97,6 +103,8 @@ func TestGuideCommands(t *testing.T) {
 		}
 		if m := regexp.MustCompile(`#\d+`).FindString(out); strings.HasPrefix(line, "dcimsum rma add ") {
 			back = m
+		} else if strings.HasPrefix(line, "dcimsum rca add ") {
+			report = strings.TrimPrefix(m, "#")
 		}
 		switch {
 		case code == 0:

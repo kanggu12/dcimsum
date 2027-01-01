@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { Empty } from "../../components/Bits";
 import { Segmented } from "../../components/Fields";
 import { ListBox } from "../../components/ListBox";
+import { ReportOf, useReports } from "../../components/Reports";
 import { SkeletonRows } from "../../components/Skeleton";
 import { formatNumber, formatTime, useT } from "../../i18n";
 import { faultName } from "../../lib/health";
@@ -17,10 +18,11 @@ export type View = (typeof views)[number];
 // As many as are read at a glance; the rest comes when it is asked for.
 const FEW = 8;
 
-export function Worst({ report, view, onView }: { report?: Report; view: View; onView: (v: View) => void }) {
+export function Worst({ report, view, operator, onView }: { report?: Report; view: View; operator: boolean; onView: (v: View) => void }) {
   const ctx = useT();
   const { t, locale } = ctx;
   const [all, setAll] = useState<View | null>(null);
+  const reports = useReports(view === "outages");
   const dash = <span className="text-ink-3">-</span>;
   const total = report?.[view].length ?? 0;
   const cut = <T,>(list: T[]) => (all === view ? list : list.slice(0, total > FEW + 2 ? FEW : total));
@@ -54,6 +56,7 @@ export function Worst({ report, view, onView }: { report?: Report; view: View; o
             <th className="hidden xl:table-cell">{t("reliability.to")}</th>
             <th className="num">{t("reliability.down")}</th>
             <th className="hidden w-[24%] sm:table-cell" />
+            <th className="w-[1%]" aria-label={t("rca.title")} />
           </tr>
         ),
         rows: cut(report!.outages).map((o) => (
@@ -78,6 +81,9 @@ export function Worst({ report, view, onView }: { report?: Report; view: View; o
             <td className="num">{spanText(locale, o.seconds)}</td>
             <td className="hidden sm:table-cell">
               <Much share={o.seconds / most} />
+            </td>
+            <td className="!py-0">
+              <ReportOf issue={o.issue_id} of={reports} start={operator && !o.gone} />
             </td>
           </tr>
         )),
