@@ -11,16 +11,20 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
-// unusedPictures is how long a picture stays that no text names: one is sent before the text it is for is saved, and a text
-// that was changed can be put back from the audit log.
+// unusedPictures is how long a picture stays from when no text names it any more: one is sent before the text it is for is
+// saved, and a text that was changed can be put back from the audit log.
 const unusedPictures = 30 * 24 * time.Hour
 
-// written are the columns that people write texts in, by table.
+// written are the columns that people write texts in, by table: also those of a planned device or cable, and of an issue as it
+// was, which are JSON.
 var written = map[string][]string{
 	"sites": {"description"}, "rooms": {"description"}, "racks": {"description"}, "devices": {"description"}, "device_roles": {"description"},
 	"cables": {"description"}, "prefixes": {"description"}, "ip_reservations": {"description"}, "teams": {"description"}, "clusters": {"description"},
@@ -28,9 +32,9 @@ var written = map[string][]string{
 	"netboxes": {"description"}, "opendcims": {"description"}, "snmp_definitions": {"description"}, "custom_fields": {"description"},
 	"power_sources": {"description"}, "power_panels": {"description"}, "power_circuits": {"description"}, "spares": {"description"},
 	"field_values": {"value"}, "issues": {"ack_note"}, "quiet_times": {"reason"}, "rack_reservations": {"note"}, "rack_check_items": {"note"},
-	"work_orders": {"notes"}, "work_steps": {"text"}, "firmware_wants": {"note"}, "energy_months": {"note"}, "disposals": {"note"},
-	"rmas": {"note"}, "rma_items": {"fault"}, "rma_notes": {"text"},
-	"label_templates": {"logo"}, "rcas": {"summary", "impact", "lessons"}, "rca_causes": {"text", "whys"}, "rca_actions": {"text"}, "rca_entries": {"text"},
+	"work_orders": {"notes"}, "work_steps": {"text", "plan"}, "firmware_wants": {"note"}, "energy_months": {"note"}, "disposals": {"note"},
+	"rmas": {"note"}, "rma_items": {"fault", "issue"}, "rma_notes": {"text"},
+	"label_templates": {"logo"}, "rcas": {"summary", "impact", "lessons"}, "rca_causes": {"text", "whys"}, "rca_actions": {"text"}, "rca_issues": {"issue"}, "rca_entries": {"text", "said"},
 }
 
 // PicturePath is what stands in a text before the key of a picture.
@@ -66,8 +70,8 @@ func (s *Store) CreateTextPicture(ctx context.Context, tx *sql.Tx, data, small [
 		return nil, err
 	}
 	p.Src = PicturePath + p.Key
-	p.ID, err = insertID(ctx, tx, "INSERT INTO text_pictures (name, type, w_px, h_px, bytes, created_by, created_at, thumb, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		p.Key, p.Type, p.WPx, p.HPx, p.Bytes, p.CreatedBy, p.CreatedAt, small, data)
+	p.ID, err = insertID(ctx, tx, "INSERT INTO text_pictures (name, type, w_px, h_px, bytes, created_by, created_at, unused_since, thumb, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		p.Key, p.Type, p.WPx, p.HPx, p.Bytes, p.CreatedBy, p.CreatedAt, p.CreatedAt, small, data)
 	return p, err
 }
 
@@ -104,58 +108,95 @@ func picturesIn(ctx context.Context, q querier, table, column string, named map[
 	return errors.Join(rows.Err(), rows.Close())
 }
 
-// PruneTextPictures deletes the pictures older than a month that no text names, and says how many that were.
-func (s *Store) PruneTextPictures(ctx context.Context, now time.Time) (int64, error) {
-	before := model.Millis(now.Add(-unusedPictures).UnixMilli())
-	old, err := s.ids(ctx, "SELECT id FROM text_pictures WHERE created_at < ?", before)
-	if err != nil || len(old) == 0 {
-		return 0, err
-	}
-	var gone int64
-	// In the write: a text that names one may be saved at any moment.
-	err = s.Write(ctx, func(tx *sql.Tx) error {
-		gone = 0
-		named := map[string]bool{}
-		for table, columns := range written {
-			for _, c := range columns {
-				if err := picturesIn(ctx, tx, table, c, named); err != nil {
-					return err
-				}
+// namedPictures are the keys of the pictures that the texts of any table name.
+func namedPictures(ctx context.Context, q querier) (map[string]bool, error) {
+	named := map[string]bool{}
+	for table, columns := range written {
+		for _, c := range columns {
+			if err := picturesIn(ctx, q, table, c, named); err != nil {
+				return nil, err
 			}
 		}
-		for start := 0; start < len(old); start += fillChunk {
-			some := old[start:min(start+fillChunk, len(old))]
-			rows, err := tx.QueryContext(ctx, "SELECT id, name FROM text_pictures WHERE id IN ("+marks(len(some))+")", some...)
+	}
+	return named, nil
+}
+
+// PruneTextPictures notes which pictures no text names any more, deletes those of which that was noted a month ago, and
+// says how many that were.
+func (s *Store) PruneTextPictures(ctx context.Context, now time.Time) (int64, error) {
+	rows, err := s.Read().QueryContext(ctx, "SELECT id, name, unused_since FROM text_pictures")
+	if err != nil {
+		return 0, err
+	}
+	type kept struct {
+		name  string
+		since sql.NullInt64
+	}
+	all := map[int64]kept{}
+	for rows.Next() {
+		var id int64
+		var k kept
+		if err := rows.Scan(&id, &k.name, &k.since); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		all[id] = k
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(all) == 0 {
+		return 0, err
+	}
+	named, err := namedPictures(ctx, s.Read())
+	if err != nil {
+		return 0, err
+	}
+	before := now.Add(-unusedPictures).UnixMilli()
+	var unused, used, over []any
+	for id, k := range all {
+		switch {
+		case named[k.name] && k.since.Valid:
+			used = append(used, id)
+		case named[k.name]:
+		case !k.since.Valid:
+			unused = append(unused, id)
+		case k.since.Int64 < before:
+			over = append(over, id)
+		}
+	}
+	if len(unused)+len(used)+len(over) == 0 {
+		return 0, nil
+	}
+	var gone int64
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		gone = 0
+		if len(over) > 0 {
+			// Once more in the write: a text that names one of them may have been saved since.
+			again, err := namedPictures(ctx, tx)
 			if err != nil {
 				return err
 			}
-			var over []any
-			for rows.Next() {
-				var id int64
-				var name string
-				if err := rows.Scan(&id, &name); err != nil {
-					_ = rows.Close()
+			over = slices.DeleteFunc(over, func(id any) bool { return again[all[id.(int64)].name] })
+		}
+		for _, do := range []struct {
+			query string
+			ids   []any
+		}{
+			{"UPDATE text_pictures SET unused_since = " + strconv.FormatInt(now.UnixMilli(), 10) + " WHERE id IN (", unused},
+			{"UPDATE text_pictures SET unused_since = NULL WHERE id IN (", used},
+			{"DELETE FROM text_pictures WHERE id IN (", over},
+		} {
+			for some := range slices.Chunk(do.ids, fillChunk) {
+				res, err := tx.ExecContext(ctx, do.query+marks(len(some))+")", some...)
+				if err != nil {
 					return err
 				}
-				if !named[name] {
-					over = append(over, id)
+				if strings.HasPrefix(do.query, "DELETE") {
+					n, err := res.RowsAffected()
+					if err != nil {
+						return err
+					}
+					gone += n
 				}
 			}
-			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-				return err
-			}
-			if len(over) == 0 {
-				continue
-			}
-			res, err := tx.ExecContext(ctx, "DELETE FROM text_pictures WHERE id IN ("+marks(len(over))+")", over...)
-			if err != nil {
-				return err
-			}
-			n, err := res.RowsAffected()
-			if err != nil {
-				return err
-			}
-			gone += n
 		}
 		return nil
 	})

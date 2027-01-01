@@ -35,6 +35,8 @@ func (s *Server) registerTexts(api huma.API) {
 		}
 		var out *model.TextPicture
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			// It is of no place until a text names it, and that text is looked at when it is saved.
+			store.Theirs(ctx)
 			if out, err = s.store.CreateTextPicture(ctx, tx, data, small, by); err != nil {
 				return nil, err
 			}

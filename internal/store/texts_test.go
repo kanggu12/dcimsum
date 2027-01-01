@@ -20,7 +20,7 @@ func TestWrittenColumnsAreKnown(t *testing.T) {
 		"clusters.detail": "how the last reading went", "cluster_nodes.reason": "the scheduler's own", "netboxes.detail": "", "netbox_runs.detail": "",
 		"power_steps.detail": "", "secret_stores.detail": "", "events.body": "", "rma_items.detail": "",
 	}
-	like := regexp.MustCompile(`^(.*_)?(note|notes|text|description|summary|impact|lessons|reason|whys|fault|detail|body|comment|remarks?)$`)
+	like := regexp.MustCompile(`^(.*_)?(note|notes|text|description|summary|impact|lessons|reason|whys|fault|detail|body|comment|remarks?|plan|issue|said)$`)
 	if s.kind != SQLite {
 		t.Skip("the schema is read from SQLite")
 	}
@@ -85,7 +85,7 @@ func TestPicturesOfTexts(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO rca_causes (rca_id, seq, role, text, whys) SELECT id, 1, 'root', 'b', ? FROM rcas`, model.Lines{"![](" + inList.Src + ")"}); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE text_pictures SET created_at = ? WHERE id <> ?", now.Add(-31*24*time.Hour).UnixMilli(), young.ID)
+		_, err := tx.ExecContext(ctx, "UPDATE text_pictures SET created_at = ?, unused_since = ? WHERE id <> ?", now.Add(-31*24*time.Hour).UnixMilli(), now.Add(-31*24*time.Hour).UnixMilli(), young.ID)
 		return err
 	})
 	if err != nil {
@@ -107,4 +107,33 @@ func TestPicturesOfTexts(t *testing.T) {
 	if n, err := s.PruneTextPictures(ctx, now); err != nil || n != 0 {
 		t.Errorf("a second time %d: %v", n, err)
 	}
+	// One that was in a text for long stays for a month from when it is taken out, and for good once it is back.
+	say := func(text string) {
+		t.Helper()
+		if err := s.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "UPDATE sites SET description = ?", text)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func(after time.Duration, want bool) {
+		t.Helper()
+		if _, err := s.PruneTextPictures(ctx, now.Add(after)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.TextPictureFile(ctx, s.Read(), kept.Key, false); (err == nil) != want {
+			t.Errorf("after %s: %v", after, err)
+		}
+	}
+	const day = 24 * time.Hour
+	say("")
+	there(0, true)
+	there(29*day, true)
+	say("![](" + kept.Src + ")")
+	there(31*day, true)
+	say("")
+	there(32*day, true)
+	there(61*day, true)
+	there(63*day, false)
 }

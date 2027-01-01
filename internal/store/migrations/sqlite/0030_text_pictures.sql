@@ -10,6 +10,8 @@ CREATE TABLE text_pictures (
   bytes      INTEGER NOT NULL CHECK (bytes > 0),
   created_by TEXT    NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
+  -- Since when no text names it, or NULL while one does: it is deleted once that is 30 days.
+  unused_since INTEGER,
   -- Both last, as of photos.
   thumb      BLOB    NOT NULL,
   data       BLOB    NOT NULL

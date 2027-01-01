@@ -8,6 +8,7 @@ CREATE TABLE text_pictures (
   bytes bigint NOT NULL CHECK (bytes > 0),
   created_by text NOT NULL DEFAULT '',
   created_at bigint NOT NULL,
+  unused_since bigint,
   thumb bytea NOT NULL,
   data bytea NOT NULL
 );

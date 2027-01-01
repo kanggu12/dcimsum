@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS text_pictures (
   bytes BIGINT NOT NULL CHECK (bytes > 0),
   created_by LONGTEXT NOT NULL DEFAULT (''),
   created_at BIGINT NOT NULL,
+  unused_since BIGINT,
   thumb LONGBLOB NOT NULL,
   data LONGBLOB NOT NULL
 ) CHARACTER SET utf8mb4 COLLATE {text};
