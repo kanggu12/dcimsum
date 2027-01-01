@@ -58,6 +58,7 @@ const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Find = later<Mine>(() => import("./pages/Find"));
 const Compare = later<Mine>(() => import("./pages/Compare"));
 const Energy = later<Mine>(() => import("./pages/Energy"));
+const Reliability = later<Mine>(() => import("./pages/Reliability"));
 const Display = later<Mine>(() => import("./pages/Display"));
 const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine & { outside?: boolean }>(() => import("./pages/Addresses"));
@@ -97,6 +98,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   ip: Addresses,
   drift: Drift,
   issues: Issues,
+  reliability: Reliability,
   monitor: Monitor,
   clusters: Clusters,
   work: Work,
@@ -408,6 +410,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/models" element={<Models me={me} />} />
               <Route path="/models/firmware" element={<Firmware me={me} />} />
               <Route path="/spares" element={<Spares me={me} />} />
+              <Route path="/reliability" element={<Reliability me={me} />} />
               <Route path="/rma" element={<Rma me={me} />} />
               <Route path="/rma/:id" element={<Rma me={me} />} />
               <Route path="/disposals" element={<Disposals me={me} />} />

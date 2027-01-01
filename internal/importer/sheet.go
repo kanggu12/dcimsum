@@ -416,12 +416,13 @@ func writeCSV(w io.Writer, names []string, rows int, row func(i int) []any) erro
 
 // The parts of a workbook that say the same in every file.
 const (
+	// SHEETS is where those of each sheet go (writeBook).
 	xlsxTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>SHEETS<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`
 	xlsxRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`
 	xlsxBookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">SHEETS<Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
 	// Two styles: 0 for the rows and 1, bold, for the names over them.
 	xlsxStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
@@ -467,9 +468,22 @@ func numbered(s string) bool {
 // maxXLSXCell is the most characters Excel takes in a cell; it offers to repair a file with more.
 const maxXLSXCell = 32767
 
-// writeXLSX writes a workbook of one sheet, its first row bold, kept in sight and with the filter
-// arrows on. Text is text whatever it starts with, so nothing in it is taken for a formula.
+// bookSheet is a sheet of a workbook: its first row is bold, kept in sight and has the filter arrows on.
+type bookSheet struct {
+	title  string
+	names  []string
+	widths []int
+	rows   int
+	row    func(i int) []any
+}
+
+// writeXLSX writes a workbook of one sheet.
 func writeXLSX(w io.Writer, sheet string, names []string, widths []int, rows int, row func(i int) []any) error {
+	return writeBook(w, []bookSheet{{sheet, names, widths, rows, row}})
+}
+
+// writeBook writes a workbook. Text is text whatever it starts with, so nothing in it is taken for a formula.
+func writeBook(w io.Writer, sheets []bookSheet) error {
 	z := zip.NewWriter(w)
 	part := func(name, body string) error {
 		f, err := z.Create(name)
@@ -478,27 +492,49 @@ func writeXLSX(w io.Writer, sheet string, names []string, widths []int, rows int
 		}
 		return err
 	}
-	last := colName(len(names)) + strconv.Itoa(rows+1)
+	var types, rels, list, filters strings.Builder
+	for i, s := range sheets {
+		n := strconv.Itoa(i + 1)
+		types.WriteString(`<Override PartName="/xl/worksheets/sheet` + n + `.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)
+		rels.WriteString(`<Relationship Id="rId` + n + `" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet` + n + `.xml"/>`)
+		list.WriteString(`<sheet name="` + xlsxText(s.title) + `" sheetId="` + n + `" r:id="rId` + n + `"/>`)
+		filters.WriteString(`<definedName name="_xlnm._FilterDatabase" localSheetId="` + strconv.Itoa(i) + `" hidden="1">` + xlsxText(s.title) + `!$A$1:$` + colName(len(s.names)) + `$` + strconv.Itoa(s.rows+1) + `</definedName>`)
+	}
 	for _, p := range [][2]string{
-		{"[Content_Types].xml", xlsxTypes},
+		{"[Content_Types].xml", strings.Replace(xlsxTypes, "SHEETS", types.String(), 1)},
 		{"_rels/.rels", xlsxRels},
 		{"xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="` + xlsxText(sheet) + `" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">` + xlsxText(sheet) + `!$A$1:$` + colName(len(names)) + `$` + strconv.Itoa(rows+1) + `</definedName></definedNames></workbook>`},
-		{"xl/_rels/workbook.xml.rels", xlsxBookRels},
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>` + list.String() + `</sheets><definedNames>` + filters.String() + `</definedNames></workbook>`},
+		{"xl/_rels/workbook.xml.rels", strings.Replace(xlsxBookRels, "SHEETS", rels.String(), 1)},
 		{"xl/styles.xml", xlsxStyles},
 	} {
 		if err := part(p[0], p[1]); err != nil {
 			return err
 		}
 	}
-	f, err := z.Create("xl/worksheets/sheet1.xml")
-	if err != nil {
-		return err
+	for i, s := range sheets {
+		f, err := z.Create("xl/worksheets/sheet" + strconv.Itoa(i+1) + ".xml")
+		if err != nil {
+			return err
+		}
+		if err := s.write(f, i == 0); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}
+
+// write writes the sheet. shown is that the workbook opens with it.
+func (s *bookSheet) write(f io.Writer, shown bool) error {
+	last := colName(len(s.names)) + strconv.Itoa(s.rows+1)
+	view := `<sheetView workbookViewId="0">`
+	if shown {
+		view = `<sheetView tabSelected="1" workbookViewId="0">`
 	}
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:` + last + `"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>`)
-	for i, n := range widths {
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:` + last + `"/><sheetViews>` + view + `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>`)
+	for i, n := range s.widths {
 		fmt.Fprintf(&b, `<col min="%d" max="%d" width="%d" customWidth="1"/>`, i+1, i+1, n)
 	}
 	b.WriteString("</cols><sheetData>")
@@ -523,13 +559,13 @@ func writeXLSX(w io.Writer, sheet string, names []string, widths []int, rows int
 		}
 		b.WriteString("</row>")
 	}
-	head := make([]any, len(names))
-	for i, n := range names {
+	head := make([]any, len(s.names))
+	for i, n := range s.names {
 		head[i] = n
 	}
 	write(1, ` s="1"`, head)
-	for i := range rows {
-		write(i+2, "", row(i))
+	for i := range s.rows {
+		write(i+2, "", s.row(i))
 		// Written on in pieces, so that a long list is not held whole.
 		if b.Len() > 1<<16 {
 			if _, err := io.WriteString(f, b.String()); err != nil {
@@ -539,8 +575,6 @@ func writeXLSX(w io.Writer, sheet string, names []string, widths []int, rows int
 		}
 	}
 	b.WriteString(`</sheetData><autoFilter ref="A1:` + last + `"/></worksheet>`)
-	if _, err := io.WriteString(f, b.String()); err != nil {
-		return err
-	}
-	return z.Close()
+	_, err := io.WriteString(f, b.String())
+	return err
 }

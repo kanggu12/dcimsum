@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, Bell, Boxes, Cable, CalendarClock, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, MapPinned, Monitor, Network, Package, PackageOpen, Recycle, Ruler, ScrollText, Server, Settings, SquareTerminal, Tag, TextCursorInput, TriangleAlert, Users, UsersRound, Zap, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, Boxes, Cable, CalendarClock, ChartNoAxesCombined, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, MapPinned, Monitor, Network, Package, PackageOpen, Recycle, Ruler, ScrollText, Server, Settings, SquareTerminal, Tag, TextCursorInput, TriangleAlert, Users, UsersRound, Zap, type LucideIcon } from "lucide-react";
 
 // The sign of each page, by its address, in the menus and in the search. Every page of the menu has one: a page without one
 // left the palette with nothing to draw, and it took the whole screen down.
@@ -14,6 +14,7 @@ export const icons: Record<string, LucideIcon> = {
   "/devices": Server,
   "/monitor": Activity,
   "/issues": TriangleAlert,
+  "/reliability": ChartNoAxesCombined,
   "/cables": Cable,
   "/ip": Network,
   "/drift": GitCompare,

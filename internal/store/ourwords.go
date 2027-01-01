@@ -16,7 +16,7 @@ var ourWords = []struct {
 	list  bool
 	query string
 }{
-	{masking.Name, "host", false, "SELECT name FROM devices UNION SELECT recorded_hostname FROM devices UNION SELECT name FROM ip_reservations UNION SELECT hostname FROM cluster_nodes UNION SELECT name FROM cluster_nodes UNION SELECT host FROM access_path_hops UNION SELECT host FROM gateways UNION SELECT name FROM servers UNION SELECT device_name FROM rack_reservations UNION SELECT name FROM disposals UNION SELECT device_name FROM rma_items UNION SELECT name FROM energy_meters"},
+	{masking.Name, "host", false, "SELECT name FROM devices UNION SELECT recorded_hostname FROM devices UNION SELECT name FROM ip_reservations UNION SELECT hostname FROM cluster_nodes UNION SELECT name FROM cluster_nodes UNION SELECT host FROM access_path_hops UNION SELECT host FROM gateways UNION SELECT name FROM servers UNION SELECT device_name FROM rack_reservations UNION SELECT name FROM disposals UNION SELECT device_name FROM rma_items UNION SELECT name FROM energy_meters UNION SELECT name FROM reliability_devices"},
 	// What the devices call themselves, and what their neighbours call them.
 	{masking.Name, "host", true, "SELECT DISTINCT value FROM facts WHERE key IN ('os.hostname', 'os.fqdn')"},
 	{masking.Name, "host", false, "SELECT DISTINCT system_name FROM observed_neighbors"},
@@ -28,9 +28,9 @@ var ourWords = []struct {
 	{masking.Serial, "", false, "SELECT recorded_serial FROM devices UNION SELECT asset_tag FROM devices"},
 	{masking.Serial, "", true, "SELECT DISTINCT value FROM facts WHERE key IN ('system.serial', 'chassis.serial', 'baseboard.serial', 'bmc.system.serial', 'bmc.chassis.serial', 'bmc.board.serial')"},
 	{masking.Address, "", false, "SELECT host_ip FROM devices UNION SELECT bmc_address FROM devices UNION SELECT snmp_address FROM devices UNION SELECT address FROM ip_reservations"},
-	{masking.Name, "site", false, "SELECT name FROM sites"},
-	{masking.Name, "room", false, "SELECT name FROM rooms UNION SELECT name FROM place_groups"},
-	{masking.Name, "rack", false, "SELECT name FROM racks"},
+	{masking.Name, "site", false, "SELECT name FROM sites UNION SELECT site FROM reliability_devices"},
+	{masking.Name, "room", false, "SELECT name FROM rooms UNION SELECT name FROM place_groups UNION SELECT room FROM reliability_devices"},
+	{masking.Name, "rack", false, "SELECT name FROM racks UNION SELECT rack FROM reliability_devices"},
 	{masking.Name, "user", false, "SELECT username FROM users UNION SELECT display_name FROM users UNION SELECT username FROM credentials UNION SELECT username FROM clusters UNION SELECT username FROM opendcims"},
 	{masking.Name, "network", false, "SELECT name FROM prefixes UNION SELECT vlan_name FROM prefixes"},
 	{masking.Name, "name", false, "SELECT name FROM credentials UNION SELECT name FROM access_paths UNION SELECT name FROM gateways UNION SELECT name FROM teams UNION SELECT name FROM clusters UNION SELECT name FROM netboxes UNION SELECT name FROM power_sources UNION SELECT name FROM power_panels UNION SELECT support_contract FROM devices UNION SELECT name FROM rack_reservations UNION SELECT name FROM team_groups UNION SELECT contract FROM rmas"},

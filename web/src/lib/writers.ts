@@ -17,4 +17,7 @@ export const numberWriter = (tag: string, how: Intl.NumberFormatOptions = {}) =>
 // One for a time zone the browser does not know throws, as making it does.
 export const timeWriter = (tag: string, how: Intl.DateTimeFormatOptions) => kept(times, tag, how, () => new Intl.DateTimeFormat(tag, how));
 
+// dateText is a day with its year, as it is said: "3 Dec 2026".
+export const dateText = (locale: string, at: Date, zone: string) => timeWriter(locale === "ko" ? "ko-KR" : "en-GB", { year: "numeric", month: "short", day: "numeric", timeZone: zone }).format(at);
+
 export const agoWriter = (tag: string) => kept(agos, tag, {}, () => new Intl.RelativeTimeFormat(tag, { numeric: "auto", style: "short" }));

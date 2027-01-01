@@ -724,6 +724,13 @@ var tableRules = map[string]rule{
 	"energy_hours":  {needs: []string{"energy_meters"}, sql: "SELECT * FROM @energy_hours WHERE meter_id IN (SELECT id FROM energy_meters)"},
 	"energy_months": {needs: []string{"my_rooms"}, sql: "SELECT * FROM @energy_months WHERE site_id IN ({S}) OR room_id IN (SELECT id FROM my_rooms)"},
 
+	// How dependable a device was is told to who sees it, and of one that is gone to who sees where it was.
+	"reliability_devices": {needs: []string{"my_rooms", "my_devices"}, sql: "SELECT * FROM @reliability_devices t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.id) OR gone_at IS NOT NULL AND (room_id IN (SELECT id FROM my_rooms)/*team*/ OR team_id IN ({T})/*end*/)"},
+	"reliability_spans":   {needs: []string{"reliability_devices"}, sql: "SELECT t.* FROM @reliability_spans t WHERE EXISTS (SELECT 1 FROM reliability_devices v WHERE v.id = t.device_id)"},
+	"reliability_issues":  {needs: []string{"reliability_devices"}, sql: "SELECT t.* FROM @reliability_issues t WHERE EXISTS (SELECT 1 FROM reliability_devices v WHERE v.id = t.device_id)"},
+	// That of a site is the one of its rooms as well, for whoever has one of these.
+	"reliability_targets": {needs: []string{"my_rooms"}, sql: "SELECT * FROM @reliability_targets WHERE site_id IN ({S}) OR room_id IN (SELECT id FROM my_rooms)/*team*/ OR team_id IN ({T})/*end*//*seen*/ OR site_id IN (SELECT site_id FROM @rooms WHERE id IN ({R}))/*end*/"},
+
 	"spares":            {needs: []string{"my_rooms"}, sql: "SELECT * FROM @spares WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"rack_reservations": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_reservations WHERE rack_id IN (SELECT id FROM my_racks)"},
 	// The record of a device that leaves is of the room that it stood in, and of who sees the device while it is there.

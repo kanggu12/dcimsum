@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -210,7 +211,7 @@ func (s *Store) reopenHours(ctx context.Context, tx *sql.Tx, hour int64) error {
 	if err != nil {
 		return err
 	}
-	if err := reopenMeters(ctx, tx, hour); err != nil {
+	if err := errors.Join(reopenMeters(ctx, tx, hour), s.reopenReliability(ctx, tx, hour)); err != nil {
 		return err
 	}
 	if lo, hi, err := s.hourSpan(ctx, tx, placesKept); err != nil {

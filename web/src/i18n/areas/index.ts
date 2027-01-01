@@ -44,6 +44,7 @@ import custom from "./custom";
 import demo from "./demo";
 import leaving from "./leaving";
 import answer from "./answer";
+import reliability from "./reliability";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -91,4 +92,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   demo,
   leaving,
   answer,
+  reliability,
 ];

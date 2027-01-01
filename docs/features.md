@@ -455,6 +455,30 @@ The price of a kilowatt-hour, the currency and the grams of CO2 are in the setti
 is no cost and no CO2. Both are of the whole facility, and of the IT equipment alone where there is no figure of the
 facility. The hours behind it are kept for 1,130 days, which is three years and a month.
 
+### Reliability
+
+<p>
+  <img alt="The reliability of everything over 90 days: an availability of 99.97% against a target of 99.9%, how much of the downtime that is allowed is left, MTTR, MTTA and MTBF. Under them the downtime of twelve months, and every room and team with a strip of its days." src="assets/screen-reliability-dark.webp" width="100%">
+</p>
+
+How dependable the devices were, over 30 days, 90 days, twelve months or any month, of everything, a room or a team:
+
+- **Availability against a target.** For how much of the time the devices were there, and how much of the downtime that the
+  target allows is left. The target is one for everything, and a site, a room or a team can have its own.
+- **MTTR, MTTA and MTBF.** How long an issue took until it was over, how long until somebody acknowledged it, and how long
+  a device ran between two of them, each beside that of the time before.
+- **What it was made of.** The downtime of each month beside what was allowed, each place with a strip of its days, and
+  the longest times that a device was down, with the devices, the models and the kinds of issue that had most.
+
+A device is down while it cannot be reached, a server over SSH and a switch or a PDU over SNMP, or while it is off although
+it is on record as in use; or, if you choose, while it has any critical issue. It counts for the time that it was read: maintenance that was entered as a [quiet time](#issues-and-alerts), devices that were turned off on purpose, and time
+without readings are left out, and the page says how much that was. The hours that count are all of them, or those of work.
+An issue that went away by itself within five minutes is counted apart.
+
+The report goes on one sheet of paper, into a workbook or a CSV file, out of the API and the command line, and the last 30
+days of each site, room and team are [metrics for Prometheus](running.md#prometheus). It begins with the issues that are on
+record when dcimsum is updated, and what it is made of is kept for 1,130 days, also of devices that are deleted since.
+
 ### Issues and alerts
 
 Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
@@ -594,8 +618,8 @@ the rest goes in. A sheet with the models of its devices needs no heights or wei
 that are in use come in as [models](#models). [Custom fields](#custom-fields) are columns of a sheet, come in from a
 NetBox and an openDCIM, and are in every file that goes out. The whole record, or one room of it, goes out as one JSON
 file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes
-out as a spreadsheet too. RMAs, disposals and the meters and bills of the energy are not in the JSON file: the first two
-have files of their own, and all of them are in the backup of the database, which is made every day.
+out as a spreadsheet too. RMAs, disposals, the meters and bills of the energy and the targets of reliability are not in
+the JSON file: the first two have files of their own, and all of them are in the backup of the database, which is made every day.
 
 ### Following a NetBox
 

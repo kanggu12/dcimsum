@@ -133,7 +133,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<unknown> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["firmware", "rmas", "rma", "disposals", "disposal", "teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space", "energy-meters"],
+  device: ["firmware", "rmas", "rma", "disposals", "disposal", "teams", "team", "devices", "device", "model-facts", "device-events", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders", "rack-reservations", "space", "energy-meters", "reliability"],
   // A label says the names and places of what it is stuck on. An issue of the rack itself that somebody acknowledged is a
   // change of the rack.
   rack: ["teams", "team", "racks", "rack", "rooms", "devices", "cables", "overview", "issues", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks", "rack-reservations", "space"],
@@ -141,7 +141,7 @@ export const affects: Record<string, string[]> = {
   rack_reservation: ["rack-reservations", "racks", "rack", "space", "issues", "overview", "work-order"],
   // The spare parts are listed under the rooms that keep them, and the panels and the racks' budgets
   // on the power page are named with their room.
-  room: ["me", "rooms", "room", "monitoring", "limits", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels", "energy", "energy-bills", "energy-meters"],
+  room: ["me", "rooms", "room", "monitoring", "limits", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels", "energy", "energy-bills", "energy-meters", "reliability", "reliability-targets"],
   // An issue of no device: of a rack, of a room or of the installation.
   issue: ["issues", "overview", "racks", "rack"],
   // A ticket that was opened, or whose state changed: it stands beside its issues and on its work order.
@@ -152,7 +152,7 @@ export const affects: Record<string, string[]> = {
   // Who has a plan open: nothing is stored of it.
   presence: ["presence"],
   // What a site or a room takes, by its bills or its meters, is a change of the site or the room.
-  site: ["sites", "rooms", "prefixes", "energy", "energy-bills", "energy-meters"],
+  site: ["sites", "rooms", "prefixes", "energy", "energy-bills", "energy-meters", "reliability", "reliability-targets"],
   role: ["roles", "devices", "fleet", "compare"],
   // What a custom field is stands on every device and rack that has a value in it, and a channel may pick by it.
   custom_field: ["fields", "devices", "device", "racks", "rack", "compare", "alert-channels"],
@@ -175,11 +175,11 @@ export const affects: Record<string, string[]> = {
   // The views somebody shared go with their account.
   user: ["users", "me", "tokens", "views", "teams", "team"],
   // What a person sees comes of the teams they are in, and a team's name stands on its racks and devices.
-  team: ["teams", "team", "team-usage", "me", "users", "racks", "rack", "devices", "device"],
+  team: ["teams", "team", "team-usage", "me", "users", "racks", "rack", "devices", "device", "reliability", "reliability-targets"],
   view: ["views"],
   token: ["tokens"],
   // Who may turn devices on and off is a setting, and what the page offers follows it.
-  settings: ["settings", "info", "backups", "me", "warranties", "energy"],
+  settings: ["settings", "info", "backups", "me", "warranties", "energy", "reliability"],
   backup: ["backups", "storage"],
   alert_channel: ["alert-channels", "overview", "secret-stores"],
   identity_provider: ["identity-providers", "users", "secret-stores"],

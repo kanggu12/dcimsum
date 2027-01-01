@@ -70,6 +70,9 @@ export const ask = {
   clusters: () => queryOptions({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }),
 
   chain: (room = 0, rack = 0) => queryOptions({ queryKey: ["power-chain", room, rack], queryFn: () => call(api.GET("/power", { params: { query: { room_id: room || undefined, rack_id: rack || undefined } } })) }),
+  // How dependable the devices were: of the last days, of a month, or of some of them.
+  reliability: (query: QueryOf<"/reliability">) => queryOptions({ queryKey: ["reliability", query], queryFn: () => call(api.GET("/reliability", { params: { query } })), staleTime: 5 * 60_000 }),
+  reliabilityTargets: () => queryOptions({ queryKey: ["reliability-targets"], queryFn: () => call(api.GET("/reliability/targets")) }),
   // The energy of the twelve months up to one, or up to the one that is under way.
   energy: (to = "") => queryOptions({ queryKey: ["energy", to], queryFn: () => call(api.GET("/energy", { params: { query: { to: to || undefined } } })), staleTime: 5 * 60_000 }),
   systems: (query: QueryOf<"/monitoring/systems">) => queryOptions({ queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })) }),

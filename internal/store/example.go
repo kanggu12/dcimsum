@@ -192,6 +192,9 @@ func (s *Store) ClearExampleItems(ctx context.Context, tx *sql.Tx) error {
 	if err := s.forgetPlaces(ctx, tx); err != nil {
 		return err
 	}
+	if err := s.forgetExampleReliability(ctx, tx); err != nil {
+		return err
+	}
 	// The price of its electricity, unless somebody has put one of their own there.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE updated_by = ?", ByExample); err != nil {
 		return err

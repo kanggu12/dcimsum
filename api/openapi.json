@@ -12717,6 +12717,37 @@
         ],
         "type": "object"
       },
+      "Lasted": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "How many it is of.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mean_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "median_s": {
+            "description": "Half of them took no longer.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "p90_s": {
+            "description": "Nine in ten took no longer.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "mean_s",
+          "median_s",
+          "p90_s"
+        ],
+        "type": "object"
+      },
       "LayoutBody": {
         "additionalProperties": false,
         "properties": {
@@ -17482,6 +17513,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/RackUplink"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageReliabilityTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityTarget"
             },
             "type": "array"
           },
@@ -23262,6 +23313,902 @@
         ],
         "type": "object"
       },
+      "Reliability": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "$ref": "#/components/schemas/ReliabilityNumbers"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ReliabilityNumbers",
+            "description": "The same of the time before, as long as this one."
+          },
+          "devices": {
+            "description": "Those that were down for longest or had most issues, at most 50.",
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityDevice"
+            },
+            "type": "array"
+          },
+          "filling": {
+            "description": "What was collected before this was kept is still being worked through.",
+            "type": "boolean"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityKind"
+            },
+            "type": "array"
+          },
+          "level": {
+            "description": "Which issues are counted: those that were critical at any time, or all of them.",
+            "enum": [
+              "critical",
+              "all"
+            ],
+            "type": "string"
+          },
+          "models": {
+            "description": "The models with an issue or time down, the most first.",
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityModel"
+            },
+            "type": "array"
+          },
+          "month": {
+            "description": "The month that it is of, as 2027-01; left out for the last days.",
+            "type": "string"
+          },
+          "months": {
+            "description": "The twelve months up to the one asked for, or up to now.",
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityMonth"
+            },
+            "type": "array"
+          },
+          "outages": {
+            "description": "The longest times that a device was down, at most 50.",
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityOutage"
+            },
+            "type": "array"
+          },
+          "part_of": {
+            "description": "Whether the parts are days or months.",
+            "enum": [
+              "day",
+              "month"
+            ],
+            "type": "string"
+          },
+          "parts": {
+            "description": "The availability in each part of the time.",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityPlace"
+            },
+            "type": "array"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/ReliabilityRules"
+          },
+          "since": {
+            "description": "Since when anything is known of any device; null for nothing yet.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "starts": {
+            "description": "When each part begins.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to": {
+            "description": "The end of it, which is to come for the month that is under way.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "unread": {
+            "description": "Devices that are in use and were never read, and so are in none of this.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "until": {
+            "description": "Until when it is known: now, or the end.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "zone": {
+            "description": "The time zone that days and months begin in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "until",
+          "zone",
+          "rules",
+          "level",
+          "filling",
+          "all",
+          "months",
+          "part_of",
+          "starts",
+          "parts",
+          "unread",
+          "places",
+          "devices",
+          "models",
+          "kinds",
+          "outages"
+        ],
+        "type": "object"
+      },
+      "ReliabilityDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "availability": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "down_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gone": {
+            "description": "It is deleted.",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issues": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "maker": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rack": {
+            "type": "string"
+          },
+          "repair": {
+            "$ref": "#/components/schemas/Lasted"
+          },
+          "room": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "maker",
+          "model",
+          "rack",
+          "room",
+          "gone",
+          "down_s",
+          "issues"
+        ],
+        "type": "object"
+      },
+      "ReliabilityKind": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "devices": {
+            "description": "How many devices had one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "issues": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "repair": {
+            "$ref": "#/components/schemas/Lasted"
+          }
+        },
+        "required": [
+          "code",
+          "issues",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "ReliabilityModel": {
+        "additionalProperties": false,
+        "properties": {
+          "availability": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "between_s": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "down_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issues": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maker": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "maker",
+          "model",
+          "devices",
+          "down_s",
+          "issues"
+        ],
+        "type": "object"
+      },
+      "ReliabilityMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "ack": {
+            "$ref": "#/components/schemas/Lasted",
+            "description": "From when an issue began until somebody acknowledged it (MTTA), of those that were."
+          },
+          "allowed_each_s": {
+            "description": "How long a device may be down in all of the time, by the target: of a month that is under way in the whole month.",
+            "format": "double",
+            "type": "number"
+          },
+          "availability": {
+            "description": "For how much of the time that counts the devices were there, in percent; null when no time counts.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "between_s": {
+            "description": "How long a device ran between two issues, on average (MTBF); null without an issue.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "brief": {
+            "description": "Beside them, those that went away by themselves within the minutes of the settings.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "burn": {
+            "description": "How fast what is allowed is used up: 1 when as much was down as the target lets be, 2 for twice as much.",
+            "format": "double",
+            "type": "number"
+          },
+          "counted_s": {
+            "description": "The time that counts: what the devices were watched for, without what was planned and what they were off for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices some time of counts.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "down_each_s": {
+            "description": "How long a device was down in the time, on average, as if it had counted for all of it.",
+            "format": "double",
+            "type": "number"
+          },
+          "down_s": {
+            "description": "Of it, what they were down for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "in_planned": {
+            "description": "Beside them, those that began in a quiet time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "issues": {
+            "description": "The issues that began in the time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "month": {
+            "type": "string"
+          },
+          "off_s": {
+            "description": "Left out as the device was turned off.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Of these, those that are not over.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "planned_s": {
+            "description": "Left out as a quiet time held.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repair": {
+            "$ref": "#/components/schemas/Lasted",
+            "description": "From when an issue began until it was over (MTTR), of those that are."
+          },
+          "target": {
+            "format": "double",
+            "type": "number"
+          },
+          "unacked": {
+            "description": "Of the issues, those that were over without anybody having acknowledged them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unwatched_s": {
+            "description": "Left out as nobody knows: the device was not read, or there was none yet.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "devices",
+          "target",
+          "counted_s",
+          "down_s",
+          "planned_s",
+          "off_s",
+          "unwatched_s",
+          "down_each_s",
+          "allowed_each_s",
+          "burn",
+          "issues",
+          "open",
+          "brief",
+          "in_planned",
+          "unacked"
+        ],
+        "type": "object"
+      },
+      "ReliabilityNumbers": {
+        "additionalProperties": false,
+        "properties": {
+          "ack": {
+            "$ref": "#/components/schemas/Lasted",
+            "description": "From when an issue began until somebody acknowledged it (MTTA), of those that were."
+          },
+          "allowed_each_s": {
+            "description": "How long a device may be down in all of the time, by the target: of a month that is under way in the whole month.",
+            "format": "double",
+            "type": "number"
+          },
+          "availability": {
+            "description": "For how much of the time that counts the devices were there, in percent; null when no time counts.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "between_s": {
+            "description": "How long a device ran between two issues, on average (MTBF); null without an issue.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "brief": {
+            "description": "Beside them, those that went away by themselves within the minutes of the settings.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "burn": {
+            "description": "How fast what is allowed is used up: 1 when as much was down as the target lets be, 2 for twice as much.",
+            "format": "double",
+            "type": "number"
+          },
+          "counted_s": {
+            "description": "The time that counts: what the devices were watched for, without what was planned and what they were off for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices some time of counts.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "down_each_s": {
+            "description": "How long a device was down in the time, on average, as if it had counted for all of it.",
+            "format": "double",
+            "type": "number"
+          },
+          "down_s": {
+            "description": "Of it, what they were down for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "in_planned": {
+            "description": "Beside them, those that began in a quiet time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "issues": {
+            "description": "The issues that began in the time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "off_s": {
+            "description": "Left out as the device was turned off.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Of these, those that are not over.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "planned_s": {
+            "description": "Left out as a quiet time held.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repair": {
+            "$ref": "#/components/schemas/Lasted",
+            "description": "From when an issue began until it was over (MTTR), of those that are."
+          },
+          "target": {
+            "format": "double",
+            "type": "number"
+          },
+          "unacked": {
+            "description": "Of the issues, those that were over without anybody having acknowledged them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unwatched_s": {
+            "description": "Left out as nobody knows: the device was not read, or there was none yet.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "devices",
+          "target",
+          "counted_s",
+          "down_s",
+          "planned_s",
+          "off_s",
+          "unwatched_s",
+          "down_each_s",
+          "allowed_each_s",
+          "burn",
+          "issues",
+          "open",
+          "brief",
+          "in_planned",
+          "unacked"
+        ],
+        "type": "object"
+      },
+      "ReliabilityOutage": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gone": {
+            "description": "The device is deleted.",
+            "type": "boolean"
+          },
+          "issue_id": {
+            "description": "The issue that it began with.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack": {
+            "type": "string"
+          },
+          "room": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "description": "How much of it counts in the time that was asked for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "description": "Null when it is not over.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device",
+          "rack",
+          "room",
+          "gone",
+          "issue_id",
+          "code",
+          "from",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "ReliabilityPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "ack": {
+            "$ref": "#/components/schemas/Lasted",
+            "description": "From when an issue began until somebody acknowledged it (MTTA), of those that were."
+          },
+          "allowed_each_s": {
+            "description": "How long a device may be down in all of the time, by the target: of a month that is under way in the whole month.",
+            "format": "double",
+            "type": "number"
+          },
+          "availability": {
+            "description": "For how much of the time that counts the devices were there, in percent; null when no time counts.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "between_s": {
+            "description": "How long a device ran between two issues, on average (MTBF); null without an issue.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "brief": {
+            "description": "Beside them, those that went away by themselves within the minutes of the settings.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "burn": {
+            "description": "How fast what is allowed is used up: 1 when as much was down as the target lets be, 2 for twice as much.",
+            "format": "double",
+            "type": "number"
+          },
+          "counted_s": {
+            "description": "The time that counts: what the devices were watched for, without what was planned and what they were off for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "description": "How many devices some time of counts.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "down_each_s": {
+            "description": "How long a device was down in the time, on average, as if it had counted for all of it.",
+            "format": "double",
+            "type": "number"
+          },
+          "down_s": {
+            "description": "Of it, what they were down for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "in_planned": {
+            "description": "Beside them, those that began in a quiet time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "issues": {
+            "description": "The issues that began in the time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "site",
+              "room",
+              "team"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "off_s": {
+            "description": "Left out as the device was turned off.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Of these, those that are not over.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "own": {
+            "description": "The target is its own; else it is that of its site or of the settings.",
+            "type": "boolean"
+          },
+          "parts": {
+            "description": "The availability in each part of the time, null where no time counts.",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "planned_s": {
+            "description": "Left out as a quiet time held.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repair": {
+            "$ref": "#/components/schemas/Lasted",
+            "description": "From when an issue began until it was over (MTTR), of those that are."
+          },
+          "site_name": {
+            "description": "The site of a room.",
+            "type": "string"
+          },
+          "target": {
+            "format": "double",
+            "type": "number"
+          },
+          "unacked": {
+            "description": "Of the issues, those that were over without anybody having acknowledged them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unwatched_s": {
+            "description": "Left out as nobody knows: the device was not read, or there was none yet.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "own",
+          "parts",
+          "devices",
+          "target",
+          "counted_s",
+          "down_s",
+          "planned_s",
+          "off_s",
+          "unwatched_s",
+          "down_each_s",
+          "allowed_each_s",
+          "burn",
+          "issues",
+          "open",
+          "brief",
+          "in_planned",
+          "unacked"
+        ],
+        "type": "object"
+      },
+      "ReliabilityRules": {
+        "additionalProperties": false,
+        "properties": {
+          "brief_minutes": {
+            "description": "An issue that was over sooner is counted apart.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hours": {
+            "description": "Which hours count: all, or the hours of work.",
+            "enum": [
+              "always",
+              "work"
+            ],
+            "type": "string"
+          },
+          "measure": {
+            "description": "What a device is down by. answers: it did not answer over the way that it is used, or was off while it is on record as in use; critical: it had any critical issue.",
+            "enum": [
+              "answers",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "planned": {
+            "description": "What happened in a quiet time is left out.",
+            "type": "boolean"
+          },
+          "target": {
+            "description": "For how much of the time devices are to be there, in percent, where a place has no target of its own.",
+            "format": "double",
+            "type": "number"
+          },
+          "work_days": {
+            "description": "The days of work, as mon,tue,wed,thu,fri.",
+            "type": "string"
+          },
+          "work_from": {
+            "description": "When work begins, as 09:00.",
+            "type": "string"
+          },
+          "work_to": {
+            "description": "When it ends. One that is no later than the beginning is of the next day.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "measure",
+          "hours",
+          "work_days",
+          "work_from",
+          "work_to",
+          "brief_minutes",
+          "planned"
+        ],
+        "type": "object"
+      },
+      "ReliabilityTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the site, the room or the team is called.",
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "target": {
+            "description": "In percent, as 99.95. 0 in a request takes it away: the place goes by that of its site or of the settings again.",
+            "exclusiveMaximum": 100,
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "team_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "updated_at",
+          "target"
+        ],
+        "type": "object"
+      },
+      "ReliabilityTargetInput": {
+        "additionalProperties": false,
+        "properties": {
+          "room_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "site_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "target": {
+            "description": "In percent, as 99.95. 0 in a request takes it away: the place goes by that of its site or of the settings again.",
+            "exclusiveMaximum": 100,
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "team_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "type": "object"
+      },
       "Report": {
         "additionalProperties": false,
         "properties": {
@@ -28263,6 +29210,20 @@
           "bays",
           "bay"
         ],
+        "type": "object"
+      },
+      "Target": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "description": "The target that it has now; null when it has none of its own.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Team": {
@@ -51978,6 +52939,449 @@
         "summary": "List the ports in a rack that are joined to something outside it, by a recorded cable or by what LLDP saw",
         "tags": [
           "Places"
+        ]
+      }
+    },
+    "/reliability": {
+      "get": {
+        "description": "Needs the viewer role. A device counts for the time that it was watched, without quiet times and without the time that it was turned off on purpose. What is left out is said beside it. The numbers are those of the devices that were there at the time, also of those that are deleted since.",
+        "operationId": "getReliability",
+        "parameters": [
+          {
+            "description": "A month, as 2027-01, or the last of some.",
+            "explode": false,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "A month, as 2027-01, or the last of some.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many months up to it.",
+            "explode": false,
+            "in": "query",
+            "name": "months",
+            "schema": {
+              "default": 1,
+              "description": "How many months up to it.",
+              "format": "int64",
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last days up to now, in place of a month; 30 when neither is given.",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "description": "The last days up to now, in place of a month; 30 when neither is given.",
+              "format": "int64",
+              "maximum": 366,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the devices of this site.",
+            "explode": false,
+            "in": "query",
+            "name": "site",
+            "schema": {
+              "description": "Only the devices of this site.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those of this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those of this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those of this team.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only those of this team.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices of this kind.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only devices of this kind.",
+              "enum": [
+                "server",
+                "switch",
+                "storage",
+                "pdu",
+                "patch_panel",
+                "ups",
+                "cooling",
+                "sensor",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which issues are counted: those that were critical at any time, or all.",
+            "explode": false,
+            "in": "query",
+            "name": "level",
+            "schema": {
+              "default": "critical",
+              "description": "Which issues are counted: those that were critical at any time, or all.",
+              "enum": [
+                "critical",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reliability"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How dependable the devices were: availability against its target, MTTR, MTTA, MTBF, and what was down for longest",
+        "tags": [
+          "Reliability"
+        ]
+      }
+    },
+    "/reliability/export": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "exportReliability",
+        "parameters": [
+          {
+            "description": "A month, as 2027-01, or the last of some.",
+            "explode": false,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "A month, as 2027-01, or the last of some.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many months up to it.",
+            "explode": false,
+            "in": "query",
+            "name": "months",
+            "schema": {
+              "default": 1,
+              "description": "How many months up to it.",
+              "format": "int64",
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last days up to now, in place of a month; 30 when neither is given.",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "description": "The last days up to now, in place of a month; 30 when neither is given.",
+              "format": "int64",
+              "maximum": 366,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the devices of this site.",
+            "explode": false,
+            "in": "query",
+            "name": "site",
+            "schema": {
+              "description": "Only the devices of this site.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those of this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only those of this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those of this team.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only those of this team.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices of this kind.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only devices of this kind.",
+              "enum": [
+                "server",
+                "switch",
+                "storage",
+                "pdu",
+                "patch_panel",
+                "ups",
+                "cooling",
+                "sensor",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which issues are counted: those that were critical at any time, or all.",
+            "explode": false,
+            "in": "query",
+            "name": "level",
+            "schema": {
+              "default": "critical",
+              "description": "Which issues are counted: those that were critical at any time, or all.",
+              "enum": [
+                "critical",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "What has a row: each place, each of the twelve months, the devices that were down for longest, or the longest times that one was down. Left out, a workbook has all four on sheets of their own, and a CSV file the places.",
+            "explode": false,
+            "in": "query",
+            "name": "sheet",
+            "schema": {
+              "description": "What has a row: each place, each of the twelve months, the devices that were down for longest, or the longest times that one was down. Left out, a workbook has all four on sheets of their own, and a CSV file the places.",
+              "enum": [
+                "places",
+                "months",
+                "devices",
+                "outages"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Write how dependable the devices were as a spreadsheet",
+        "tags": [
+          "Reliability",
+          "Transfer"
+        ]
+      }
+    },
+    "/reliability/targets": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listReliabilityTargets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageReliabilityTarget"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The targets that sites, rooms and teams have of their own",
+        "tags": [
+          "Reliability"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "setReliabilityTarget",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReliabilityTargetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Target"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Give a site, a room or a team a target of its own, or take it away",
+        "tags": [
+          "Reliability"
         ]
       }
     },

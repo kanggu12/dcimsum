@@ -17,6 +17,15 @@ date when the release is tagged.
 - How much the display mode shows goes by the size of the screen: less on a small one, more on a 4K one, two or three
   rooms beside each other on a very wide one, and one pane under the other on one that stands upright. Its letters can be
   made smaller or larger, which is kept in the address (`letters=large`).
+- How dependable the devices were has a page of its own, **Reliability**: availability against a target, how much of the
+  downtime that it allows is left, MTTR, MTTA and MTBF, month by month and for each room and team, with the longest
+  outages and the devices, models and kinds of issue that had most. It is of the last 30 or 90 days, twelve months or one
+  month, and goes on one sheet of paper or into a workbook.
+- Its targets and what counts are on one sheet: the target of everything, of a site, a room or a team, with how long a
+  device may be down by it; what a device is down by; all hours or those of work; and whether maintenance is left out.
+- The same on the command line (`dcimsum reliability`), in the API (`/reliability`), as two MCP tools, and as metrics for
+  Prometheus (`dcimsum_availability_ratio`, `dcimsum_mttr_seconds` and others). It begins with the issues that are on
+  record when dcimsum is updated, and is kept for 1,130 days.
 
 ### Changed
 

@@ -275,6 +275,10 @@ Rooms and racks:
                                         the whole facility took, the PUE, the cost and the CO2; and
                                         typing in bills and choosing meters (dcimsum energy -h for
                                         how)
+  dcimsum reliability [--month 2027-03 | --days N] [--room R | --team T] [--json | --csv]
+                                        how dependable the devices were: availability against its
+                                        target, MTTR, MTTA, MTBF and the longest outages; and the
+                                        targets of places (dcimsum reliability -h for how)
   dcimsum spares list | add | set | take | put | moves | delete
                                         the spare parts kept in each room, and taking them out and
                                         putting them back (dcimsum spares -h for how)
@@ -576,6 +580,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = fillModelCmd(args[1:], stdin, stdout, stderr)
 	case "energy":
 		err = energyCmd(args[1:], stdout, stderr)
+	case "reliability":
+		err = reliabilityCmd(args[1:], stdout, stderr)
 	case "teams":
 		err = teamsCmd(args[1:], stdout, stderr)
 	case "spares":

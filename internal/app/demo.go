@@ -175,6 +175,9 @@ func NewDemo(ctx context.Context, data string, database []byte, timezone string,
 	if err := k.api.ExampleEnergy(ctx); err != nil {
 		return nil, err
 	}
+	if err := k.api.ExampleReliability(ctx); err != nil {
+		return nil, err
+	}
 	whole := make(chan struct{})
 	d := &Demo{Whole: whole, handler: k.handler, turns: t}
 	d.session.Store(&http.Cookie{Name: api.SessionCookie, Value: session})
@@ -192,7 +195,7 @@ func NewDemo(ctx context.Context, data string, database []byte, timezone string,
 		// A graph that was drawn meanwhile has some of the weeks and not the others.
 		k.api.ForgetGraphs()
 		close(whole)
-		rollPlaces(ctx, st, log)
+		rollPlaces(ctx, st, k.sc, log)
 	}()
 	return d, nil
 }

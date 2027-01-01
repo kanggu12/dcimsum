@@ -111,7 +111,7 @@ clients use to decide when to ask the person at them.
 
 ## Only some of the tools
 
-There are 136 tools, and their descriptions take about 37,000 tokens. Clients that look tools up as they need them do
+There are 138 tools, and their descriptions take about 37,000 tokens. Clients that look tools up as they need them do
 well with all of them. For one that hands every description to its model, or takes no more than so many tools, name the
 parts it is to have:
 
@@ -231,6 +231,8 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `preview_alert_channel` | admin | what a channel would have told of late, and how a message of it reads |
 | `list_limits` | viewer | the rooms and devices with limits of their own |
 | `set_limits` | operator | gives one limits of its own, or takes them away |
+| `reliability_report` | viewer | how dependable the devices were over a month or some days: availability against its target, MTTR, MTTA and MTBF, the longest outages and what fails most |
+| `set_reliability_target` | operator | gives a site, a room or a team a target of its own, or takes it away |
 | **Work orders** | | part `work` |
 | `list_work_orders` | viewer | work to be done at the racks, the soonest first, with how far each is |
 | `get_work_order` | viewer | one with its steps, and what changed in the records since each was planned |

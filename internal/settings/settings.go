@@ -22,6 +22,7 @@ import (
 	_ "time/tzdata"
 	"unicode/utf8"
 
+	"github.com/kanggu12/dcimsum/internal/reliability"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -84,6 +85,15 @@ var Catalog = []Setting{
 	{Key: "energy.price", Type: "string", Default: "", Doc: "What a kilowatt-hour costs, as 0.18, for the months without a cost of their own on the bill. Empty for no cost."},
 	{Key: "energy.currency", Type: "string", Default: "", Doc: "The currency of the price and of the bills, by its three letters, as USD."},
 	{Key: "energy.co2", Type: "string", Default: "", Doc: "Grams of carbon dioxide for a kilowatt-hour, by the supplier or the grid. Empty for none."},
+	{Key: "reliability.target", Type: "string", Default: "99.9", Doc: "For how much of the time the devices are to be there, in percent, as 99.95. A site, a room or a team can have another one of its own."},
+	{Key: "reliability.measure", Type: "string", Default: "answers", Options: []string{"answers", "critical"}, Doc: "What counts as a device that is not there. answers: one that does not answer, or that is off while it is on record as in use; critical: one with any critical issue."},
+	{Key: "reliability.hours", Type: "string", Default: "always", Options: []string{"always", "work"}, Doc: "Which hours count: always, or only those of work."},
+	{Key: "reliability.work_days", Type: "string", Default: "mon,tue,wed,thu,fri", Doc: "The days of work, as mon,tue,wed,thu,fri."},
+	{Key: "reliability.work_from", Type: "string", Default: "09:00", Doc: "When work begins, as HH:MM in the installation's time zone."},
+	{Key: "reliability.work_to", Type: "string", Default: "18:00", Doc: "When work ends, as HH:MM. An end that is no later than the beginning is of the next day."},
+	{Key: "reliability.brief_min", Type: "integer", Default: int64(5), Min: 0, Max: 1440, Doc: "An issue that was over within this many minutes went away by itself: it is counted beside the others. 0 counts every one."},
+	{Key: "reliability.planned", Type: "bool", Default: true, Doc: "Leave quiet times out: what a device did in one counts neither for it nor against it."},
+	{Key: "retention.reliability_days", Type: "integer", Default: int64(1130), Min: 30, Max: 3650, Doc: "Days it is kept when each device was watched and what was wrong with it, for the numbers of reliability, also of devices that are deleted since."},
 	{Key: "retention.fact_changes_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the history of changed facts is kept."},
 	{Key: "retention.samples_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days every reading of the graphs is kept."},
 	{Key: "retention.sample_hours_days", Type: "integer", Default: int64(180), Min: 7, Max: 3650, Doc: "Days the lowest, average and highest of each hour are kept for the graphs."},
@@ -201,7 +211,7 @@ func Check(key string, value json.RawMessage) (string, error) {
 				return "", fmt.Errorf("%q is not a time zone this server knows", str)
 			}
 		}
-		if key == "backup.time" {
+		if key == "backup.time" || key == "reliability.work_from" || key == "reliability.work_to" {
 			if _, err := time.Parse("15:04", str); err != nil || len(str) != 5 {
 				return "", fmt.Errorf("%q is not a time of day like 03:00", str)
 			}
@@ -210,6 +220,16 @@ func Check(key string, value json.RawMessage) (string, error) {
 			// As it is written in JSON: neither 1e3 nor 0,18 is what somebody meant to say.
 			if v, err := strconv.ParseFloat(str, 64); err != nil || !amount.MatchString(str) || v > 1e9 {
 				return "", fmt.Errorf("%q is not a number like 0.18", str)
+			}
+		}
+		if key == "reliability.target" {
+			if v, err := strconv.ParseFloat(str, 64); err != nil || !amount.MatchString(str) || v <= 0 || v >= 100 {
+				return "", fmt.Errorf("%q is not a share under 100 like 99.9", str)
+			}
+		}
+		if key == "reliability.work_days" {
+			if _, err := reliability.Days(str); err != nil {
+				return "", err
 			}
 		}
 		if key == "energy.currency" && str != "" && !currency.MatchString(str) {

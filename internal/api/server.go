@@ -197,6 +197,8 @@ type Server struct {
 	overviews kept[*store.Overview]
 	racks     kept[[]model.Rack]
 	firmwares kept[[]model.FirmwareModel]
+	// dependable are the reports of how dependable the devices were, which a page asks for three of.
+	dependable kept[*model.Reliability]
 	// present is who has the plan of a room open.
 	present presence
 	// saidGone is when the log was last told that the database does not answer.
@@ -257,6 +259,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerPlaces(api)
 	s.registerTeams(api)
 	s.registerEnergy(api)
+	s.registerReliability(api)
 	s.registerDevices(api)
 	s.registerLife(api)
 	s.registerModels(api)

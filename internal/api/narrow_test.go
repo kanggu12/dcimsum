@@ -428,6 +428,21 @@ func newWorld(t *testing.T) *world {
 			w.put("INSERT INTO energy_meters ("+of.column+", name, until_hour, created_at, updated_at) VALUES (?, ?, ?, 1, 1)", k.id, w.word("a meter", k.at), hour)
 		}
 	}
+	// What was told of devices that are gone by now, and a target of each site, room and team.
+	w.put("INSERT INTO meta (key, value) VALUES ('reliability.rolled', ?)", fmt.Sprint(now))
+	gone := int64(9000)
+	for _, k := range w.things["rooms"] {
+		gone++
+		w.things["gone"] = append(w.things["gone"], kept_{gone, k.at, false})
+		w.put("INSERT INTO reliability_devices (id, name, kind, model, rack, room_id, gone_at) VALUES (?, ?, 'server', ?, ?, ?, ?)", gone, w.word("a device that is gone", k.at), w.word("the model of it", k.at), w.word("the rack it was in", k.at), k.id, now-3600_000)
+		w.put("INSERT INTO reliability_spans (device_id, kind, from_at, to_at) VALUES (?, 'watched', ?, ?)", gone, now-40*3600_000, now-3600_000)
+		w.put("INSERT INTO reliability_issues (id, device_id, code, opened_at, critical_at, closed_at) VALUES (?, ?, 'ssh', ?, ?, ?)", 90000+gone, gone, now-20*3600_000, now-20*3600_000, now-15*3600_000)
+	}
+	for _, of := range []struct{ table, column string }{{"sites", "site_id"}, {"rooms", "room_id"}, {"teams", "team_id"}} {
+		for _, k := range w.things[of.table] {
+			w.put("INSERT INTO reliability_targets ("+of.column+", target, created_at, updated_at) VALUES (?, 99.5, 1, 1)", k.id)
+		}
+	}
 	// And the PDUs say what goes through them, so that they can be one.
 	for _, pdu := range []string{"pdu", "pdu of blue", "far pdu"} {
 		if err := w.e.st.Write(context.Background(), func(tx *sql.Tx) error {
@@ -552,7 +567,11 @@ func (w *world) there(p *person, table string, id int64) bool {
 		}
 		return false
 	}
-	for _, k := range w.things[table] {
+	things := w.things[table]
+	if table == "devices" {
+		things = append(slices.Clone(things), w.things["gone"]...)
+	}
+	for _, k := range things {
 		if k.id == id {
 			return p.whole(k.at) || k.name && p.named(k.at) || table == "power_sources" && p.whole(k.at)
 		}

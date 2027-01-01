@@ -3,6 +3,7 @@ package importer
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +147,41 @@ func TestWriteXLSXOpensElsewhere(t *testing.T) {
 	}
 	if p, err := f.GetPanes("Devices"); err != nil || !p.Freeze && p.YSplit != 1 {
 		t.Errorf("panes %+v %v", p, err)
+	}
+}
+
+// How dependable the devices were is a workbook with a sheet for each part of it, and a sheet alone when one is asked for.
+func TestReliabilityBookOpensElsewhere(t *testing.T) {
+	share, to := 99.95, model.Millis(1_790_000_600_000)
+	r := &model.Reliability{All: model.ReliabilityNumbers{Devices: 2, Availability: &share, Target: 99.9, Repair: &model.Lasted{Count: 1, MeanS: 600, MedianS: 600, P90S: 600}},
+		Places:  []model.ReliabilityPlace{{Kind: "room", Name: "=Hall", SiteName: "Main"}},
+		Months:  []model.ReliabilityMonth{{Month: "2026-08"}, {Month: "2026-09"}},
+		Devices: []model.ReliabilityDevice{{Name: "gpu01", Kind: "server", DownS: 600}},
+		Outages: []model.ReliabilityOutage{{Device: "gpu01", Code: "ssh", From: 1_790_000_000_000, To: &to, Seconds: 600}}}
+	open := func(sheet string) *excelize.File {
+		t.Helper()
+		var b bytes.Buffer
+		if err := WriteReliability(&b, "xlsx", sheet, r, time.UTC); err != nil {
+			t.Fatal(err)
+		}
+		f, err := excelize.OpenReader(&b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		return f
+	}
+	f := open("")
+	if got := f.GetSheetList(); !slices.Equal(got, []string{"Places", "Months", "Devices", "Outages"}) {
+		t.Fatalf("%v", got)
+	}
+	for at, want := range map[[2]string]string{{"Places", "A2"}: "all", {"Places", "C3"}: "=Hall", {"Places", "E2"}: "99.95", {"Months", "A3"}: "2026-09", {"Devices", "A2"}: "gpu01", {"Outages", "E2"}: "2026-09-21 14:13:20", {"Outages", "G2"}: "10"} {
+		if got, err := f.GetCellValue(at[0], at[1]); err != nil || got != want {
+			t.Errorf("%v: %q %v, want %q", at, got, err, want)
+		}
+	}
+	if got := open("outages").GetSheetList(); !slices.Equal(got, []string{"Outages"}) {
+		t.Errorf("%v", got)
 	}
 }
 

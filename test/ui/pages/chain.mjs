@@ -117,6 +117,14 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await page.waitForTimeout(400);
   await take("energy-meters");
   await page.keyboard.press("Escape");
+  // How dependable they were, and what they are to be.
+  await go("/reliability", "[data-figure] .readout");
+  await take("reliability", true);
+  await page.getByRole("button", { name: L("Targets", "목표와 기준"), exact: true }).click();
+  await page.locator("[role=dialog] input").first().waitFor();
+  await page.waitForTimeout(400);
+  await take("reliability-rules");
+  await page.keyboard.press("Escape");
   await go(`/racks/${at.rack}`, 'main a[href^="/power?at="]');
   await take("chain-rack");
   await go(`/devices/${at.pdu}`, "main dd a[href^='/power?at=']");

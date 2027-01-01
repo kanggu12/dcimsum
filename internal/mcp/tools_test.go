@@ -117,6 +117,18 @@ func TestTools(t *testing.T) {
 	do("list_racks", obj{"team": "storage"}, `"total":0`)
 	do("list_teams", obj{"month": "2026-01"}, `"kwh":0`, `"name":"Platform"`)
 
+	// How dependable they were, and a target that is set and taken away.
+	do("reliability_report", nil, `"total":`, `"name":"Hall A"`, `"availability":`, `"allowed_each_s":`, `"rules":{`, `"longest_outages":[`)
+	do("set_reliability_target", obj{"place": "hall b", "target": 99.99}, `"target":99.99`)
+	do("reliability_report", obj{"days": 7, "place": "Hall B", "level": "all"}, `"target":99.99`, `"level":"all"`)
+	do("set_reliability_target", obj{"team": "network", "target": 99.5}, `"place":"Network"`)
+	do("reliability_report", obj{"team": "Network", "kind": "switch"}, `"target":99.5`)
+	do("set_reliability_target", obj{"place": "Hall B", "target": 0}, `"place":"Hall B"`)
+	do("set_reliability_target", obj{"team": "Network", "target": 0}, `"place":"Network"`)
+	l.fails(operator, "set_reliability_target", obj{"target": 99}, `"field":"place"`)
+	l.fails(viewer, "set_reliability_target", obj{"place": "Hall B", "target": 99}, "only reads")
+	l.fails(viewer, "reliability_report", obj{"place": "nowhere"}, `"field":"place"`)
+
 	// The electricity: a bill of a month that is written, told of and taken away, and a meter that is none.
 	do("energy_report", nil, `"place":"everything"`, `"place":"Example campus/Hall A"`, `"months":[`, `"zone":`)
 	do("save_energy", obj{"place": "hall b", "bills": []obj{{"month": "2025-02", "kwh": 1234.5, "cost": 99}}}, `"kwh":1234.5`)

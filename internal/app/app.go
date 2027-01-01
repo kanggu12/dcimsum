@@ -440,6 +440,9 @@ func maintain(ctx context.Context, st *store.Store, ev *events.Broker, sc *setti
 			if err == nil {
 				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180), days("retention.energy_days", 1130))
 			}
+			if err == nil {
+				err = st.PruneReliability(ctx, days("retention.reliability_days", 1130))
+			}
 			var back int64
 			if err == nil {
 				back, err = st.GiveBack(ctx)
@@ -464,7 +467,7 @@ func maintain(ctx context.Context, st *store.Store, ev *events.Broker, sc *setti
 
 // rollPlaces keeps the power and the air of places added up by the hour (store.RollPlaces): each hour
 // once it is over, and after a start those that were there before, a day at a time.
-func rollPlaces(ctx context.Context, st *store.Store, log *slog.Logger) {
+func rollPlaces(ctx context.Context, st *store.Store, sc *settings.Cache, log *slog.Logger) {
 	for {
 		more, err := st.RollPlaces(ctx, time.Now())
 		if err != nil && ctx.Err() == nil {
@@ -479,10 +482,15 @@ func rollPlaces(ctx context.Context, st *store.Store, log *slog.Logger) {
 		if err := st.RollEnergy(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn("keeping the hours of the meters", "error", err)
 		}
+		// And when the devices were watched and what was wrong with them, for the numbers of reliability.
+		rest, err3 := st.RollReliability(ctx, time.Now(), readApart(sc))
+		if err3 != nil && ctx.Err() == nil {
+			log.Warn("keeping when the devices were watched", "error", err3)
+		}
 		// Between two days of the past others have their turn; an hour that is over is found soon enough
 		// by looking every few minutes, as a graph adds it up by itself until then.
 		wait := 5 * time.Minute
-		if more && err == nil || again && err2 == nil {
+		if more && err == nil || again && err2 == nil || rest && err3 == nil {
 			wait = 200 * time.Millisecond
 		}
 		select {
@@ -491,6 +499,23 @@ func rollPlaces(ctx context.Context, st *store.Store, log *slog.Logger) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+// readApart is how far apart two reads of a device can be when all is well: twice the longest time between two of them.
+func readApart(sc *settings.Cache) time.Duration {
+	longest := sc.Int("collect.bmc_status_interval_min", 5)
+	for _, way := range []string{"ssh", "snmp"} {
+		every := sc.Int("collect."+way+"_status_interval_min", 5)
+		if every == 0 {
+			// Without the short reads there are the full ones alone.
+			every = sc.Int("collect."+way+"_interval_min", 360)
+			if way == "snmp" {
+				every = sc.Int("collect.snmp_full_interval_min", 360)
+			}
+		}
+		longest = max(longest, every)
+	}
+	return 2 * time.Duration(longest) * time.Minute
 }
 
 // fillFirmware reads the firmware of the devices out of what was collected before dcimsum kept it by itself. It is done

@@ -66,6 +66,7 @@ type core struct {
 	stop func(ctx context.Context)
 	// world is the machines of the example.
 	world *example.World
+	sc    *settings.Cache
 }
 
 // idle makes the core of a server that does not lead: it answers from the database and stores into
@@ -155,7 +156,7 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	if !c.Demo {
 		// The demo has nothing old to clear out, and adds up its weeks once it has them.
 		go maintain(ctx, st, ev, sc, last, log)
-		go rollPlaces(ctx, st, log)
+		go rollPlaces(ctx, st, sc, log)
 		go fillFirmware(ctx, st, ev, log)
 	}
 	// A copy of a database asks nobody anything by itself.
@@ -256,7 +257,7 @@ func (b *base) serve(term int64, deps api.Deps, world *example.World) *core {
 	// web app's page, answered with a 200, would not say.
 	mux.Handle("/.well-known/", http.NotFoundHandler())
 	mux.Handle("/", webui.Handler(b.c.BasePath()))
-	return &core{term: term, handler: under(b.c.BasePath(), mux), api: server, world: world}
+	return &core{term: term, handler: under(b.c.BasePath(), mux), api: server, world: world, sc: b.sc}
 }
 
 // current is the core at work.

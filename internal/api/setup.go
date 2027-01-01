@@ -179,6 +179,9 @@ func (s *Server) startMachines(ctx context.Context) {
 	if err := s.ExampleEnergy(ctx); err != nil {
 		s.log.Error("starting the example's energy", "error", err)
 	}
+	if err := s.ExampleReliability(ctx); err != nil {
+		s.log.Error("making up how dependable the example was", "error", err)
+	}
 	if err := s.ExamplePast(ctx); err != nil {
 		s.log.Error("making up the months before the example", "error", err)
 	}

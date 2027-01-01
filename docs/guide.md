@@ -36,6 +36,7 @@ fill in the same example data center. It is taken out again under **Import and e
 - [Send a part back to its maker](#send-a-part-back-to-its-maker)
 - [Dispose of a device](#dispose-of-a-device)
 - [Hand in the energy of a month](#hand-in-the-energy-of-a-month)
+- [Report how dependable a room was](#report-how-dependable-a-room-was)
 - [Share a room among teams](#share-a-room-among-teams)
 - [Fields of your own](#fields-of-your-own)
 
@@ -377,6 +378,26 @@ dcimsum energy --month 2026-11
 dcimsum energy --from 2026-01 --to 2026-12 --out energy-2026.xlsx
 dcimsum energy meter add "Hall A" ups-a ups-b
 dcimsum energy bill Main 2026-11 --kwh 41200 --cost 7004
+```
+
+## Report how dependable a room was
+
+**Manage**, **Reliability** has the availability, MTTR, MTTA and MTBF of the last 30 days. Choose a month, a room or a team
+over it, or press a month in the graph or a row of the table.
+
+1. **Targets** has the availability that is agreed on, such as 99.9%, and says how long a device may be down by it. A room
+   or a team with an agreement of its own gets its own number under it.
+2. The same sheet has what counts: whether a device is down when it cannot be reached or with any critical issue, and
+   whether all hours count or those of work.
+3. Enter maintenance as a quiet time before you begin. It is left out then, as neither up nor down.
+
+**Print** puts a month on one sheet, and **Export** has the places, the months, the devices and the outages in a workbook.
+
+```sh
+dcimsum reliability --month 2026-12
+dcimsum reliability --days 90 --room "Hall A" --sheet outages
+dcimsum reliability --month 2026-12 --out reliability-2026-12.xlsx
+dcimsum reliability target "Hall A" 99.95
 ```
 
 ## Share a room among teams

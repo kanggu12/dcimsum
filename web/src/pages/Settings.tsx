@@ -19,17 +19,20 @@ import { LimitsSheet, useLimits, type LimitsOf } from "../components/Limits";
 import { useToast } from "../components/Layer";
 import { formatTime, useT, type Vars } from "../i18n";
 import { Sign } from "../components/Signs";
+import { daysText } from "../lib/days";
+import { RulesSheet } from "./reliability/Rules";
+import { daysOf } from "./reliability/words";
 
 type Item = S["SettingValue"];
 // The groups in the order a person thinks of them; a group the server adds later comes after.
-const order = ["install", "collect", "power", "energy", "console", "health", "retention", "backup", "auth"];
+const order = ["install", "collect", "power", "energy", "console", "health", "reliability", "retention", "backup", "auth"];
 const groupOf = (key: string) => key.split(".")[0] ?? key;
 
-export default function Settings(_: { me: S["Me"] }) {
+export default function Settings({ me }: { me: S["Me"] }) {
   return (
     <Routes>
-      <Route index element={<Tiles />} />
-      <Route path=":group" element={<Tiles />} />
+      <Route index element={<Tiles me={me} />} />
+      <Route path=":group" element={<Tiles me={me} />} />
     </Routes>
   );
 }
@@ -62,6 +65,8 @@ function useShow() {
   return (s: Item, v: unknown = s.value): string => {
     if (s.type === "bool") return v ? t("settings.on") : t("settings.off");
     if (s.options?.length) return t(`settings.option.${s.key}.${v}`);
+    if (s.key === "reliability.target") return `${v}%`;
+    if (s.key === "reliability.work_days") return daysText(t, daysOf(String(v)));
     // One that may be left empty, and is.
     if (s.type === "string") return String(v ?? "") || "-";
     const n = Number(v);
@@ -85,7 +90,7 @@ function useShow() {
   };
 }
 
-function Tiles() {
+function Tiles({ me }: { me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
   const word = useWord();
@@ -102,7 +107,9 @@ function Tiles() {
     const m = new Map<string, Item[]>();
     for (const s of settings.data?.items ?? []) m.set(groupOf(s.key), [...(m.get(groupOf(s.key)) ?? []), s]);
     // In the order of the sheet, where a warning stands beside its critical one.
-    return [...m.entries()].map(([g, items]): [string, Item[]] => [g, inPairs(items)]).sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    // The hours of work are nothing to read while all hours count.
+    const counts = (s: Item) => !s.key.startsWith("reliability.work_") || m.get("reliability")?.find((x) => x.key === "reliability.hours")?.value === "work";
+    return [...m.entries()].map(([g, items]): [string, Item[]] => [g, inPairs(items).filter(counts)]).sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
   }, [settings.data]);
   // The tiles fade in where their skeleton stood, when the page had to wait for them.
   const arrive = useArrive(!!settings.data);
@@ -178,7 +185,8 @@ function Tiles() {
           <p className="text-ink-2">{t("settings.import.body")}</p>
         </Link>
       </div>
-      {open && !limits && <GroupSheet key={open[0]} group={open[0]} items={open[1]} version={d.version} onClose={() => nav("/settings")} onLimits={setLimits} />}
+      {open && group === "reliability" && <RulesSheet me={me} onClose={() => nav("/settings")} />}
+      {open && group !== "reliability" && !limits && <GroupSheet key={open[0]} group={open[0]} items={open[1]} version={d.version} onClose={() => nav("/settings")} onLimits={setLimits} />}
       {limits && <LimitsSheet of={limits} onClose={() => setLimits(null)} />}
     </>
   );

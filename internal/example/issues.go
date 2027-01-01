@@ -89,6 +89,9 @@ func date(ctx context.Context, st *store.Store, tx *sql.Tx, devices []model.Devi
 			return err
 		}
 	}
+	if err := st.PastFaults(ctx, tx, PastYear(devices, now)); err != nil {
+		return err
+	}
 	return missed(ctx, st, tx, ids, now)
 }
 

@@ -321,6 +321,7 @@ that pace. `dcimsum storage` prints the same.
 | Every reading of the graphs | 7 days | 63 KiB | 0.4 MiB |
 | The lowest, average and highest of each hour | 180 days | 14 KiB | 2.5 MiB |
 | The energy of each hour of rooms, of everything and of meters | 1,130 days | next to nothing | |
+| When each device was watched and what was wrong with it, for its reliability | 1,130 days | next to nothing | |
 | The record of short reads that went well | 24 hours | 68 KiB | 0.1 MiB |
 | The record of the other collection runs | 90 days | 1 KiB | 0.1 MiB |
 | What its BMC and its kernel wrote | 365 days | what they write | 0.6 MiB at the most, 3,000 entries |
@@ -534,6 +535,15 @@ dcimsum_cooling_return_temperature_celsius - dcimsum_cooling_supply_temperature_
 
 # The units of each rack that are free and not reserved.
 dcimsum_rack_units - dcimsum_rack_units_used - dcimsum_rack_units_reserved
+
+# The places that missed their target of availability in the last 30 days, and those that used up four fifths of the
+# downtime that it allows. Of all devices, of each site, of each room and of each team, by the label of.
+dcimsum_availability_ratio < dcimsum_availability_target_ratio
+dcimsum_allowed_downtime_used_ratio{of="room"} > 0.8
+
+# How many hours a critical issue takes until it is over, and how many minutes until somebody acknowledged it.
+dcimsum_mttr_seconds{of="all"} / 3600
+dcimsum_mtta_seconds{of="all"} / 60
 
 # How full the disk with dcimsum's own data is.
 1 - dcimsum_data_disk_free_bytes / dcimsum_data_disk_size_bytes

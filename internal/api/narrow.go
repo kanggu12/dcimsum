@@ -36,6 +36,7 @@ var placed = map[string]string{
 
 	"getOverview": "", "getWall": "", "search": "", "getPlaceGraph": "", "getRackGraph": "", "listLimits": "", "setLimits": "",
 	"getEnergy": "", "exportEnergy": "", "listEnergyMeters": "", "listMeterDevices": "", "setEnergyMeters": "", "listEnergyBills": "", "setEnergyBills": "",
+	"getReliability": "", "exportReliability": "", "listReliabilityTargets": "", "setReliabilityTarget": "",
 	"listTeams": "", "getTeam": "teams", "assignTeam": "", "listTeamUsage": "", "exportTeamUsage": "",
 	"listSites": "", "getSite": "sites", "updateSite": "sites",
 	"listRooms": "", "getRoom": "rooms", "createRoom": "", "updateRoom": "rooms", "saveLayout": "rooms", "addRacks": "rooms",

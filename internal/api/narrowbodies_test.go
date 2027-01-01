@@ -209,6 +209,9 @@ func replacements(w *world, issue, order, step, found int64) []change {
 		{op: "assignTeam", method: "POST", path: "/teams/assign", body: m("team_id", w.id["Red"], "racks", list(open), "devices", list(device))},
 		{op: "setEnergyMeters", method: "PUT", path: "/energy/meters", body: m("room_id", hall, "devices", list(w.id["pdu"]), "was", list())},
 		{op: "setEnergyMeters", method: "PUT", path: "/energy/meters", body: m("site_id", w.id["near"], "devices", list(w.id["pdu"]))},
+		{op: "setReliabilityTarget", method: "PUT", path: "/reliability/targets", body: m("room_id", hall, "target", 99.5)},
+		{op: "setReliabilityTarget", method: "PUT", path: "/reliability/targets", body: m("site_id", w.id["near"], "target", 99.5)},
+		{op: "setReliabilityTarget", method: "PUT", path: "/reliability/targets", body: m("team_id", w.id["Red"], "target", 99.5)},
 		{op: "ackIssues", method: "POST", path: "/issues/ack", body: m("ids", list(issue), "acked", true)},
 		{op: "addRackCheckFound", method: "POST", path: at("/rack-checks/%d/found", "check open"), body: m("position_u", 33, "serial", "S", "photo_id", nil)},
 		{op: "markRackCheck", method: "PUT", path: at("/rack-checks/%d/marks/", "check open") + fmt.Sprint(device), body: m("verdict", "different", "note", "x", "photo_id", nil)},
@@ -383,6 +386,8 @@ var (
 	noneBefore, noneAfter = regexp.MustCompile(`\[(0,)+`), regexp.MustCompile(`(,0)+\]`)
 	// How many hours of a month are over, in an answer and in a file: one more when the clock strikes between two of them.
 	hoursOver = regexp.MustCompile(`("hours_of":|(?m:^[0-9]{4}-[0-9]{2}(?:,[^,\n]*){7},))[0-9]+`)
+	// How long a device was down of a time that is not over, and for how long it was watched in it, in an answer.
+	timeSoFar = regexp.MustCompile(`("(?:down_each|counted|unwatched)_s":)[0-9.]+`)
 )
 
 // answers is every answer to a person, for all that they may read, without the times in it.
@@ -456,6 +461,9 @@ func (w *world) answers(p *person, mine [2]int64) map[string]string {
 				}
 				if strings.HasPrefix(at, "/energy") {
 					text = hoursOver.ReplaceAllString(text, "${1}N")
+				}
+				if strings.HasPrefix(at, "/reliability") {
+					text = timeSoFar.ReplaceAllString(text, "${1}N")
 				}
 				out[request] = fmt.Sprintf("%d %s", r.status, text)
 			}

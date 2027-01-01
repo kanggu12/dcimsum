@@ -29,6 +29,7 @@ const pages: Record<string, (me: S["Me"], id: number, part: string, tab: string)
     return [get(ask.rooms()), get(ask.settings()), get(ask.reads()), side === "bmc" ? get(ask.bmcs({})) : get(ask.systems({})), ...(side === "log" ? [get(ask.eventsGraph(what, "168")), more(ask.events(what, "168", 50))] : [])];
   },
   issues: () => [get(ask.issues({ state: "open", limit: sizes.issues, offset: 0 })), get(ask.rooms()), get(ask.teams())],
+  reliability: () => [get(ask.reliability({ days: 30 })), get(ask.rooms()), get(ask.teams())],
   cables: (_, _id, view) => (view ? [] : [get(ask.cables({ limit: sizes.cables, offset: 0 })), get(ask.drift({ kind: "cable" }))]),
   ip: (_, _id, network) => (network ? [] : [get(ask.networks()), get(ask.outside())]),
   drift: (_, _id, part) =>

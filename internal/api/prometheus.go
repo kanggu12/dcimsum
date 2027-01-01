@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -389,6 +390,9 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	for _, k := range slices.SortedFunc(maps.Keys(own.Issues), pairs) {
 		e.sample("dcimsum_issues", float64(own.Issues[k]), "code", k[0], "level", k[1])
 	}
+	if err := s.reliabilityMetrics(ctx, e); err != nil {
+		return nil, err
+	}
 	if store.AccessOf(ctx).Narrow() {
 		// The state of the servers and of the database is for those who run them.
 		return e.b, nil
@@ -409,6 +413,80 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		e.sample("dcimsum_database_bytes", float64(k.Bytes), "kind", k.Kind)
 	}
 	return s.serverMetrics(ctx, e)
+}
+
+// reliabilityKept is how long the gauges of the last thirty days stand: they move by a day's worth in a day.
+const reliabilityKept = 5 * time.Minute
+
+// reliabilityMetrics adds how dependable the devices were in the last thirty days, of everything, each site, each room and
+// each team. What there is no number for, as a time to repair where nothing was repaired, has no sample.
+func (s *Server) reliabilityMetrics(ctx context.Context, e *exposition) error {
+	r, err := s.dependable.get(ctx, "gauges", reliabilityKept, func(ctx context.Context) (*model.Reliability, error) {
+		return s.reliability(ctx, &ReliabilityInput{Days: 30})
+	})
+	if err != nil {
+		return err
+	}
+	if r.Since == nil {
+		return nil
+	}
+	type line struct {
+		labels []string
+		n      *model.ReliabilityNumbers
+	}
+	lines := []line{{[]string{"of", "all"}, &r.All}}
+	for i := range r.Places {
+		p := &r.Places[i]
+		of := line{[]string{"of", p.Kind, p.Kind, p.Name}, &p.ReliabilityNumbers}
+		if p.Kind == "room" {
+			of.labels = []string{"of", "room", "site", p.SiteName, "room", p.Name}
+		}
+		lines = append(lines, of)
+	}
+	seconds := func(l *model.Lasted) (float64, bool) {
+		if l == nil {
+			return 0, false
+		}
+		return float64(l.MeanS), true
+	}
+	for _, m := range []struct {
+		name, help string
+		of         func(n *model.ReliabilityNumbers) (float64, bool)
+	}{
+		{"dcimsum_availability_ratio", "For how much of the last 30 days the devices of a place were there, 0 to 1.", func(n *model.ReliabilityNumbers) (float64, bool) {
+			if n.Availability == nil {
+				return 0, false
+			}
+			return *n.Availability / 100, true
+		}},
+		{"dcimsum_availability_target_ratio", "For how much of the time they are to be there.", func(n *model.ReliabilityNumbers) (float64, bool) { return n.Target / 100, true }},
+		{"dcimsum_allowed_downtime_used_ratio", "How much of the downtime that the target allows was used in the last 30 days: 1 is all of it.", func(n *model.ReliabilityNumbers) (float64, bool) {
+			return n.DownEachS / n.AllowedEachS, n.AllowedEachS > 0
+		}},
+		{"dcimsum_mttr_seconds", "How long a critical issue of the last 30 days took until it was over, on average.", func(n *model.ReliabilityNumbers) (float64, bool) { return seconds(n.Repair) }},
+		{"dcimsum_mtta_seconds", "How long it took until somebody acknowledged one, on average.", func(n *model.ReliabilityNumbers) (float64, bool) { return seconds(n.Ack) }},
+		{"dcimsum_mtbf_seconds", "How long a device ran between two of them, on average.", func(n *model.ReliabilityNumbers) (float64, bool) {
+			if n.BetweenS == nil {
+				return 0, false
+			}
+			return float64(*n.BetweenS), true
+		}},
+	} {
+		begun := false
+		for _, l := range lines {
+			v, ok := m.of(l.n)
+			if !ok {
+				continue
+			}
+			if !begun {
+				begun = true
+				e.family(m.name, "gauge", m.help)
+			}
+			// Without the last digits of a division, which say nothing.
+			e.sample(m.name, math.Round(v*1e8)/1e8, l.labels...)
+		}
+	}
+	return nil
 }
 
 // metricsOfLeader answers with what the server that leads says, and says whether it did. Who reads the

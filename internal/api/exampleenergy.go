@@ -18,6 +18,12 @@ func (s *Server) ExamplePast(ctx context.Context) error {
 	return s.store.FillExamplePast(ctx, time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, now.Location()), s.cfg.Machines.Drew)
 }
 
+// ExampleReliability has the machines of the example watched for the year before, for the numbers of reliability.
+func (s *Server) ExampleReliability(ctx context.Context) error {
+	now := time.Now().In(s.zone())
+	return s.store.FillExampleReliability(ctx, time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, now.Location()), now, func(d *model.Device) [][2]time.Time { return s.cfg.Machines.Serviced(d, now) })
+}
+
 // zone is the time zone of the installation.
 func (s *Server) zone() *time.Location {
 	if z, err := time.LoadLocation(s.settings.String("install.timezone")); err == nil {
