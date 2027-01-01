@@ -110,14 +110,14 @@ export function ActionFacts({ of: a, bare }: { of: Remedy; bare?: boolean }) {
       {!bare && (a.done_on ? <span className="tabular-nums">{t("rca.action.done_at", { day: a.done_on })}</span> : a.due_on && <span className={`tabular-nums ${a.late ? "text-bad" : ""}`}>{`${a.due_on} ${dueText(t, today, a.due_on)}`}</span>)}
       {a.work && (
         <Link to={`/work/${a.work.id}`} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink hover:underline" title={t("rca.action.by_work")}>
-          <ClipboardList size={13} aria-hidden="true" className="flex-none" />
+          <ClipboardList size={14} aria-hidden="true" className="flex-none" />
           <span className="truncate">{a.work.name}</span>
           <span>{t(`work.state.${a.work.state}`)}</span>
         </Link>
       )}
       {a.rma && (
         <Link to={`/rma/${a.rma.id}`} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink hover:underline">
-          <PackageOpen size={13} aria-hidden="true" className="flex-none" />
+          <PackageOpen size={14} aria-hidden="true" className="flex-none" />
           <span className="truncate">{a.rma.name}</span>
         </Link>
       )}

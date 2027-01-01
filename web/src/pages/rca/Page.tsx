@@ -185,7 +185,7 @@ function Figures({ rca: r }: { rca: Rca }) {
         <div key={f.key} data-figure={f.key} className={`min-w-0 ${i === 0 ? "max-sm:col-span-2" : ""}`} title={f.title}>
           <dt className="text-ink-2">{f.label}</dt>
           <dd>
-            <span className={`readout flex h-8 items-baseline text-[19px] leading-8 min-[400px]:text-[22px] whitespace-nowrap ${i === 0 ? "readout-lead" : ""} ${f.bad ? "text-[var(--bad)]" : ""}`}>
+            <span className={`readout flex h-9 items-baseline pt-1 text-[19px] leading-8 min-[400px]:text-[22px] whitespace-nowrap ${i === 0 ? "readout-lead" : ""} ${f.bad ? "text-[var(--bad)]" : ""}`}>
               {f.value ? <span>{f.value}</span> : <span className="font-sans text-[13px] font-normal text-ink-3">-</span>}
             </span>
             <span className="block min-h-[18px] truncate text-xs leading-[18px] text-ink-3">{f.sub}</span>
@@ -217,7 +217,7 @@ function Written({ rca: r, me, may }: { rca: Rca; me: S["Me"]; may: boolean }) {
               <div className="min-w-0 flex-1">
                 <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className={c.role === "root" ? "font-semibold" : "text-ink-2"}>{t(`rca.role.${c.role}`)}</span>
-                  <span className="text-ink-2">
+                  <span className="flex text-ink-2">
                     <CauseKind of={c.kind} />
                   </span>
                 </div>
@@ -255,7 +255,7 @@ export function PartBox({ part, now, empty, action, children }: { part: Part; no
   const { t } = useT();
   const Icon = action ? action.icon : undefined;
   return (
-    <section data-part-of={part} data-lit={now ? "now" : undefined} className="border-t border-line-soft px-4 pt-3.5 pb-4 first:border-t-0 sm:px-5" aria-label={t(`rca.${part}`)}>
+    <section data-part-of={part} data-lit={now ? "now" : undefined} className="border-t border-line-soft px-4 pt-3.5 pb-5 first:border-t-0 sm:px-5" aria-label={t(`rca.${part}`)}>
       <div className="mb-1.5 flex min-h-7 items-center gap-3">
         <h2>{t(`rca.${part}`)}</h2>
         {action && !empty && Icon && (
@@ -316,7 +316,7 @@ function TextForm({ rca: r, part, onClose }: { rca: Rca; part: "summary" | "impa
   return (
     <form
       data-part-of={part}
-      className="border-t border-line-soft px-4 pt-3.5 pb-4 first:border-t-0 sm:px-5"
+      className="border-t border-line-soft px-4 pt-3.5 pb-5 first:border-t-0 sm:px-5"
       onSubmit={(e) => {
         e.preventDefault();
         void state.save();
@@ -371,7 +371,7 @@ function Related({ rca: r }: { rca: Rca }) {
   const returns = r.returns ?? [];
   if (!alike.length && !returns.length) return null;
   return (
-    <section className="panel" aria-label={t("rca.related")}>
+    <section className="panel pb-1" aria-label={t("rca.related")}>
       {alike.length > 0 && (
         <>
           <div className="pane-head">

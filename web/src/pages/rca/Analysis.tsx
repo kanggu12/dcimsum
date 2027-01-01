@@ -91,7 +91,7 @@ function Figures({ of: a }: { of: Analysis }) {
           <div key={f.key} data-figure={f.key} className="min-w-0" title={f.title}>
             <dt className="text-ink-2">{f.label}</dt>
             <dd>
-              <span className={`readout flex h-8 items-baseline text-[19px] leading-8 min-[400px]:text-[22px] whitespace-nowrap ${i === 0 ? "readout-lead" : ""}`}>
+              <span className={`readout flex h-9 items-baseline pt-1 text-[19px] leading-8 min-[400px]:text-[22px] whitespace-nowrap ${i === 0 ? "readout-lead" : ""}`}>
                 {f.value ? f.to ? <Link to={f.to} className="hover:underline">{f.value}</Link> : <span>{f.value}</span> : <span className="font-sans text-[13px] font-normal text-ink-3">-</span>}
               </span>
               <span className={`block min-h-[18px] text-xs leading-[18px] ${f.bad ? "text-bad" : "text-ink-3"}`}>{f.sub}</span>
@@ -144,7 +144,7 @@ function ByMonth({ of: a }: { of: Analysis }) {
             ))}
         </ul>
       </div>
-      <div className="px-4 pb-4 sm:px-5">
+      <div className="px-4 pb-5 sm:px-5">
         <div ref={box} className="relative" style={{ height: TALL }}>
           {plot > 0 && (
             <svg data-drawing width={width} height={TALL} className="block overflow-visible" aria-hidden="true">
@@ -230,7 +230,7 @@ function ByCause({ of: a }: { of: Analysis }) {
       {a.causes.length === 0 ? (
         <p className="px-4 pb-5 text-ink-2 sm:px-5">{t("rca.no_cause")}</p>
       ) : (
-        <ul className="flex flex-col pb-2.5">
+        <ul className="flex flex-col pb-3.5">
           {a.causes.map((c) => (
             <li key={c.kind}>
               <Link to={`/rca?cause=${c.kind}`} className="grid min-h-9 grid-cols-[120px_minmax(0,1fr)_28px] items-center gap-3 px-4 hover:bg-[var(--hover)] sm:px-5">
@@ -261,7 +261,7 @@ function Repeats({ of: a }: { of: Analysis }) {
       {a.repeats.length === 0 ? (
         <p className="px-4 pb-5 text-ink-2 sm:px-5">{t("rca.an.repeats.none")}</p>
       ) : (
-        <ul>
+        <ul className="pb-1">
           {a.repeats.map((r) => (
             <li key={`${r.what} ${r.device_id ?? ""} ${r.code} ${r.name}`} className="grid gap-x-5 gap-y-1 border-t border-line-soft px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:px-5">
               <span className="flex min-w-0 items-baseline gap-2.5">

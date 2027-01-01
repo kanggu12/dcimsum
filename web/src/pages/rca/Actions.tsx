@@ -115,7 +115,7 @@ export function RcaActions({ me }: { me: S["Me"] }) {
                       )}
                     </td>
                     <td className="hidden !whitespace-normal md:table-cell">
-                      <Link to={`/rca/${a.rca.id}`} className="flex min-w-0 items-baseline gap-2.5 hover:underline">
+                      <Link to={`/rca/${a.rca.id}`} className="flex min-w-0 items-baseline gap-2.5 py-[7px] hover:underline">
                         <SeverityMark of={a.severity} settled={a.rca.state === "done"} bare />
                         <span className="[overflow-wrap:anywhere]">{a.rca.name}</span>
                       </Link>

@@ -83,9 +83,15 @@ const ALLOW = [
   { check: "level", shot: /-360-/, what: /btn-quiet\.btn-icon.*(Edit cable|케이블 편집)/ },
   // The tabs of the consoles go on to the side when there are more than fit, as a browser's do.
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
+  // The page of a text goes on under what is written, as paper does.
+  { check: "pad", what: /> div\.write padding top/ },
+  // The sign of what is minor is a ring, with nothing in it.
+  { check: "start", shot: /^rca-form/, what: /"(Minor|경미)" begins 16\.0 px in/ },
+  // A table in a pane of a report ends with its last row.
+  { check: "pad", shot: /^rca-report-2560/, what: /\(bottom set by td\)/ },
   // On a phone what is longer than its field is read by moving in it, as in any form: the names of a device stand two
   // beside each other there, and an address has the whole width.
-  { check: "clip", shot: /^(fields-form(-end)?|models-picked|signin-(saml|kinds).*|alerts-servicenow|stores-edit)-360-/, what: /input#\S*\.field/ },
+  { check: "clip", shot: /^(fields-form(-end)?|models-picked|signin-(saml|kinds).*|alerts-servicenow|stores-edit|rca-form)-360-/, what: /input#\S*\.field/ },
   // The tab that is on is open to its console: the line between the two is not drawn under it.
   { check: "near", shot: /^console-two/, what: /dock-tab.*foot.*section\.dock/ },
   // The day of what a serial port printed stays at the top of its lines while they go by under it, and the

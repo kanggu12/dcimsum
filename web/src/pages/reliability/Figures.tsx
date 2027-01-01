@@ -50,7 +50,7 @@ export function Figures({ report, waits }: { report?: Report; waits?: ReactNode 
             {report ? (
               <>
                 {/* The first is what the page is about: larger, on the line that the others stand on. */}
-                <span className={`readout flex h-8 items-baseline text-[19px] leading-8 min-[400px]:text-[22px] whitespace-nowrap ${i === 0 ? "readout-lead" : ""} ${f.bad ? "text-[var(--bad)]" : ""}`}>{f.value != null ? <span>{f.value}</span> : <span className="font-sans text-[13px] font-normal text-ink-3">-</span>}</span>
+                <span className={`readout flex h-9 items-baseline pt-1 text-[19px] leading-8 min-[400px]:text-[22px] whitespace-nowrap ${i === 0 ? "readout-lead" : ""} ${f.bad ? "text-[var(--bad)]" : ""}`}>{f.value != null ? <span>{f.value}</span> : <span className="font-sans text-[13px] font-normal text-ink-3">-</span>}</span>
                 {/* As high without a word as with one: what is under them stays where it is from month to month. */}
                 <span className="block min-h-[18px] text-xs leading-[18px] text-ink-3">{f.sub}</span>
                 {/* Under the words, which are all on one line with those of the other figures. */}

@@ -22,7 +22,7 @@ export default {
     "rca.unfinished": "{n} in progress",
     "rca.late": "{n} actions overdue",
     "rca.late_one": "1 action overdue",
-    "rca.search": "Search by title, device or text",
+    "rca.search": "Search title, device, text",
     "rca.show.all": "All",
     "rca.show.open": "In progress",
     "rca.show.done": "Done",
