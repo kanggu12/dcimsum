@@ -2793,6 +2793,67 @@
         0 0 80px -8px color-mix(in oklab, var(--bad-dot) 60%, transparent);
     }
   }
+  .display-stage[data-near] {
+    mask-image: linear-gradient(to right, transparent, #000 90px, #000 calc(100% - 90px), transparent), linear-gradient(to bottom, #000 calc(100% - 170px), transparent calc(100% - 70px));
+    mask-composite: intersect;
+  }
+  /* A sign over a rack on the wall: a plate with its name, and a line down to its top. HallStage moves it to the top of the rack
+     with each drawing of the room. */
+  .display-sign {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    visibility: hidden;
+    --tone: var(--warn-dot);
+  }
+  .display-sign[data-level="critical"] {
+    --tone: var(--bad-dot);
+    z-index: 1;
+  }
+  .display-sign::before {
+    content: "";
+    position: absolute;
+    left: -1px;
+    bottom: 0;
+    width: 2px;
+    height: var(--high);
+    background: linear-gradient(to top, transparent, var(--tone) 40%);
+    transition: height 240ms ease-out;
+  }
+  .display-sign-plate {
+    position: absolute;
+    bottom: var(--high);
+    left: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    translate: -50% 0;
+    transition: bottom 240ms ease-out;
+    border: 1px solid var(--tone);
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--bay) 88%, transparent);
+    padding: 1px 10px;
+    color: var(--on-bay, #fff);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 28px;
+    white-space: nowrap;
+  }
+  .display-sign-plate > :last-child {
+    color: var(--tone);
+  }
+  .display-sign[data-at] {
+    z-index: 2;
+  }
+  .display-sign[data-at] .display-sign-plate {
+    background: var(--tone);
+    color: #000;
+  }
+  .display-sign[data-at] .display-sign-plate > :last-child {
+    color: inherit;
+  }
   @keyframes display-turn {
     from {
       transform: scaleX(0);

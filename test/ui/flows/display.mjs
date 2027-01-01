@@ -19,7 +19,7 @@ export default async function flow(t) {
       const out = [];
       for (const e of document.querySelectorAll("[data-display] main .panel")) {
         const b = e.getBoundingClientRect();
-        const m = 28 * (innerWidth > innerHeight ? Math.min(innerWidth / 1920, innerHeight / 1080) : Math.min(innerWidth / 1080, innerHeight / 1920));
+        const m = 28 * (Math.min(innerWidth, innerHeight) / 1080) ** 0.6;
         if (b.left < m || b.top < m || b.right > innerWidth - m || b.bottom > innerHeight - m) out.push(`${e.querySelector("h2")?.textContent ?? e.className.slice(0, 30)} ${[b.left, b.top, b.right, b.bottom].map(Math.round)}`);
         if (e.scrollHeight > e.clientHeight + 3) out.push(`${e.querySelector("h2")?.textContent ?? "a pane"} holds ${e.scrollHeight} in ${e.clientHeight}`);
       }
@@ -38,11 +38,11 @@ export default async function flow(t) {
     const head = await page.locator("[data-display] header").innerText();
     await t.check("display: it says whose it is, how it is doing and the time where that is", /North hall/.test(head) && /Critical\s*\d/.test(head) && head.includes(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }).format(new Date())), head.replace(/\s+/g, " "));
     await t.check("display: nothing of the app is round it, and nothing of it is pressed", (await page.locator("header nav").count()) === 0 && (await page.locator("[data-display] main a:not([inert] a)").count()) === 0);
-    for (const name of ["Rooms", "Monitoring", "Power", "Overall"]) {
+    for (const name of ["Racks", "Monitoring", "Power", "Overall"]) {
       await page.mouse.move(600, 500);
       await page.mouse.move(640, 520);
       await bar(page).getByRole("radio", { name }).or(bar(page).getByRole("button", { name, exact: true })).first().click();
-      const key = { Rooms: "rooms", Monitoring: "monitor", Power: "power", Overall: "all" }[name];
+      const key = { Racks: "racks", Monitoring: "monitor", Power: "power", Overall: "all" }[name];
       await waitFor(async () => (await scene(page)) === key, 3000);
       await sleep(1500);
       const over = await cut(page);
@@ -52,7 +52,7 @@ export default async function flow(t) {
     await waitFor(() => page.evaluate(() => getComputedStyle(document.querySelector("[data-display]")).cursor === "none"), 6000);
     await t.check("display: the controls and the pointer go once nobody is at it", (await page.evaluate(() => getComputedStyle(document.querySelector("[role=toolbar]").parentElement).opacity)) === "0" || (await waitFor(() => page.evaluate(() => getComputedStyle(document.querySelector("[role=toolbar]").parentElement).opacity === "0"), 2000)));
     await page.keyboard.press("ArrowRight");
-    await t.check("display: the arrow keys go through the views", await waitFor(async () => (await scene(page)) === "rooms", 3000), await scene(page));
+    await t.check("display: the arrow keys go through the views", await waitFor(async () => (await scene(page)) === "racks", 3000), await scene(page));
     if (await page.evaluate(() => !!document.fullscreenElement)) await page.evaluate(() => document.exitFullscreen());
     // Until it has left it, which takes WebKit a while: Escape is of the full screen for as long.
     await waitFor(() => page.evaluate(() => !document.fullscreenElement), 5000);
@@ -63,16 +63,33 @@ export default async function flow(t) {
   });
 
   await t.step("other screens", async () => {
-    for (const [width, height] of [[3840, 2160], [1080, 1920], [1366, 768]]) {
+    for (const [width, height, kind] of [[3840, 2160, "wide"], [3440, 1440, "ultra"], [1080, 1920, "tall"], [1366, 768, "small"]]) {
       const { page } = await t.open("wall", "/display", { fit: true, ctx: { viewport: { width, height } } });
       await page.locator("[data-display] h2").first().waitFor();
-      for (const show of ["all", "monitor", "power"]) {
+      for (const show of ["all", "racks", "monitor", "power"]) {
         await page.goto(`${t.base}/display?show=${show}`);
         await page.locator("[data-display] h2").first().waitFor();
         await sleep(1500);
         const over = await cut(page);
         const wide = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
         await t.check(`display: ${show} for a viewer on ${width} by ${height}`, over.length === 0 && wide.every((x) => x <= 0), `${over.join("; ")} ${wide}`);
+        if (show !== "all") continue;
+        const [is, rooms, lines] = await page.evaluate(() => [document.querySelector("[data-display]").dataset.frame, document.querySelectorAll("[data-hall]").length, document.querySelectorAll(".display-fault").length]);
+        await t.check(`display: what it shows goes by the size of ${width} by ${height}`, is === kind && rooms === (kind === "ultra" ? 2 : 1) && lines >= (height > 2000 ? 10 : 4), `${is}, ${rooms} rooms, ${lines} issues`);
+      }
+      // Larger letters are for a screen that is farther away, and it shows less for them.
+      if (kind === "wide") {
+        const lines = () => page.locator(".display-fault").count();
+        await page.goto(`${t.base}/display`);
+        await page.locator(".display-fault").first().waitFor();
+        await sleep(1000);
+        const was = await lines();
+        await page.mouse.move(600, 500);
+        await page.mouse.move(640, 520);
+        await bar(page).getByRole("radio", { name: "Large" }).or(bar(page).getByRole("button", { name: "Large", exact: true })).first().click();
+        await sleep(1500);
+        const over = await cut(page);
+        await t.check("display: larger letters show less, and nothing is cut off", (await lines()) < was && page.url().includes("letters=large") && over.length === 0, `${was}, then ${await lines()}; ${over.join("; ")}`);
       }
       await page.context().close();
     }
@@ -89,7 +106,7 @@ export default async function flow(t) {
       await sleep(400);
       seen.push(await scene(page));
     }
-    await t.check("display: it goes round by itself, each room in its turn", seen.join() === "all,rooms,rooms,monitor,power,all", seen.join());
+    await t.check("display: it goes round by itself", seen.join() === "all,racks,monitor,power,all,racks", seen.join());
     await page.context().close();
   });
 
@@ -125,6 +142,10 @@ export default async function flow(t) {
     const card = page.getByRole("alert").filter({ hasText: "New critical issue" });
     await t.check("display: a critical issue that comes in is shown over all of it", quiet && (await waitFor(() => card.isVisible(), 15000)) && (await card.innerText()).includes("cn777"), more ? await card.innerText().catch(() => "") : "not asked");
     await t.check("display: with the whole behind it", (await scene(page)) === "all", await scene(page));
+    const at = page.locator(".display-sign[data-at]");
+    await t.check("display: and the view at the rack that it is in, with what is in the way seen through", (await waitFor(async () => (await at.count()) === 1 && (await page.locator(".display-stage[data-near]").count()) === 1, 6000)) && (await page.locator(".display-sign").count()) === 1, `${await at.count()} of ${await page.locator(".display-sign").count()}`);
+    const [sign, over] = await Promise.all([at.locator(".display-sign-plate").boundingBox(), card.locator(".display-news").boundingBox()]);
+    await t.check("display: which its notice is not over", sign.y + sign.height < over.y, `${JSON.stringify(sign)} ${JSON.stringify(over)}`);
     const line = await card.locator(".display-fault > *").evaluate((e) => [e.clientHeight, e.scrollHeight, parseFloat(getComputedStyle(e).lineHeight)]);
     await t.check("display: with all of what it is", line[0] >= line[2] - 1 && line[1] <= line[0] + 1, line.join());
     // A browser without a way to any sound, as one in a container may be, plays nothing.
@@ -137,6 +158,37 @@ export default async function flow(t) {
     await t.check("display: for a while", await waitFor(async () => (await card.count()) === 0, 17000));
     await t.check("display: then the view it stays with comes back", await waitFor(async () => (await scene(page)) === "power", 45000), await scene(page));
     await page.context().close();
+  });
+
+  // What turns the room is a graphics card: here the program that draws in its place says that it is one.
+  await t.step("the room that turns", async () => {
+    for (const still of [false, true]) {
+      const { page } = await t.open("wall", "/", { fit: true, ctx: { viewport: { width: 1600, height: 900 }, reducedMotion: still ? "reduce" : "no-preference" } });
+      await page.addInitScript(() => {
+        const was = WebGL2RenderingContext.prototype.getParameter;
+        WebGL2RenderingContext.prototype.getParameter = function (p) {
+          return p === 37446 || p === 7937 ? "A card" : was.call(this, p);
+        };
+      });
+      await page.goto(`${t.base}/display`);
+      await page.locator("[data-display] h2").first().waitFor();
+      const lit = await waitFor(async () => (await page.locator("[data-hall] [data-lit]").count()) > 0, 8000);
+      await waitFor(async () => (await page.locator(".display-sign").count()) > 2, 8000);
+      const signs = () => page.evaluate(() => [...document.querySelectorAll(".display-sign")].map((e) => e.style.transform).join());
+      const over = () =>
+        page.evaluate(() => {
+          const all = [...document.querySelectorAll(".display-sign-plate")].map((e) => e.getBoundingClientRect());
+          return all.filter((a, i) => all.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length;
+        });
+      await sleep(800);
+      const was = await signs();
+      const lie = [];
+      for (let i = 0; i < 5; i++) (await sleep(800), lie.push(await over()));
+      const is = await signs();
+      await t.check(still ? "display: the room stands still for who wants nothing to move" : "display: the room turns, and its signs with it", !lit || (was === is) === still, `${was}\n${is}`);
+      await t.check(`display: no sign is over another${still ? " as it stands" : " as it turns"}`, still ? lie.at(-1) === 0 : lie.filter((n) => n > 0).length <= 1, lie.join());
+      await page.context().close();
+    }
   });
 
   // One that was critical, then a warning, and is critical once more is told of again; and the view that it stays with comes back though
@@ -208,7 +260,7 @@ export default async function flow(t) {
       });
     await many("/rooms", 50);
     await many("/racks", 50);
-    await page.goto(`${t.base}/display`);
+    await page.goto(`${t.base}/display?show=racks`);
     await page.getByText(/more rooms/).waitFor({ timeout: 10000 }).catch(() => {});
     await sleep(1500);
     const over = await cut(page);

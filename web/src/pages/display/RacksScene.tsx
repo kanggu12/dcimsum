@@ -1,4 +1,5 @@
-// All of it at a glance: the four figures, the wall of the racks, what else needs a look, and the issues.
+// Every device of every rack, with the four figures of the dashboard over them and, where there is room for it, what else
+// needs a look under them.
 import { useState } from "react";
 import type { S } from "../../api/client";
 import { HealthDot } from "../../components/Health";
@@ -8,20 +9,16 @@ import { useT } from "../../i18n";
 import { attentionOf, calmOf, tone } from "../dashboard/attention";
 import { Vitals } from "../dashboard/Vitals";
 import { Big } from "./Big";
-import { Issues } from "./Issues";
 
-export function Overall({ o, me, rooms, racks, issues, tall }: { o: S["Overview"]; me: S["Me"]; rooms: S["Room"][]; racks: S["Rack"][]; issues?: { items: S["Issue"][]; total: number }; tall: boolean }) {
+export function RacksScene({ o, me, rooms, racks, tall, narrow, low }: { o: S["Overview"]; me: S["Me"]; rooms: S["Room"][]; racks: S["Rack"][]; tall: boolean; narrow: boolean; low: boolean }) {
   return (
-    <div className={`grid h-full gap-5 ${tall ? "grid-rows-[minmax(0,3fr)_minmax(0,2fr)]" : "grid-cols-[minmax(0,19fr)_minmax(0,10fr)]"}`}>
-      <div className="flex min-h-0 min-w-0 flex-col gap-5">
-        {/* As large as leaves the four in one line. */}
-        <Big by={tall ? 1.23 : 1.36} className={`flex-none ${tall ? "h-[188px]" : "h-[207px]"}`}>
-          {() => <Vitals o={o} racks={racks} />}
-        </Big>
-        <Racks rooms={rooms} racks={racks} />
-        <More o={o} me={me} />
-      </div>
-      <Issues of={issues} />
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-5">
+      {/* As large as leaves the four in one line. */}
+      <Big by={narrow ? 1.12 : tall ? 1.23 : 1.36} className={`flex-none ${narrow ? "h-[171px]" : tall ? "h-[188px]" : "h-[207px]"}`}>
+        {() => <Vitals o={o} racks={racks} />}
+      </Big>
+      <Racks rooms={rooms} racks={racks} />
+      {!low && <More o={o} me={me} />}
     </div>
   );
 }

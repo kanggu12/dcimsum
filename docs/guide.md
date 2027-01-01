@@ -191,8 +191,12 @@ dcimsum events --bad --since 7d
 ## Put it on a screen
 
 **Display mode** on the dashboard takes all of the screen and is read from the other end of the room. Move the pointer
-to choose what it shows, how often it goes on to the next view, and whether a new critical issue makes a sound; the
-arrow keys go through the views, `F` turns the full screen on and off, and `Esc` leads back.
+to choose what it shows, how often it goes on to the next view, how large the letters are, and whether a new critical
+issue makes a sound; the arrow keys go through the views, `F` turns the full screen on and off, and `Esc` leads back.
+
+How much is on the screen goes by its size: a small one has the room and the worst issues, a large one also the last day
+of each figure and what has just happened, and a very wide one two or three rooms beside each other. Larger letters, for a
+screen that is read from farther away, leave room for less.
 
 What you choose is in the address, so a machine that hangs behind a screen can start with it. Make an account for it
 with the role Viewer, sign in once, and have the machine start this at login:
@@ -203,7 +207,7 @@ chromium --kiosk --autoplay-policy=no-user-gesture-required "https://dcim.exampl
 
 | In the address | What it does |
 | --- | --- |
-| `show=rooms`, `monitor` or `power` | starts with that view; without it with everything at a glance |
+| `show=racks`, `monitor` or `power` | starts with that view; without it with everything at a glance |
 | `every=15`, `30` or `60` | goes on to the next view after so many seconds; without it the view stays |
 | `sound=1` | a new critical issue makes a sound |
 

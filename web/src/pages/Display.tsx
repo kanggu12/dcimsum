@@ -24,19 +24,18 @@ import { useLive } from "../lib/live";
 import { useTitle } from "../lib/title";
 import { roomNames } from "../lib/rooms";
 import { chime, ready as readySound } from "./display/chime";
+import { frameOf, letters as sizes, type Letters } from "./display/frame";
 import { MonitorScene } from "./display/MonitorScene";
-import { Overall } from "./display/Overall";
+import { RacksScene } from "./display/RacksScene";
+import { Situation, type At } from "./display/Situation";
 import { PowerScene } from "./display/PowerScene";
-import { RoomScene } from "./display/RoomScene";
-import { after, fresh, lookOf, scenes, step, stopsOf, turns, where, type Look, type Scene, type Stop, type Turn } from "./display/stops";
+import { after, fresh, lookOf, scenes, step, stopsOf, turns, where, type Look, type Scene, type Turn } from "./display/stops";
 
-// It is laid out for a screen of this size and drawn as much larger or smaller as the window is.
-const WIDE = 1920;
-const HIGH = 1080;
-// How long the controls stay after the pointer has come to rest, how long a new issue is over the page, and how long the
-// page stays with the whole after it, in ms.
+// How long the controls stay after the pointer has come to rest, how long a new issue is over the page, how long the view is at
+// its rack, and how long the page stays with the whole after it, in ms.
 const RESTS = 3500;
 const NEWS = 14_000;
+const LOOKS = 30_000;
 const STAYS = 45_000;
 
 export default function Display({ me }: { me: S["Me"] }) {
@@ -46,6 +45,7 @@ export default function Display({ me }: { me: S["Me"] }) {
   const [params, setParams] = useSearchParams();
   const every = turns.find((n) => String(n) === params.get("every")) ?? 0;
   const sound = params.get("sound") === "1";
+  const size = sizes.find((s) => s === params.get("letters")) ?? "medium";
   const set = (changes: Record<string, string | null>) =>
     setParams(
       (p) => {
@@ -77,13 +77,12 @@ export default function Display({ me }: { me: S["Me"] }) {
   const issues = useQuery(ask.front()).data;
 
   const stops = useMemo(() => {
-    const drawn = (rooms ?? []).filter((r) => racks?.some((k) => k.room_id === r.id)).map((r) => r.id);
-    return stopsOf({ rooms: drawn, monitor: !!systems?.some((r) => r.answers), power: !!racks?.some((r) => r.stats?.power_w != null) });
-  }, [rooms, racks, systems]);
+    return stopsOf({ racks: !!racks?.length, monitor: !!systems?.some((r) => r.answers), power: !!racks?.some((r) => r.stats?.power_w != null) });
+  }, [racks, systems]);
   const asked = scenes.find((s) => s === params.get("show")) ?? "all";
   // The view of the address first, once it is known what there is to show.
   const known = !!rooms && !!racks && (!!systems || !!read.error);
-  const [stand, setStand] = useState<Stop>({ scene: asked });
+  const [stand, setStand] = useState<Scene>(asked);
   const at = where(stops, stand);
   const now = stops[at]!;
 
@@ -91,7 +90,7 @@ export default function Display({ me }: { me: S["Me"] }) {
   const [news, setNews] = useState<{ issue: S["Issue"]; more: number } | null>(null);
   const [held, setHeld] = useState(0);
   // Where the screen stays with one view, it goes back to that.
-  const [home, setHome] = useState<Stop | null>(null);
+  const [home, setHome] = useState<Scene | null>(null);
   const seen = useRef<Look | null>(null);
   useEffect(() => {
     if (!issues) return;
@@ -101,7 +100,7 @@ export default function Display({ me }: { me: S["Me"] }) {
     seen.current = lookOf(seen.current, critical, critical.length < issues.items.length || issues.total <= issues.items.length, issues.items.filter((i) => i.level !== "critical"));
     if (!come.length) return;
     setNews({ issue: critical.find((i) => i.id === come[0])!, more: come.length - 1 });
-    if (!every && !home && stand.scene !== "all") setHome(stand);
+    if (!every && !home && stand !== "all") setHome(stand);
     setStand(stops[0]!);
     setHeld(Date.now() + STAYS);
     if (sound) chime();
@@ -118,6 +117,16 @@ export default function Display({ me }: { me: S["Me"] }) {
       window.removeEventListener("keydown", readySound);
     };
   }, [sound]);
+  // The rack that it is in is looked at for longer than the notice is there.
+  const [near, setNear] = useState<S["Issue"] | null>(null);
+  useEffect(() => {
+    if (news) setNear(news.issue);
+  }, [news]);
+  useEffect(() => {
+    if (!near) return;
+    const id = window.setTimeout(() => setNear(null), LOOKS);
+    return () => window.clearTimeout(id);
+  }, [near]);
   useEffect(() => {
     if (!news) return;
     const id = window.setTimeout(() => setNews(null), NEWS);
@@ -127,7 +136,7 @@ export default function Display({ me }: { me: S["Me"] }) {
   const turn = home && !every ? { next: where(stops, home), in: 0 } : after(stops, at, every);
   // Of the moment that it is asked in: the line at the foot runs for as long, and began anew with all that was drawn.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const wait = useMemo(() => (turn ? Math.max(turn.in * 1000, held - Date.now()) : 0), [now.scene, now.room, turn?.next, turn?.in, held]);
+  const wait = useMemo(() => (turn ? Math.max(turn.in * 1000, held - Date.now()) : 0), [now, turn?.next, turn?.in, held]);
   // By its name: while the first answers come in, others take its place among them, and the view to go back to may be away for a
   // while, as the operating systems are while none of them answers.
   const then = home && !every ? home : turn && stops[turn.next]!;
@@ -139,7 +148,7 @@ export default function Display({ me }: { me: S["Me"] }) {
     }, wait);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- wait is of the moment it is asked in
-  }, [now.scene, now.room, then?.scene, then?.room, turn?.in, held]);
+  }, [now, then, turn?.in, held]);
 
   // An ended session is signed in to again over the page. What it had stays.
   useStay();
@@ -160,8 +169,7 @@ export default function Display({ me }: { me: S["Me"] }) {
     setStand(stops[i]!);
     setHeld(0);
     setHome(null);
-    const scene = stops[i]!.scene;
-    set({ show: scene === "all" ? null : scene });
+    set({ show: stops[i] === "all" ? null : stops[i]! });
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -180,8 +188,9 @@ export default function Display({ me }: { me: S["Me"] }) {
   });
 
   const { w, h } = useWindowSize();
-  const tall = h > w;
-  const by = tall ? Math.min(w / HIGH, h / WIDE) : Math.min(w / WIDE, h / HIGH);
+  const frame = frameOf(w, h, size);
+  const { by } = frame;
+  const tall = frame.kind === "tall";
   const drift = useDrift();
   const d = o.data;
   const names = useMemo(() => roomNames(rooms), [rooms]);
@@ -189,42 +198,48 @@ export default function Display({ me }: { me: S["Me"] }) {
     const v = settings?.find((s) => s.key === key)?.value;
     return typeof v === "number" ? v : undefined;
   };
-  const title = now.scene === "rooms" ? names.of(now.room!, rooms?.find((r) => r.id === now.room)?.name ?? "") : t(`display.scene.${now.scene}`);
+  // A new one in a rack that is drawn is looked at where it is, with what it is beside it; any other is over all of it.
+  const drawn = (i: S["Issue"]): At | null => (i.rack_id && i.room_id && racks?.some((k) => k.id === i.rack_id) ? { room: i.room_id, rack: i.rack_id } : null);
+  const there = now === "all" && near ? drawn(near) : null;
+  const aside = !!news && !!there && news.issue.id === near?.id;
   return (
-    <div className="fixed inset-0 overflow-hidden" data-display={now.scene} style={{ cursor: shown ? undefined : "none" }} onPointerMove={touch} onPointerDown={touch}>
+    <div className="fixed inset-0 overflow-hidden" data-display={now} data-frame={frame.kind} style={{ cursor: shown ? undefined : "none" }} onPointerMove={touch} onPointerDown={touch}>
       <Desk />
       <main className="absolute top-0 left-0 origin-top-left" style={{ width: w / by, height: h / by, transform: `scale(${by})`, translate: `${drift[0]}px ${drift[1]}px`, transition: "translate 6s linear" }}>
         <div className="flex h-full flex-col gap-6 p-10">
-          <Head title={title} o={d} up={up} since={lost.current} tall={tall} />
+          <Head title={t(`display.scene.${now}`)} o={d} up={up} since={lost.current} tall={tall} />
           {!d || !known ? (
             o.error && <ErrorNote error={o.error} retry={() => o.refetch()} />
           ) : (
             // Nothing in it is pressed, and what is lit under a pointer is not lit here.
-            <div key={`${now.scene} ${now.room ?? ""}`} inert className={`min-h-0 flex-1 [animation:fade-in_500ms_ease-out] ${up ? "" : "opacity-50 transition-opacity"}`}>
-              {now.scene === "all" && <Overall o={d} me={me} rooms={rooms ?? []} racks={racks ?? []} issues={issues} tall={tall} />}
-              {now.scene === "rooms" && <RoomScene id={now.room!} tall={tall} />}
-              {now.scene === "power" && <PowerScene rooms={rooms ?? []} racks={racks ?? []} tall={tall} />}
-              {now.scene === "monitor" && systems && <MonitorScene rows={systems} limits={limit} rooms={names} tall={tall} />}
+            <div key={now} inert className={`min-h-0 flex-1 [animation:fade-in_500ms_ease-out] ${up ? "" : "opacity-50 transition-opacity"}`}>
+              {now === "all" && <Situation o={d} frame={frame} rooms={rooms ?? []} racks={racks ?? []} issues={issues} at={there} card={aside && <News issue={news.issue} more={news.more} aside />} />}
+              {now === "racks" && <RacksScene o={d} me={me} rooms={rooms ?? []} racks={racks ?? []} tall={tall} narrow={frame.w < 1060} low={frame.h < 860} />}
+              {now === "power" && <PowerScene rooms={rooms ?? []} racks={racks ?? []} tall={tall} />}
+              {now === "monitor" && systems && <MonitorScene rows={systems} limits={limit} rooms={names} tall={tall} />}
             </div>
           )}
           {/* Which view this is of how many, and how long it stays. */}
           {stops.length > 1 && (
             <div className="-my-2 flex h-1 flex-none justify-center gap-2" aria-hidden="true">
               {stops.map((s, i) => (
-                <span key={`${s.scene} ${s.room ?? ""}`} className="h-1 w-14 overflow-hidden bg-[var(--track)]">
+                <span key={s} className="h-1 w-14 overflow-hidden bg-[var(--track)]">
                   {i === at && <span key={`${at} ${turn?.next} ${held}`} className="block h-full origin-left bg-[var(--accent)]" style={turn ? { animation: `display-turn ${wait}ms linear both` } : undefined} />}
                 </span>
               ))}
             </div>
           )}
         </div>
-        {news && <News issue={news.issue} more={news.more} />}
+        {news && !aside && <News issue={news.issue} more={news.more} />}
       </main>
       <Controls
+        by={Math.max(1, by)}
         shown={shown || again}
-        scene={now.scene}
-        has={scenes.filter((s) => stops.some((x) => x.scene === s))}
-        onScene={(s) => to(stops.findIndex((x) => x.scene === s))}
+        scene={now}
+        has={stops}
+        onScene={(s) => to(stops.indexOf(s))}
+        letters={size}
+        onLetters={(s) => set({ letters: s === "medium" ? null : s })}
         every={every}
         onEvery={(n) => set({ every: n ? String(n) : null })}
         sound={sound}
@@ -308,30 +323,32 @@ function Head({ title, o, up, since, tall }: { title: string; o?: S["Overview"];
   );
 }
 
-// News is a critical issue that has just come, over all else for a while.
-function News({ issue: i, more }: { issue: S["Issue"]; more: number }) {
+// News is a critical issue that has just come, over all else for a while, or aside, at the foot of the room that the view goes
+// up to its rack in.
+function News({ issue: i, more, aside }: { issue: S["Issue"]; more: number; aside?: boolean }) {
   const { t } = useT();
+  const [name, unit, line] = aside ? ["mt-2 text-[40px] leading-[52px]", "text-[24px]", "mt-1 text-[22px] leading-8"] : ["mt-6 text-[64px] leading-[76px]", "text-[32px]", "mt-3 text-[30px] leading-[42px]"];
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center [animation:fade-in_260ms_ease-out]" role="alert">
-      <div className="veil absolute inset-0" />
-      <div className="display-news glass-sheet relative w-[1120px] max-w-[88%] px-14 py-12">
-        <p className="flex items-center gap-5 text-[24px] font-medium text-bad">
+    <div className={`pointer-events-none absolute inset-0 z-30 grid [animation:fade-in_260ms_ease-out] ${aside ? "items-end justify-items-center pb-[92px]" : "place-items-center"}`} role="alert">
+      {!aside && <div className="veil absolute inset-0" />}
+      <div className={`display-news glass-sheet relative ${aside ? "w-[680px] max-w-full px-9 py-6" : "w-[1120px] max-w-[88%] px-14 py-12"}`}>
+        <p className={`flex items-center gap-5 font-medium text-bad ${aside ? "text-[20px]" : "text-[24px]"}`}>
           <span className="display-mark">
             <HealthDot state="critical" />
           </span>
           {t("display.new")}
           {more > 0 && <span className="ml-auto text-ink-2">{t("display.new.more", { n: more })}</span>}
         </p>
-        <p className="mt-6 flex flex-wrap items-baseline gap-x-6">
-          <span className="text-[64px] leading-[76px] font-semibold tracking-tight">{ofIssue(i)}</span>
+        <p className={`flex flex-wrap items-baseline gap-x-6 ${name}`}>
+          <span className="font-semibold tracking-tight">{ofIssue(i)}</span>
           {i.device_id > 0 && i.rack_name && (
-            <span className="mono text-[32px] text-ink-2">
+            <span className={`mono text-ink-2 ${unit}`}>
               {i.rack_name}
               {i.position_u != null && ` U${i.position_u}`}
             </span>
           )}
         </p>
-        <div className="display-fault mt-3 text-[30px] leading-[42px]">
+        <div className={`display-fault ${line}`}>
           <FaultLine fault={i} />
         </div>
       </div>
@@ -340,16 +357,21 @@ function News({ issue: i, more }: { issue: S["Issue"]; more: number }) {
 }
 
 // Controls are there while the pointer moves.
-function Controls({ shown, scene, has, onScene, every, onEvery, sound, onSound, full, onLeave }: { shown: boolean; scene: Scene; has: Scene[]; onScene: (s: Scene) => void; every: Turn; onEvery: (n: Turn) => void; sound: boolean; onSound: () => void; full: ReturnType<typeof useFull>; onLeave: () => void }) {
+function Controls({ by, shown, scene, has, onScene, letters, onLetters, every, onEvery, sound, onSound, full, onLeave }: { by: number; shown: boolean; scene: Scene; has: Scene[]; onScene: (s: Scene) => void; letters: Letters; onLetters: (s: Letters) => void; every: Turn; onEvery: (n: Turn) => void; sound: boolean; onSound: () => void; full: ReturnType<typeof useFull>; onLeave: () => void }) {
   const { t } = useT();
   return (
     <div className={`fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 transition-opacity duration-300 has-[:focus-visible]:opacity-100 ${shown ? "" : "pointer-events-none opacity-0"}`}>
-      <div role="toolbar" aria-label={t("display.open")} className="glass-strong flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[2px] px-4 py-2.5">
+      <div role="toolbar" aria-label={t("display.open")} style={{ zoom: by }} className="glass-strong flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[2px] px-4 py-2.5">
         <Segmented<Scene> value={scene} onChange={onScene} label={t("display.scene")} options={has.map((s) => ({ value: s, label: t(`display.scene.${s}`) }))} />
         <span className="h-5 w-px bg-[var(--line-2)]" aria-hidden="true" />
         <span className="flex items-center gap-3 text-ink-3">
           {t("display.turn")}
           <Segmented value={String(every)} onChange={(v) => onEvery(turns.find((n) => String(n) === v) ?? 0)} label={t("display.turn")} options={turns.map((n) => ({ value: String(n), label: n ? t("display.turn.n", { n }) : t("display.turn.off") }))} />
+        </span>
+        <span className="h-5 w-px bg-[var(--line-2)]" aria-hidden="true" />
+        <span className="flex items-center gap-3 text-ink-3">
+          {t("display.letters")}
+          <Segmented<Letters> value={letters} onChange={onLetters} label={t("display.letters")} options={sizes.map((s) => ({ value: s, label: t(`display.letters.${s}`) }))} />
         </span>
         <span className="h-5 w-px bg-[var(--line-2)]" aria-hidden="true" />
         <span className="flex items-center gap-2">

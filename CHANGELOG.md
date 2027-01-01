@@ -5,6 +5,24 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Added
+
+- In the display mode the room stands in the middle of the screen in 3D and turns all the way round, with a sign over each
+  rack that something is wrong in. When a critical issue comes in, the view goes up to its rack, sees through what is in
+  the way, says what it is, and goes back. Beside the room are how long something has been critical or nothing was, the
+  power, the warmest inlet, the devices that answer and the issues of the last 24 hours, and under it what has just begun
+  or is over.
+- How much the display mode shows goes by the size of the screen: less on a small one, more on a 4K one, two or three
+  rooms beside each other on a very wide one, and one pane under the other on one that stands upright. Its letters can be
+  made smaller or larger, which is kept in the address (`letters=large`).
+
+### Changed
+
+- The racks of all rooms are a view of the display mode of their own (`show=racks`). The view of each room in turn
+  (`show=rooms`) is part of the first one.
+
 ## [0.19.1] - 2027-01-01
 
 A new coat for all of the pages, and a finer logo.

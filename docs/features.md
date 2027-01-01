@@ -386,12 +386,16 @@ and the last day of power is left to the **Breakdown**. That says what all of it
 type, the racks that run out of units, power or weight, the issues by kind, and the power and air of everything or of
 one room over any time.
 
-**Display mode** is the same for a screen on the wall: all of the screen, with figures that are read from the other end
-of the room, the time, and the number of critical issues and warnings in every view. It shows everything at a glance,
-each room in 3D, turning slowly where the machine has a graphics card, the operating systems, or the power, and stays
-with one or goes from one to the next every 15, 30 or 60 seconds. A new critical issue comes up over all of it, with a
-sound if you want one, and the view that was there comes back after it. Where a site has more rooms than go in, those
-with the most wrong in them are shown. When the server cannot be reached the screen says since when. The screen is kept awake, and
+**Display mode** is for a screen on the wall: all of the screen, with figures that are read from the other end of the room,
+the time, and the number of critical issues and warnings in every view. In the middle of it the room turns slowly in 3D,
+one room after the other, with a sign over each rack that something is wrong in. Round it are how long all has been well
+or something has been critical, the power, the warmest inlet, the devices that answer, the open issues, and what has just
+begun or is over. When a critical issue comes in the view goes up to its rack, sees through what stands before it, says
+what it is, with a sound if you want one, and goes back. The other views are every device of every rack, the operating
+systems, and the power; it stays with one or goes from one to the next every 15, 30 or 60 seconds. How much there is goes
+by the size of the screen, from a small one over 4K to a very wide one or one that stands upright, and by how large you
+want the letters. The room turns where the machine has a graphics card, and stands still where it has none. Where a site
+has more rooms than go in, those with the most wrong in them are among the racks. When the server cannot be reached the screen says since when. The screen is kept awake, and
 [one can start with it by itself](guide.md#put-it-on-a-screen).
 
 <p>

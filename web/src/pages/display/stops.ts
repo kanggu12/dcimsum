@@ -1,40 +1,25 @@
-// What the screen on the wall shows, one after the other: all of it at a glance, each room as it stands, the operating
-// systems, and the power.
-export const scenes = ["all", "rooms", "monitor", "power"] as const;
+// What the screen on the wall shows, one after the other: how things are now with the room in the middle, every rack, the
+// operating systems, and the power.
+export const scenes = ["all", "racks", "monitor", "power"] as const;
 export type Scene = (typeof scenes)[number];
-export type Stop = { scene: Scene; room?: number };
 
 // How long each is shown before the next, in seconds; 0 stays with the one that was picked.
 export const turns = [0, 15, 30, 60] as const;
 export type Turn = (typeof turns)[number];
-// The rooms go round by themselves also where the screen stays with them, as one alone would hide the others.
-export const ROOMS = 20;
 
-export function stopsOf(has: { rooms: number[]; monitor: boolean; power: boolean }): Stop[] {
-  return [{ scene: "all" }, ...has.rooms.map((room) => ({ scene: "rooms" as const, room })), ...(has.monitor ? [{ scene: "monitor" as const }] : []), ...(has.power ? [{ scene: "power" as const }] : [])];
+export function stopsOf(has: { racks: boolean; monitor: boolean; power: boolean }): Scene[] {
+  return scenes.filter((s) => s === "all" || has[s]);
 }
 
-// where is the place of a view among them: a room that is gone has the first of them in its place, and a view that is not there
-// the whole. Which one it is goes by its name, as a room that comes would push the others on.
-export function where(stops: readonly Stop[], s: Stop): number {
-  const i = stops.findIndex((x) => x.scene === s.scene && x.room === s.room);
-  return i >= 0 ? i : Math.max(0, stops.findIndex((x) => x.scene === s.scene));
-}
+// where is the place of a view among them: one that is not there has the first in its place. Which one it is goes by its name,
+// as one that comes would push the others on.
+export const where = (stops: readonly Scene[], s: Scene): number => Math.max(0, stops.indexOf(s));
 
 // after is which comes after the one at i, and in how many seconds; none where the screen stays.
-export function after(stops: readonly Stop[], i: number, every: Turn): { next: number; in: number } | null {
-  if (every) return stops.length > 1 ? { next: (i + 1) % stops.length, in: every } : null;
-  const now = stops[i];
-  const same = stops.flatMap((s, k) => (s.scene === now?.scene ? [k] : []));
-  return same.length > 1 ? { next: same[(same.indexOf(i) + 1) % same.length]!, in: ROOMS } : null;
-}
+export const after = (stops: readonly Scene[], i: number, every: Turn): { next: number; in: number } | null => (every && stops.length > 1 ? { next: (i + 1) % stops.length, in: every } : null);
 
-// step is the scene before or after the one at i, for the keys: all rooms are one.
-export function step(stops: readonly Stop[], i: number, by: 1 | -1): number {
-  const firsts = stops.flatMap((s, k) => (k === 0 || stops[k - 1]!.scene !== s.scene ? [k] : []));
-  const at = firsts.findLastIndex((k) => k <= i);
-  return firsts[(at + by + firsts.length) % firsts.length]!;
-}
+// step is the view before or after the one at i, for the keys.
+export const step = (stops: readonly Scene[], i: number, by: 1 | -1): number => (i + by + stops.length) % stops.length;
 
 // Look is what a look at the critical issues has seen: which there were in all
 // this time, whether that was all of them, and when the newest came.

@@ -33,7 +33,11 @@ import { unitLine, type Unit } from "./plant";
 // straight down by pitch (degrees), zoomed, and moved by pan (pixels).
 export type Cam = { yaw: number; pitch: number; zoom: number; panX: number; panY: number };
 // Hand is what the view is told to do from outside: to zoom about its middle, to turn, and to show all of the room again.
-export type Hand = { zoom: (by: number) => void; turn: (yaw: number, pitch: number) => void; home: () => void };
+// see is a view moved so that a thing of the room is in the middle of it, or of what foot leaves free of it, for who leads the
+// view by themselves.
+export type Hand = { zoom: (by: number) => void; turn: (yaw: number, pitch: number) => void; home: () => void; see: (key: string, c: Cam, foot?: number) => Cam };
+// Where is where the top of a thing of the room is drawn in the frame, or null where it is not.
+export type Where = (key: string) => { x: number; y: number } | null;
 export const camHome: Cam = { yaw: -30, pitch: 47, zoom: 1, panX: 0, panY: 0 };
 
 // How tall the things of a room stand, in millimetres: a rack by its units (44.45 mm each, with
@@ -153,7 +157,16 @@ export function Plan3D({
   sought,
   letters = 1,
   dims = false,
+  named = true,
+  shownAt = 1,
+  onDrawn,
 }: {
+  // named is whether the names of the things stand over the view once it is still.
+  named?: boolean;
+  // shownAt is how many times as large the page shows it as it is laid out, as the screen on the wall does.
+  shownAt?: number;
+  // onDrawn is told after each drawing where things are in it, for what somebody else has stand over them.
+  onDrawn?: (where: Where) => void;
   // letters is how many times as large the names in it are as on a page.
   letters?: number;
   // dims is whether the lengths are written on the ground beside the two walls nearest to the eye.
@@ -410,7 +423,7 @@ export function Plan3D({
       h.shade(solids.filter((s) => s.item.rack).map((s) => spot !== null && looks.get(s.item.id)?.key !== spot));
       shaded.current = spot;
     }
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, (window.devicePixelRatio || 1) * shownAt);
     h.draw({ ...of, width, height, dpr, rise: rise.current });
     shapes.current = null;
     const el = canvas.current!;
@@ -456,7 +469,7 @@ export function Plan3D({
     const col = palette.get;
     // As sharp as the screen, up to twice: a phone's three times as many pixels cost more than
     // they show.
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, (window.devicePixelRatio || 1) * shownAt);
     const pw = Math.round(width * dpr);
     const ph = Math.round(height * dpr);
     if (el.width !== pw || el.height !== ph) {
@@ -878,7 +891,12 @@ export function Plan3D({
     };
     flight.current = requestAnimationFrame(step);
   };
-  useImperativeHandle(hand, () => ({ zoom: (by) => chase({ zoom: by }), turn: (yaw, pitch) => chase({ yaw, pitch }), home: () => fly({ ...camHome, yaw: camHome.yaw + 360 * Math.round((camNow.current.yaw - camHome.yaw) / 360) }, camHome) }));
+  // middle is a view moved so that a thing is in the middle of what is free of the frame.
+  const middle = (key: string, c: Cam, foot = 0): Cam => {
+    const s = solids.find((x) => x.item.key === key);
+    return s ? onto({ ...c, panX: 0, panY: 0 }, [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, s.h / 2], (left + width) / 2, (top + height - bottom - foot) / 2, width) : c;
+  };
+  useImperativeHandle(hand, () => ({ zoom: (by) => chase({ zoom: by }), see: middle, turn: (yaw, pitch) => chase({ yaw, pitch }), home: () => fly({ ...camHome, yaw: camHome.yaw + 360 * Math.round((camNow.current.yaw - camHome.yaw) / 360) }, camHome) }));
   // The view that a flight ends in; one that is left in the middle of it is there when it is opened again.
   const ends = useRef<Cam>(cam);
   const setLast = useRef(setCam);
@@ -1067,6 +1085,17 @@ export function Plan3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [still, solids, items, posOf, looks, selected, left, top, bottom, t, locale, plant, room.width_mm, room.depth_mm, letters]);
 
+  // What stands over the view by somebody else's hand goes along with every drawing of it.
+  useLayoutEffect(() => {
+    if (!onDrawn || !width || !height) return;
+    const { to } = lensNow();
+    onDrawn((key) => {
+      const s = solids.find((x) => x.item.key === key);
+      const p = s && to.spot([(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, s.h]);
+      return p ? { x: p.x, y: p.y } : null;
+    });
+  });
+
   // Only a rack's number is what the legend's line about numbers speaks of.
   const noted = tags.some((g) => g.rack && !!g.note);
   useEffect(() => {
@@ -1170,7 +1199,7 @@ export function Plan3D({
       {palette.probes}
       <canvas ref={lit} className="absolute inset-0 size-full" />
       <canvas ref={canvas} data-plain="" className="absolute inset-0 size-full" />
-      {still && (
+      {still && named && (
         <div className="pointer-events-none absolute inset-0 [animation:fade-in_160ms]" aria-hidden="true">
           {tags.map((g) => (
             <span
