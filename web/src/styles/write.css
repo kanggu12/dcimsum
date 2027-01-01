@@ -59,7 +59,7 @@
   cursor: text;
 }
 .write[data-disabled] .write-slot {
-  color: var(--ink-3);
+  color: var(--ink-2);
   cursor: default;
 }
 .write[data-large] .write-slot {

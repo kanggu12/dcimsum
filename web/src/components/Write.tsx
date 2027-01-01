@@ -13,14 +13,25 @@ export type WriteProps = {
   label?: string;
   placeholder?: string;
   describedBy?: string;
-  disabled?: boolean;
   invalid?: boolean;
   autoFocus?: boolean;
   // rows is how many lines it has room for before it grows.
   rows?: number;
 };
 
-export const Write = later<WriteProps>(
+// Write is that field. Who may only read has the text in its place, without the tools.
+export function Write({ disabled, ...p }: WriteProps & { disabled?: boolean }) {
+  if (!disabled) return <Editor {...p} />;
+  return (
+    <div id={p.id} className="write" data-disabled="" role="group" aria-label={p.label} aria-labelledby={p.label ? undefined : `${p.id}-label`} style={{ "--rows": p.rows ?? 3 } as React.CSSProperties}>
+      <div className="write-slot">
+        <Prose text={p.value} className="write-page" />
+      </div>
+    </div>
+  );
+}
+
+const Editor = later<WriteProps>(
   () => import("./editor/Editor"),
   (p) => (
     <div className="write" data-waiting="" style={{ "--rows": p.rows ?? 3 } as React.CSSProperties}>

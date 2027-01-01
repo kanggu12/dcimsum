@@ -187,7 +187,7 @@ export default async function (t) {
     const { page: read } = await t.open("reader", `/disposals?disposal=${id}`, wide);
     const only = read.getByRole("dialog");
     await only.getByLabel("Receiver").waitFor();
-    await t.check("who may only look at it has nothing to type in or to save", (await only.locator("input:enabled, textarea:enabled").count()) === 0 && (await only.getByRole("button", { name: "Save" }).count()) === 0 && (await only.getByRole("button", { name: "Close" }).count()) > 0);
+    await t.check("who may only look at it has nothing to type in or to save", (await only.locator("input:enabled, textarea:enabled, [contenteditable=true], [role=toolbar]").count()) === 0 && (await only.getByRole("button", { name: "Save" }).count()) === 0 && (await only.getByRole("button", { name: "Close" }).count()) > 0);
 
     await page.goto(`${t.base}/disposals?show=open`);
     await page.getByRole("checkbox", { name: `Select ${other.name}` }).check();

@@ -105,10 +105,10 @@ export default async function (t) {
     const sheet = sheetOf(page);
     await sheet.getByRole("radio", { name: "Only this version" }).click();
     await sheet.getByRole("switch").click();
-    await sheet.getByLabel("Link").fill("example.com/bios");
+    await sheet.getByRole("textbox", { name: "Link" }).fill("example.com/bios");
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await t.check("a link without its beginning is refused at its field", await waitFor(() => sheet.getByText("Enter a link that begins with https:// or http://.").isVisible()));
-    await sheet.getByLabel("Link").fill("https://example.com/bios");
+    await sheet.getByRole("textbox", { name: "Link" }).fill("https://example.com/bios");
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
     await sheet.waitFor({ state: "detached" });
     const now = await model("bios");

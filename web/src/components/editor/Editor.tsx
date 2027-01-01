@@ -103,7 +103,7 @@ const begin = (text: string) => EditorState.create({ doc: withEnd(docOf(text)), 
 type First = { text: string; written: string };
 const firstOf = (text: string, s: EditorState): First => ({ text, written: textOf(s.doc) });
 
-export default function Editor({ id, value, onChange, max = 10_000, label, placeholder, disabled, invalid, autoFocus, rows = 3, describedBy }: WriteProps) {
+export default function Editor({ id, value, onChange, max = 10_000, label, placeholder, invalid, autoFocus, rows = 3, describedBy }: WriteProps) {
   const { t } = useT();
   const [state, setState] = useState(() => begin(value));
   const view = useRef<EditorView | null>(null);
@@ -124,16 +124,15 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
   const [bar, width] = useWidth<HTMLDivElement>();
 
   // What the view calls is what the last drawing knows.
-  const now = useRef({ onChange, max, t, disabled, menu: (_e: KeyboardEvent): boolean => false, link: () => {} });
+  const now = useRef({ onChange, max, t, menu: (_e: KeyboardEvent): boolean => false, link: () => {} });
   // The same object for good: a list that closes takes its keys out of the one it put them in.
-  Object.assign(now.current, { onChange, max, t, disabled });
+  Object.assign(now.current, { onChange, max, t });
 
   const send = useSend(view);
 
   useLayoutEffect(() => {
     const v: EditorView = new EditorView(null, {
       state,
-      editable: () => !now.current.disabled,
       nodeViews: {
         item: (n, vw, pos) => new ItemView(n, vw, pos, now.current.t("write.tick_this")),
         picture: (n) => new PictureView(n),
@@ -248,13 +247,12 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
         ...(id ? { id } : {}),
         ...(label ? { "aria-label": label } : id ? { "aria-labelledby": `${id}-label` } : {}),
         ...(invalid ? { "aria-invalid": "true" } : {}),
-        ...(disabled ? { "aria-disabled": "true" } : {}),
         ...(describedBy ? { "aria-describedby": describedBy } : {}),
       },
       // What a link is being made of stays seen while its address is typed.
       decorations: (s) => (linking && !s.selection.empty ? DecorationSet.create(s.doc, [Decoration.inline(s.selection.from, s.selection.to, { class: "write-held" })]) : null),
     });
-  }, [id, label, invalid, disabled, placeholder, describedBy, t, linking, state.doc]);
+  }, [id, label, invalid, placeholder, describedBy, t, linking, state.doc]);
 
   // Another text from outside: a form that is begun anew, or has what somebody else saved.
   useLayoutEffect(() => {
@@ -269,7 +267,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
 
   const run = (c: Command) => () => {
     const v = view.current;
-    if (!v || disabled) return;
+    if (!v) return;
     v.focus();
     c(v.state, v.dispatch, v);
   };
@@ -347,7 +345,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
 
   // ---------------------------------------------------------------- the lists of "/" and "@"
 
-  const a = disabled ? null : (asked.getState(state) ?? null);
+  const a = asked.getState(state) ?? null;
   const open = !!a || !!linking;
   // Where the sign stands, or what the link is made of.
   useLayoutEffect(() => {
@@ -375,7 +373,7 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
         className="write-tool"
         tabIndex={-1}
         aria-pressed={x.on ?? undefined}
-        disabled={disabled || (inCode && x.key !== "picture")}
+        disabled={inCode && x.key !== "picture"}
         aria-label={name}
         title={x.keys ? `${name} (${chord(x.keys)})` : name}
         // The words keep the keyboard and what is picked in them.
@@ -397,7 +395,6 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
       className="write"
       data-large={large || undefined}
       data-invalid={invalid || undefined}
-      data-disabled={disabled || undefined}
       style={{ "--rows": rows } as React.CSSProperties}
       onFocus={() => setWithin(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setWithin(false)}
@@ -411,18 +408,18 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
       {/* Before the tools for the Tab key, and under them on the page. */}
       <div ref={slot} className="write-slot" />
       <div ref={bar} className="write-bar" role="toolbar" aria-label={t("write.tools")} onKeyDown={along}>
-        <MoreMenu label={t(`write.style.${level}`)} bare={!named} title={t("write.style")} icon={style.icon} className="write-tool write-style" disabled={disabled || inCode} home={home} actions={styles.map((s) => ({ label: t(`write.style.${s.level}`), icon: s.icon, on: s.level === level, run: toLevel(s.level) }))} />
+        <MoreMenu label={t(`write.style.${level}`)} bare={!named} title={t("write.style")} icon={style.icon} className="write-tool write-style" disabled={inCode} home={home} actions={styles.map((s) => ({ label: t(`write.style.${s.level}`), icon: s.icon, on: s.level === level, run: toLevel(s.level) }))} />
         <span className="write-gap" />
         {tools.map((x, i) => (x ? shown.has(x.key) && tool(x) : <span key={i} className="write-gap" />))}
         <span className="write-gap" />
-        <MoreMenu label={t("write.more")} bare icon={Plus} className="write-tool" disabled={disabled} home={home} actions={more} />
+        <MoreMenu label={t("write.more")} bare icon={Plus} className="write-tool" home={home} actions={more} />
         {!large && (
           <button type="button" className="write-tool ml-auto" tabIndex={-1} aria-label={t("write.large")} title={t("write.large")} onMouseDown={(e) => e.preventDefault()} onClick={() => setLarge(true)}>
             <Maximize2 size={14} />
           </button>
         )}
       </div>
-      {within && !disabled && !open && view.current && <Around view={view.current} state={state} box={box} run={run} onLink={link} home={home} />}
+      {within && !open && view.current && <Around view={view.current} state={state} box={box} run={run} onLink={link} home={home} />}
       {near && (
         <div className="write-foot" role={full !== null ? "alert" : undefined} data-full={full !== null || undefined}>
           {full !== null ? t("write.full", { n: full.toLocaleString(), max: max.toLocaleString() }) : `${count.toLocaleString()} / ${max.toLocaleString()}`}
