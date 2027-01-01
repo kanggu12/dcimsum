@@ -2798,22 +2798,22 @@
   .display-fault :is(span, code) {
     font-size: inherit;
   }
+  /* One line in a list: what has no room for the first few letters of it goes on below, out of sight, so that no single
+     letter is left at the end of a line. */
   .display-fault > * {
-    /* A line in the list, and as many as it takes in the notice of a new one. */
-    flex-wrap: nowrap !important;
-    max-height: none !important;
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    max-height: 1lh !important;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  /* Which part it is comes before the rest of what is said of it. */
-  .display-fault > * > :last-child:not(:first-child) {
-    min-width: 0 !important;
   }
   /* Under 1024 pixels the line is made for a page, where it goes on below (Health.tsx): on one line here, the number of a
      part ran into the words after it. */
   @media (width < 1024px) {
+    .display-fault > * > :first-child {
+      display: flex !important;
+      max-width: 100%;
+    }
     .display-fault > * > :first-child > :last-child,
     .display-fault > * > :last-child:not(:first-child) {
       min-width: 0;
@@ -2822,13 +2822,16 @@
     }
     .display-fault > * > :last-child:not(:first-child) {
       flex: 1 1 0;
-    }
-    .display-news .display-fault > * > :last-child:not(:first-child) {
-      flex: 0 1 auto;
+      min-width: var(--least, 0);
     }
   }
+  /* And as many as it takes in the notice of a new one. */
   .display-news .display-fault > * {
-    flex-wrap: wrap !important;
+    max-height: none !important;
+  }
+  .display-news .display-fault > * > :last-child:not(:first-child) {
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .display-news {
     border-color: color-mix(in oklab, var(--bad-dot) 70%, var(--glass-line));

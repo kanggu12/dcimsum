@@ -63,7 +63,7 @@ export default async function flow(t) {
   });
 
   await t.step("other screens", async () => {
-    for (const [width, height, kind] of [[3840, 2160, "wide"], [3440, 1440, "ultra"], [1080, 1920, "tall"], [1366, 768, "small"]]) {
+    for (const [width, height, kind] of [[3840, 2160, "wide"], [3440, 1440, "ultra"], [1080, 1920, "tall"], [1366, 768, "small"], [1024, 768, "small"]]) {
       const { page } = await t.open("wall", "/display", { fit: true, ctx: { viewport: { width, height } } });
       await page.locator("[data-display] h2").first().waitFor();
       for (const show of ["all", "racks", "monitor", "power"]) {
@@ -76,6 +76,22 @@ export default async function flow(t) {
         if (show !== "all") continue;
         const [is, rooms, lines] = await page.evaluate(() => [document.querySelector("[data-display]").dataset.frame, document.querySelectorAll("[data-hall]").length, document.querySelectorAll(".display-fault").length]);
         await t.check(`display: what it shows goes by the size of ${width} by ${height}`, is === kind && rooms === (kind === "ultra" ? 2 : 1) && lines >= (height > 2000 ? 10 : 4), `${is}, ${rooms} rooms, ${lines} issues`);
+        // What is said of a fault is there with its first ten letters or not at all, and no figure runs into the edge of its place.
+        const tight = await page.evaluate(() => [
+          ...[...document.querySelectorAll("li .display-fault > *")].flatMap((line) => {
+            const last = line.children.length > 1 ? line.lastElementChild : null;
+            if (!last) return [];
+            const r = last.getBoundingClientRect();
+            const shown = r.top < line.getBoundingClientRect().bottom - 2;
+            return shown && last.scrollWidth > last.clientWidth && last.clientWidth < 5 * parseFloat(getComputedStyle(last).fontSize) ? [`"${last.textContent}" has ${last.clientWidth} px`] : [];
+          }),
+          ...[...document.querySelectorAll("[data-cell]")].flatMap((cell) => {
+            const own = cell.lastElementChild.firstElementChild.firstElementChild;
+            const gap = (cell.getBoundingClientRect().right - own.getBoundingClientRect().right) / (cell.getBoundingClientRect().width / cell.offsetWidth);
+            return gap < 12 ? [`"${own.textContent}" is ${Math.round(gap)} px from the edge`] : [];
+          }),
+        ]);
+        await t.check(`display: no single letter is left of a fault, and the figures stand free on ${width} by ${height}`, tight.length === 0, tight.join("; "));
       }
       // Larger letters are for a screen that is farther away, and it shows less for them.
       if (kind === "wide") {
@@ -125,6 +141,8 @@ export default async function flow(t) {
         return start.apply(this, a);
       };
     });
+    // What is in the room comes a while after the room, as on a slow line: the way to the rack is known before there is a view.
+    await page.route(/\/api\/v1\/devices\?/, async (route) => (await sleep(1500), route.continue()));
     await page.goto(`${t.base}/display?show=power&sound=1`);
     await page.locator("[data-display=power] h2").first().waitFor();
     await sleep(800);

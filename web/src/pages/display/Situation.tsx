@@ -152,12 +152,12 @@ function Standing({ o, racks, form, most, roomy = false }: { o: S["Overview"]; r
       </Cell>
     ),
   ].filter(Boolean);
-  return <section className={`panel min-h-0 min-w-0 overflow-hidden ${column ? `grid ${roomy ? "grid-rows-[minmax(0,3fr)] auto-rows-[minmax(0,5fr)]" : "auto-rows-[minmax(0,1fr)]"}` : "grid auto-cols-[minmax(0,1fr)] grid-flow-col"}`}>{cells.slice(0, most)}</section>;
+  return <section className={`panel min-h-0 min-w-0 overflow-hidden ${column ? `grid ${roomy ? "grid-rows-[minmax(0,3fr)] auto-rows-[minmax(0,5fr)]" : "auto-rows-[minmax(0,1fr)]"}` : "grid auto-cols-[minmax(max-content,1fr)] grid-flow-col"}`}>{cells.slice(0, most)}</section>;
 }
 
 function Cell({ label, more, roomy, picture, children }: { label: string; more?: string; roomy?: boolean; picture?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-0 min-w-0 flex-col justify-center gap-1 border-line-soft px-7 py-4 not-last:border-b in-[.grid-flow-col]:px-5 in-[.grid-flow-col]:not-last:border-r in-[.grid-flow-col]:not-last:border-b-0">
+    <div data-cell className="flex min-h-0 min-w-0 flex-col justify-center gap-1 border-line-soft px-7 py-4 not-last:border-b in-[.grid-flow-col]:px-4 in-[.grid-flow-col]:not-last:border-r in-[.grid-flow-col]:not-last:border-b-0">
       <span className="flex items-baseline gap-3 text-[18px] leading-7 whitespace-nowrap">
         <span className="truncate text-ink-2">{label}</span>
         {more && <span className="ml-auto flex-none text-ink-3">{more}</span>}

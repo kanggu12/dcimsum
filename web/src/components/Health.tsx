@@ -74,7 +74,7 @@ export function FaultLine({ fault }: { fault: Fault }) {
         {d.subject && <span className="mono min-w-0 [overflow-wrap:anywhere] lg:truncate">{d.subject}</span>}
       </span>
       {d.text && (
-        <span style={{ "--least": `${Math.min(d.text.length, 10)}ch` } as CSSProperties} className="text-ink-2 lg:min-w-[var(--least)] lg:flex-1 lg:basis-0 lg:truncate">
+        <span style={{ "--least": d.text.length > 10 ? "10ch" : "max-content" } as CSSProperties} className="text-ink-2 lg:min-w-[var(--least)] lg:flex-1 lg:basis-0 lg:truncate">
           {d.text}
         </span>
       )}

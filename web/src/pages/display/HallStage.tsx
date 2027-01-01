@@ -76,6 +76,8 @@ export function HallStage({ id, at, by, tall }: { id: number; at?: number | null
   // How far round it is, and how far on the way to the rack it is or was last at.
   const stage = useRef<HTMLDivElement>(null);
   const now = useRef({ yaw: camHome.yaw, share: 0, last: null as Goal | null });
+  const size = useRef("");
+  size.current = `${w} ${h}`;
   const set = useCallback(() => {
     const n = now.current;
     const far = round(n.yaw);
@@ -89,6 +91,7 @@ export function HallStage({ id, at, by, tall }: { id: number; at?: number | null
     const moves = () => !calm() && !!box.current?.querySelector("[data-lit]");
     let was = performance.now();
     let odd = false;
+    let stood = "";
     let frame = requestAnimationFrame(function next(time) {
       frame = requestAnimationFrame(next);
       const n = now.current;
@@ -101,10 +104,12 @@ export function HallStage({ id, at, by, tall }: { id: number; at?: number | null
       const ms = Math.min(100, time - was);
       was = time;
       if (!moves()) {
-        const share = to ? 1 : 0;
-        if (n.share !== share) ((n.share = share), set());
+        // Drawn anew for another rack or size, and once there is a view to move: the issue can be known before the room is.
+        const stands = `${to?.key} ${size.current} ${!!hand.current}`;
+        if (stands !== stood) ((stood = stands), (n.share = to ? 1 : 0), set());
         return;
       }
+      stood = "";
       n.share = step(n.share, ms, !!to);
       // At a rack the room stands still, and goes on from there.
       n.yaw = (n.yaw + (360 * ms * (1 - n.share)) / ROUND) % 360;
