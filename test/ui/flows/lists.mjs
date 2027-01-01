@@ -285,6 +285,8 @@ export default async function flow(t) {
       await page.keyboard.press("Enter");
       await waitFor(() => page.url().includes("offset=800"), 3000);
       await sleep(600);
+      // The line glides there: it is looked at once it has come.
+      await waitFor(async () => Math.abs((await lit())[1] - 1) < 0.01, 5000);
       const end = await lit();
       await t.check(`at ${width}: past the last it is the last, and the line ends there`, (await now()) === "17" && Math.abs(end[1] - 1) < 0.01 && (await whole()), `${await now()}, ${end[1].toFixed(3)}`);
       await nav.getByRole("button", { name: "Page 1", exact: true }).click();

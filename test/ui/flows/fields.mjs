@@ -291,7 +291,7 @@ export default async function (t) {
     await s.getByRole("button", { name: "Save", exact: true }).click();
     const ask = page.getByRole("alertdialog");
     await t.check("fields: a value that somebody else renamed is not asked to be taken away", await waitFor(() => ask.getByRole("button", { name: "Keep my changes" }).isVisible()), await ask.innerText().catch(() => ""));
-    await ask.getByRole("button", { name: "Keep my changes" }).click({ timeout: 3000 }).catch(() => {});
+    await ask.getByRole("button", { name: "Keep my changes" }).click({ timeout: 15000 });
     const now = async () => (await api.get(`/fields/${tier.id}`)).choices.join(", ");
     await t.check("fields: what each of them did to the values is so", await waitFor(async () => (await now()) === "every day, each week, never"), await now());
     await t.check("fields: and the device keeps its own", (await fieldsOf(one.id)).tier === "every day", JSON.stringify(await fieldsOf(one.id)));

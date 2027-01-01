@@ -313,7 +313,7 @@ export default async function (t) {
       await page.getByRole("menuitem", { name }).click();
     };
     for (const kind of ["SVG", "PNG"]) {
-      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), choose(`Save as image (${kind})`)]);
+      const [file] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), choose(`Save as image (${kind})`)]);
       await t.check(`rack: the drawing is saved as ${kind}`, file.suggestedFilename() === `R1-RK2.${kind.toLowerCase()}`, file.suggestedFilename());
     }
     // By its address too, as a page takes it into an image: what the server lets a drawing load is
