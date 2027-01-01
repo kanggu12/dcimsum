@@ -3351,11 +3351,12 @@
   .table tbody tr[aria-selected="true"] .tag:not([class*="tag-"]) {
     color: var(--ink);
   }
-  /* On the tint of what is picked, marked or not alike, faint words and red ones have less to stand out from: in the dark
-     both are a step lighter there. */
+  /* On the tint of what is picked, marked or not alike, faint words, red ones and yellow ones have less to stand out from:
+     in the dark all three are a step lighter there. */
   :root[data-theme="dark"] :is(.table tbody tr:is([aria-selected="true"], .row-marked), .compare td[data-odd]) {
     --ink-3: oklch(0.85 0.01 250);
     --bad: oklch(0.85 0.088 27);
+    --warn: oklch(0.89 0.1 88);
   }
   /* On a phone the columns stand closer, so that a row's button is in sight without a swipe. The
      first and the last keep their distance from the edges, which the headings line up with. */
