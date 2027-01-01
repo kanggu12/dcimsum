@@ -13,6 +13,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/prose"
 )
 
 // maxFaults is how many faults of each kind a message carries, the worst first; the counts are of
@@ -101,7 +102,7 @@ func faultsOf(list []model.Issue, url string) []Fault {
 		// dcimsum for one of the installation.
 		f := Fault{ID: i.ID, DeviceID: i.DeviceID, Device: plain(cmp.Or(i.DeviceName, i.RackName, i.RoomName, itself)), Room: plain(i.RoomName), Rack: plain(i.RackName),
 			Code: i.Code, Level: i.Level, Subject: plain(i.Subject), Value: i.Value, Limit: i.Limit, Unit: i.Unit, Detail: plain(i.Detail), OpenedAt: i.OpenedAt, EndedAt: i.ClosedAt,
-			AckedBy: plain(i.AckedBy), AckNote: plain(i.AckNote)}
+			AckedBy: plain(i.AckedBy), AckNote: plain(prose.Text(i.AckNote))}
 		for _, g := range health.Groups {
 			if slices.Contains(g.Codes, i.Code) {
 				f.Group = g.Name

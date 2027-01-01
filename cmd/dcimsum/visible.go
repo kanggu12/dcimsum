@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kanggu12/dcimsum/internal/importer"
+	"github.com/kanggu12/dcimsum/internal/prose"
 )
 
 // visible makes a string the server sent safe to print on a terminal. Anyone who may name a
@@ -36,6 +37,11 @@ func visible(s string) string {
 
 // cell is visible for a cell of a CSV file, which a spreadsheet must not take for a formula either.
 func cell(s string) string { return importer.Guard(visible(s)) }
+
+// inWords is what somebody wrote at length as one line of words, for a row and beside a name.
+func inWords(s string) string {
+	return visible(strings.Join(strings.Fields(prose.Text(s)), " "))
+}
 
 // visibleText is visible for a text of many lines: its line ends and tabs, and the mark at the
 // start of a CSV file, stay.

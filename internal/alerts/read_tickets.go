@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/prose"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
@@ -310,7 +311,7 @@ func (e *Engine) workDraft(ctx context.Context, d *Delivery, w *model.WorkOrder,
 	lang := d.Channel.Language
 	n := &draft{ref: ref, title: plain(w.Title)}
 	add := func(text string) { n.text = append(n.text, para(run{text: text})) }
-	for _, p := range strings.Split(w.Notes, "\n") {
+	for _, p := range prose.Lines(w.Notes) {
 		if p = strings.TrimSpace(plain(p)); p != "" && len(n.text) < 40 {
 			add(p)
 		}

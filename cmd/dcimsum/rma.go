@@ -17,6 +17,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/hwparts"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/prose"
 )
 
 const rmaUsage = `Usage:
@@ -424,7 +425,7 @@ func showRMA(stdout io.Writer, r *model.RMA) error {
 	w = tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "WHAT\tMODEL\tSERIAL\tNEW SERIAL\tIN THE DEVICE\tFAULT")
 	for _, it := range r.Items {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", visible(itemWords(it)), visible(strings.TrimSpace(it.Manufacturer+" "+it.Model)), visible(it.Serial), visible(it.NewSerial), it.Found, visible(it.Fault))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", visible(itemWords(it)), visible(strings.TrimSpace(it.Manufacturer+" "+it.Model)), visible(it.Serial), visible(it.NewSerial), it.Found, inWords(it.Fault))
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -433,7 +434,7 @@ func showRMA(stdout io.Writer, r *model.RMA) error {
 		if i == 0 {
 			fmt.Fprintln(stdout)
 		}
-		fmt.Fprintf(stdout, "%s  %s: %s\n", when(n.At.Time().UTC().Format("2006-01-02T15:04:05Z")), visible(n.Actor), visible(n.Text))
+		fmt.Fprintf(stdout, "%s  %s: %s\n", when(n.At.Time().UTC().Format("2006-01-02T15:04:05Z")), visible(n.Actor), inWords(n.Text))
 	}
 	return nil
 }
@@ -493,11 +494,11 @@ func sheetOf(stdout io.Writer, r *model.RMA) error {
 			say("Serial number", it.Serial)
 		}
 		say("Firmware", it.Firmware)
-		say("Fault", it.Fault)
-		say("Evidence", it.Evidence)
+		say("Fault", prose.Text(it.Fault))
+		say("Evidence", prose.Text(it.Evidence))
 	}
 	if r.Note != "" {
-		fmt.Fprintf(stdout, "\n%s\n", r.Note)
+		fmt.Fprintf(stdout, "\n%s\n", prose.Text(r.Note))
 	}
 	return nil
 }
