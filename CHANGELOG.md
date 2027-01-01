@@ -5,6 +5,30 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.19.1] - 2027-01-01
+
+A new coat for all of the pages, and a finer logo.
+
+### Changed
+
+- The panes are acrylic: more of the desk behind them comes through, softened and lifted, with a fine grain and a cut
+  edge. Menus, sheets, the bar and notices are of the same material. Where the system asks for less transparency they
+  are closed.
+- The logo and the name are drawn anew: the lid has two facets, everything stands on one grid, and there is a drawing
+  of its own for small sizes and one for the browser's tab.
+- The parts of a long page are a strip whose marker slides to the part that is shown. "Show all" stands apart, and the
+  words keep their place when the page is scrolled.
+- "Needs attention" on the dashboard has its signs, words and numbers in columns.
+- The two panes of the energy page are of one height.
+
+### Fixed
+
+- With the example data set, the graphs of power and air could lack a day or more on a slow machine: what was added up
+  while the example was still being stored had only its first devices, and stayed so. The data of real devices was not
+  touched by it. An installation that shows such a gap has it filled when the example is deleted and loaded again.
+- In the first minutes of an hour the power of a site seemed to drop, as only a few devices had been read in that hour
+  yet. The hour has a place in the graphs once as many were read as in the one before, or after ten minutes.
+
 ## [0.18.2] - 2026-12-31
 
 ### Fixed
