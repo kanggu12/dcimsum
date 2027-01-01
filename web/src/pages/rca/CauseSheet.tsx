@@ -81,9 +81,12 @@ export function CauseSheet({ rca: r, at, onClose }: { rca: Rca; at?: number; onC
             <div key={i} className="flex items-start gap-2.5" style={{ paddingLeft: Math.min(i, 5) * 16 }}>
               <span className="step-stop mt-1.5 flex-none">{i + 1}</span>
               <textarea className="field min-w-0 flex-1" rows={1} maxLength={2000} aria-label={t("rca.cause.why", { n: i + 1 })} value={w} onChange={(e) => set({ whys: whys.map((x, n) => (n === i ? e.target.value : x)) })} />
-              <button type="button" className="btn btn-quiet btn-sm btn-icon mt-[3.5px]" aria-label={t("rca.cause.why.remove", { n: i + 1 })} onClick={() => set({ whys: whys.filter((_, n) => n !== i) })}>
-                <X size={14} />
-              </button>
+              {/* On the first line of what is beside it, whatever a button measures on this screen. */}
+              <span className="flex h-[34px] flex-none items-center">
+                <button type="button" className="btn btn-quiet btn-sm btn-icon" aria-label={t("rca.cause.why.remove", { n: i + 1 })} onClick={() => set({ whys: whys.filter((_, n) => n !== i) })}>
+                  <X size={14} />
+                </button>
+              </span>
             </div>
           ))}
           {whys.length < MOST && (

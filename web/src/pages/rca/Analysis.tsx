@@ -230,7 +230,7 @@ function ByCause({ of: a }: { of: Analysis }) {
       {a.causes.length === 0 ? (
         <p className="px-4 pb-5 text-ink-2 sm:px-5">{t("rca.no_cause")}</p>
       ) : (
-        <ul className="flex flex-col pb-3.5">
+        <ul className="flex flex-col pb-2.5 lg:pb-3.5">
           {a.causes.map((c) => (
             <li key={c.kind}>
               <Link to={`/rca?cause=${c.kind}`} className="grid min-h-9 grid-cols-[120px_minmax(0,1fr)_28px] items-center gap-3 px-4 hover:bg-[var(--hover)] sm:px-5">
