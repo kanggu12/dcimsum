@@ -37,13 +37,13 @@ In a container:
 ```sh
 docker run -d --name dcimsum-gateway --restart unless-stopped --hostname "$(hostname)" \
   -e DCIMSUM_GATEWAY_TOKEN=TOKEN -v dcimsum-gateway:/data \
-  ghcr.io/kanggu12/dcimsum:0.19.1 gateway --server https://dcimsum.example.com
+  ghcr.io/kanggu12/dcimsum:0.20.2 gateway --server https://dcimsum.example.com
 ```
 
 As a service of a machine with systemd, with the token in the file `gateway.token`:
 
 ```sh
-curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.19.1/dcimsum-0.19.1-linux-installer.sh | sudo sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.20.2/dcimsum-0.20.2-linux-installer.sh | sudo sh
 sudo /usr/local/bin/dcimsum gateway install --server https://dcimsum.example.com --token-file gateway.token
 ```
 
@@ -191,7 +191,7 @@ A service is brought up to date by the installer of the new release, as root, an
 what it was given:
 
 ```sh
-curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.19.1/dcimsum-0.19.1-linux-installer.sh | sudo sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.20.2/dcimsum-0.20.2-linux-installer.sh | sudo sh
 sudo /usr/local/bin/dcimsum gateway install
 ```
 
@@ -201,7 +201,7 @@ has to be named again. `--ca-file` does, with the file:
 ```sh
 docker rm -f dcimsum-gateway
 docker run -d --name dcimsum-gateway --restart unless-stopped --hostname "$(hostname)" -v dcimsum-gateway:/data \
-  ghcr.io/kanggu12/dcimsum:0.19.1 gateway --server https://dcimsum.example.com
+  ghcr.io/kanggu12/dcimsum:0.20.2 gateway --server https://dcimsum.example.com
 ```
 
 One [in a cluster](kubernetes.md#a-gateway-in-a-cluster) is brought up to date with `helm upgrade`.
