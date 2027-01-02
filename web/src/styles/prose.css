@@ -11,6 +11,10 @@
 .prose :is(blockquote, .callout-body, li, .prose-item) > * + * {
   margin-top: 8px;
 }
+/* Two boxes one after the other are two. */
+.prose :is(.callout, .code-block, .prose-table, .prose-picture) + :is(.callout, .code-block, .prose-table, .prose-picture) {
+  margin-top: 12px;
+}
 .prose :is(li, .prose-item) > :is(ul, ol) {
   margin-top: 3px;
 }
@@ -88,6 +92,16 @@
   left: -20px;
   width: 14px;
   height: 14px;
+}
+@media (pointer: coarse) {
+  /* A finger has the room before the box for it too, and none of the words. */
+  .prose li[data-checked] > input.check::before {
+    right: -5px;
+    left: auto;
+    width: 34px;
+    height: 24px;
+    transform: translateY(-50%);
+  }
 }
 /* Beside the box, and not under it. */
 .prose li[data-checked] > .prose-item {

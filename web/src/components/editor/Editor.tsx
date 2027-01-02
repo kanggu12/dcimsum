@@ -337,7 +337,9 @@ export default function Editor({ id, value, onChange, max = 10_000, label, place
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const TOOL = coarse ? 38 : 28;
   const named = width >= 420;
-  const room = Math.floor((width - (named ? 92 : TOOL + 8) - 2 * TOOL - 24) / TOOL);
+  // The lines between the groups, with the room beside them, and the bar's own room at its ends.
+  const lines = (2 + tools.filter((x) => !x).length) * (coarse ? 7 : 9) + 4;
+  const room = Math.floor((width - (named ? 92 : TOOL) - 2 * TOOL - lines) / TOOL);
   const ranked = tools.filter((x): x is Tool => !!x).sort((a, b) => a.first - b.first);
   const shown = new Set(ranked.slice(0, Math.max(3, width ? room : 99)).map((x) => x.key));
   const hidden = ranked.filter((x) => !shown.has(x.key) && x.key !== "picture");

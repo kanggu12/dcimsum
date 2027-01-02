@@ -45,6 +45,8 @@
   border-bottom: 1px solid var(--line);
   border-radius: calc(var(--r-field) - 1px) calc(var(--r-field) - 1px) 0 0;
   background: color-mix(in oklab, var(--panel), transparent 6%);
+  /* As wide as the field, which is never wider for its tools: how many there is room for is counted from this width. */
+  contain: inline-size;
 }
 :is([role="dialog"], [role="alertdialog"]) .write-bar {
   /* What scrolls in a sheet has its padding over the first line. */
