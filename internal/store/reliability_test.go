@@ -364,13 +364,14 @@ func TestReliabilityWatched(t *testing.T) {
 	if r := lastDays(t, s, ctx, later, 12); spans() != 1 || r.All.CountedS < 11*86400-3600 {
 		t.Errorf("%d spans, %.2f days", spans(), float64(r.All.CountedS)/86400)
 	}
-	// One that is new is in it at once.
+	// One that is new is in it at once. A run is there from its beginning on: one of the hour before, which is over and looked
+	// at some minutes after its end, would have been in that.
 	two := placed(t, s, "server-2", "server", rack, 5)
 	write(t, s, func(tx *sql.Tx) error {
 		if _, err := tx.Exec("UPDATE devices SET created_at = ? WHERE id = ?", later-20*60_000, two); err != nil {
 			return err
 		}
-		_, err := tx.Exec("INSERT INTO runs (device_id, source, scope, started_at, finished_at, outcome, error_class) VALUES (?, 'ssh', 'status', ?, ?, 'failed', 'timeout')", two, later-10*60_000, later-9*60_000)
+		_, err := tx.Exec("INSERT INTO runs (device_id, source, scope, started_at, finished_at, outcome, error_class) VALUES (?, 'ssh', 'status', ?, ?, 'failed', 'timeout')", two, later-1, later)
 		return err
 	})
 	rolledAll(t, s, model.Millis(later))
