@@ -1096,6 +1096,8 @@ export function measure() {
       const side = [...row].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
       for (let i = 0; i + 1 < side.length; i++) {
         const [A, B] = [side[i], side[i + 1]];
+        // While a list goes by under its own head, its lines are beside others at every moment.
+        if (window.scrollY > 0 && [A, B].some((c) => c.querySelector("[data-stuck]"))) continue;
         const la = across(A);
         const lb = across(B);
         let worst = 0;

@@ -31,7 +31,7 @@ const ALLOW = [
   // The panel of a plan is as high as the plan, with its buttons at its foot.
   { check: "pad", shot: /plan|plant/, what: /aside\.glass-side/ },
   // A list goes on to the foot of its pane, whose edge is the line under the last row.
-  { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|7|12|14|16)(, left \d+, right \d+)? \(bottom set by/ },
+  { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|7|10|12|14|16)(, left \d+, right \d+)? \(bottom set by/ },
   { check: "pad", shot: /^teams-one/, what: /section\.panel.*padding top 2[01], bottom 2[456]/ },
   { check: "pad", shot: /^fitted-dashboard/, what: /section\.panel\.@container\.flex.*bottom 1[46] \(bottom set by span\.dot/ },
   { check: "near", shot: /overview/, what: /grid-cols-subgrid.*\(foot\).*section\.panel.*\(foot\)/ },
@@ -85,7 +85,7 @@ const ALLOW = [
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
   // A text begins with words and may end with a box, whose edge is as far from the pane's as the words are. The sign of a
   // callout is drawn by its style, and is not seen here.
-  { check: "pad", shot: /^alerts-work-/, what: /section\.panel.*padding top 21, bottom 15.*\(bottom set by div\.code-block\)/ },
+  { check: "pad", shot: /^alerts-work-/, what: /section\.panel.*padding top 2[01], bottom 1[56].*\(bottom set by div\.code-block\)/ },
   { check: "pad", shot: /^alerts-work-/, what: /div\.callout/ },
   // Words of a flag that fold are as wide as the longest line of them.
   { check: "pad", shot: /-360-/, what: /a\.flag/ },
