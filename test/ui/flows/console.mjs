@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { Api, password, sleep, still, waitFor } from "./lib.mjs";
 
 export const fresh = true;
+export const apart = true;
 
 export default async function (t) {
   // Consoles are the collector's, so the server starts again with it.
@@ -538,7 +539,7 @@ export default async function (t) {
     await t.check("phone: Ctrl is held for one key", await says(p.page, "^C"), await shown(p.page));
     await t.check("phone: nothing runs out of the window", await p.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   });
-  for (const p of t.browser.contexts().flatMap((c) => c.pages())) await t.check(`no errors on ${new URL(p.url()).pathname}`, (p.errors ?? []).length === 0, (p.errors ?? []).join(" | "));
+  for (const p of t.pages) await t.check(`no errors on ${new URL(p.url()).pathname}`, (p.errors ?? []).length === 0, (p.errors ?? []).join(" | "));
 
   // What a machine prints while nobody looks: kept once it is turned on, read on its BMC tab, and the same port
   // for whoever opens a console on it.

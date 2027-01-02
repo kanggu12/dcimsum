@@ -4,6 +4,7 @@
 import { Api, password, user, waitFor } from "./lib.mjs";
 
 export const fresh = true;
+export const apart = true;
 
 export default async function (t) {
   const r = await fetch(t.base + "/api/v1/setup/admin", {
@@ -224,5 +225,5 @@ export default async function (t) {
     await page.goto(`${t.base}/disposals?show=done&q=${encodeURIComponent(was.disks[0].serial)}`);
     await t.check("it is found by the serial number of a disk", await waitFor(async () => (await page.locator("main tbody tr").count()) === 1));
   });
-  for (const p of t.browser.contexts().flatMap((c) => c.pages())) await t.check("no page had an error", !p.errors?.length, p.errors?.join(" | ") ?? "");
+  for (const p of t.pages) await t.check("no page had an error", !p.errors?.length, p.errors?.join(" | ") ?? "");
 }

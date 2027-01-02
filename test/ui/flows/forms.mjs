@@ -2,6 +2,8 @@
 // while it saves or with changes in it.
 import { device, place, sleep, user, waitFor } from "./lib.mjs";
 
+export const apart = true;
+
 export default async function (t) {
   const { api } = t;
   const { rack } = await place(api);

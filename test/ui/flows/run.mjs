@@ -44,7 +44,9 @@ const kind = process.env.BROWSER || "chromium";
 const cpu = Number(process.env.CPU || 1);
 if (!(cpu >= 1) || (cpu > 1 && kind !== "chromium")) throw new Error(`CPU=${process.env.CPU} is not one such as 4, or not for ${kind}`);
 // With the scroll bars that a person has: hidden, as they are by default, one that should not be there was seen by nobody.
-const browser = await playwright[kind].launch(kind === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {});
+// Each area has a browser of its own: one that ends by itself takes nothing with it but the area it was in, which is run
+// again in another.
+const launch = () => playwright[kind].launch(kind === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {});
 const results = [];
 const once = [];
 const started = Date.now();
@@ -59,7 +61,6 @@ for (const [i, file] of files.entries()) {
   }
   results.push(...mine);
 }
-await browser.close();
 
 // run runs one area on a server of its own, and gives what it checked.
 // scrollsPromise has the methods that scroll give a promise back, as Chrome does from 150 on and the others are to: React
@@ -80,12 +81,14 @@ async function run(file, i, turn) {
   const mod = await import(`./${file}`);
   // A port of its own as well: a server still stopping cannot hold the next one's.
   const server = new Server(area + turn, 8741 + i);
+  const browser = await launch();
   const pages = [];
   const t = {
     area,
     base: server.base,
     server,
     browser,
+    pages,
     kind,
     password,
     api: null,
@@ -150,6 +153,7 @@ async function run(file, i, turn) {
       if (!ok) await picture(name);
     },
     async step(name, fn) {
+      const before = pages.length;
       try {
         await fn();
       } catch (e) {
@@ -164,6 +168,9 @@ async function run(file, i, turn) {
         const why = await p.evaluate(() => document.querySelector("[data-broken]")?.textContent).catch(() => undefined);
         if (why && !p.fell) await t.check(`${name}: no page falls over`, !(p.fell = true), `${p.url()}: ${why.slice(0, 200)}`);
       }
+      // Firefox takes some 160 MB for a window where nothing but the processor draws. Where the steps share no window
+      // (export const apart), those of a step are closed with it: twenty of them were more than the container has.
+      if (mod.apart) for (const p of pages.slice(before)) await p.context().close().catch(() => {});
     },
   };
   // picture keeps what the last page opened looked like when a check failed.
@@ -181,6 +188,7 @@ async function run(file, i, turn) {
     await t.check("file ran to its end", false, String(e.stack || e).split("\n").slice(0, 3).join(" | "));
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
+    await browser.close().catch(() => {});
     await server.stop();
   }
   console.log(`---- ${area}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
