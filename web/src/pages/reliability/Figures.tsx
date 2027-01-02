@@ -70,7 +70,7 @@ export function Figures({ report, waits }: { report?: Report; waits?: ReactNode 
 function Used({ share }: { share: number }) {
   const over = share > 1;
   return (
-    <span aria-hidden="true" className="mt-1.5 block h-1 max-w-[180px] bg-[var(--track)]">
+    <span data-drawing aria-hidden="true" className="mt-1.5 block h-1 max-w-[180px] bg-[var(--track)]">
       <span className="block h-full" style={{ width: `${Math.min(100, Math.max(share > 0 ? 1 : 0, share * 100))}%`, background: over ? "var(--bad-dot)" : "var(--data)" }} />
     </span>
   );

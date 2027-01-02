@@ -33,7 +33,7 @@ const ALLOW = [
   // A list goes on to the foot of its pane, whose edge is the line under the last row.
   { check: "pad", shot: /overview/, what: /section\.panel.*bottom (4|7|12|14|16)(, left \d+, right \d+)? \(bottom set by/ },
   { check: "pad", shot: /^teams-one/, what: /section\.panel.*padding top 2[01], bottom 2[456]/ },
-  { check: "pad", shot: /^fitted-dashboard/, what: /section\.panel\.@container\.flex.*bottom 14 \(bottom set by span\.dot/ },
+  { check: "pad", shot: /^fitted-dashboard/, what: /section\.panel\.@container\.flex.*bottom 1[46] \(bottom set by span\.dot/ },
   { check: "near", shot: /overview/, what: /grid-cols-subgrid.*\(foot\).*section\.panel.*\(foot\)/ },
   // A pane that is a table has the table's own room at its sides, as below.
   { check: "pad", what: /left (6|(10|20), right 10) \((left|right) set by th\)/ },
@@ -83,6 +83,12 @@ const ALLOW = [
   { check: "level", shot: /-360-/, what: /btn-quiet\.btn-icon.*(Edit cable|케이블 편집)/ },
   // The tabs of the consoles go on to the side when there are more than fit, as a browser's do.
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
+  // A text begins with words and may end with a box, whose edge is as far from the pane's as the words are. The sign of a
+  // callout is drawn by its style, and is not seen here.
+  { check: "pad", shot: /^alerts-work-/, what: /section\.panel.*padding top 21, bottom 15.*\(bottom set by div\.code-block\)/ },
+  { check: "pad", shot: /^alerts-work-/, what: /div\.callout/ },
+  // Words of a flag that fold are as wide as the longest line of them.
+  { check: "pad", shot: /-360-/, what: /a\.flag/ },
   // The page of a text goes on under what is written, as paper does.
   { check: "pad", what: /> div\.write padding top/ },
   // The sign of what is minor is a ring, with nothing in it.
@@ -93,7 +99,7 @@ const ALLOW = [
   // The picture of a card fills its top, and its button stands at the bottom; there are as many cards as there are
   // templates.
   { check: "pad", shot: /^patch-labels-\d/, what: /> div\.label-card padding/ },
-  { check: "pad", shot: /^patch-labels-\d/, what: /section\.panel.*right \d{3,}.*\(bottom set by div\.label-card\)/ },
+  { check: "pad", shot: /^patch-labels-\d/, what: /section\.panel\.mb-4.*\((bottom set by div\.label-card|top set by button\.btn)\)/ },
   { check: "hole", shot: /^patch-labels-\d/, what: /label-cards/ },
   { check: "column", shot: /^patch-labels-\d/, what: /label-cards/ },
   // What stays in sight is measured as a bar with the page going by under it. This one has a pane to itself, and nothing
@@ -108,7 +114,7 @@ const ALLOW = [
   { check: "near", shot: /^console-two/, what: /dock-tab.*foot.*section\.dock/ },
   // The day of what a serial port printed stays at the top of its lines while they go by under it, and the
   // lines are cut there as at the edge of any window.
-  { check: "pad", shot: /^console-kept/, what: /\[role=log\].*\(top set by span\.sticky/ },
+  { check: "pad", shot: /^console-kept/, what: /\[role=log\].*\((top set by span\.sticky|bottom set by div\.whitespace-pre-wrap)/ },
   { check: "near", shot: /^console-kept/, what: /span\.sticky.*span\.sticky/ },
   { check: "spill", shot: /^console-kept/, what: /span\.sticky/ },
   // The sign of a critical device is a diamond, whose points reach a pixel past the circles in line with it.

@@ -183,7 +183,13 @@ async function planWatch(t, page, width, again = "") {
   await page.screenshot({ path: `${out}/skeleton-plan-${width}${again}-waiting.png` });
   const came = await waitFor(async () => (await page.locator("main .skeleton").count()) === 0 && (await page.locator("main svg[role=img]").count()) > 0, 4 * HOLD + 2000);
   await sleep(400);
-  const after = await read();
+  // A slow browser still fits the drawing to its box then: what counts is where it comes to stand.
+  let after = await read();
+  for (let i = 0, was = ""; i < 20 && was !== JSON.stringify(after); i++) {
+    was = JSON.stringify(after);
+    await sleep(250);
+    after = await read();
+  }
   await page.screenshot({ path: `${out}/skeleton-plan-${width}${again}-in.png` });
   await t.check(`${label}: a block where the paper will be, then the drawing`, waiting && came, `blocks shown ${!!waiting}, drawing ${!!came}`);
   // The paper lies inside the block, and fills it one way (the room is fitted to it). On a phone

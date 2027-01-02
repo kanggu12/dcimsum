@@ -644,7 +644,9 @@ export function measure() {
   for (const L of layers) {
     const r = L.el.getBoundingClientRect();
     if (L.bar || L.scrim) continue;
-    const by = Math.max(-r.left, r.right - W, -r.top, r.bottom - H);
+    // The tools of a text go along with it in a form that scrolls: further down than is seen they are not out of the window.
+    const sides = Math.max(-r.left, r.right - W);
+    const by = cs(L.el).position === "sticky" ? sides : Math.max(sides, -r.top, r.bottom - H);
     if (by > 0.75) add("spill", path(L.el), `runs ${by.toFixed(1)} px out of the window`, r.left, r.top);
   }
 
@@ -862,8 +864,9 @@ export function measure() {
       }
     }
     // The size of each kind of button, compared across all pictures afterwards. One that shows
-    // only its icon (a word hidden at this width) is of the icon kind, square, whatever its class.
-    if (e.matches(".btn")) {
+    // only its icon (a word hidden at this width) is of the icon kind, square, whatever its class. The tools of a text
+    // stand in their bar, as low as its others that are no buttons.
+    if (e.matches(".btn:not(.write-tool)")) {
       const bare = !e.classList.contains("btn-icon") && !lines.some((l) => e.contains(l.host)) && e.querySelector("svg");
       const kind = ["btn", ...[...e.classList].filter((c) => /^btn-/.test(c)), ...(bare ? ["btn-icon"] : [])].sort().join(".");
       sizes.push({ kind, height: Math.round(r.height * 10) / 10, side: s.paddingLeft + " " + s.paddingRight, what: said(e) || short(e) });
