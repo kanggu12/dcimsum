@@ -47,7 +47,6 @@ import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, isIn
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "../../styles/prose.css";
-import "../../styles/write.css";
 import { useT } from "../../i18n";
 import { at as addressOf } from "../../lib/base";
 import { pictureTypes } from "../../lib/file";

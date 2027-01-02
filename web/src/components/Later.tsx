@@ -12,7 +12,14 @@ export type LaterPage<P> = ComponentType<P> & { load: () => Promise<void> };
 
 // meanwhile stands in its place until then: the skeleton of a page, unless it is a part of one. One that shows what it is given
 // makes it of that.
-export function later<P extends object>(from: () => Promise<{ default: ComponentType<P> }>, meanwhile: ReactNode | ((props: P) => ReactNode) = <SkeletonPage />): LaterPage<P> {
+//
+// instead is for a part of a form: what does its work where the code does not come. The page is not read again for such a part,
+// and no note takes its place, as either would take away what is typed beside it.
+export function later<P extends object>(
+  from: () => Promise<{ default: ComponentType<P> }>,
+  meanwhile: ReactNode | ((props: P) => ReactNode) = <SkeletonPage />,
+  instead?: (props: P) => ReactNode,
+): LaterPage<P> {
   let Here: ComponentType<P> | undefined;
   let asked: Promise<void> | undefined;
   // That the code did not come, once a person has been told so.
@@ -21,6 +28,11 @@ export function later<P extends object>(from: () => Promise<{ default: Component
     (asked ??= from().then(
       (m) => {
         Here = m.default;
+      },
+      (error) => {
+        // The next one that is drawn asks again.
+        if (instead) asked = undefined;
+        throw error;
       },
     ));
   function Later(props: P) {
@@ -51,6 +63,7 @@ export function later<P extends object>(from: () => Promise<{ default: Component
           () => on && setCome(true),
           // The skeleton stays while the page is read again.
           async (error) => {
+            if (instead) return void (on && setFailed({ error }));
             const again = on && (await readAgain(() => on));
             if (on && again !== true) fail(again === "away" ? new Away(String(error)) : error);
           },
@@ -60,6 +73,7 @@ export function later<P extends object>(from: () => Promise<{ default: Component
         on = false;
       };
     }, []);
+    if (failed && instead) return <>{instead(props)}</>;
     // Thrown while drawing, so that the boundary around the page says it (Broken).
     if (failed) throw failed.error;
     return Here ? <Here {...props} /> : <>{typeof meanwhile === "function" ? meanwhile(props) : meanwhile}</>;

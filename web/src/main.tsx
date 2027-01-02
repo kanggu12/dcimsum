@@ -6,6 +6,8 @@ import { browserLocale, loadWords } from "./i18n";
 import { queryClient } from "./api/queries";
 import { ToastProvider } from "./components/Layer";
 import "./styles/app.css";
+// Here and not with the editor's code: a field looks like one before that is there, and where its text may only be read.
+import "./styles/write.css";
 import { at, inside, isUnder } from "./lib/base";
 import { watchLost } from "./lib/lost";
 import { watchMotion } from "./lib/motion";

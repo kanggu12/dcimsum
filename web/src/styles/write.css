@@ -77,6 +77,24 @@
 .write[data-large] .write-page {
   padding: 16px 20px 32px;
 }
+/* Without the editor: the text itself, as high as the field would be with its tools. */
+.write-plain {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--rows) * 20px + 48px);
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  line-height: 20px;
+  outline: none;
+  /* It grows with its text, as the editor does; by hand in a browser that does not know how. */
+  field-sizing: content;
+  resize: vertical;
+}
+.write-plain::placeholder {
+  color: var(--ink-3);
+}
 /* What to write, until there is something. */
 .write-empty::before {
   content: attr(data-words);
@@ -168,9 +186,14 @@
 }
 @media (pointer: coarse) {
   /* As large as what is typed in any other field of a phone, which looks closer at a smaller one by itself. */
-  .write-page {
+  .write-page,
+  .write-plain {
     font-size: 16px;
     line-height: 24px;
+  }
+  /* The tools are higher under a finger, and the field is as high without them. */
+  .write-plain {
+    min-height: calc(var(--rows) * 20px + 58px);
   }
   .write-page :is(h3, h4) {
     font-size: 18px;

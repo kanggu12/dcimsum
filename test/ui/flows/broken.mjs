@@ -75,6 +75,49 @@ export default async function (t) {
     await t.check("a script fetched ahead that does not come leaves the form be", refused > 0 && kept === "half typed", `refused ${refused}, the form holds "${kept}"`);
   });
 
+  // The editor of texts is fetched ahead as well. Where it cannot be had, as in a tab that was open while the server was upgraded,
+  // the field is a plain one: a form is never taken away for it, with what is typed in its other fields.
+  await t.step("the editor of texts that does not come", async () => {
+    const { page, ctx } = await t.open(null);
+    await ctx.request.post(t.base + "/api/v1/auth/login", { data: { username: "admin", password: t.password } });
+    let refused = 0;
+    let read = 0;
+    await ctx.route("**/assets/Editor-*", (r) => (refused++, r.abort()));
+    page.on("load", () => read++);
+    await page.goto(t.base + "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Name", { exact: true }).fill("plain-01");
+    await waitFor(async () => refused > 0, 8000);
+    await sleep(1500);
+    const notes = sheet.getByRole("textbox", { name: "Notes" });
+    const plain = (await notes.count()) === 1 && (await notes.evaluate((e) => e.tagName)) === "TEXTAREA";
+    const kept = await sheet.getByLabel("Name", { exact: true }).inputValue({ timeout: 1000 }).catch(() => "(no form)");
+    await t.check("without the editor the form stays, with a plain field for the text", refused > 0 && plain && kept === "plain-01" && read === 1, `refused ${refused}, plain ${plain}, the form holds "${kept}", the page was read ${read} times`);
+    if (plain) {
+      const box = await notes.evaluate((e) => getComputedStyle(e.closest(".write") ?? e).borderTopWidth);
+      await t.check("it has the line of a field round it", parseFloat(box) >= 1, box);
+      await notes.fill("Ordered with **two** supplies.\n\n- one\n- two");
+      await sheet.getByRole("button", { name: "Create", exact: true }).click();
+      const stored = await waitFor(async () => (await api.get("/devices?q=plain-01")).items.find((d) => d.name === "plain-01"));
+      const text = stored && (await api.get(`/devices/${stored.id}`)).description;
+      await t.check("and what is typed in it is stored as Markdown", text === "Ordered with **two** supplies.\n\n- one\n- two", JSON.stringify(text));
+    }
+  });
+
+  // Until the editor is there, and where a text may only be read, the field looks as it will: its style comes with the page.
+  await t.step("a field before its editor", async () => {
+    const { page, ctx } = await t.open(null);
+    await ctx.request.post(t.base + "/api/v1/auth/login", { data: { username: "admin", password: t.password } });
+    await ctx.route("**/assets/Editor-*", () => {});
+    await page.goto(t.base + "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const field = page.getByRole("dialog").locator(".write").first();
+    await field.waitFor({ state: "attached" });
+    const at = await field.evaluate((e) => [getComputedStyle(e).borderTopWidth, e.getBoundingClientRect().height]);
+    await t.check("a field has its line and its height before its editor is there", parseFloat(at[0]) >= 1 && at[1] >= 90, at.join(", "));
+  });
+
   await t.step("no storage", async () => {
     const ctx = await t.browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
     // As a browser set to keep nothing for sites does: the getter itself throws.

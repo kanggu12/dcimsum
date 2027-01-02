@@ -37,6 +37,7 @@ import { Devices } from "./pages/Devices";
 import { secondNeeded, signedOut, type S } from "./api/client";
 import { askLeave, hasWork, LeaveBlocker } from "./components/Leave";
 import { SignInAgain } from "./components/SignInAgain";
+import { loadEditor } from "./components/Write";
 import { ahead } from "./lib/ahead";
 import { base, inside } from "./lib/base";
 import { watchEntrances } from "./lib/enter";
@@ -318,7 +319,7 @@ function Shell({ me }: { me: S["Me"] }) {
   }, [qc, toast, t]);
 
   useEffect(() => {
-    const id = window.setTimeout(() => [...Object.values(pages), Racks, Space, Reserved, Find, Compare].forEach((p) => void p.load().catch(() => {})), 1500);
+    const id = window.setTimeout(() => [...Object.values(pages), Racks, Space, Reserved, Find, Compare, { load: loadEditor }].forEach((p) => void p.load().catch(() => {})), 1500);
     return () => window.clearTimeout(id);
   }, []);
 
