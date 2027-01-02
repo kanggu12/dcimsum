@@ -168,14 +168,14 @@ function JobList({ me }: { me: S["Me"] }) {
                       {d.items.map((j) => (
                     <tr key={j.id} data-row={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
                       {/* The words of these two go on a second line before Stop goes past the side. */}
-                      <td className="py-[7px] whitespace-normal max-sm:wrap-anywhere">
+                      <td className="py-[7px] whitespace-normal max-sm:wrap-anywhere sm:min-w-[152px]">
                         <span className="signed">
                           <Sign of="job" kind={j.kind} />
                           <span>
                             <Link to={`/jobs/${j.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                               {title(j)}
-                            </Link>
-                            <span className="mono ml-2 text-ink-3">#{j.id}</span>
+                            </Link>{" "}
+                            <span className="mono ml-1 whitespace-nowrap text-ink-3">#{j.id}</span>
                           </span>
                         </span>
                       </td>

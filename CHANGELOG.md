@@ -68,7 +68,9 @@ date when the release is tagged.
 
 ### Fixed
 
-- After New Year the times of a log had their year and ran into the column beside them.
+- After New Year the times of a log had their year and ran into the column beside them, and those of the SSH keys pushed the
+  button that removes one past the edge of the table.
+- From the tenth job on, its number in the list ran under the sign of its state.
 - A device that was held for a move on the drawing of a rack lay over the bar of the page when that was scrolled.
 - On a narrow window the two marks of a temperature scale on the dashboard touched each other.
 - In the dark, yellow words were hard to read on rows that are chosen.

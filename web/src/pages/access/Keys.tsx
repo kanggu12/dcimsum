@@ -16,6 +16,7 @@ import type { ListQ } from "./Credentials";
 import { wayOf } from "../../lib/gateway";
 import { inOrder } from "../../lib/text";
 import { shadesOf } from "../../lib/fingerprint";
+import { dateText } from "../../lib/writers";
 import { useSearchParams } from "react-router";
 import { Segmented } from "../../components/Fields";
 
@@ -219,7 +220,10 @@ function KeyTable({
                           <Fingerprint value={k.fingerprint} />
                         )}
                       </td>
-                      <td className="hidden text-ink-2 xl:table-cell">{formatTime(ctx, k.first_seen_at)}</td>
+                      {/* The day is enough in the line, and the time is told over it. */}
+                      <td className="hidden text-ink-2 xl:table-cell" title={formatTime(ctx, k.first_seen_at, "long")}>
+                        {dateText(ctx.locale, new Date(k.first_seen_at), ctx.tz)}
+                      </td>
                       <td className="hidden text-ink-2 sm:table-cell"><Ago at={k.last_seen_at} /></td>
                       {admin && (
                         <td>
