@@ -58,6 +58,9 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(`${base}/labels?tab=device&device=${at.server}`);
   await page.locator("[data-label] img").first().waitFor();
   const card = page.locator('.label-card[data-template="device-full"]');
+  // In a narrow window it is not in the first row, which is all that there is of them at first.
+  const all = page.getByRole("button", { name: L(/^Show all/, /모두 보기$/) });
+  if (!(await card.isVisible()) && (await all.isVisible())) await all.click();
   await card.getByRole("button").last().click();
   await page.getByRole("menuitem").first().click();
   const sheet = page.getByRole("dialog").last();
