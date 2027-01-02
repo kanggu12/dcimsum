@@ -362,11 +362,11 @@ export default function Issues({ me }: { me: S["Me"] }) {
             <span className="font-medium">{t("issues.selected", { n: chosen.length })}</span>
             {unknown.length > 0 && (
               <button className="btn" onClick={() => setAsking(true)}>
-                <Check size={14} /> {t("issues.ack")}
+                <Check size={14} className="max-sm:hidden" /> {t("issues.ack")}
               </button>
             )}
             <Link className="btn" to={newRca(chosen.map((i) => i.id))}>
-              <SearchCheck size={14} /> {t("rca.of_device")}
+              <SearchCheck size={14} className="max-sm:hidden" /> {t("rca.of_device")}
             </Link>
             <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />
