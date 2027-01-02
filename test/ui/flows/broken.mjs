@@ -39,12 +39,14 @@ export default async function (t) {
   });
 
   // The line is gone for a moment, just as a page is opened for the first time: it comes with the line, and nobody presses
-  // anything. (Its script is held back alone, as the other pages' are here by then.)
+  // anything. (Its script is held back alone, as the other pages' are here by then, and from the start: a slow browser is long
+  // enough on the first page to have fetched it ahead.)
   await t.step("a page whose script does not come while the server is away", async () => {
     const { page, ctx } = await t.open("admin", "/devices");
     let away = false;
+    let gone = true;
     let looks = 0;
-    await ctx.route("**/assets/Spares-*.js", (r) => (away ? r.abort() : r.continue()));
+    await ctx.route("**/assets/Spares-*.js", (r) => (gone ? r.abort() : r.continue()));
     await ctx.route("**/api/v1/info", (r) => (away ? (looks++, r.abort()) : r.continue()));
     await page.goto(t.base + "/devices");
     await page.getByText("web-01").first().waitFor();
@@ -53,7 +55,7 @@ export default async function (t) {
     const said = await waitFor(async () => (await page.getByText("The page opens once it does.").count()) > 0, 8000);
     await sleep(3500);
     const still = await page.getByText("The page opens once it does.").isVisible();
-    away = false;
+    away = gone = false;
     const came = await waitFor(async () => (await page.getByRole("main").getByRole("button", { name: /Add/ }).count()) > 0, 15_000);
     await t.check("a page that did not come says that the server is away, and opens by itself", said && still && came, `said ${said}, still ${still} after ${looks} looks, came ${came}`);
   });
